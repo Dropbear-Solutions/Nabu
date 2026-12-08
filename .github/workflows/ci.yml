@@ -25,7 +25,7 @@ jobs:
     name: No committed secrets
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Check configuration files for secret values
         run: python3 eng/check-config-secrets.py .
       - name: Every version number agrees (OSS-06)
@@ -35,7 +35,7 @@ jobs:
     name: .NET build, unit and integration tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Free disk space for SQL Server (removes preinstalled toolchains this job does not use)
         run: |
           df -h /
@@ -76,7 +76,7 @@ jobs:
     name: Upgrade from v0.1 (restored database and blobs)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Free disk space for SQL Server (removes preinstalled toolchains this job does not use)
         run: |
           sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL /usr/share/miniconda /usr/local/julia*
@@ -107,7 +107,7 @@ jobs:
       run:
         working-directory: src/extension
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -136,7 +136,7 @@ jobs:
     name: End-to-end tests (Playwright, web app and extension)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Free disk space for SQL Server (removes preinstalled toolchains this job does not use)
         run: |
           df -h /
@@ -183,7 +183,7 @@ jobs:
     name: Air-gapped install (no route to the internet)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Free disk space for SQL Server and the image build
         run: sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL /usr/share/miniconda /usr/local/julia*
       - name: Install, record, read screenshots, export and invite with no route to the internet (DEP-12)
@@ -193,7 +193,7 @@ jobs:
     name: Docker image builds and Compose files are valid
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Build the web image
         run: docker build -f deploy/Dockerfile -t nabu:ci .
       - name: The image serves the front-end libraries (LibMan output is in the static assets manifest)
