@@ -1,0 +1,501 @@
+{
+  "extensionName": {
+    "message": "Nabu",
+    "description": "The extension’s name."
+  },
+  "extensionDescription": {
+    "message": "Record a process in your browser and turn it into a step-by-step guide on your own Nabu server.",
+    "description": "The description in the browser’s list of extensions."
+  },
+  "commandToggle": {
+    "message": "Start or stop recording",
+    "description": "A keyboard shortcut."
+  },
+  "commandScreenshot": {
+    "message": "Take a screenshot step",
+    "description": "A keyboard shortcut."
+  },
+  "commandDeleteLast": {
+    "message": "Delete the last step",
+    "description": "A keyboard shortcut."
+  },
+  "optionsTitle": {
+    "message": "Nabu settings"
+  },
+  "serverHeading": {
+    "message": "Server"
+  },
+  "serverHelp": {
+    "message": "The address of your organisation’s Nabu server, for example",
+    "description": "Followed by an example address."
+  },
+  "managedBadge": {
+    "message": "Set by your organisation"
+  },
+  "managedServerNote": {
+    "message": "Your organisation chose the server this extension uses."
+  },
+  "serverAddressLabel": {
+    "message": "Server address"
+  },
+  "addServer": {
+    "message": "Add server"
+  },
+  "remove": {
+    "message": "Remove"
+  },
+  "removeServer": {
+    "message": "Remove $P1$",
+    "description": "The server’s address.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "connectManaged": {
+    "message": "Connect to $P1$",
+    "description": "The server’s address.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "needsServerPermission": {
+    "message": "The extension needs permission to reach your server."
+  },
+  "connected": {
+    "message": "Connected to $P1$. Now sign in.",
+    "description": "The server’s address.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "accountHeading": {
+    "message": "Account"
+  },
+  "signInHelp": {
+    "message": "Sign in on your server’s own sign-in page. The extension never sees or stores your password."
+  },
+  "signIn": {
+    "message": "Sign in"
+  },
+  "signedInAs": {
+    "message": "Signed in as"
+  },
+  "workspaceLabel": {
+    "message": "Record into workspace"
+  },
+  "signOut": {
+    "message": "Sign out"
+  },
+  "signedIn": {
+    "message": "Signed in. You can start recording from the toolbar button."
+  },
+  "signedOut": {
+    "message": "Signed out."
+  },
+  "privacyHeading": {
+    "message": "Privacy"
+  },
+  "strictLabel": {
+    "message": "Always record in strict mode"
+  },
+  "strictHelp": {
+    "message": "In strict mode, Nabu blurs sensitive data it finds in the page, such as email addresses, phone numbers and card numbers, on this computer before anything is uploaded, and masks it in the text of steps."
+  },
+  "strictRequiredOrganisation": {
+    "message": "Your organisation requires strict mode."
+  },
+  "strictRequiredWorkspace": {
+    "message": "Your workspace requires strict mode."
+  },
+  "blockedSitesLabel": {
+    "message": "Sites never recorded"
+  },
+  "blockedSitesHelp": {
+    "message": "One a line, such as bank.example, or *.bank.example for it and every site under it. Nabu never records, follows or takes a screenshot of these sites."
+  },
+  "allowedSitesLabel": {
+    "message": "Only record on these sites"
+  },
+  "allowedSitesHelp": {
+    "message": "Leave this empty to record on any site. With sites here, Nabu records only on them."
+  },
+  "alsoBlockedOrganisation": {
+    "message": "Your organisation also never records on: $P1$.",
+    "description": "A list of sites.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "alsoBlockedWorkspace": {
+    "message": "Your workspace also never records on: $P1$.",
+    "description": "A list of sites.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "alsoAllowedOrganisation": {
+    "message": "Your organisation records only on: $P1$.",
+    "description": "A list of sites.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "alsoAllowedWorkspace": {
+    "message": "Your workspace records only on: $P1$.",
+    "description": "A list of sites.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "notSites": {
+    "message": "These are not sites: $P1$",
+    "description": "What the person typed.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "privacySaved": {
+    "message": "Saved. Recording follows these settings from now on."
+  },
+  "save": {
+    "message": "Save"
+  },
+  "adminHeading": {
+    "message": "For your administrator"
+  },
+  "adminHelp": {
+    "message": "Sign-in only works once the server accepts this extension’s redirect address. Your administrator adds it to the server’s settings:"
+  },
+  "copy": {
+    "message": "Copy"
+  },
+  "copied": {
+    "message": "Copied."
+  },
+  "settings": {
+    "message": "Settings"
+  },
+  "guidesForThisSite": {
+    "message": "Guides for this site"
+  },
+  "setUp": {
+    "message": "Set up"
+  },
+  "setupConnect": {
+    "message": "Connect the extension to your Nabu server to start recording."
+  },
+  "setupSignIn": {
+    "message": "Sign in to $P1$ to start recording.",
+    "description": "The server’s host.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "setupWorkspace": {
+    "message": "Choose a workspace to record into."
+  },
+  "accountLine": {
+    "message": "$P1$ · $P2$ on $P3$",
+    "description": "The person’s name, the workspace and the server’s host.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      },
+      "p2": {
+        "content": "$2"
+      },
+      "p3": {
+        "content": "$3"
+      }
+    }
+  },
+  "startRecording": {
+    "message": "Start recording"
+  },
+  "recordingHint": {
+    "message": "Every click becomes a step with a screenshot. Passwords are never recorded."
+  },
+  "strictBadge": {
+    "message": "Strict mode"
+  },
+  "strictByOrganisation": {
+    "message": "Required by your organisation: sensitive data is blurred on this computer before upload."
+  },
+  "strictByWorkspace": {
+    "message": "Required by your workspace: sensitive data is blurred on this computer before upload."
+  },
+  "strictByPerson": {
+    "message": "Sensitive data is blurred on this computer before upload."
+  },
+  "strictUnconfirmed": {
+    "message": "Nabu has not read your workspace’s recording rules yet, so sensitive data is blurred on this computer before upload until it can."
+  },
+  "countdownHint": {
+    "message": "Recording starts in a moment. Press Esc on the page to cancel."
+  },
+  "cancel": {
+    "message": "Cancel"
+  },
+  "stateRecording": {
+    "message": "Recording"
+  },
+  "statePaused": {
+    "message": "Paused"
+  },
+  "stepWord": {
+    "message": "step",
+    "description": "After the number 1."
+  },
+  "stepsWord": {
+    "message": "steps",
+    "description": "After a number other than 1."
+  },
+  "oneStep": {
+    "message": "1 step"
+  },
+  "manySteps": {
+    "message": "$P1$ steps",
+    "description": "A number.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "pause": {
+    "message": "Pause"
+  },
+  "resume": {
+    "message": "Resume"
+  },
+  "stopAndUpload": {
+    "message": "Stop and upload"
+  },
+  "takeScreenshot": {
+    "message": "Take screenshot"
+  },
+  "deleteLastStep": {
+    "message": "Delete last step"
+  },
+  "pendingUploads": {
+    "message": "Pending uploads"
+  },
+  "pendingHelp": {
+    "message": "Kept on this computer until your server has the guide. Nabu retries by itself when the network or the server is back."
+  },
+  "recordingTitle": {
+    "message": "Recording",
+    "description": "A recording without a page title."
+  },
+  "uploadProgress": {
+    "message": "Upload progress"
+  },
+  "retryNow": {
+    "message": "Retry now"
+  },
+  "discard": {
+    "message": "Discard"
+  },
+  "discardConfirm": {
+    "message": "Discard this recording? Its steps and screenshots are deleted from this computer, and it is not uploaded."
+  },
+  "uploadingStep": {
+    "message": "Uploading step $P1$ of $P2$…",
+    "description": "Two numbers.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      },
+      "p2": {
+        "content": "$2"
+      }
+    }
+  },
+  "creatingGuide": {
+    "message": "Creating your guide…"
+  },
+  "notUploaded": {
+    "message": "Not uploaded: $P1$",
+    "description": "Why.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "serverRefused": {
+    "message": "the server refused it."
+  },
+  "tryingAgainAt": {
+    "message": "$P1$ Trying again at $P2$.",
+    "description": "Why the upload failed, and a time.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      },
+      "p2": {
+        "content": "$2"
+      }
+    }
+  },
+  "uploadFailed": {
+    "message": "The upload failed."
+  },
+  "waitingToUpload": {
+    "message": "Waiting to upload…"
+  },
+  "waitingForNetwork": {
+    "message": "Waiting for the network…"
+  },
+  "keyboardShortcuts": {
+    "message": "Keyboard shortcuts"
+  },
+  "changeShortcuts": {
+    "message": "Change shortcuts"
+  },
+  "shortcutToggle": {
+    "message": "Start or stop recording"
+  },
+  "shortcutScreenshot": {
+    "message": "Take a screenshot step"
+  },
+  "shortcutDeleteLast": {
+    "message": "Delete the last step"
+  },
+  "notSet": {
+    "message": "not set",
+    "description": "A keyboard shortcut that has no keys."
+  },
+  "needsSiteAccess": {
+    "message": "Nabu needs access to the pages you record. Click Start again and choose Allow."
+  },
+  "sidePanelUnavailable": {
+    "message": "This browser cannot show Nabu’s side panel."
+  },
+  "sidePanelTitle": {
+    "message": "Nabu guides"
+  },
+  "searchLabel": {
+    "message": "Search the library"
+  },
+  "searchPlaceholder": {
+    "message": "Search guides"
+  },
+  "searchButton": {
+    "message": "Search"
+  },
+  "clearSearch": {
+    "message": "Clear"
+  },
+  "forThisSiteHeading": {
+    "message": "For this site"
+  },
+  "forSiteHeading": {
+    "message": "For $P1$",
+    "description": "A site’s host.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "searchResultsHeading": {
+    "message": "Search results"
+  },
+  "noPage": {
+    "message": "Open a web page to see the guides for its site."
+  },
+  "noGuidesForSite": {
+    "message": "No guides were recorded on this site yet."
+  },
+  "noSearchResults": {
+    "message": "No guides match your search."
+  },
+  "loading": {
+    "message": "Loading…"
+  },
+  "guideCountOne": {
+    "message": "1 guide"
+  },
+  "guideCountMany": {
+    "message": "$P1$ guides",
+    "description": "A number.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "guideMeta": {
+    "message": "$P1$ steps · $P2$ · updated $P3$",
+    "description": "The number of steps, the owner and a date.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      },
+      "p2": {
+        "content": "$2"
+      },
+      "p3": {
+        "content": "$3"
+      }
+    }
+  },
+  "guideMetaOne": {
+    "message": "1 step · $P1$ · updated $P2$",
+    "description": "The owner and a date.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      },
+      "p2": {
+        "content": "$2"
+      }
+    }
+  },
+  "statusPublished": {
+    "message": "Published"
+  },
+  "statusInReview": {
+    "message": "In review"
+  },
+  "statusDraft": {
+    "message": "Draft"
+  },
+  "statusArchived": {
+    "message": "Archived"
+  },
+  "openGuide": {
+    "message": "Open $P1$ in a new tab",
+    "description": "A guide’s title.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidePanelSignIn": {
+    "message": "Sign in to your Nabu server in the extension’s settings to see its guides."
+  },
+  "openSettings": {
+    "message": "Open settings"
+  }
+}

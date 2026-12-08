@@ -1,0 +1,140 @@
+@page
+@model Nabu.Web.Pages.Workspace.ApiKeysModel
+@using Nabu.Infrastructure.Identity
+@{
+    ViewData["Title"] = L["API keys"].Value;
+}
+<div class="container py-4">
+    <h1 class="h3 mb-1">@L["API keys"]</h1>
+    <p class="text-body-secondary">@L["An API key lets another system use the Nabu API in this workspace. It acts as a member of its own, with the role you choose, and keeps working when people leave. Give it access to Restricted folders and guides from their share dialogs, as you would a person."] <a asp-page="/Developers/ApiReference" id="api-reference-link">@L["API reference"]</a></p>
+    <partial name="_StatusMessage" />
+
+    @if (Model.Created is { } created)
+    {
+        var secret = new Nabu.Web.Pages.NewSecretView(L["Your new API key “{0}”", created.Name], created.Token, L["New API key"]);
+        <partial name="_NewSecret" model="secret" />
+    }
+
+    <section class="card mb-4" aria-labelledby="create-key-heading">
+        <div class="card-body">
+            <h2 class="h5" id="create-key-heading">@L["Create an API key"]</h2>
+            <form method="post" asp-page-handler="Create" id="create-key">
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label asp-for="Input.Name" class="form-label"></label>
+                        <input asp-for="Input.Name" class="form-control" maxlength="@ApiToken.NameMaxLength" autocomplete="off" aria-describedby="key-name-help" />
+                        <div class="form-text" id="key-name-help">@L["The system that uses it. Guides it makes show this name as their owner."]</div>
+                        <span asp-validation-for="Input.Name" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-3">
+                        <label asp-for="Input.Role" class="form-label"></label>
+                        <select asp-for="Input.Role" class="form-select" aria-describedby="key-role-help">
+                            @foreach (var role in ApiTokenService.KeyRoles)
+                            {
+                                <option value="@role">@L.Role(role)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label asp-for="Input.Days" class="form-label"></label>
+                        <select asp-for="Input.Days" class="form-select">
+                            @foreach (var days in ApiTokenService.Lifetimes)
+                            {
+                                <option value="@days">@(days == 365 ? L["1 year"] : L["{0} days", days])</option>
+                            }
+                            <option value="@Nabu.Web.Pages.Workspace.ApiKeysModel.Never">@L["Never"]</option>
+                        </select>
+                    </div>
+                    <div class="col-12 form-text mt-1" id="key-role-help">@string.Join(" ", ApiTokenService.KeyRoles.Select(r => L.RoleDescription(r)))</div>
+                </div>
+                <fieldset class="mb-3">
+                    <legend class="form-label fs-6 mb-1">@L["Scopes"]</legend>
+                    @foreach (var scope in ApiScopes.All)
+                    {
+                        var id = "key-scope-" + scope.Name.Replace(':', '-');
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="Input.Scopes" value="@scope.Name" id="@id" checked="@Model.Input.Scopes.Contains(scope.Name)" />
+                            <label class="form-check-label" for="@id"><code>@scope.Name</code> <span class="text-body-secondary">@scope.Describe(L)</span></label>
+                        </div>
+                    }
+                </fieldset>
+                <button type="submit" class="btn btn-primary"><i class="bi bi-key me-1" aria-hidden="true"></i>@L["Create API key"]</button>
+            </form>
+        </div>
+    </section>
+
+    <section aria-labelledby="keys-heading">
+        <h2 class="h5" id="keys-heading">@L["Keys ({0})", Model.Keys.Count]</h2>
+        @if (Model.Keys.Count == 0)
+        {
+            <p class="text-body-secondary border rounded p-4 text-center" id="no-keys">@L["This workspace has no API keys yet."]</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table align-middle" id="key-list">
+                    <thead>
+                        <tr>
+                            <th scope="col">@L["Name"]</th>
+                            <th scope="col">@L["Key"]</th>
+                            <th scope="col">@L["Role"]</th>
+                            <th scope="col">@L["Scopes"]</th>
+                            <th scope="col">@L["Created"]</th>
+                            <th scope="col">@L["Expires"]</th>
+                            <th scope="col">@L["Last used"]</th>
+                            <th scope="col"><span class="visually-hidden">@L["Actions"]</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var key in Model.Keys)
+                        {
+                            <tr data-key-id="@key.Id">
+                                <td><i class="bi bi-key me-2 text-body-secondary" aria-hidden="true"></i>@key.Name</td>
+                                <td><code>@key.Prefix…</code></td>
+                                <td>@(key.Role is { } role ? L.Role(role) : L["No longer a member"].Value)</td>
+                                <td>
+                                    @foreach (var scope in key.Scopes)
+                                    {
+                                        <span class="badge text-bg-secondary me-1">@scope</span>
+                                    }
+                                </td>
+                                <td>
+                                    @Dates.Medium(User.ToUserTime(key.CreatedUtc))
+                                    @if (key.CreatedBy is { } creator)
+                                    {
+                                        <div class="small text-body-secondary">@L["by {0}", creator]</div>
+                                    }
+                                </td>
+                                <td>@(key.ExpiresUtc is { } expires ? Dates.Medium(User.ToUserTime(expires)) : L["Never"].Value)</td>
+                                <td>@(key.LastUsedUtc is { } used ? Dates.MediumWithTime(User.ToUserTime(used)) : L["Never"].Value)</td>
+                                <td class="text-end">
+                                    <div class="d-inline-flex flex-wrap justify-content-end gap-2">
+                                        @if (key.State == ApiTokenState.Active)
+                                        {
+                                            <form method="post" asp-page-handler="Revoke" asp-route-id="@key.Id"
+                                                  data-confirm="@L["Revoke the API key “{0}”? Whatever uses it can no longer reach the API. Its access stays until you delete it.", key.Name]">
+                                                <button type="submit" class="btn btn-sm btn-outline-secondary" aria-label="@L["Revoke the API key {0}", key.Name]">@L["Revoke"]</button>
+                                            </form>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-body-tertiary text-body border align-self-center">@(key.State == ApiTokenState.Expired ? L["Expired"] : L["Revoked"])</span>
+                                        }
+                                        <form method="post" asp-page-handler="Delete" asp-route-id="@key.Id"
+                                              data-confirm="@L["Delete the API key “{0}”? It stops working, and the access it was given is removed. What it made stays.", key.Name]">
+                                            <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="@L["Delete the API key {0}", key.Name]">@L["Delete"]</button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+</div>
+@section Scripts {
+    <script src="~/js/pages/secret.js" asp-append-version="true"></script>
+}

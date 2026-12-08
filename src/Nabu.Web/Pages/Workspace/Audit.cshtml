@@ -1,0 +1,164 @@
+@page
+@using Nabu.Infrastructure.Audit
+@model Nabu.Web.Pages.Workspace.AuditModel
+@{
+    ViewData["Title"] = L["Audit log"];
+    string CategoryName(AuditCategory category) => category switch
+    {
+        AuditCategory.Account => L["Sign-in and accounts"],
+        AuditCategory.Members => L["Members and teams"],
+        AuditCategory.Sharing => L["Sharing and access"],
+        AuditCategory.Content => L["Guides, folders and tags"],
+        AuditCategory.Comments => L["Comments"],
+        AuditCategory.Exports => L["Exports and downloads"],
+        AuditCategory.Privacy => L["Privacy and redaction"],
+        AuditCategory.Settings => L["Settings and API keys"],
+        _ => L["Everything"],
+    };
+    string? TargetTypeName(string type) => type switch
+    {
+        "Guide" => L["Guide"].Value,
+        "Folder" => L["Folder"].Value,
+        "User" => L["Person"].Value,
+        "Team" => L["Team"].Value,
+        "Tag" => L["Tag"].Value,
+        "Workspace" => L["Workspace"].Value,
+        "ApiKey" => L["API key"].Value,
+        "ApiToken" => L["Personal access token"].Value,
+        "Invitation" => L["Invitation"].Value,
+        "ShareLink" => L["Share link"].Value,
+        "Comment" => L["Comment"].Value,
+        "BulkAction" => L["Action on several guides"].Value,
+        "RedactionRule" => L["Redaction rule"].Value,
+        _ => null,
+    };
+}
+@* ADM-04 (ADR 0044): what happened in the workspace, newest first, for its Owners and Admins. *@
+<div class="container py-4">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+        <h1 class="h3 mb-0 me-auto">@L["Audit log of {0}", Model.Session.Current.WorkspaceName]</h1>
+        <a class="btn btn-outline-secondary" id="audit-csv" asp-page-handler="Csv" asp-all-route-data="Model.RouteValues()"><i class="bi bi-download me-1" aria-hidden="true"></i>@L["Download CSV"]</a>
+    </div>
+    <p class="text-body-secondary">@L["Everything people did in this workspace that could matter later: sharing, deletions, exports, changes to members and settings, and the sign-ins of its members. Nobody can change or delete these entries, admins included."]</p>
+
+    <form method="get" class="row g-2 align-items-end mb-3" id="audit-filter" aria-label="@L["Filter the audit log"]">
+        <div class="col-sm-6 col-lg-2">
+            <label class="form-label" for="audit-from">@L["From"]</label>
+            <input type="date" class="form-control" id="audit-from" name="from" value="@Model.From?.ToString("O", System.Globalization.CultureInfo.InvariantCulture)" />
+        </div>
+        <div class="col-sm-6 col-lg-2">
+            <label class="form-label" for="audit-to">@L["To"]</label>
+            <input type="date" class="form-control" id="audit-to" name="to" value="@Model.To?.ToString("O", System.Globalization.CultureInfo.InvariantCulture)" />
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <label class="form-label" for="audit-person">@L["Person"]</label>
+            <select class="form-select" id="audit-person" name="person">
+                <option value="">@L["Everyone"]</option>
+                @foreach (var person in Model.People)
+                {
+                    <option value="@person.UserId" selected="@(Model.Person == person.UserId)" translate="no">@person.DisplayName (@person.Email)</option>
+                }
+            </select>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <label class="form-label" for="audit-category">@L["What"]</label>
+            <select class="form-select" id="audit-category" name="category">
+                @foreach (var category in Enum.GetValues<AuditCategory>())
+                {
+                    <option value="@category" selected="@(Model.Category == category)">@CategoryName(category)</option>
+                }
+            </select>
+        </div>
+        <div class="col-lg-2 d-flex gap-2">
+            <button type="submit" class="btn btn-primary flex-grow-1">@L["Show"]</button>
+            <a class="btn btn-outline-secondary" asp-page="/Workspace/Audit" title="@L["Clear the filter"]"><i class="bi bi-x-lg" aria-hidden="true"></i><span class="visually-hidden">@L["Clear the filter"]</span></a>
+        </div>
+        @if (Model.RangeIsBackwards)
+        {
+            <div class="col-12"><div class="alert alert-warning mb-0" role="alert">@L["The end date is before the start date."]</div></div>
+        }
+    </form>
+
+    @if (Model.Log.Entries.Count == 0)
+    {
+        <p class="text-body-secondary" id="audit-empty">@L["Nothing was recorded that matches."]</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-sm align-top" id="audit-log">
+                <caption class="visually-hidden">@L["Audit log entries, newest first"]</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">@L["When"]</th>
+                        <th scope="col">@L["What"]</th>
+                        <th scope="col">@L["Who"]</th>
+                        <th scope="col">@L["About"]</th>
+                        <th scope="col">@L["Details"]</th>
+                        <th scope="col">@L["From"]</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var entry in Model.Log.Entries)
+                    {
+                        <tr data-action="@entry.Action">
+                            <td class="text-nowrap"><time datetime="@DateTime.SpecifyKind(entry.OccurredUtc, DateTimeKind.Utc).ToString("O", System.Globalization.CultureInfo.InvariantCulture)">@Dates.MediumWithTime(User.ToUserTime(entry.OccurredUtc))</time></td>
+                            <td>@entry.Description<div class="small text-body-secondary"><code translate="no">@entry.Action</code></div></td>
+                            <td>
+                                @if (entry.ActorName is { } actor)
+                                {
+                                    <span translate="no">@actor</span>
+                                    @if (entry.ActorEmail is { } email)
+                                    {
+                                        <div class="small text-body-secondary text-break" translate="no">@email</div>
+                                    }
+                                }
+                                else
+                                {
+                                    <span class="text-body-secondary">@L["Nabu"]</span>
+                                }
+                            </td>
+                            <td class="text-break">
+                                @if (entry.TargetName is { } targetName)
+                                {
+                                    <span translate="no">@targetName</span>
+                                }
+                                @if (TargetTypeName(entry.TargetType) is { } typeName)
+                                {
+                                    <div class="small text-body-secondary">@typeName</div>
+                                }
+                                else
+                                {
+                                    <div class="small text-body-secondary" translate="no">@entry.TargetType</div>
+                                }
+                            </td>
+                            <td class="small" translate="no">
+                                @foreach (var detail in entry.Details)
+                                {
+                                    <div><span class="text-body-secondary">@detail.Key:</span> @detail.Value</div>
+                                }
+                            </td>
+                            <td class="small text-break" translate="no">
+                                @entry.ClientIp
+                                @if (entry.UserAgent is { } agent)
+                                {
+                                    <div class="text-body-secondary" title="@agent">@(agent.Length > 60 ? agent[..60] + "…" : agent)</div>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <nav class="d-flex gap-2" aria-label="@L["Audit log pages"]">
+            @if (Model.Before is not null)
+            {
+                <a class="btn btn-outline-secondary" asp-page="/Workspace/Audit" asp-all-route-data="Model.RouteValues()">@L["Newest"]</a>
+            }
+            @if (Model.Log.Older is { } older)
+            {
+                <a class="btn btn-outline-secondary" id="audit-older" asp-page="/Workspace/Audit" asp-all-route-data="Model.RouteValues(older)">@L["Older entries"]</a>
+            }
+        </nav>
+    }
+</div>

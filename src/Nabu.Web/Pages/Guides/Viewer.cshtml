@@ -1,0 +1,101 @@
+﻿@page "/guides/{guideId:guid}"
+@model Nabu.Web.Pages.Guides.ViewerModel
+@{
+    ViewData["Title"] = Model.Guide?.Title ?? L["Not published yet"].Value;
+}
+<div class="container guide-viewer py-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 d-print-none">
+        <nav aria-label="@L["Back"]">
+            <a asp-page="/Index" class="link-secondary text-decoration-none"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>@L["All guides"]</a>
+        </nav>
+        @* On a phone the buttons wrap onto more lines rather than widen the page. *@
+        <div class="d-flex flex-wrap gap-2">
+            @if (Model.Guide is not null)
+            {
+            @* COL-01 (ADR 0040): the guide's comments, in a panel beside it. *@
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="open-comments" aria-controls="comments-panel">
+                <i class="bi bi-chat-left-text me-1" aria-hidden="true"></i>@L["Comments"]
+                <span class="badge rounded-pill text-bg-primary ms-1" id="comment-count" hidden></span>
+            </button>
+            <div class="dropdown" id="export-menu" data-guide-id="@Model.Access.Guide.Id">
+                <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" id="export-guide" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-download me-1" aria-hidden="true"></i>@L["Export"]</button>
+                <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="export-guide">
+                    @if (Model.PdfEnabled)
+                    {
+                        <li><button type="button" class="dropdown-item" data-export-format="Pdf"><i class="bi bi-filetype-pdf me-2" aria-hidden="true"></i>@L["PDF"]</button></li>
+                    }
+                    <li><button type="button" class="dropdown-item" data-export-format="Word"><i class="bi bi-file-earmark-word me-2" aria-hidden="true"></i>@L["Word (.docx)"]</button></li>
+                    <li><button type="button" class="dropdown-item" data-export-format="Html"><i class="bi bi-filetype-html me-2" aria-hidden="true"></i>@L["Web page (.html)"]</button></li>
+                    <li><button type="button" class="dropdown-item" data-export-format="Markdown"><i class="bi bi-markdown me-2" aria-hidden="true"></i>@L["Markdown (.zip)"]</button></li>
+                    <li><button type="button" class="dropdown-item" data-export-format="Native"><i class="bi bi-file-earmark-zip me-2" aria-hidden="true"></i>@L["Nabu guide file (.zip)"]</button></li>
+                </ul>
+            </div>
+            }
+            @if (Model.Access.CanManage)
+            {
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="share-guide" data-bs-toggle="modal" data-bs-target="#share-dialog"><i class="bi bi-share me-1" aria-hidden="true"></i>@L["Share"]</button>
+            }
+            @if (Model.Access.CanManage)
+            {
+                <form method="post" asp-page-handler="Trash" asp-route-guideId="@Model.Access.Guide.Id" class="d-inline"
+                      data-confirm="@L["Move “{0}” to the trash? It can be restored from the trash until it is deleted forever.", Model.Access.Guide.Title]">
+                    <button type="submit" class="btn btn-sm btn-outline-danger" id="trash-guide"><i class="bi bi-trash me-1" aria-hidden="true"></i>@L["Move to trash"]</button>
+                </form>
+            }
+            @if (Model.Access.CanEdit)
+            {
+                @* ANL-01 (ADR 0063): how often it is read, for the people who can change it. *@
+                <a asp-page="/Guides/Analytics" asp-route-guideId="@Model.Access.Guide.Id" class="btn btn-sm btn-outline-secondary" id="guide-analytics"><i class="bi bi-bar-chart-line me-1" aria-hidden="true"></i>@L["Views"]</a>
+                <a asp-page="/Guides/Editor" asp-route-guideId="@Model.Access.Guide.Id" class="btn btn-sm btn-outline-primary" id="edit-guide"><i class="bi bi-pencil me-1" aria-hidden="true"></i>@L["Edit"]</a>
+            }
+        </div>
+    </div>
+    @* Not id="exports": an element id becomes a global, and SignalR's script would then attach itself to it. *@
+    <div id="export-list" class="vstack gap-2 mb-3 d-print-none" hidden></div>
+    <div id="export-announcer" class="visually-hidden" role="status" aria-live="polite"></div>
+    @if (Model.Pinned && Model.Access.CanEdit)
+    {
+        @* COL-04 (ADR 0058): people who edit the guide see it as it is; its readers see the version approved last. *@
+        <div class="alert alert-info d-print-none" id="published-notice" role="note">
+            @if (Model.Access.Guide.PublishedVersionNumber is { } published)
+            {
+                @L["You are seeing the guide as it is now. Its folder requires approvals, so readers see version {0}, published {1}.", published, Model.Access.Guide.PublishedUtc is { } at ? Dates.MediumWithTime(User.ToUserTime(at)) : string.Empty]
+            }
+            else
+            {
+                @L["Its folder requires approvals: readers cannot see this guide until a version of it is approved."]
+            }
+        </div>
+    }
+    @if (Model.Guide is { } content)
+    {
+        <partial name="/Pages/Guides/_GuideContent.cshtml" model="content" view-data="@(new ViewDataDictionary(ViewData) { ["GuideMode"] = Model.Mode })" />
+    }
+    else
+    {
+        <div class="text-center py-5" id="not-published">
+            <h1 class="h4">@L["Not published yet"]</h1>
+            <p class="text-body-secondary mb-0">@L["This guide is waiting for approval. You can read it once a version of it is approved."]</p>
+        </div>
+    }
+</div>
+@if (Model.Access.CanManage)
+{
+    <partial name="/Pages/Guides/_ShareDialog.cshtml" model="Model.Access" />
+}
+@if (Model.Guide is not null)
+{
+    <partial name="/Pages/Guides/_CommentsPanel.cshtml" model="Model.Access" />
+}
+
+@section Scripts {
+    <script src="~/js/guide-viewer.js" asp-append-version="true"></script>
+    <script src="~/lib/signalr/dist/browser/signalr.min.js" asp-append-version="true"></script>
+    <script src="~/js/pages/export.js" asp-append-version="true"></script>
+    <script src="~/js/pages/comments.js" asp-append-version="true"></script>
+    @if (Model.Access.CanManage)
+    {
+        <script src="~/js/access-editor.js" asp-append-version="true"></script>
+        <script src="~/js/pages/share-dialog.js" asp-append-version="true"></script>
+    }
+}

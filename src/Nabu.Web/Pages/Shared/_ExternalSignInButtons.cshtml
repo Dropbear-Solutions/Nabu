@@ -1,0 +1,18 @@
+@* SEC-16 and SEC-04: "Sign in with Microsoft" and with each other OpenID Connect provider that is switched on. Each posts to Nabu, which redirects to the provider. The model is where to go after signing in. *@
+@model string?
+@inject ExternalAccountService External
+<partial name="_MicrosoftSignInButton" model="Model" />
+@foreach (var provider in External.Providers)
+{
+    <form method="post" asp-page="/Account/ExternalLogin" asp-page-handler="Provider" asp-route-provider="@provider.Id" class="mt-2 provider-sign-in" data-provider="@provider.Id">
+        <input type="hidden" name="returnUrl" value="@Model" />
+        @if (ViewData["Reauthenticate"] is true)
+        {
+            <input type="hidden" name="reauthenticate" value="true" />
+        }
+        <button type="submit" class="btn btn-outline-secondary w-100 d-flex align-items-center justify-content-center gap-2">
+            <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>
+            @L["Sign in with {0}", provider.DisplayName]
+        </button>
+    </form>
+}

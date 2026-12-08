@@ -1,0 +1,33 @@
+@model Nabu.Web.Analytics.ViewsChart
+@* ANL-01 (ADR 0063): views per day, one column a day; the same figures as a table, for keyboards, screen readers and print. *@
+<figure class="views-chart mb-0" id="views-chart-figure">
+    <figcaption class="h6 mb-2" id="views-chart-caption">@L["Views per day"]</figcaption>
+    <div class="views-chart-canvas">
+        <canvas id="views-chart" role="img" aria-label="@Model.Summary" data-days="@System.Text.Json.JsonSerializer.Serialize(Model.Days, System.Text.Json.JsonSerializerOptions.Web)"></canvas>
+    </div>
+    <details class="mt-2" id="views-table">
+        <summary class="small">@L["Show the figures as a table"]</summary>
+        <div class="table-responsive mt-2">
+            <table class="table table-sm align-middle mb-0">
+                <caption class="visually-hidden">@L["Views per day"]</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">@L["Day"]</th>
+                        <th scope="col" class="text-end">@L["Views"]</th>
+                        <th scope="col" class="text-end">@L["Unique viewers"]</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var day in Model.Days.Reverse())
+                    {
+                        <tr>
+                            <td>@day.Label</td>
+                            <td class="text-end font-tabular">@day.Views.ToString("N0", System.Globalization.CultureInfo.CurrentCulture)</td>
+                            <td class="text-end font-tabular">@day.Visitors.ToString("N0", System.Globalization.CultureInfo.CurrentCulture)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </details>
+</figure>

@@ -1,0 +1,46 @@
+@using Microsoft.Extensions.Options
+@using Nabu.Web.Configuration
+@using System.Globalization
+@inject IOptions<SiteOptions> Site
+@inject Nabu.Web.Workspaces.PageBrand PageBrand
+@{
+    // BRD-01 and BRD-04 (ADR 0066): the guide's workspace colour and its choice of credit.
+    var brand = await PageBrand.GetAsync(Context.RequestAborted);
+}
+<!DOCTYPE html>
+@*
+    SHR-06 (ADR 0060): the layout of a guide shown inside another site: no navigation, account menu or cookies of its
+    own, the colour mode of the device, and only the scripts the guide needs.
+*@
+<html lang="@CultureInfo.CurrentUICulture.Name" data-culture="@CultureInfo.CurrentCulture.Name" data-colour-mode="system" data-bs-theme="light"
+      class="@(brand?.Colour is null ? null : "branded")">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <script src="~/js/theme.js" asp-append-version="true"></script>
+    <title>@(ViewData["Title"]?.ToString() is { Length: > 0 } title ? $"{title} · Nabu" : "Nabu")</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/lib/bootstrap-icons/font/bootstrap-icons.min.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    @if (brand?.StyleSheet is { } brandStyles)
+    {
+        <link rel="stylesheet" href="@brandStyles" />
+    }
+</head>
+<body class="embedded-guide">
+    <main id="main" role="main">
+        @RenderBody()
+    </main>
+    <footer class="embed-footer small text-body-secondary">
+        @if (brand?.ShowNabuCredit != false)
+        {
+            <span id="nabu-credit">@L["Made with Nabu"]</span>
+        }
+        @* ADR 0002: the source code is offered on every page, whatever the branding (AGPL-3.0). *@
+        <a href="@Site.Value.SourceCodeUrl" target="_blank" rel="noopener">@L["Source code (AGPL-3.0)"]</a>
+    </footer>
+    <script src="~/lib/jquery/dist/jquery.min.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

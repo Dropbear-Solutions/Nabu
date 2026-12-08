@@ -1,0 +1,46 @@
+# Where Nabu keeps its files
+
+Screenshots, renditions, exports and recordings in progress are files; everything else is in SQL Server. Nabu keeps
+the files on the local disk (the `blobs` Docker volume) or in Azure Blob storage (DEP-06, ADR 0050). Either way they
+can be encrypted at rest with a key only the server has (`Storage__Encryption__Enabled` and `Storage__Encryption__Key`,
+SEC-10); the storage then holds sealed bytes only.
+
+## Local disk (the default)
+
+Nothing to set. Back up the `blobs` volume with the database ([install.md](install.md), "Backups and upgrades").
+
+## Azure Blob storage
+
+1. Create a storage account and a container (Nabu creates the container if it may).
+2. Choose how Nabu signs in to it:
+   - **The server's Azure identity** (managed identity on an Azure VM or App Service, workload identity on AKS, or the
+     environment's credentials): no secret to keep. Give the identity the **Storage Blob Data Contributor** role on
+     the container, and set
+     ```bash
+     Storage__Provider=AzureBlob
+     Storage__AzureBlob__ServiceUri=https://youraccount.blob.core.windows.net
+     Storage__AzureBlob__ContainerName=nabu
+     ```
+   - **A connection string**, with the account key or a shared access signature. It is a secret: put it in
+     `deploy/web.env` or a Docker secret as `Storage__AzureBlob__ConnectionString`, never in `appsettings.json` (the CI
+     check refuses one that is committed).
+3. Start Nabu. The readiness check (`/health/ready`) writes, reads and deletes a small file to prove the store works.
+
+## Moving files to Azure, or back
+
+`storage migrate` copies every file from the store the server uses to the other one, byte for byte. Encrypted files
+stay sealed, as the same key opens them wherever they are. Each copy is read back and compared, and nothing is
+deleted from the old store.
+
+1. Add the Azure settings above, but leave `Storage__Provider` as it is, and restart.
+2. Copy while the server runs (it copies almost everything):
+   ```bash
+   docker compose exec web dotnet Nabu.Web.dll storage migrate --to AzureBlob
+   ```
+3. Stop the server, run the same command once more with `docker compose run --rm web storage migrate --to AzureBlob`
+   (it copies only what was added meanwhile), set `Storage__Provider=AzureBlob`, and start the server.
+4. Once you are satisfied, delete the old `blobs` volume.
+
+The command can be run as often as needed: a file the target already has is left alone. It ends with the number of
+files copied, already there, and failed; run it again to retry failures (the log names them). `--to LocalDisk` moves
+the files back.

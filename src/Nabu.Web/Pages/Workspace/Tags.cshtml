@@ -1,0 +1,59 @@
+@page
+@model Nabu.Web.Pages.Workspace.TagsModel
+@using System.Globalization
+@{
+    ViewData["Title"] = L["Tags"];
+}
+<div class="container py-4">
+    <h1 class="h3 mb-1">@L["Tags"]</h1>
+    <p class="text-body-secondary">@L["Editors add tags to guides in the editor; a new name makes a new tag. Rename a tag to change it on every guide, or delete it to take it off them all."]</p>
+    <partial name="_StatusMessage" />
+    @if (Model.Tags.Count == 0)
+    {
+        <p class="text-body-secondary border rounded p-4 text-center" id="no-tags">@L["No tags yet."]</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table align-middle" id="tag-table">
+                <caption class="visually-hidden">@L["Tags of this workspace"]</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">@L["Name"]</th>
+                        <th scope="col" class="text-end">@L["Guides"]</th>
+                        <th scope="col"><span class="visually-hidden">@L["Actions"]</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var tag in Model.Tags)
+                    {
+                        <tr data-tag-id="@tag.Id">
+                            <td>
+                                <form method="post" asp-page-handler="Rename" asp-route-id="@tag.Id" class="d-flex flex-wrap align-items-center gap-2">
+                                    <span class="badge rounded-pill tag-chip tag-colour-@(tag.Colour ?? "grey")" aria-hidden="true">@tag.Name</span>
+                                    <label class="visually-hidden" for="tag-@tag.Id">@L["Name of the tag {0}", tag.Name]</label>
+                                    <input type="text" class="form-control form-control-sm w-auto" id="tag-@tag.Id" name="name" value="@tag.Name" maxlength="@Nabu.Core.Library.Tag.NameMaxLength" required />
+                                    <label class="visually-hidden" for="tag-colour-@tag.Id">@L["Colour of the tag {0}", tag.Name]</label>
+                                    <select class="form-select form-select-sm w-auto" id="tag-colour-@tag.Id" name="colour">
+                                        @foreach (var colour in Nabu.Core.Library.Tag.Colours)
+                                        {
+                                            <option value="@colour" selected="@((tag.Colour ?? "grey") == colour)">@Model.ColourName(colour)</option>
+                                        }
+                                    </select>
+                                    <button type="submit" class="btn btn-sm btn-outline-primary">@L["Save"]</button>
+                                </form>
+                            </td>
+                            <td class="text-end">@tag.Guides.ToString("N0", CultureInfo.CurrentCulture)</td>
+                            <td class="text-end">
+                                <form method="post" asp-page-handler="Delete" asp-route-id="@tag.Id" class="d-inline"
+                                      data-confirm="@L["Delete the tag “{0}”? It comes off every guide that has it.", tag.Name]">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="@L["Delete the tag {0}", tag.Name]">@L["Delete"]</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

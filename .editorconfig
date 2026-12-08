@@ -1,0 +1,99 @@
+# NFR-15: consistent code style, enforced at build time (EnforceCodeStyleInBuild).
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{json,yml,yaml,csproj,props,targets,xml,html,cshtml,css,scss,js,ts,mjs}]
+indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false
+
+[*.cs]
+# Namespaces and usings
+csharp_style_namespace_declarations = file_scoped:warning
+dotnet_sort_system_directives_first = true
+dotnet_separate_import_directive_groups = false
+csharp_using_directive_placement = outside_namespace:warning
+
+# Language preferences
+csharp_style_var_for_built_in_types = true:suggestion
+csharp_style_var_when_type_is_apparent = true:suggestion
+csharp_style_var_elsewhere = true:suggestion
+csharp_prefer_braces = when_multiline:warning
+csharp_style_expression_bodied_methods = when_on_single_line:suggestion
+csharp_style_expression_bodied_properties = true:suggestion
+csharp_style_prefer_primary_constructors = true:suggestion
+dotnet_style_qualification_for_field = false:warning
+dotnet_style_qualification_for_property = false:warning
+dotnet_style_qualification_for_method = false:warning
+dotnet_style_qualification_for_event = false:warning
+dotnet_style_predefined_type_for_locals_parameters_members = true:warning
+dotnet_style_readonly_field = true:warning
+dotnet_style_require_accessibility_modifiers = for_non_interface_members:warning
+
+# Naming: private fields are _camelCase
+dotnet_naming_rule.private_fields_underscore.symbols = private_fields
+dotnet_naming_rule.private_fields_underscore.style = underscore_camel
+dotnet_naming_rule.private_fields_underscore.severity = warning
+dotnet_naming_symbols.private_fields.applicable_kinds = field
+dotnet_naming_symbols.private_fields.applicable_accessibilities = private
+dotnet_naming_symbols.private_fields.required_modifiers =
+dotnet_naming_style.underscore_camel.required_prefix = _
+dotnet_naming_style.underscore_camel.capitalization = camel_case
+dotnet_naming_rule.const_fields_pascal.symbols = const_fields
+dotnet_naming_rule.const_fields_pascal.style = pascal
+dotnet_naming_rule.const_fields_pascal.severity = warning
+dotnet_naming_symbols.const_fields.applicable_kinds = field
+dotnet_naming_symbols.const_fields.required_modifiers = const
+dotnet_naming_rule.static_readonly_pascal.symbols = static_readonly_fields
+dotnet_naming_rule.static_readonly_pascal.style = pascal
+dotnet_naming_rule.static_readonly_pascal.severity = warning
+dotnet_naming_symbols.static_readonly_fields.applicable_kinds = field
+dotnet_naming_symbols.static_readonly_fields.required_modifiers = static, readonly
+dotnet_naming_style.pascal.capitalization = pascal_case
+
+# Code-style rules surfaced as build diagnostics
+dotnet_diagnostic.IDE0005.severity = warning   # unnecessary using
+dotnet_diagnostic.IDE0161.severity = warning   # file-scoped namespace
+dotnet_diagnostic.IDE0011.severity = none      # braces (handled by csharp_prefer_braces)
+dotnet_diagnostic.IDE0290.severity = none      # primary constructors are a suggestion only
+dotnet_diagnostic.IDE0058.severity = none
+dotnet_diagnostic.IDE0022.severity = none
+
+# Analyzer tuning (CA). Rules switched off here are noisy for an ASP.NET Core app, not unsafe.
+dotnet_diagnostic.CA1848.severity = none       # LoggerMessage delegates for every log call
+dotnet_diagnostic.CA1873.severity = none       # expensive logging argument evaluation
+dotnet_diagnostic.CA2007.severity = none       # ConfigureAwait: no SynchronizationContext in ASP.NET Core
+dotnet_diagnostic.CA1515.severity = none       # app types may be public (tests reference them)
+dotnet_diagnostic.CA1812.severity = none       # types created by DI look unused
+dotnet_diagnostic.CA1716.severity = none       # identifiers matching keywords in other languages
+dotnet_diagnostic.CA1056.severity = none       # URI properties as strings (configuration binding)
+dotnet_diagnostic.CA1054.severity = none
+dotnet_diagnostic.CA1055.severity = none
+dotnet_diagnostic.CA1002.severity = none       # List<T> in EF navigation properties
+dotnet_diagnostic.CA2227.severity = none       # settable collections for configuration binding / EF
+dotnet_diagnostic.CA1819.severity = none       # byte[] properties (EF row versions)
+dotnet_diagnostic.CA1724.severity = none       # type names clashing with namespaces
+dotnet_diagnostic.CA1711.severity = none
+
+[tests/**.cs]
+dotnet_diagnostic.CA1707.severity = none       # underscores in test names
+dotnet_diagnostic.CA2000.severity = none
+dotnet_diagnostic.CA1062.severity = none
+dotnet_diagnostic.CA1063.severity = none
+dotnet_diagnostic.CA1816.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CA1849.severity = none
+dotnet_diagnostic.CA5394.severity = none
+
+[{**/Migrations/*.cs,**/AuditMigrations/*.cs}]
+generated_code = true
+dotnet_diagnostic.IDE0005.severity = none
+dotnet_diagnostic.CA1861.severity = none

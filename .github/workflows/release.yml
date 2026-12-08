@@ -1,0 +1,66 @@
+# OSS-06: a version tag creates the GitHub release, with notes generated from the Conventional Commits since the
+# previous release, and the browser extension packages and the Windows Server package (DEP-02) with its install
+# script attached. The Docker image is published by docker-publish.yml.
+# NFR-12 (ADR 0072): no release with a dependency that has an unchecked advisory; each release carries CycloneDX SBOMs
+# of the server, the extension and the libraries in wwwroot/lib.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: GitHub release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: The tag matches every version number in the code
+        run: python3 eng/changelog.py --check-version "${GITHUB_REF_NAME#v}"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/extension/package-lock.json
+      - name: Build the Chrome, Edge and Firefox packages (CAP-18, CAP-19), and list their SHA-256 (ADR 0048)
+        working-directory: src/extension
+        run: |
+          npm ci
+          npm run package
+          (cd dist && sha256sum *.zip | tee SHA256SUMS)
+      - name: The packages carry the release's version and are ready for the stores (OSS-08, docs/extension-stores.md)
+        run: python3 eng/stores.py check src/extension/dist --version "${GITHUB_REF_NAME#v}"
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Build the Windows Server package (DEP-02)
+        run: |
+          dotnet publish src/Nabu.Web -c Release -r win-x64 --self-contained false -p:PlaywrightPlatform=win -o "$RUNNER_TEMP/nabu-win-x64"
+          (cd "$RUNNER_TEMP/nabu-win-x64" && zip -qr "$RUNNER_TEMP/nabu-${GITHUB_REF_NAME#v}-win-x64.zip" .)
+          cp deploy/windows/Install-Nabu.ps1 deploy/windows/Invoke-NabuCommand.ps1 "$RUNNER_TEMP/"
+      - name: No dependency with an unchecked advisory (NFR-12)
+        run: python3 eng/dependencies.py check
+      - name: SBOMs of the server, the extension and the web libraries (NFR-12, CycloneDX)
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          mkdir -p "$RUNNER_TEMP/sbom"
+          dotnet tool restore
+          dotnet CycloneDX src/Nabu.Web/Nabu.Web.csproj --recursive --exclude-test-projects -F Json -sn Nabu -sv "$version" \
+            -o "$RUNNER_TEMP/sbom" -fn "nabu-$version-server.cdx.json"
+          (cd src/extension && npx --yes @cyclonedx/cyclonedx-npm@7.0.1 --omit dev --output-format JSON \
+            --output-file "$RUNNER_TEMP/sbom/nabu-$version-extension.cdx.json")
+          python3 eng/dependencies.py web-sbom "$RUNNER_TEMP/sbom/nabu-$version-web-libraries.cdx.json" --version "$version"
+      - name: Release notes from the commits since the previous release
+        run: python3 eng/changelog.py --version "${GITHUB_REF_NAME#v}" > "$RUNNER_TEMP/release-notes.md"
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME" --title "Nabu ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/release-notes.md"
+          src/extension/dist/*.zip src/extension/dist/SHA256SUMS "$RUNNER_TEMP/nabu-${GITHUB_REF_NAME#v}-win-x64.zip" "$RUNNER_TEMP/Install-Nabu.ps1" "$RUNNER_TEMP/Invoke-NabuCommand.ps1"
+          "$RUNNER_TEMP"/sbom/*.cdx.json

@@ -1,0 +1,133 @@
+@page
+@model Nabu.Web.Pages.Account.TokensModel
+@using Nabu.Infrastructure.Identity
+@{
+    ViewData["Title"] = L["Personal access tokens"].Value;
+}
+<div class="container py-4">
+    <h1 class="h3 mb-1">@L["Personal access tokens"]</h1>
+    <p class="text-body-secondary">@L["A token lets a script or another program use the Nabu API as you. It can do only what its scopes allow, and never more than you can. Keep it as safe as a password."] <a asp-page="/Developers/ApiReference" id="api-reference-link">@L["API reference"]</a></p>
+    <partial name="_StatusMessage" />
+
+    @if (Model.Created is { } created)
+    {
+        var secret = new Nabu.Web.Pages.NewSecretView(L["Your new token “{0}”", created.Name], created.Token, L["New token"]);
+        <partial name="_NewSecret" model="secret" />
+    }
+
+    <section class="card mb-4" aria-labelledby="create-token-heading">
+        <div class="card-body">
+            <h2 class="h5" id="create-token-heading">@L["Create a token"]</h2>
+            <form method="post" asp-page-handler="Create" id="create-token">
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+                <div class="mb-3">
+                    <label asp-for="Input.Name" class="form-label"></label>
+                    <input asp-for="Input.Name" class="form-control" maxlength="@ApiToken.NameMaxLength" autocomplete="off" aria-describedby="token-name-help" />
+                    <div class="form-text" id="token-name-help">@L["What it is for, so you can tell your tokens apart."]</div>
+                    <span asp-validation-for="Input.Name" class="text-danger small"></span>
+                </div>
+                <fieldset class="mb-3">
+                    <legend class="form-label fs-6 mb-1">@L["Scopes"]</legend>
+                    @foreach (var scope in ApiScopes.All)
+                    {
+                        var id = "token-scope-" + scope.Name.Replace(':', '-');
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="Input.Scopes" value="@scope.Name" id="@id" checked="@Model.Input.Scopes.Contains(scope.Name)" />
+                            <label class="form-check-label" for="@id"><code>@scope.Name</code> <span class="text-body-secondary">@scope.Describe(L)</span></label>
+                        </div>
+                    }
+                </fieldset>
+                <div class="row g-3 mb-3">
+                    <div class="col-sm-6">
+                        <label asp-for="Input.Days" class="form-label"></label>
+                        <select asp-for="Input.Days" class="form-select">
+                            @foreach (var days in ApiTokenService.Lifetimes)
+                            {
+                                <option value="@days">@(days == 365 ? L["1 year"] : L["{0} days", days])</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-sm-6">
+                        <label asp-for="Input.WorkspaceId" class="form-label"></label>
+                        <select asp-for="Input.WorkspaceId" class="form-select" aria-describedby="token-workspace-help">
+                            <option value="">@L["All your workspaces"]</option>
+                            @foreach (var workspace in Model.Workspaces)
+                            {
+                                <option value="@workspace.WorkspaceId">@workspace.WorkspaceName</option>
+                            }
+                        </select>
+                        <div class="form-text" id="token-workspace-help">@L["A token limited to one workspace cannot reach your others."]</div>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary"><i class="bi bi-key me-1" aria-hidden="true"></i>@L["Create token"]</button>
+            </form>
+        </div>
+    </section>
+
+    <section aria-labelledby="tokens-heading">
+        <h2 class="h5" id="tokens-heading">@L["Your tokens"]</h2>
+        <p class="text-body-secondary small">@L["{0} of at most {1} tokens are working.", Model.Working, ApiTokenService.MaxActivePersonalTokens]</p>
+        @if (Model.Tokens.Count == 0)
+        {
+            <p class="text-body-secondary border rounded p-4 text-center" id="no-tokens">@L["You have no tokens yet."]</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table align-middle" id="token-list">
+                    <thead>
+                        <tr>
+                            <th scope="col">@L["Name"]</th>
+                            <th scope="col">@L["Token"]</th>
+                            <th scope="col">@L["Scopes"]</th>
+                            <th scope="col">@L["Workspace"]</th>
+                            <th scope="col">@L["Created"]</th>
+                            <th scope="col">@L["Expires"]</th>
+                            <th scope="col">@L["Last used"]</th>
+                            <th scope="col"><span class="visually-hidden">@L["Actions"]</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var token in Model.Tokens)
+                        {
+                            <tr data-token-id="@token.Id">
+                                <td>@token.Name</td>
+                                <td><code>@token.Prefix…</code></td>
+                                <td>
+                                    @foreach (var scope in token.Scopes)
+                                    {
+                                        <span class="badge text-bg-secondary me-1">@scope</span>
+                                    }
+                                </td>
+                                <td>@(token.WorkspaceName ?? L["All your workspaces"].Value)</td>
+                                <td>@Dates.Medium(User.ToUserTime(token.CreatedUtc))</td>
+                                <td>@(token.ExpiresUtc is { } expires ? Dates.Medium(User.ToUserTime(expires)) : L["Never"].Value)</td>
+                                <td>@(token.LastUsedUtc is { } used ? Dates.MediumWithTime(User.ToUserTime(used)) : L["Never"].Value)</td>
+                                <td class="text-end">
+                                    @switch (token.State)
+                                    {
+                                        case ApiTokenState.Active:
+                                            <form method="post" asp-page-handler="Revoke" asp-route-id="@token.Id"
+                                                  data-confirm="@L["Revoke the token “{0}”? Whatever uses it can no longer reach the API.", token.Name]">
+                                                <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="@L["Revoke the token {0}", token.Name]">@L["Revoke"]</button>
+                                            </form>
+                                            break;
+                                        case ApiTokenState.Expired:
+                                            <span class="badge bg-body-tertiary text-body border">@L["Expired"]</span>
+                                            break;
+                                        default:
+                                            <span class="badge bg-body-tertiary text-body border">@L["Revoked"]</span>
+                                            break;
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+</div>
+@section Scripts {
+    <script src="~/js/pages/secret.js" asp-append-version="true"></script>
+}

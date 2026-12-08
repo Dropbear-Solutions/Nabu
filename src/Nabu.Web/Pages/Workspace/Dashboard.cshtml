@@ -1,0 +1,135 @@
+@page
+@using System.Globalization
+@using Nabu.Core.Guides
+@using Nabu.Core.Workspaces
+@model Nabu.Web.Pages.Workspace.DashboardModel
+@{
+    ViewData["Title"] = L["Dashboard"];
+    var d = Model.Dashboard;
+    string Count(int value) => value.ToString("N0", CultureInfo.CurrentCulture);
+    int Of(IReadOnlyDictionary<GuideStatus, int> counts, GuideStatus status) => counts.TryGetValue(status, out var n) ? n : 0;
+    int Role(WorkspaceRole role) => d.MembersByRole.TryGetValue(role, out var n) ? n : 0;
+
+    // Sizes in the culture's numbers.
+    string Size(long bytes) => FileSizes.Format(bytes, L);
+}
+@* ADM-01 (ADR 0044): the workspace at a glance, for its Owners and Admins. *@
+<div class="container py-4">
+    <h1 class="h3 mb-4">@L["Dashboard of {0}", Model.Session.Current.WorkspaceName]</h1>
+
+    <div class="row g-3 mb-4" id="dashboard-figures">
+        <div class="col-sm-6 col-lg-3">
+            <section class="card h-100" aria-labelledby="figure-members">
+                <div class="card-body">
+                    <h2 class="h6 text-body-secondary" id="figure-members">@L["Members"]</h2>
+                    <p class="display-6 mb-1" data-figure="members">@Count(d.Members)</p>
+                    <dl class="dashboard-breakdown small mb-0" data-breakdown="members">
+                        <dt>@L["Owners and admins"]</dt><dd>@Count(Role(WorkspaceRole.Owner) + Role(WorkspaceRole.Admin))</dd>
+                        <dt>@L["Editors"]</dt><dd>@Count(Role(WorkspaceRole.Editor))</dd>
+                        <dt>@L["Viewers"]</dt><dd>@Count(Role(WorkspaceRole.Viewer))</dd>
+                        <dt>@L["Guests"]</dt><dd>@Count(Role(WorkspaceRole.Guest))</dd>
+                    </dl>
+                </div>
+                <div class="card-footer small bg-transparent">
+                    <a asp-page="/Workspace/Members">@L["Invitations waiting: {0}. Deactivated: {1}.", Count(d.PendingInvitations), Count(d.Deactivated)]</a>
+                </div>
+            </section>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <section class="card h-100" aria-labelledby="figure-guides">
+                <div class="card-body">
+                    <h2 class="h6 text-body-secondary" id="figure-guides">@L["Guides"]</h2>
+                    <p class="display-6 mb-1" data-figure="guides">@Count(d.Guides)</p>
+                    <dl class="dashboard-breakdown small mb-0" data-breakdown="guides">
+                        <dt>@L.Status(GuideStatus.Published)</dt><dd>@Count(Of(d.GuidesByStatus, GuideStatus.Published))</dd>
+                        <dt>@L.Status(GuideStatus.InReview)</dt><dd>@Count(Of(d.GuidesByStatus, GuideStatus.InReview))</dd>
+                        <dt>@L.Status(GuideStatus.Draft)</dt><dd>@Count(Of(d.GuidesByStatus, GuideStatus.Draft))</dd>
+                        <dt>@L.Status(GuideStatus.Archived)</dt><dd>@Count(Of(d.GuidesByStatus, GuideStatus.Archived))</dd>
+                    </dl>
+                </div>
+                <div class="card-footer small bg-transparent">
+                    <a asp-page="/Trash">@L["In the trash: {0}", Count(d.GuidesInTrash)]</a>
+                </div>
+            </section>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <section class="card h-100" aria-labelledby="figure-storage">
+                <div class="card-body">
+                    <h2 class="h6 text-body-secondary" id="figure-storage">@L["Space used by screenshots"]</h2>
+                    <p class="display-6 mb-1" data-figure="storage">@Size(d.ScreenshotBytes)</p>
+                    <dl class="dashboard-breakdown small mb-2" data-breakdown="storage">
+                        <dt>@L["Screenshots"]</dt><dd>@Count(d.Screenshots)</dd>
+                        <dt>@L["Steps"]</dt><dd>@Count(d.Steps)</dd>
+                    </dl>
+                    <p class="small mb-0 text-body-secondary">@L["A screenshot shown in several steps is stored once."]</p>
+                </div>
+            </section>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <section class="card h-100" aria-labelledby="figure-activity">
+                <div class="card-body">
+                    <h2 class="h6 text-body-secondary" id="figure-activity">@L["Guides made in the last 30 days"]</h2>
+                    <p class="display-6 mb-1" data-figure="created">@Count(d.GuidesCreatedLast30Days)</p>
+                    <dl class="dashboard-breakdown small mb-0" data-breakdown="activity">
+                        <dt>@L["Recordings"]</dt><dd>@Count(d.RecordingsLast30Days)</dd>
+                        <dt>@L["Open comment threads"]</dt><dd>@Count(d.OpenCommentThreads)</dd>
+                    </dl>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <section class="col-lg-5" aria-labelledby="top-owners-heading">
+            <h2 class="h5" id="top-owners-heading">@L["Who owns the most guides"]</h2>
+            @if (d.TopOwners.Count == 0)
+            {
+                <p class="text-body-secondary">@L["Nobody has made a guide yet."]</p>
+            }
+            else
+            {
+                <table class="table table-sm" id="top-owners">
+                    <thead><tr><th scope="col">@L["Name"]</th><th scope="col" class="text-end">@L["Guides"]</th></tr></thead>
+                    <tbody>
+                        @foreach (var owner in d.TopOwners)
+                        {
+                            <tr><td translate="no">@owner.DisplayName</td><td class="text-end">@Count(owner.Guides)</td></tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </section>
+        <section class="col-lg-7" aria-labelledby="recent-heading">
+            <div class="d-flex align-items-center gap-2">
+                <h2 class="h5 me-auto" id="recent-heading">@L["Latest activity"]</h2>
+                <a class="small" asp-page="/Workspace/Audit">@L["Open the audit log"]</a>
+            </div>
+            @if (Model.Recent.Count == 0)
+            {
+                <p class="text-body-secondary">@L["Nothing was recorded yet."]</p>
+            }
+            else
+            {
+                <ul class="list-group list-group-flush" id="recent-activity">
+                    @foreach (var entry in Model.Recent)
+                    {
+                        <li class="list-group-item px-0 d-flex flex-wrap gap-2" data-action="@entry.Action">
+                            <span class="flex-grow-1">
+                                @entry.Description
+                                @if (entry.TargetName is { } target)
+                                {
+                                    <span class="text-body-secondary">·</span> <span translate="no">@target</span>
+                                }
+                                @if (entry.ActorName is { } actor)
+                                {
+                                    <span class="d-block small text-body-secondary" translate="no">@actor</span>
+                                }
+                            </span>
+                            <time class="small text-body-secondary text-nowrap" datetime="@DateTime.SpecifyKind(entry.OccurredUtc, DateTimeKind.Utc).ToString("O", CultureInfo.InvariantCulture)">@Dates.MediumWithTime(User.ToUserTime(entry.OccurredUtc))</time>
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+    </div>
+</div>

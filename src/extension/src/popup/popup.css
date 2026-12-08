@@ -1,0 +1,6 @@
+@import 'bootstrap/dist/css/bootstrap.min.css';
+
+.nabu-popup {
+  width: 320px;
+  min-height: 120px;
+}

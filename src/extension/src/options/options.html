@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title data-i18n="optionsTitle">Nabu settings</title>
+  <link rel="stylesheet" href="./options.css">
+  <script type="module" src="../shared/theme.ts"></script>
+</head>
+<body>
+  <main class="container py-4" style="max-width: 720px">
+    <h1 class="h3 d-flex align-items-center gap-2 mb-4">
+      <img src="/icons/icon-48.png" width="32" height="32" alt="">
+      <span data-i18n="optionsTitle">Nabu settings</span>
+    </h1>
+
+    <div id="message" class="alert d-none" role="alert"></div>
+
+    <section class="card mb-4" aria-labelledby="server-heading">
+      <div class="card-body">
+        <h2 class="h5" id="server-heading" data-i18n="serverHeading">Server</h2>
+        <p class="text-body-secondary small" id="server-help"><span data-i18n="serverHelp">The address of your organisation's Nabu server, for example</span> <code>https://nabu.example.com</code></p>
+        <p class="small d-none" id="managed-server"><span class="badge text-bg-secondary me-1" data-i18n="managedBadge">Set by your organisation</span> <span data-i18n="managedServerNote">Your organisation chose the server this extension uses.</span></p>
+        <ul id="servers" class="list-group mb-3"></ul>
+        <form id="add-server" class="d-flex gap-2" novalidate>
+          <label for="server-url" class="visually-hidden" data-i18n="serverAddressLabel">Server address</label>
+          <input id="server-url" class="form-control" type="url" placeholder="https://nabu.example.com" autocomplete="url" required>
+          <button type="submit" class="btn btn-primary text-nowrap" data-i18n="addServer">Add server</button>
+        </form>
+        <button type="button" id="connect-managed" class="btn btn-primary d-none"></button>
+      </div>
+    </section>
+
+    <section id="account-section" class="card mb-4 d-none" aria-labelledby="account-heading">
+      <div class="card-body">
+        <h2 class="h5" id="account-heading" data-i18n="accountHeading">Account</h2>
+        <div id="signed-out">
+          <p class="small" data-i18n="signInHelp">Sign in on your server's own sign-in page. The extension never sees or stores your password.</p>
+          <button type="button" id="sign-in" class="btn btn-primary" data-i18n="signIn">Sign in</button>
+        </div>
+        <div id="signed-in" class="d-none">
+          <p class="mb-2"><span data-i18n="signedInAs">Signed in as</span> <strong id="user-name"></strong> <span class="text-body-secondary" id="user-email"></span></p>
+          <div class="mb-3" style="max-width: 360px">
+            <label for="workspace" class="form-label" data-i18n="workspaceLabel">Record into workspace</label>
+            <select id="workspace" class="form-select"></select>
+          </div>
+          <button type="button" id="sign-out" class="btn btn-outline-secondary btn-sm" data-i18n="signOut">Sign out</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="privacy-section" class="card mb-4" aria-labelledby="privacy-heading">
+      <div class="card-body">
+        <h2 class="h5" id="privacy-heading" data-i18n="privacyHeading">Privacy</h2>
+        <form id="privacy-form" novalidate>
+          <div class="form-check form-switch mb-1">
+            <input class="form-check-input" type="checkbox" role="switch" id="strict-mode" aria-describedby="strict-help strict-required">
+            <label class="form-check-label fw-semibold" for="strict-mode" data-i18n="strictLabel">Always record in strict mode</label>
+          </div>
+          <div class="form-text" id="strict-help" data-i18n="strictHelp">In strict mode, Nabu blurs sensitive data it finds in the page, such as email addresses, phone numbers and card numbers, on this computer before anything is uploaded, and masks it in the text of steps.</div>
+          <div class="form-text fw-semibold mb-3" id="strict-required"></div>
+
+          <div class="mb-3">
+            <label for="blocked-sites" class="form-label" data-i18n="blockedSitesLabel">Sites never recorded</label>
+            <textarea id="blocked-sites" class="form-control font-monospace" rows="3" spellcheck="false" autocomplete="off" aria-describedby="blocked-help blocked-also"></textarea>
+            <div class="form-text" id="blocked-help" data-i18n="blockedSitesHelp">One a line, such as bank.example, or *.bank.example for it and every site under it. Nabu never records, follows or takes a screenshot of these sites.</div>
+            <div class="form-text" id="blocked-also"></div>
+          </div>
+
+          <div class="mb-3">
+            <label for="allowed-sites" class="form-label" data-i18n="allowedSitesLabel">Only record on these sites</label>
+            <textarea id="allowed-sites" class="form-control font-monospace" rows="3" spellcheck="false" autocomplete="off" aria-describedby="allowed-help allowed-also"></textarea>
+            <div class="form-text" id="allowed-help" data-i18n="allowedSitesHelp">Leave this empty to record on any site. With sites here, Nabu records only on them.</div>
+            <div class="form-text" id="allowed-also"></div>
+          </div>
+
+          <button type="submit" class="btn btn-primary" data-i18n="save">Save</button>
+        </form>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="admin-heading">
+      <div class="card-body">
+        <h2 class="h5" id="admin-heading" data-i18n="adminHeading">For your administrator</h2>
+        <p class="small mb-2" data-i18n="adminHelp">Sign-in only works once the server accepts this extension's redirect address. Your administrator adds it to the server's settings:</p>
+        <pre class="bg-body-tertiary p-2 rounded small mb-2"><code id="redirect-setting"></code></pre>
+        <button type="button" id="copy" class="btn btn-outline-secondary btn-sm" data-i18n="copy">Copy</button>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="./options.ts"></script>
+</body>
+</html>

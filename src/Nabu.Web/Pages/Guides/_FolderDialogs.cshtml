@@ -1,0 +1,105 @@
+@model IndexModel
+@using Nabu.Core.Permissions
+@* LIB-03: the dialogs of the folder commands; folder-tree.js opens them and calls the folder API. *@
+<div class="modal fade" id="folder-name-dialog" tabindex="-1" aria-labelledby="folder-name-title" aria-hidden="true">
+    <div class="modal-dialog">
+        <form class="modal-content" id="folder-name-form" novalidate>
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="folder-name-title" data-create-title="@L["New folder"]" data-rename-title="@L["Rename folder"]"></h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Close"]"></button>
+            </div>
+            <div class="modal-body">
+                <label for="folder-name" class="form-label">@L["Name"]</label>
+                <input type="text" class="form-control" id="folder-name" maxlength="@Folder.NameMaxLength" required autocomplete="off" aria-describedby="folder-name-error" />
+                <div class="invalid-feedback" id="folder-name-error"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@L["Cancel"]</button>
+                <button type="submit" class="btn btn-primary" data-create-label="@L["Create"]" data-rename-label="@L["Rename"]"></button>
+            </div>
+        </form>
+    </div>
+</div>
+@* COL-04 (ADR 0058): how many approvals a change to a guide in the folder needs before its readers get it. *@
+<div class="modal fade" id="folder-approvals-dialog" tabindex="-1" aria-labelledby="folder-approvals-title" aria-hidden="true">
+    <div class="modal-dialog">
+        <form class="modal-content" id="folder-approvals-form" novalidate>
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="folder-approvals-title">@L["Approvals"]</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Close"]"></button>
+            </div>
+            <div class="modal-body">
+                <label for="folder-approvals" class="form-label">@L["Before readers get a change to a guide in this folder"]</label>
+                <select class="form-select" id="folder-approvals" aria-describedby="folder-approvals-help folder-approvals-error">
+                    <option value="0">@L["No approval needed"]</option>
+                    <option value="1">@L["1 approval"]</option>
+                    @for (var n = 2; n <= 5; n++)
+                    {
+                        <option value="@n">@L["{0} approvals", n]</option>
+                    }
+                </select>
+                <div class="invalid-feedback" id="folder-approvals-error"></div>
+                <div class="form-text" id="folder-approvals-help">@L["People who can edit a guide send it for review; readers keep the version approved last until enough people who can edit it approve a new one. This applies to the folders inside too; a folder above may require more. Guides readers can see now stay as they are."]</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@L["Cancel"]</button>
+                <button type="submit" class="btn btn-primary">@L["Save"]</button>
+            </div>
+        </form>
+    </div>
+</div>
+<div class="modal fade" id="folder-move-dialog" tabindex="-1" aria-labelledby="folder-move-title" aria-hidden="true">
+    <div class="modal-dialog">
+        <form class="modal-content" id="folder-move-form" novalidate>
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="folder-move-title">@L["Move folder"]</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Close"]"></button>
+            </div>
+            <div class="modal-body">
+                <label for="folder-move-target" class="form-label">@L["Move into"]</label>
+                <select class="form-select" id="folder-move-target" aria-describedby="folder-move-error">
+                    @if (Model.CanCreate)
+                    {
+                        <option value="">@L["The top level"]</option>
+                    }
+                    @foreach (var target in Model.MoveTargets())
+                    {
+                        <option value="@target.Id" selected="@(Model.CurrentFolder?.ParentId == target.Id)">@Model.FolderPath(target)</option>
+                    }
+                </select>
+                <div class="invalid-feedback" id="folder-move-error"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@L["Cancel"]</button>
+                <button type="submit" class="btn btn-primary">@L["Move"]</button>
+            </div>
+        </form>
+    </div>
+</div>
+@* USR-05 and USR-06: who can open the open folder and everything in it (folder-share.js and access-editor.js). *@
+@if (Model.CurrentFolder is { Kind: FolderKind.Shared, CanManage: true } shared)
+{
+    <div class="modal fade" id="folder-share-dialog" tabindex="-1" aria-labelledby="folder-share-title" aria-hidden="true" data-folder-id="@shared.Id">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5 text-truncate" id="folder-share-title">@L["Share “{0}”", shared.Name]</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Close"]"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-danger" id="folder-share-error" role="alert" hidden></div>
+                    <p class="small text-body-secondary">
+                        @(shared.IsRestricted
+                            ? L["Access given here reaches every guide and folder in this folder. This folder is Restricted, so access given on the folders above it does not reach it."]
+                            : L["Access given here reaches every guide and folder in this folder, down to the next Restricted folder."])
+                    </p>
+                    <partial name="/Pages/Shared/_AccessEditor.cshtml" model="@("folder-share")" />
+                </div>
+                <div class="modal-footer">
+                    <span class="small text-success me-auto" id="folder-share-status" role="status" aria-live="polite"></span>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@L["Done"]</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}

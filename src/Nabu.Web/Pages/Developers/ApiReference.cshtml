@@ -1,0 +1,21 @@
+@page "/developers/api"
+@model Nabu.Web.Pages.Developers.ApiReferenceModel
+@{
+    ViewData["Title"] = L["API reference"].Value;
+}
+@section Styles {
+    <link rel="stylesheet" href="~/lib/swagger-ui/swagger-ui.css" asp-append-version="true" />
+}
+<div class="container py-4 api-reference">
+    <h1 class="h3">@L["API reference"]</h1>
+    <p class="text-body-secondary">
+        @L["Every call of Nabu's API, from the server's own OpenAPI document. Calls need a personal access token (in the menu under your name) or a workspace API key, sent as a bearer token, and name the workspace in the X-Nabu-Workspace header when the token reaches more than one."]
+        <a href="/openapi/v1.json">@L["The OpenAPI document"]</a>
+    </p>
+    <noscript><p>@L["The reference needs JavaScript. The OpenAPI document above has everything in it."]</p></noscript>
+    <div id="swagger-ui" class="api-reference-panel border rounded" data-bs-theme="light" data-document="/openapi/v1.json"></div>
+</div>
+@section Scripts {
+    <script src="~/lib/swagger-ui/swagger-ui-bundle.js" asp-append-version="true"></script>
+    <script src="~/js/pages/api-reference.js" asp-append-version="true"></script>
+}

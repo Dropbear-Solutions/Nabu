@@ -1,0 +1,17 @@
+@* SEC-16: posts to Nabu, which redirects to Microsoft. Hidden until Authentication:Microsoft is configured. *@
+@model string?
+@inject Microsoft.Extensions.Options.IOptions<Nabu.Infrastructure.Configuration.MicrosoftAuthenticationOptions> MicrosoftOptions
+@if (MicrosoftSignIn.IsConfigured(MicrosoftOptions.Value))
+{
+    <form method="post" asp-page="/Account/ExternalLogin" id="microsoft-sign-in">
+        <input type="hidden" name="returnUrl" value="@Model" />
+        @if (ViewData["Reauthenticate"] is true)
+        {
+            <input type="hidden" name="reauthenticate" value="true" />
+        }
+        <button type="submit" class="btn btn-outline-secondary w-100 d-flex align-items-center justify-content-center gap-2">
+            <img src="~/images/microsoft-logo.svg" alt="" width="20" height="20" />
+            @L["Sign in with Microsoft"]
+        </button>
+    </form>
+}

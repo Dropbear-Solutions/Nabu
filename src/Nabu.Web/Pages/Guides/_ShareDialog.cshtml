@@ -1,0 +1,132 @@
+@model Nabu.Infrastructure.Guides.GuideAccess
+@inject Nabu.Infrastructure.Workspaces.WorkspaceService Workspaces
+@*
+    SHR-01, SHR-02, USR-05 and USR-06: the share dialog, for people who can manage the guide: people and teams with
+    their access (access-editor.js, /api/v1/guides/{id}/access) and the share link (share-dialog.js, /link). Include it
+    once per page, with access-editor.js and share-dialog.js and a button with data-bs-target="#share-dialog".
+    COL-05: the guide's owner and workspace owners and admins can also give the guide to someone else (guide-owner.js,
+    /owner), from the owner's row.
+*@
+@{
+    var canTransfer = Model.Guide.OwnerId == Model.UserId || Model.Role >= WorkspaceRole.Admin;
+
+    // ADM-03 (ADR 0044): a workspace can turn links for anyone off.
+    var allowPublicLinks = (await Workspaces.FindWorkspaceAsync(Model.Guide.WorkspaceId, Context.RequestAborted))?.AllowPublicLinks != false;
+}
+<div class="modal fade" id="share-dialog" tabindex="-1" aria-labelledby="share-dialog-title" aria-hidden="true" data-guide-id="@Model.Guide.Id" data-guide-title="@Model.Guide.Title" data-can-transfer="@(canTransfer ? "true" : "false")">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5 text-truncate" id="share-dialog-title">@L["Share “{0}”", Model.Guide.Title]</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Close"]"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-danger" id="share-error" role="alert" hidden></div>
+
+                <partial name="/Pages/Shared/_AccessEditor.cshtml" model="@("share")" />
+
+                @if (canTransfer)
+                {
+                    @* COL-05 (ADR 0041): opened by "Transfer ownership" on the owner's row. *@
+                    <section class="mb-4 border rounded p-3" id="share-owner-panel" aria-labelledby="share-owner-title" hidden>
+                        <h3 class="h6" id="share-owner-title"><i class="bi bi-person-check me-1" aria-hidden="true"></i>@L["Transfer ownership"]</h3>
+                        <p class="small text-body-secondary">@L["The new owner manages the guide. If it is in the current owner's personal space, it moves to the new owner's. The current owner can still edit it, unless they are a workspace owner or admin (who can do everything anyway)."]</p>
+                        <form id="share-owner-form" autocomplete="off" novalidate>
+                            <label for="share-owner-search" class="form-label small mb-1">@L["New owner"]</label>
+                            <input id="share-owner-search" class="form-control mb-2" type="search" placeholder="@L["Search by name or email"]" />
+                            <div id="share-owner-people" class="mb-2" role="radiogroup" aria-label="@L["People who can own this guide"]"></div>
+                            <div class="d-flex flex-wrap gap-2">
+                                <button type="submit" class="btn btn-sm btn-primary" id="share-owner-submit" disabled>@L["Transfer"]</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" id="share-owner-cancel">@L["Cancel"]</button>
+                            </div>
+                        </form>
+                    </section>
+                }
+
+                <section aria-labelledby="share-link-title">
+                    <h3 class="h6" id="share-link-title"><i class="bi bi-link-45deg me-1" aria-hidden="true"></i>@L["Link"]</h3>
+                    <div class="row g-2 align-items-end mb-2">
+                        <div class="col-sm">
+                            <label for="share-link-access" class="form-label small mb-1">@L["Who can open the link"]</label>
+                            <select id="share-link-access" class="form-select">
+                                <option value="Workspace">@L["Members of this workspace (they sign in)"]</option>
+                                @if (allowPublicLinks)
+                                {
+                                    <option value="Anyone">@L["Anyone with the link (no sign-in)"]</option>
+                                }
+                            </select>
+                            @if (!allowPublicLinks)
+                            {
+                                <div class="form-text" id="share-link-policy">@L["This workspace does not allow links that anyone can open."]</div>
+                            }
+                        </div>
+                        <div class="col-sm-auto" id="share-link-create-group">
+                            <button type="button" class="btn btn-outline-primary w-100" id="share-link-create"><i class="bi bi-link-45deg me-1" aria-hidden="true"></i>@L["Create link"]</button>
+                        </div>
+                    </div>
+                    <p class="form-text mt-0" id="share-link-help"></p>
+                    <div id="share-link-active" hidden>
+                        <div class="input-group mb-2" id="share-link-url-group">
+                            <input type="text" class="form-control font-monospace small" id="share-link-url" readonly aria-label="@L["Share link"]" />
+                            <button type="button" class="btn btn-outline-secondary" id="share-link-copy"><i class="bi bi-clipboard me-1" aria-hidden="true"></i>@L["Copy"]</button>
+                        </div>
+                        <p class="small text-warning-emphasis" id="share-link-unreadable" hidden>
+                            @L["This link can no longer be shown (the server's keys changed). It still works for people who have it: revoke it and create a new one."]
+                        </p>
+                        @* SHR-04 and SHR-05 (ADR 0060): a password visitors must give, and a day after which the link stops working. *@
+                        <div class="row g-3 mb-2" id="share-link-protection">
+                            <div class="col-md-6">
+                                <form id="share-link-password-form" autocomplete="off" novalidate>
+                                    <label for="share-link-password" class="form-label small mb-1">@L["Password"]</label>
+                                    <div class="input-group input-group-sm">
+                                        <input type="password" class="form-control" id="share-link-password" autocomplete="new-password"
+                                               minlength="@Nabu.Core.Guides.ShareLink.PasswordMinLength" maxlength="@Nabu.Core.Guides.ShareLink.PasswordMaxLength"
+                                               aria-describedby="share-link-password-state" />
+                                        <button type="submit" class="btn btn-outline-secondary" id="share-link-password-save">@L["Set password"]</button>
+                                    </div>
+                                </form>
+                                <div class="form-text" id="share-link-password-state"></div>
+                                <button type="button" class="btn btn-link btn-sm p-0" id="share-link-password-remove" hidden>@L["Remove the password"]</button>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="share-link-expires" class="form-label small mb-1">@L["Works until"]</label>
+                                <div class="input-group input-group-sm">
+                                    <input type="date" class="form-control" id="share-link-expires" aria-describedby="share-link-expiry-state" />
+                                    <button type="button" class="btn btn-outline-secondary" id="share-link-expiry-remove">@L["No end"]</button>
+                                </div>
+                                <div class="form-text" id="share-link-expiry-state"></div>
+                            </div>
+                        </div>
+                        @* SHR-06 (ADR 0060): the code other sites paste to show the guide, for a link anyone can open without a password. *@
+                        <div class="mb-2" id="share-link-embed" hidden>
+                            <label for="share-link-embed-code" class="form-label small mb-1">@L["Code to show the guide in another site"]</label>
+                            <div class="input-group input-group-sm">
+                                <input type="text" class="form-control font-monospace" id="share-link-embed-code" readonly aria-describedby="share-link-embed-help" />
+                                <button type="button" class="btn btn-outline-secondary" id="share-link-embed-copy"><i class="bi bi-clipboard me-1" aria-hidden="true"></i>@L["Copy code"]</button>
+                            </div>
+                            <div class="form-text" id="share-link-embed-help"></div>
+                        </div>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <span class="small text-body-secondary flex-grow-1" id="share-link-meta"></span>
+                            <button type="button" class="btn btn-sm btn-outline-danger" id="share-link-revoke"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>@L["Revoke link"]</button>
+                        </div>
+                        <div class="alert alert-warning mt-2 mb-0" id="share-link-confirm" hidden>
+                            <p class="mb-2">@L["Revoke this link? Everyone using it loses access at once, and a new link will have a different address."]</p>
+                            <button type="button" class="btn btn-sm btn-danger" id="share-link-revoke-confirm">@L["Revoke"]</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="share-link-revoke-cancel">@L["Cancel"]</button>
+                        </div>
+                    </div>
+                </section>
+            </div>
+            <div class="modal-footer">
+                <span class="small text-success me-auto" id="share-status" role="status" aria-live="polite"></span>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@L["Done"]</button>
+            </div>
+        </div>
+    </div>
+</div>
+@if (canTransfer)
+{
+    @* Deferred: it runs after the page's own scripts (jQuery, access-editor.js), wherever the dialog is included. *@
+    <script src="~/js/pages/guide-owner.js" asp-append-version="true" defer></script>
+}

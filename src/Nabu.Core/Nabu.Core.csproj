@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Domain entities, interfaces and pure logic. No infrastructure dependencies. -->
+  <PropertyGroup>
+    <RootNamespace>Nabu.Core</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Nabu.UnitTests" />
+  </ItemGroup>
+</Project>

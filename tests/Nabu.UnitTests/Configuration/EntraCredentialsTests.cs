@@ -1,0 +1,285 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using Microsoft.IdentityModel.Tokens;
+using Nabu.Infrastructure.Configuration;
+using Nabu.Infrastructure.Email;
+using Nabu.Web.Accounts;
+
+namespace Nabu.UnitTests.Configuration;
+
+/// <summary>SEC-19 and ADM-11 (ADR 0039): certificate credentials for the Entra app registration, and how soon they expire.</summary>
+public sealed class EntraCredentialsTests : IDisposable
+{
+    private const string ClientId = "11111111-2222-3333-4444-555555555555";
+    private const string Password = "pfx-pa55word";
+
+    private static readonly DateTimeOffset Now = new(2026, 12, 7, 9, 30, 0, TimeSpan.Zero);
+
+    private readonly string _folder = Directory.CreateTempSubdirectory("nabu-entra-").FullName;
+
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    [Fact]
+    public void A_pfx_file_loads_with_its_private_key()
+    {
+        using var original = Rsa(Now.AddDays(-1), Now.AddYears(1));
+        var path = WritePfx(original, Password);
+
+        using var loaded = EntraCredentials.Load(new EntraCertificateOptions { Path = path, Password = Password });
+
+        loaded.Thumbprint.Should().Be(original.Thumbprint);
+        loaded.HasPrivateKey.Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_wrong_password_names_the_setting_and_never_the_password()
+    {
+        using var original = Rsa(Now.AddDays(-1), Now.AddYears(1));
+        var path = WritePfx(original, Password);
+
+        var load = () => EntraCredentials.Load(new EntraCertificateOptions { Path = path, Password = "not-the-password" });
+
+        load.Should().Throw<EntraCertificateException>()
+            .Which.Message.Should().Contain("Authentication:Microsoft:Certificate:Password").And.NotContain("not-the-password");
+    }
+
+    [Fact]
+    public void Unusable_certificates_are_explained()
+    {
+        Problem(new EntraCertificateOptions { Path = Path.Combine(_folder, "missing.pfx") }).Should().Contain("there is no such file");
+        Problem(new EntraCertificateOptions { Path = "a.pfx", Thumbprint = "AB" }).Should().Contain("not both");
+        Problem(new EntraCertificateOptions { Thumbprint = "AB", StoreLocation = "Desk" }).Should().Contain("CurrentUser or LocalMachine");
+
+        using var original = Rsa(Now.AddDays(-1), Now.AddYears(1));
+        var publicOnly = Path.Combine(_folder, "public.pfx");
+        using (var certificate = X509CertificateLoader.LoadCertificate(original.RawData))
+        {
+            File.WriteAllBytes(publicOnly, certificate.Export(X509ContentType.Pfx));
+        }
+
+        Problem(new EntraCertificateOptions { Path = publicOnly }).Should().Contain("no private key");
+
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var elliptic = new CertificateRequest("CN=Nabu EC test", key, HashAlgorithmName.SHA256).CreateSelfSigned(Now.AddDays(-1), Now.AddYears(1));
+        Problem(new EntraCertificateOptions { Path = WritePfx(elliptic, string.Empty) }).Should().Contain("RSA");
+    }
+
+    [Theory]
+    [InlineData("AB CD:ef 01", "ABCDEF01")]
+    [InlineData("‎ab12", "AB12")]
+    [InlineData(null, "")]
+    public void Thumbprints_copied_from_windows_are_normalised(string? copied, string expected) =>
+        EntraCredentials.NormalizeThumbprint(copied).Should().Be(expected);
+
+    [Theory]
+    [InlineData(45, EntraCredentialUrgency.None, 45)]
+    [InlineData(30, EntraCredentialUrgency.Soon, 30)]
+    [InlineData(8, EntraCredentialUrgency.Soon, 8)]
+    [InlineData(7, EntraCredentialUrgency.Urgent, 7)]
+    [InlineData(1, EntraCredentialUrgency.Urgent, 1)]
+    [InlineData(0, EntraCredentialUrgency.Expired, 0)]
+    [InlineData(-3, EntraCredentialUrgency.Expired, 0)]
+    public void A_client_secret_counts_down_from_its_expiry_day(int daysAway, EntraCredentialUrgency urgency, int daysLeft)
+    {
+        // The secret expires at the start of its day (UTC); "now" is 09:30.
+        var options = SecretOptions(DateOnly.FromDateTime(Now.UtcDateTime).AddDays(daysAway));
+
+        var status = Credentials(options).Status();
+
+        status.Should().NotBeNull();
+        (status!.Kind, status.Urgency, status.DaysLeft).Should().Be((EntraCredentialKind.ClientSecret, urgency, daysLeft));
+    }
+
+    [Theory]
+    [InlineData("", null)]
+    [InlineData("2027-06-30", "2027-06-30")]
+    public void The_expiry_day_binds_from_configuration_and_an_empty_value_means_none(string value, string? expected)
+    {
+        // Docker Compose passes the setting through empty when .env leaves it out.
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Authentication:Microsoft:ClientSecretExpiresOn"] = value })
+            .Build();
+
+        var options = configuration.GetSection(MicrosoftAuthenticationOptions.SectionName).Get<MicrosoftAuthenticationOptions>() ?? new();
+
+        options.ClientSecretExpiresOn.Should().Be(expected is null ? null : DateOnly.Parse(expected, System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public void Without_an_expiry_day_a_secret_is_never_flagged()
+    {
+        var status = Credentials(SecretOptions(null)).Status();
+
+        (status!.ExpiresOn, status.Urgency).Should().Be(((DateTimeOffset?)null, EntraCredentialUrgency.None));
+    }
+
+    [Fact]
+    public void A_certificate_counts_down_from_its_own_expiry()
+    {
+        using var original = Rsa(Now.AddYears(-1), Now.AddDays(5));
+        var options = new MicrosoftAuthenticationOptions
+        {
+            TenantId = "organizations",
+            ClientId = ClientId,
+            Certificate = new EntraCertificateOptions { Path = WritePfx(original, Password), Password = Password },
+        };
+        using var credentials = Credentials(options);
+
+        var status = credentials.Status();
+
+        status!.Kind.Should().Be(EntraCredentialKind.Certificate);
+        status.Urgency.Should().Be(EntraCredentialUrgency.Urgent);
+        status.Thumbprint.Should().Be(original.Thumbprint);
+        status.ExpiresOn.Should().BeCloseTo(new DateTimeOffset(original.NotAfter.ToUniversalTime(), TimeSpan.Zero), TimeSpan.FromSeconds(1));
+    }
+
+    [Fact]
+    public void The_credential_matters_only_when_sign_in_or_graph_email_uses_it()
+    {
+        var unused = SecretOptions(null);
+        unused.Enabled = false;
+        Credentials(unused, EmailProvider.Smtp).IsConfigured.Should().BeFalse();
+        Credentials(unused, EmailProvider.Graph).IsConfigured.Should().BeTrue("Graph email still uses the app registration");
+        Credentials(SecretOptions(null), EmailProvider.Smtp).IsConfigured.Should().BeTrue();
+        Credentials(new MicrosoftAuthenticationOptions(), EmailProvider.Graph).Status().Should().BeNull("there is no app registration");
+    }
+
+    [Fact]
+    public async Task A_client_assertion_is_signed_by_the_certificate_for_the_token_endpoint()
+    {
+        using var certificate = Rsa(Now.AddDays(-1), Now.AddYears(1));
+        const string endpoint = "https://login.microsoftonline.com/organizations/oauth2/v2.0/token";
+
+        var assertion = EntraClientAssertion.Create(certificate, ClientId, endpoint, Now);
+
+        var token = new JsonWebToken(assertion);
+        (token.Issuer, token.Subject, token.Audiences.Single()).Should().Be((ClientId, ClientId, endpoint));
+        token.Id.Should().NotBeNullOrEmpty();
+        token.ValidTo.Should().Be(Now.UtcDateTime + EntraClientAssertion.Lifetime);
+        token.TryGetHeaderValue<string>("x5t", out var x5t).Should().BeTrue("Entra ID finds the certificate by its thumbprint");
+        x5t.Should().Be(Base64UrlEncoder.Encode(certificate.GetCertHash()));
+        using var publicPart = X509CertificateLoader.LoadCertificate(certificate.RawData);
+        var validation = await new JsonWebTokenHandler().ValidateTokenAsync(assertion, new TokenValidationParameters
+        {
+            ValidIssuer = ClientId,
+            ValidAudience = endpoint,
+            IssuerSigningKey = new X509SecurityKey(publicPart),
+            ValidateLifetime = false,
+        });
+        validation.IsValid.Should().BeTrue(validation.Exception?.Message);
+    }
+
+    [Fact]
+    public void The_code_is_redeemed_with_the_assertion_instead_of_a_secret()
+    {
+        using var original = Rsa(Now.AddDays(-1), Now.AddYears(1));
+        var options = new MicrosoftAuthenticationOptions
+        {
+            TenantId = "organizations",
+            ClientId = ClientId,
+            Certificate = new EntraCertificateOptions { Path = WritePfx(original, Password), Password = Password },
+        };
+        using var credentials = Credentials(options);
+        var oidc = new OpenIdConnectOptions
+        {
+            ClientId = ClientId,
+            Configuration = new OpenIdConnectConfiguration { TokenEndpoint = "https://login.example.com/token" },
+        };
+        var context = new AuthorizationCodeReceivedContext(
+            new DefaultHttpContext(),
+            new AuthenticationScheme("Microsoft", "Microsoft", typeof(OpenIdConnectHandler)),
+            oidc,
+            new AuthenticationProperties())
+        {
+            TokenEndpointRequest = new OpenIdConnectMessage { ClientId = ClientId, ClientSecret = "left-over", Code = "abc" },
+        };
+
+        EntraClientAssertion.Apply(context, credentials, new FakeTimeProvider(Now));
+
+        context.TokenEndpointRequest.ClientSecret.Should().BeNull();
+        context.TokenEndpointRequest.ClientAssertionType.Should().Be(EntraClientAssertion.AssertionType);
+        new JsonWebToken(context.TokenEndpointRequest.ClientAssertion).Audiences.Should().Equal("https://login.example.com/token");
+    }
+
+    [Fact]
+    public void Sign_in_needs_exactly_one_credential_that_works()
+    {
+        var validator = new MicrosoftSignInOptionsValidator();
+        using var original = Rsa(Now.AddDays(-1), Now.AddYears(1));
+        var good = new EntraCertificateOptions { Path = WritePfx(original, Password), Password = Password };
+
+        var both = Configured();
+        both.Certificate = good;
+        validator.Validate(null, both).FailureMessage.Should().Contain("not both");
+
+        var certificateOnly = Configured();
+        certificateOnly.ClientSecret = string.Empty;
+        certificateOnly.Certificate = good;
+        validator.Validate(null, certificateOnly).Succeeded.Should().BeTrue();
+
+        certificateOnly.Certificate = new EntraCertificateOptions { Path = good.Path, Password = "wrong" };
+        validator.Validate(null, certificateOnly).FailureMessage.Should().Contain("could not be read");
+
+        var neither = Configured();
+        neither.ClientSecret = string.Empty;
+        validator.Validate(null, neither).FailureMessage.Should().Contain("Certificate:Path").And.Contain("Authentication__Microsoft__ClientSecret");
+    }
+
+    [Fact]
+    public void The_daily_notice_has_one_id_per_day_and_expiry()
+    {
+        var expires = Now.AddDays(3);
+        var today = DateOnly.FromDateTime(Now.UtcDateTime);
+
+        var first = EntraCredentialExpiryTask.NoticeId(expires, today);
+
+        EntraCredentialExpiryTask.NoticeId(expires, today).Should().Be(first);
+        EntraCredentialExpiryTask.NoticeId(expires, today.AddDays(1)).Should().NotBe(first);
+        EntraCredentialExpiryTask.NoticeId(expires.AddDays(90), today).Should().NotBe(first, "a renewed credential starts its own count");
+    }
+
+    private static MicrosoftAuthenticationOptions Configured() => new()
+    {
+        TenantId = "organizations",
+        ClientId = ClientId,
+        ClientSecret = "from-environment",
+    };
+
+    private static MicrosoftAuthenticationOptions SecretOptions(DateOnly? expires) => new()
+    {
+        TenantId = "organizations",
+        ClientId = ClientId,
+        ClientSecret = "from-environment",
+        ClientSecretExpiresOn = expires,
+    };
+
+    private static EntraCredentials Credentials(MicrosoftAuthenticationOptions options, EmailProvider provider = EmailProvider.Smtp) =>
+        new(Options.Create(options), Options.Create(new EmailOptions { Provider = provider }), new FakeTimeProvider(Now));
+
+    private static X509Certificate2 Rsa(DateTimeOffset notBefore, DateTimeOffset notAfter)
+    {
+        using var key = RSA.Create(2048);
+        return new CertificateRequest("CN=Nabu test", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1).CreateSelfSigned(notBefore, notAfter);
+    }
+
+    private string WritePfx(X509Certificate2 certificate, string password)
+    {
+        var path = Path.Combine(_folder, Guid.NewGuid().ToString("N") + ".pfx");
+        File.WriteAllBytes(path, certificate.Export(X509ContentType.Pfx, password));
+        return path;
+    }
+
+    private static string Problem(EntraCertificateOptions options)
+    {
+        var load = () => EntraCredentials.Load(options);
+        return load.Should().Throw<EntraCertificateException>().Which.Message;
+    }
+}

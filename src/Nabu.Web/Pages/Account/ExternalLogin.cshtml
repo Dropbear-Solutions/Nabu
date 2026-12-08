@@ -1,0 +1,13 @@
+@page
+@model Nabu.Web.Pages.Account.ExternalLoginModel
+@{
+    var title = Model.ProviderName is { } provider ? L["Sign in with {0}", provider] : L["Sign in with Microsoft"];
+    ViewData["Title"] = title.Value;
+}
+<div class="container py-5">
+    <div class="auth-card mx-auto">
+        <h1 class="h3 mb-4">@title</h1>
+        <div class="alert alert-warning" role="alert" id="@(Model.ProviderName is null ? "microsoft-sign-in-message" : "provider-sign-in-message")">@Model.Message</div>
+        <a asp-page="/Account/Login" class="btn btn-primary">@L["Back to sign in"]</a>
+    </div>
+</div>

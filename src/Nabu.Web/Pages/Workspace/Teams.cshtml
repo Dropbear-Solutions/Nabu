@@ -1,0 +1,79 @@
+@page
+@model Nabu.Web.Pages.Workspace.TeamsModel
+@{
+    ViewData["Title"] = L["Teams"];
+}
+<div class="container py-4">
+    <h1 class="h3 mb-1">@L["Teams"]</h1>
+    <p class="text-body-secondary">@L["Give a team access to a folder or a guide and everyone in it has that access. Deleting a team removes the access it was given; its members keep their own."]</p>
+    <partial name="_StatusMessage" />
+
+    <form method="post" asp-page-handler="Create" class="card card-body mb-4" id="team-create">
+        <label for="team-name" class="form-label">@L["New team"]</label>
+        <div class="input-group">
+            <input type="text" class="form-control" id="team-name" name="name" maxlength="@Nabu.Core.Permissions.Team.NameMaxLength" required />
+            <button type="submit" class="btn btn-primary">@L["Create"]</button>
+        </div>
+    </form>
+
+    @if (Model.Teams.Count == 0)
+    {
+        <p class="text-body-secondary border rounded p-4 text-center" id="no-teams">@L["No teams yet."]</p>
+    }
+    else
+    {
+        <div class="vstack gap-3" id="team-list">
+            @foreach (var team in Model.Teams)
+            {
+                var members = Model.Members.GetValueOrDefault(team.Id) ?? [];
+                var others = Model.People.Where(p => members.All(m => m.UserId != p.UserId)).ToList();
+                <section class="card" data-team-id="@team.Id" aria-labelledby="team-@team.Id-title">
+                    <div class="card-header d-flex flex-wrap align-items-center gap-2">
+                        <h2 class="h6 mb-0 me-auto" id="team-@team.Id-title"><i class="bi bi-people me-2" aria-hidden="true"></i>@team.Name <span class="text-body-secondary fw-normal">(@(team.Members == 1 ? L["1 member"] : L["{0} members", team.Members]))</span></h2>
+                        <form method="post" asp-page-handler="Rename" asp-route-id="@team.Id" class="d-flex gap-2">
+                            <label class="visually-hidden" for="team-@team.Id-name">@L["Name of the team {0}", team.Name]</label>
+                            <input type="text" class="form-control form-control-sm w-auto" id="team-@team.Id-name" name="name" value="@team.Name" maxlength="@Nabu.Core.Permissions.Team.NameMaxLength" required />
+                            <button type="submit" class="btn btn-sm btn-outline-primary">@L["Rename"]</button>
+                        </form>
+                        <form method="post" asp-page-handler="Delete" asp-route-id="@team.Id" data-confirm="@L["Delete the team “{0}”? The access it was given is removed; its members keep their own.", team.Name]">
+                            <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="@L["Delete the team {0}", team.Name]">@L["Delete"]</button>
+                        </form>
+                    </div>
+                    <div class="card-body">
+                        @if (members.Count == 0)
+                        {
+                            <p class="text-body-secondary small mb-3">@L["Nobody is in this team yet."]</p>
+                        }
+                        else
+                        {
+                            <ul class="list-group mb-3" aria-label="@L["Members of {0}", team.Name]">
+                                @foreach (var member in members)
+                                {
+                                    <li class="list-group-item d-flex align-items-center gap-2">
+                                        <span class="me-auto">@member.DisplayName <span class="text-body-secondary small">@member.Email · @L.Role(member.Role)</span></span>
+                                        <form method="post" asp-page-handler="RemoveMember" asp-route-id="@team.Id" asp-route-userId="@member.UserId">
+                                            <button type="submit" class="btn btn-sm btn-link text-danger" aria-label="@L["Remove {0} from {1}", member.DisplayName, team.Name]">@L["Remove"]</button>
+                                        </form>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                        @if (others.Count > 0)
+                        {
+                            <form method="post" asp-page-handler="AddMember" asp-route-id="@team.Id" class="d-flex flex-wrap gap-2">
+                                <label class="visually-hidden" for="team-@team.Id-add">@L["Add someone to {0}", team.Name]</label>
+                                <select class="form-select form-select-sm w-auto" id="team-@team.Id-add" name="userId">
+                                    @foreach (var person in others)
+                                    {
+                                        <option value="@person.UserId">@person.DisplayName (@person.Email)</option>
+                                    }
+                                </select>
+                                <button type="submit" class="btn btn-sm btn-outline-primary">@L["Add to team"]</button>
+                            </form>
+                        }
+                    </div>
+                </section>
+            }
+        </div>
+    }
+</div>

@@ -1,0 +1,13 @@
+@page
+@model Nabu.Web.Pages.Account.LogoutModel
+@{
+    ViewData["Title"] = L["Sign out"].Value;
+}
+<div class="container py-5">
+    <div class="auth-card mx-auto">
+        <h1 class="h3 mb-3">@L["Sign out"]</h1>
+        <form method="post">
+            <button type="submit" class="btn btn-primary">@L["Sign out of Nabu"]</button>
+        </form>
+    </div>
+</div>

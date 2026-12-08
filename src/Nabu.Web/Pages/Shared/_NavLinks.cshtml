@@ -1,0 +1,63 @@
+﻿@inject CurrentWorkspace Current
+@{
+    var session = await Current.GetAsync(Context.RequestAborted);
+    var page = ViewContext.RouteData.Values["page"] as string;
+    string? Active(string target) => string.Equals(page, target, StringComparison.OrdinalIgnoreCase) ? "active" : null;
+    string? AriaCurrent(string target) => Active(target) is null ? null : "page";
+}
+<ul class="navbar-nav me-auto">
+    @if (session is not null)
+    {
+        @if (session.All.Count > 1)
+        {
+            @* USR-11 (ADR 0034): the person's workspaces; choosing one opens its library, which makes it their current one. *@
+            <li class="nav-item dropdown" id="workspace-switcher">
+                <button class="nav-link dropdown-toggle" type="button" id="workspace-switcher-button" data-bs-toggle="dropdown" aria-expanded="false"
+                        aria-label="@L["Workspace: {0}", session.Current.WorkspaceName]">
+                    <i class="bi bi-buildings me-1" aria-hidden="true"></i>@session.Current.WorkspaceName
+                </button>
+                <ul class="dropdown-menu" aria-labelledby="workspace-switcher-button">
+                    <li><h6 class="dropdown-header">@L["Switch workspace"]</h6></li>
+                    @foreach (var workspace in session.All)
+                    {
+                        var isCurrent = workspace.WorkspaceId == session.WorkspaceId;
+                        <li>
+                            <a class="dropdown-item@(isCurrent ? " active" : null)" asp-page="/Index" asp-route-slug="@workspace.Slug" aria-current="@(isCurrent ? "true" : null)">
+                                <i class="bi bi-check2 me-2@(isCurrent ? null : " invisible")" aria-hidden="true"></i>@workspace.WorkspaceName
+                            </a>
+                        </li>
+                    }
+                </ul>
+            </li>
+        }
+        <li class="nav-item"><a class="nav-link @(Active("/Index") ?? Active("/Guides/Viewer") ?? Active("/Guides/Editor"))" aria-current="@AriaCurrent("/Index")" asp-page="/Index">@L["Guides"]</a></li>
+        @if (session.IsAdmin)
+        {
+            @* ADM-04 (ADR 0044): the workspace's admin pages in one menu, so the navbar stays short however many there are. *@
+            var adminPages = new (string Page, string Name, string Icon)[]
+            {
+                ("/Workspace/Dashboard", L["Dashboard"], "bi-speedometer2"), // ADM-01
+                ("/Workspace/Analytics", L["Analytics"], "bi-bar-chart-line"), // ANL-01, ANL-03 (ADR 0063)
+                ("/Workspace/Members", L["Members"], "bi-people"),
+                ("/Workspace/Teams", L["Teams"], "bi-diagram-3"),
+                ("/Workspace/ApiKeys", L["API keys"], "bi-key"), // SEC-08 (ADR 0037)
+                ("/Workspace/Webhooks", L["Webhooks"], "bi-broadcast"), // EXT-03 (ADR 0065)
+                ("/Workspace/Tags", L["Tags"], "bi-tags"),
+                ("/Workspace/Redaction", L["Redaction"], "bi-eye-slash"), // PRV-03, PRV-05, PRV-07
+                ("/Workspace/Audit", L["Audit log"], "bi-journal-text"),
+                ("/Workspace/Settings", L["Settings"], "bi-gear"),
+            };
+            var adminActive = adminPages.Any(a => Active(a.Page) is not null);
+            <li class="nav-item dropdown" id="admin-menu">
+                <button class="nav-link dropdown-toggle@(adminActive ? " active" : null)" type="button" id="admin-menu-button" data-bs-toggle="dropdown" aria-expanded="false">@L["Administration"]</button>
+                <ul class="dropdown-menu" aria-labelledby="admin-menu-button">
+                    @foreach (var admin in adminPages)
+                    {
+                        <li><a class="dropdown-item @Active(admin.Page)" aria-current="@AriaCurrent(admin.Page)" asp-page="@admin.Page"><i class="bi @admin.Icon me-2" aria-hidden="true"></i>@admin.Name</a></li>
+                    }
+                </ul>
+            </li>
+        }
+    }
+</ul>
+<partial name="_UserMenu" model="session" />

@@ -1,0 +1,44 @@
+# NFR-12 (ADR 0072): on every push and pull request, and every Monday for advisories published since the code last
+# changed, fail when one of Nabu's dependencies has a published advisory nobody has checked: NuGet packages (transitive
+# ones too), the extension's npm packages, and the libraries in wwwroot/lib (through OSV). Advisories checked and found
+# not to affect Nabu are listed, with the reason and a date to look again, in eng/accepted-advisories.json.
+name: Dependencies
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  advisories:
+    name: Known vulnerabilities
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/extension/package-lock.json
+      - name: Restore the .NET packages
+        run: dotnet restore Nabu.sln
+      - name: Install the extension's packages
+        working-directory: src/extension
+        run: npm ci
+      - name: Tests of the check
+        run: python3 -m unittest discover -s eng -p 'test_*.py'
+      - name: Every dependency against the published advisories
+        run: python3 eng/dependencies.py check

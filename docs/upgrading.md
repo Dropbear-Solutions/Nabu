@@ -1,0 +1,508 @@
+# Upgrading Nabu (DEP-13)
+
+Nabu upgrades in place: the new version changes the database when it starts, and nothing you made is lost. Database
+changes only ever go forward, so **back up before you upgrade**: going back to an older version means restoring the
+backup.
+
+## Every upgrade
+
+1. **Read the release notes** of every version between yours and the new one, and the version notes below. Some
+   versions need a setting or a one-off step.
+2. **Back up**, together:
+   - the databases and the files: from v0.5, `docker compose --profile tools run --rm tools backup` writes both
+     databases and every stored file to the `backups` volume ([backup.md](backup.md)). Before v0.5: the
+     `nabu_sqldata` Docker volume, or a `BACKUP DATABASE Nabu` from SQL Server, and the `nabu_blobs` volume (or your
+     blob storage);
+   - `deploy/.env`, and above all `Storage__Encryption__Key` if encryption at rest is on.
+3. **Get the new version.** From the `Nabu` folder: `git fetch --tags`, then `git checkout v<version>` (or
+   `git pull` to follow `main`).
+4. **Start it.** From the `deploy` folder:
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+   With `Database__AutoMigrate=true` (the default), the web server applies the database changes when it starts. If
+   you turned that off, run the changes first with the new image:
+
+   ```bash
+   docker compose run --rm web --migrate-only
+   ```
+
+5. **Check** that `docker compose ps` shows both services healthy, then sign in. Some changes (for example moving
+   images to new storage keys) continue in the background for a while after the start; the server works normally
+   meanwhile.
+
+## Version notes
+
+### From v0.1 to the next release (in development)
+
+**Nabu gets its own database login and an audit database (ADR 0023).** v0.1 signed in to SQL Server as `sa`. From now
+on Nabu uses its own login, `nabu_app`, which owns Nabu's database and may only add and read entries in a new, separate
+audit database (`NabuAudit`). The web server refuses to start if it could change the audit log.
+
+With Docker Compose:
+
+1. Add a new line to `deploy/.env` with a strong password that is different from the `sa` password (same rules; avoid
+   `;`, quotes and `$`):
+
+   ```dotenv
+   NABU_DB_PASSWORD=...
+   ```
+
+   The old `ConnectionStrings__Default` line in `.env` is no longer used; you can delete it. If `NABU_DB_PASSWORD` is
+   missing, `docker compose up` stops with a message naming it.
+2. Start as usual (`docker compose up -d --build`). A one-off `provision` container creates the login, gives it your
+   existing `Nabu` database and creates the audit database, then the web server starts. It runs before every start
+   and changes nothing the second time. To change the password later, change it in `.env` and run
+   `docker compose up -d` again.
+
+Without Docker (for example on Windows Server), run the provisioning once with the new version, as a SQL Server
+administrator, then point Nabu at its own login:
+
+```bash
+ConnectionStrings__Admin="Server=...;User Id=sa;Password=...;TrustServerCertificate=True" \
+ConnectionStrings__Default="Server=...;Database=Nabu;User Id=nabu_app;Password=<new password>;TrustServerCertificate=True" \
+ConnectionStrings__Audit="Server=...;Database=NabuAudit;User Id=nabu_app;Password=<new password>;TrustServerCertificate=True" \
+dotnet Nabu.Web.dll db provision
+```
+
+Then set `ConnectionStrings__Default` and `ConnectionStrings__Audit` (not `Admin`) for the running server. Run the same
+command again after each upgrade: it applies any change to the audit database's schema, which the running server
+cannot do itself.
+
+Back up the audit database together with Nabu's database from now on.
+
+**Screenshots move to content-addressed storage (ADR 0027).** After the first start, a background job copies each
+step's screenshot to a key made from its contents (`sha256/…`), checks the copy, and points the step at it; identical
+screenshots are then stored once. Smaller copies for phones and the library are rebuilt in the background too
+(ADR 0028). Nothing to do: Nabu works normally meanwhile, and an editor who has a guide open while its images move
+may be asked once to reload. The old files are deleted by the daily clean-up a day or two later, so the storage
+volume briefly holds both; make sure it has room for one extra copy of your screenshots. Deleted steps and guides
+now free their space a day or two after they are purged rather than at once.
+
+**Languages and colour modes (ADRs 0029, 0030).** Nothing to do. Dates now follow each person's chosen culture and
+time zone everywhere, including emails and exports. People who already have an account keep the light look; they
+can choose dark, or to follow their device, in the menu under their name. New accounts follow their device.
+
+**Folders and permissions (ADR 0025).** The upgrade moves every guide into its owner's personal space and turns every
+share into a grant of the same level, so nobody can see or do more or less than before. Nothing to do. The old
+`GuideShares` table is kept, unused, for one release.
+
+**The library: folders, tags, favourites and the trash (ADRs 0026, 0031).** Nothing to do. Guides deleted before the
+upgrade now appear in the trash (Library → Trash) and can be restored until their time there ends; they were
+invisible before. `Storage:DeletedGuideRetentionDays` (30 by default) keeps working: it is now the number of days
+deleted guides and folders stay in the trash for every workspace whose admins have not chosen their own under
+Workspace settings → Trash. Deleted items are now removed by a trash purge that runs with the hourly maintenance; the
+storage clean-up only sweeps files. Archived guides are left out of the library unless someone filters for them.
+
+**Bulk actions (ADR 0032).** Nothing to do for most installs. Their progress uses a new SignalR hub at
+`/hubs/bulk-actions`; the reverse-proxy examples in `docs/install.md` already pass WebSockets on every path, but a
+proxy set up to upgrade only `/hubs/exports` must add it (pages fall back to polling otherwise). Bulk export zips are
+kept under `exports/bulk/` for a day. Two new settings limit how often one person starts bulk actions:
+`RateLimiting:BulkActionPermitLimit` (20) per `RateLimiting:BulkActionWindow` (10 minutes).
+
+**Auto zoom and sections in new guides (ADR 0033).** Workspaces that already exist keep making guides as before:
+an admin turns on auto zoom under Workspace settings → New guides, after which each screenshot of a newly recorded
+guide starts cropped around what was clicked (the whole screenshot is kept, and editors can change the crop). New
+workspaces have it on. Recordings that move between pages now get section headings; guides that already exist are
+unchanged.
+
+**Teams, access levels and guests (ADR 0025).** Nothing to do. Admins find a new Teams page; people who manage a
+folder or a guide give people and teams View, Comment, Edit or Manage through its share dialog, and Guests can now be
+invited. Shares made before keep their level. Admins should know that a Guest can now open the guide list, the tag
+list and the favourites routes of the API: what they return is limited to what is shared with the guest, as it is in
+the library.
+
+**Workspace addresses (ADR 0034).** Nothing to do. The library moves from `/` to `/w/{slug}`, the trash to
+`/w/{slug}/trash`, and the members, teams, settings and tags pages to `/w/{slug}/members`, `/w/{slug}/teams`,
+`/w/{slug}/settings` and `/w/{slug}/tags`. Each workspace gets its slug from its name at the first start of the new
+version ("Acme Expenses" becomes `acme-expenses`, a second "Acme" `acme-2`); the log says how many were given, and
+Workspace settings shows the address. Slugs never change: renaming a workspace keeps its address. Old bookmarks keep
+working: they redirect to the same page of the person's current workspace and are not cached. Guide, editor and share
+links do not change. A form left open in a browser during the upgrade asks to be reloaded when it is sent. A reverse
+proxy that forwards only some paths must add `/w/` (the examples in `docs/install.md` forward everything). The
+workspace switch moves from the user menu to the navbar. API clients are unchanged: without the `X-Nabu-Workspace`
+header, the current workspace is the last library or admin page the person opened. Running with `--migrate-only`
+gives no slugs; the next start, or the first use of a workspace, does.
+
+**Deactivating members (ADR 0035).** Nothing to do: nobody is deactivated by the upgrade. Owners and admins find
+Deactivate and Reactivate on the members page. Each request that carries a sign-in cookie now makes one more small
+database lookup (by primary key), so that a deactivated account is signed out at once rather than within five minutes.
+
+**Microsoft credentials (ADR 0039).** Nothing to do, but two things are worth doing. Set
+`Authentication__Microsoft__ClientSecretExpiresOn` in `deploy/.env` to the day your client secret expires (the Entra
+admin centre shows it, as `YYYY-MM-DD`): owners and admins are then warned on screen from 30 days before and by email
+every day from 7 days before. And if your organisation prefers certificates, the app registration can now use one
+instead of the secret; `docs/microsoft-setup.md` (step 2) explains how, including the new
+`deploy/docker-compose.entra-certificate.yml` overlay. Setting both a secret and a certificate is refused at start.
+
+**Two-factor sign-in, other identity providers and servers without passwords (ADR 0036).** Nothing to do: the
+upgrade asks nobody for anything new. People who sign in with a password find **Two-factor sign-in** in their profile.
+Owners and admins can require it for their workspace (Workspace settings), and `Authentication__LocalAccounts__Require2fa=true`
+requires it on the whole server; members who sign in with a password are then asked to set it up the next time they
+open the workspace. Whoever runs the server can turn it off for someone who has lost both their phone and their
+recovery codes: `docker compose exec web dotnet Nabu.Web.dll user reset-2fa someone@example.com`. Sign-in with other
+OpenID Connect providers (Keycloak, Okta, Google, Authentik, ...) is new and optional; see `docs/sign-in.md`. On a
+server with local accounts turned off (`Authentication__LocalAccounts__Enabled=false`), the password pages now answer
+404 instead of showing an empty page, and the server refuses to start unless Microsoft or another provider is set up,
+so check `docker compose logs web` after upgrading such a server. `deploy/web.env` is now ignored by git, like
+`deploy/.env`, because it may hold a provider's client secret.
+
+**Everyone signs in again once (ADR 0038).** Sign-in sessions are now kept in the database (`UserSessions`), and the
+sign-in cookie holds only a session's ID. Cookies from before hold the whole sign-in instead, so after the upgrade
+everyone is asked to sign in again, once; nothing else is lost, and the browser extension stays signed in. Each
+request with the sign-in cookie makes one more small lookup by primary key. People find their signed-in browsers and
+browser extensions in the menu under their name, **Signed-in devices**, and can sign any of them out. Changing a
+password, or turning two-factor sign-in on or off, now signs out every other browser at once, and a password reset
+signs out all of them.
+
+**Personal access tokens and workspace API keys (ADR 0037).** Nothing to do. People can make tokens for the API in the
+menu under their name, **Personal access tokens**; owners and admins make workspace API keys on the new **API keys**
+page next to Teams. Scripts send them as `Authorization: Bearer nabu_pat_…` (or `nabu_key_…`) to `/api/v1`; a reverse
+proxy must pass the `Authorization` header on `/api`, as the extension already needs. Each key acts as a member of its
+own, named after the key: it owns the guides it makes and appears in share dialogs as an API key, but not on the
+Members page. Two new settings limit how often one token or key calls the API: `RateLimiting:ApiTokenPermitLimit` (600)
+per `RateLimiting:ApiTokenWindow` (1 minute).
+
+**Password reset emails are limited (SEC-11).** An account now gets at most three reset emails an hour
+(`RateLimiting:PasswordResetEmailPermitLimit`, `RateLimiting:PasswordResetEmailWindow`); further requests get the usual
+answer and send nothing.
+
+**Comments (ADR 0040).** Nothing to do. People who can comment on a guide (the Comment level or above) find a
+**Comments** button in the viewer and the editor, and a comment button on each step in the viewer. Comments are kept in
+the main database with the guide, go with it when it is purged, and are not in exports. Comment text is Markdown-lite,
+rendered and sanitised by Nabu itself: no new library and nothing sent elsewhere.
+
+**Notifications (ADR 0041).** Nothing to do: the upgrade tells nobody about anything that happened before it. A bell in
+the navbar shows each person's notifications: mentions, replies in their threads, comments on their guides, access
+given to them, and guides given to them. On **Notifications** (in the menu under their name, and linked from every
+notification email), each person chooses for each kind whether it is emailed at once, in a daily digest, or never.
+Mentions and guides given to someone are emailed at once by default; the rest go in the daily digest. Email goes
+through the provider you already set up (Graph or SMTP); people without a confirmed email address see the bell only.
+The daily digest goes out within the hour after `Notifications__DigestHour` (8 by default, 0 to 23), in each person's
+own time zone from their profile. The bell uses WebSockets, like export progress (`/hubs/notifications`), so a reverse
+proxy must pass WebSocket upgrades there too; without them it checks once a minute. Each page shown to a signed-in
+person makes one more small database query (the unread count).
+
+**Transferring a guide (ADR 0041).** Nothing to do. A guide's owner, and workspace owners and admins, find **Transfer
+ownership** on the owner's row of the guide's share dialog. The new owner must be an editor, admin or owner. A guide in
+the previous owner's personal space moves to the new owner's. The previous owner can still edit it, unless they are an
+owner or admin. The transfer is in the audit log (`item.ownership_transferred`).
+
+**Finding and blurring personal data (ADRs 0042, 0043).** Nothing to do with Docker: the image now includes Tesseract
+(`tesseract-ocr` and its English data), which reads screenshots on the server; nothing is sent elsewhere. When a guide
+is made from a recording, or a screenshot is added to a step, Nabu blurs what looks like email addresses, phone numbers,
+card numbers, IBANs, national ID numbers and API keys, and masks the same in the text of recorded steps. Without
+Docker, install Tesseract 5 (`apt install tesseract-ocr tesseract-ocr-eng`); without it Nabu logs a warning and masks
+step text only. Screenshots already in guides are not read again.
+
+**What editors see (ADR 0043).** Editors no longer receive the stored screenshot: the editor shows each screenshot
+with everything blurred drawn in, so nobody but the workspace's owners and admins can see under a blur, the editor's
+own blurs included. Blurred areas can still be moved, removed or (for what Nabu found) kept until the review of the
+screenshot ends: when someone chooses **Finish review**, when the guide is published, or after the workspace's review
+time (7 days by default). Then they become part of the screenshot. Owners and admins can open the original screenshot
+from the API; each time is in the audit log (`image.original_viewed`). Each workspace keeps originals for its owners and
+admins, as before; an admin can choose to keep none, which deletes those kept. Screenshots blurred before the upgrade
+wait for **Finish review** or publishing, unless the workspace stops keeping originals.
+
+**Redaction settings (ADR 0042).** Nothing to do: existing workspaces keep the defaults (every detector on, the US, UK
+and Spanish national ID formats, originals kept for owners and admins, a 7-day review time). Owners and admins find a
+**Redaction** page in the Administration menu, where they choose the detectors, the originals policy and the review
+time, and add rules of their own (up to 100): .NET regular expressions, CSS selectors for the browser extension's strict
+mode (from a later version) and window names for the desktop recorder. Switching a workspace to **Keep no original**
+deletes the originals already kept, at once and for good; the page says how many and asks for confirmation. Back up the
+blob store first if you may want them. Each pattern has 250 ms per piece of text, so try new ones in the page's tester.
+The redaction API is at `/api/v1/workspace/redaction` and needs the new `workspace:admin` token scope.
+
+**Administration, the audit log and sharing policies (ADR 0044).** Nothing to do. The admin pages move into one
+**Administration** menu in the navbar, with two new ones: a **Dashboard** (members, guides, the space screenshots take,
+recent activity) and the **Audit log**, which reads the audit database set up by `db provision` (ADR 0023): filtered by
+dates, person and kind of event, and downloaded as CSV. A workspace's log includes its members' sign-ins and account
+changes. The workspace settings gain **Sharing outside the workspace**: links that anyone can open, and guests, can each
+be turned off; both stay on after the upgrade. Turning either off keeps the links and the guests' access, which come
+back when it is turned on again.
+
+**People's data (ADR 0044).** Nothing to do. Everyone can download their own data, and delete their account once they
+own no guides, from their profile. A workspace's owner can erase the data of a member who was deactivated there and
+belongs to no other workspace. The server's operator can do both from the command line:
+`dotnet Nabu.Web.dll user export someone@example.com > data.json` and
+`dotnet Nabu.Web.dll user erase someone@example.com --yes` (with Docker Compose, `docker compose exec web dotnet
+Nabu.Web.dll ...`). Erasing cannot be undone: the account is kept, anonymised and locked, because guides and the audit
+log refer to it.
+
+**Storage, backups and monitoring (ADRs 0050, 0051, 0053).** Nothing to do; each is there when you want it.
+
+- Files can be kept in Azure Blob storage (`Storage__Provider=AzureBlob`), signed in with the server's Azure identity
+  or a connection string. `storage migrate --to AzureBlob` copies an existing install's files across, and can run
+  while the server runs ([storage.md](storage.md)).
+- `backup` and `restore <name> --yes` write and put back both databases and every file. The Compose file gains a
+  `tools` service, which starts only when asked (`docker compose --profile tools run --rm tools backup`), and a
+  `backups` volume ([backup.md](backup.md)). Pull the new Compose file with the new version.
+- `workspace export <slug> <file>` and `workspace import <file> --owner <email>` move one workspace, with its
+  layers, permissions and comments, to another server or beside the others ([workspace-export.md](workspace-export.md)).
+- OpenTelemetry traces, metrics and logs can be sent to a collector you run; nothing is sent until
+  `OpenTelemetry__Enabled=true` ([observability.md](observability.md)).
+- The secrets check in CI (and `eng/check-config-secrets.py`) now also refuses a committed storage connection string,
+  account key or shared access signature.
+- Nabu installs on Windows Server with IIS from one script, which also upgrades it ([install-windows.md](install-windows.md),
+  ADR 0052). The release gains `nabu-<version>-win-x64.zip`, `Install-Nabu.ps1` and `Invoke-NabuCommand.ps1`. A
+  workspace can no longer get the address `/w/bin` (IIS never serves it); an existing one keeps it.
+- On a server without internet access, load the images from a file ([install.md](install.md#servers-without-internet-access-dep-12),
+  ADR 0054); nothing else changes.
+
+**The browser extension records more, and loses nothing (ADR 0045).** The migration `RecordingApiV11` adds columns
+to `Recordings` and `RecordingEvents` and two filtered unique indexes; no existing row changes, and a recording a v0.1
+extension started before the upgrade can still be finished after it. `/api/v1/server-info` reports `apiMinorVersion: 1`:
+new extensions then use recording API v1.1 (each step sent with its own id, screenshots over 2 MB in 1 MB pieces,
+key presses, tab switches and screenshots on request as steps); with an older server they fall back to the v0.1 calls
+without the new kinds of step, and v0.1 extensions keep working with this server. Recordings waiting to upload stay in
+the person's browser, and are retried until the server has them; uninstalling the extension or clearing its data
+deletes them. The extension asks for two more permissions, `alarms` and `unlimitedStorage`, which show no prompt
+(organisations that allow-list extension permissions by policy must allow them), and has three keyboard shortcuts:
+Alt+Shift+R to start or stop, Alt+Shift+S for a screenshot step and Alt+Shift+Z to delete the last step (changed at
+`chrome://extensions/shortcuts`). PUT requests to the recording API now count towards `RateLimiting:RecordingPermitLimit`
+(600 a minute per person by default); raise it if very large recordings upload slowly.
+
+**Frames, site lists, strict mode, Firefox and the side panel (ADRs 0046 to 0049).** Nothing to do on the server:
+there is no database change. The Redaction page gains **Recording in the browser** with **Require strict mode** (off
+for every workspace) and two rule kinds, **Blocked site** and **Allowed site**, which count towards the 100 rules a
+workspace may have. `/api/v1/server-info` reports `apiMinorVersion: 2`. The new extension records in frames and web
+components, follows site lists, blurs CSS selector rules and, in strict mode, sensitive data on the computer before
+upload; with an older server it records as before. It asks for two more permissions: `webNavigation` (its warning is
+the one `tabs` already gives) and, in Chrome and Edge, `sidePanel` (no prompt). Organisations that allow-list
+extension permissions must allow them. Until an updated extension has read a workspace's recording policy once, it
+records into that workspace in strict mode. Firefox 142 or later is supported: add
+`Authentication__Extension__RedirectUris__<n>=https://641f41350b3c807305bc652e76e01a79d58f7dc4.extensions.allizom.org/`
+(or the address the extension's settings show for your own build). A workspace file exported with site rules cannot be
+imported into an older server.
+
+**Annotations (ADR 0055).** Nothing to do. The image editor gains a toolbar for arrows, rectangles, ellipses, lines,
+freehand drawing, text labels, numbered badges and spotlights, with colours, three sizes and high-contrast presets.
+Annotations are stored with the step's other layers; existing screenshots, views and renditions do not change. Their
+text is set in Inter, which Nabu now ships (`wwwroot/fonts/inter`, and inside the server for its renderer), so there is
+nothing to install and no font is fetched from the internet. A reverse proxy or firewall that filters file types must
+let `.woff2` through.
+
+**Undo, redo and keyboard shortcuts in the editor (ADR 0056).** Nothing to do. The editor gains Undo and Redo buttons
+(`Ctrl+Z`, `Ctrl+Shift+Z` and `Ctrl+Y` outside text boxes, `⌘` on a Mac) for text edits, moves, deletes, added steps
+and image changes made since the page was opened, `Ctrl+S` to save at once, `Alt+↑`/`Alt+↓` to move a step, and `?`
+for the list of shortcuts. In the image editor the arrow keys move the selected box.
+
+**Callouts, and headings added and moved (EDT-07, EDT-08).** The migration `Callouts` adds a nullable `CalloutStyle`
+column to `Steps`, with a check that only callouts have one; no existing row changes. Editors find **Add section
+heading** and **Add callout** under the steps and in each step's menu; a heading's menu moves it alone or with its
+steps. A guide file with callouts is schema version 2, like one with headings (`docs/guide-format.md`).
+
+**Merging, splitting, new screenshots and steps from other guides (EDT-09 to EDT-11).** Nothing to do. A step's menu
+merges it with the next step, splits it at the cursor, takes a new screenshot through the browser's screen sharing
+(the browser asks what to share; Nabu takes one picture and stops sharing at once), and removes its screenshot. The
+editor inserts steps from another guide of the workspace that the person can read; what was blurred in their
+screenshots is drawn into the copies (ADR 0043).
+
+**Version history (EDT-12, ADR 0057).** The migration `GuideVersions` adds three tables (`GuideVersions`,
+`GuideVersionImages` and `GuideSnapshotSchedules`); no existing row changes, and no version is made during the upgrade.
+A guide gets its first version, of how it was, just before its first change after the upgrade; then one after ten
+minutes without changes, one whenever an editor saves a version with a name, and two around a restore. The hourly
+maintenance thins out the automatic ones as they get older; named versions are kept. Screenshots are shared with the guide, not copied, so versions add little
+storage; a screenshot that only a version shows is kept while it does, and the storage clean-up counts it as used.
+Editors find **History** in the editor's toolbar.
+
+**Approvals (COL-04, ADR 0058).** The migration `Approvals` adds `PublishedVersionNumber` and `PublishedUtc` to
+`Guides` and two tables (`GuideReviews`, `GuideReviewers`); no existing row changes, and every folder still requires no
+approval, so readers see guides as before. The `Features:Approvals` setting is gone: remove it from your settings if
+you set it. A folder's manager can now make it require approvals (**Folder** › **Approvals** in the library): from then
+on its readers get the version approved last, and guides they could see when the folder started to require approvals
+keep what they saw. People who can edit a guide send it for review from the editor's **Review** button.
+
+**Pages (PAG-01 to PAG-05, ADR 0059).** The migration `Pages` adds two tables (`Pages` and `PageBlocks`); no existing
+row changes. The `Features:Pages` setting is gone: remove it from your settings if you set it. Anyone who can add
+guides to a folder can now add a page there with **New page** in the library, from a template or blank; who can read
+and edit a page follows its folder, as for guides. A page can hold uploaded files of up to 25 MB and MP4 videos of up
+to 90 MB (`Pages:MaxFileMegabytes` and `Pages:MaxVideoMegabytes`). Behind your own Nginx or Nginx Proxy Manager, raise
+`client_max_body_size` to `100m` ([install.md](install.md)); the `web.config` of the IIS install now allows 100 MB
+requests (the install script puts it in place). A page loads YouTube and Vimeo players only when a reader presses a
+video's button, so nothing leaves your network until someone asks for such a video. Workspace files
+([workspace-export.md](workspace-export.md)) now hold pages, in version 2 of the format: this release reads files of
+both versions, but an earlier Nabu refuses version 2, so upgrade the server you import into first.
+
+**Link passwords, expiry and turning every link off (SHR-04, SHR-05, SHR-11, ADR 0060).** The migration
+`ShareLinkPasswordsAndExpiry` adds three empty columns to `ShareLinks`; every existing link keeps working as before,
+with no password and no end. A guide's share dialog can now give its link a password and a last day. Admins find
+**Share links** on the workspace settings page, to turn off every link anyone can open (or every link) at once.
+
+**Embeds, viewer modes and printing (SHR-06, SHR-07, SHR-10, ADR 0060).** The migration `WorkspaceEmbedSites` adds one
+empty column to `Workspaces`: no site may show guides until an admin lists it under **Showing guides in other sites**
+on the workspace settings page. Then a guide whose link anyone can open (without a password) can be shown in those
+sites with the code from its share dialog. Every other page still refuses to be shown in a frame. Readers can now see
+a guide step by step or as text only, and print it.
+
+**Word and HTML exports, branded exports, faster PDFs (EXP-03, EXP-04, BRD-02, NFR-05, ADR 0061).** The migration
+`WorkspaceBranding` adds two empty columns to `Workspaces`: exports look as before until an admin sets a colour or
+footer text under **Branding** on the workspace settings page, where the logo now is too (a logo you uploaded before
+now heads PDF, Word and HTML exports). The Export menu and bulk exports offer **Word (.docx)** and **Web page (.html)**.
+PDFs are printed by one Chromium that the server starts with its first PDF and keeps running, so allow about 150 MB of
+memory for it; nothing changes in how Chromium is installed. Workspace files now also carry the branding and the sites
+that may show guides.
+
+**Analytics (ANL-01 to ANL-06, ADR 0063).** The migration `Analytics` adds a column to `Workspaces` and four empty
+tables. From the upgrade on, Nabu counts how often guides are read, on the server, without cookies or trackers, and
+names nobody: every workspace starts at **Count views, without names**. Owners and admins can name the members who
+read each guide, or turn analytics off, under **Analytics** on the workspace settings page ([analytics.md](analytics.md)).
+Single readings are kept 90 days (`Analytics:ViewRetentionDays`); daily counts as long as the guide. Nothing was counted
+before the upgrade.
+
+**API changes for clients.** In `GET /api/v1/guides/{id}` and the step responses, every step has a `kind` (`Step` or
+`Section`), and `number` is null for a section heading: a client that reads `number` as a whole number must allow
+for that. `DELETE /api/v1/guides/{id}` moves the guide to the trash. `GET /api/v1/guides` takes `folder`,
+`favourites`, `owner`, `domain`, `tag`, `status`, and `from` and `to` (when last updated), more `sort` values, and
+returns each guide's tags (with their colours), folder and whether it is a favourite. The guide file export is schema version 2 for guides with sections (see
+`docs/guide-format.md`); guides without sections are still written as version 1. Access to a guide or a folder is
+read and changed at `/api/v1/guides/{id}/access` and `/api/v1/folders/{id}/access` (people under `users/{userId}`,
+teams under `teams/{teamId}`, with `level` View, Comment, Edit or Manage); the older `/api/v1/guides/{id}/shares`
+routes keep working for people with View or Edit, and show Comment as View and Manage as Edit. A member who must
+first set up two-factor sign-in (a workspace or the server requires it) gets `403` with Problem Details whose `code` is
+`two_factor_required` for anything in that workspace. API clients read step images from
+`GET /api/v1/guides/{id}/steps/{stepId}/image`, because the image addresses in guide responses open only in a
+signed-in browser. Entries and candidates of `/api/v1/{guides|folders}/{id}/access` gain `isApiKey`. With a personal
+access token or an API key, an endpoint outside the token's scopes answers `403`, with
+`WWW-Authenticate: Bearer error="insufficient_scope"` naming the scope it needs. Comments are at
+`/api/v1/guides/{id}/comments` (`GET` with View and the `guides:read` scope; `POST`, `PATCH /{commentId}`,
+`POST /{commentId}/resolve` and `/reopen` with Comment and `guides:write`; `DELETE /{commentId}` by the author or
+someone who manages the guide; `GET /mention-candidates?q=`). A person's notifications are at
+`GET /api/v1/notifications` (newest first; `unread=true`, `page`, `pageSize` up to 50),
+`GET /api/v1/notifications/unread-count`, `POST /api/v1/notifications/{id}/read`, `POST /api/v1/notifications/read-all`,
+and `GET`/`PUT /api/v1/notifications/preferences` (body
+`{"preferences":[{"type":"comment.mention","email":"Immediately|DailyDigest|Never"}]}`); any token may call these,
+whatever its scopes, and a token limited to one workspace sees that workspace's notifications only.
+`POST /api/v1/guides/{id}/owner` with `{"userId":"…"}` gives a guide to someone else, and
+`GET /api/v1/guides/{id}/owner/candidates?q=` lists who could own it; both need the `sharing` scope. For people who can
+edit a guide, a step's `view` gains `redactions` (what Nabu found: `id`, `box`, `kind`, `detail`, `kept`) and the step
+gains `reviewDueUtc`; a client that saves a view must send the redactions back, leaving out those it removes and
+marking kept those it keeps (detected regions cannot be added or moved). An editor's step image is now
+`/guides/{id}/steps/{stepId}/editable` (blurs drawn in); `/guides/{id}/steps/{stepId}/original` answers only for the
+workspace's owners and admins. `POST /api/v1/guides/{id}/redactions/finish` ends the review of a guide's screenshots
+(`guides:write`). The audit log is at `GET /api/v1/audit` (`from`, `to`, `person`, `category`, `before`,
+`pageSize` up to 200) and `GET /api/v1/audit/csv`, for workspace owners and admins, with the new `audit:read` scope.
+`PUT /api/v1/guides/{id}/link` refuses `Anyone` with 400 in a workspace that does not allow such links. Recording API
+v1.1 (see `docs/extension.md`): `POST /api/v1/recordings` takes an optional `{source, clientId}` (the same `clientId`
+returns the same recording with 200) and its response gains `source`; `PUT /api/v1/recordings/{id}/steps/{stepId}`
+(multipart: `event` in format version 2 with its `order`, and `image` or `imageBytes`) and
+`PUT /api/v1/recordings/{id}/steps/{stepId}/image` (`Content-Range`, at most 4 MB a request) are new and idempotent;
+`POST /api/v1/recordings/{id}/complete` also takes `{stepIds}`, and its 409 then lists `missingStepIds` and
+`missingImageStepIds`. A step's `actionType` can be `KeyPress`, `SwitchTab` or `Screenshot` (`keyPress`, `switchTab`
+and `screenshot` in the guide file). `GET /api/v1/recordings/policy` (new; editors and above, `recordings:write`) gives
+the current workspace's recording policy; `GET` and `PUT /api/v1/workspace/redaction` gain `strictMode`; redaction
+rules have two more kinds, `BlockedSite` and `AllowedSite`; and `GET /api/v1/me` gains `colourMode`. A step's `view` is now `version` 2, with `annotations` (each with `id`, `kind`,
+`box` or `points`, `text`, `number`, `color`, `size` and `highContrast`; at most 100); like the other layers, a client
+that saves a view must send the annotations back, as leaving them out removes them. Views without the field still
+read and save as before. A step's `kind` can be `Callout`, with `calloutStyle` (`Tip`, `Note`, `Warning` or
+`Danger`; null for other kinds) and no number. `POST /api/v1/guides/{id}/steps` takes `kind` (`Step` by default,
+`Section` with its title in `instructionHtml`, or `Callout`) and `calloutStyle`; `PATCH` of a callout takes
+`calloutStyle`, and refuses it for any other kind. Callouts can be duplicated; headings still cannot.
+`POST /api/v1/guides/{id}/steps/{stepId}/merge` with `{rowVersion, nextRowVersion}` merges a step with the next one;
+`DELETE /api/v1/guides/{id}/steps/{stepId}/image?rowVersion=…` takes a screenshot off; and
+`POST /api/v1/guides/{id}/steps/import` with `{sourceGuideId, stepIds, afterStepId}` copies rows of another guide
+(201, with the new rows in `added`). A guide's versions are at `/api/v1/guides/{id}/versions`, for people who can
+edit it: `GET` lists them newest first (`number`, `kind` (`Automatic`, `Named`, `Published`, `BeforeRestore` or
+`Restored`), `name`, `authorId`, `authorName`, `createdUtc`, `title`, `stepCount`, `restoredNumber`; `guides:read`);
+`POST` with `{name}` saves the guide as it is (201); `PATCH /{number}` with `{name}` names one (204);
+`GET /{number}/diff?with={other}` compares two, or one with the guide now when `with` is left out (`guides:read`);
+and `POST /{number}/restore` restores one (`guides:write`; 409 when the guide changed meanwhile). In a folder that
+requires approvals, `GET /api/v1/guides/{id}` and the step image addresses give people who cannot edit the guide its
+published version (404 while none is), and the library leaves out guides with none for them.
+`PUT /api/v1/folders/{id}/approvals` with `{requiredApprovals}` (0 to 10; Manage, and the `sharing` scope for tokens)
+sets what a folder requires; folders in `GET /api/v1/folders` gain `requiredApprovals`. Reviews are at
+`/api/v1/guides/{id}/reviews` for people who can edit the guide: `GET /current` (where it stands), `GET /candidates?q=`,
+`POST` with `{reviewerIds, message}` (201), and `POST /{reviewId}/approve`, `/request-changes` (with `{comment}`) and
+`/withdraw`. Setting `status` to `Published` or `InReview` is refused for a guide whose folder requires approvals; a
+`status` left out of `PATCH /api/v1/guides/{id}` is left as it is. Pages are at `/api/v1/pages` (`guides:read` to read,
+`guides:write` to change): `GET` lists those the caller can see (`folder` and `q` narrow it; at most 100),
+`GET /templates` lists the templates, `POST` with `{title, folderId, template}` makes one (201), `GET /{id}` gives a
+page with its blocks in order, `PATCH /{id}` with `{rowVersion, title}` renames it and `DELETE /{id}` moves it to the
+trash. Blocks are at `/{id}/blocks`: `POST` with `{kind, afterBlockId}` and the block's fields (`text` and `level` for
+a `Heading`, `html` for `Text`, `guideId` for `Guide`, `videoUrl` for a YouTube or Vimeo `Video`) adds one (201),
+`PATCH /{blockId}` with `{rowVersion, ...}` changes one, `DELETE /{blockId}?rowVersion=` removes one,
+`PUT /order` with `{blockIds}` orders them, and `POST /{blockId}/file` takes the file of an `Image`, `File` or `Video`
+block as multipart form data (`file` and `rowVersion`). Each answer carries the page's new `pageRowVersion`.
+`PUT /api/v1/guides/{id}/link` also takes `password` (8 to 128 characters) or `removePassword`, and `expiresUtc`,
+`expiresOn` (a day, to its end in the caller's time zone) or `removeExpiry`; fields left out stay as they are. Links in
+the answers gain `hasPassword`, `expiresUtc` and `isExpired`. `POST /api/v1/workspace/share-links/revoke` with
+`{anyoneOnly}` turns off every link of the workspace (Owners and Admins, `sharing` scope) and answers `{revoked}`.
+Links also gain `embedUrl` (for a link anyone can open without a password), and `GET /link` gains `embedSites` (how
+many sites may show the workspace's guides). `POST /api/v1/guides/{id}/exports` takes two more formats, `Word` and
+`Html`, and so does a bulk `export`; an export's `format` can be either in the answers, and a client that reads it as
+one of the first three must allow for them. `GET /api/v1/guides/{id}/analytics?days=` (Edit, `guides:read`) gives a
+guide's views, and `GET /api/v1/guides` takes `sort=mostviewed`.
+
+**The API's versioning policy, and its first deprecations (EXT-02, ADR 0064).** Version 1 of the API only grows from
+now on; [docs/api.md](api.md) explains the policy. `GET /api/v1/server-info` answers `apiMinorVersion` 3. The four
+v0.1 sharing calls, `GET /api/v1/guides/{id}/shares`, `GET /shares/candidates`, `PUT` and `DELETE /shares/{userId}`,
+are deprecated in favour of `/access` (since v0.5): they keep working, and their answers carry `Deprecation` and
+`Link` headers naming the replacement. New: the people of a workspace at `/api/v1/workspace/members`, `/invitations`
+and `/teams` (Owners and Admins; `workspace:admin` scope), and the API reference at `/developers/api`. The OpenAPI
+document's title is now "Nabu API", it declares the bearer scheme, and calls are grouped by subject: `GET /me` is
+under "Account" and `GET /server-info` under "Server" instead of "Nabu API v1". Code generated from the document
+may name these groups differently.
+
+**Webhooks (EXT-03, ADR 0065).** The migration `Webhooks` adds two empty tables; nothing existing changes. Owners and
+Admins find them under Administration → Webhooks, and at `/api/v1/workspace/webhooks`. They reach public `https://`
+addresses only: to send webhooks to a system on your own network, list its host in `Webhooks__AllowedPrivateHosts__0`
+(and set `Webhooks__AllowHttp=true` if it has no certificate). Webhooks connect directly, not through an HTTP proxy.
+A guide's steps changing now also raises the event `guide.content_changed` with its automatic version; the audit log
+gains the `webhook.*` actions under Settings.
+
+**The workspace's colour and logo in the app (BRD-01, BRD-04, ADR 0066).** The migration `WorkspaceCredit` adds one
+column, on for every workspace. A workspace that chose a colour for its exports now sees it on its pages and shared
+guides too (the shade is adjusted where text must read on it), and its logo in the navigation bar. Shared guides (link
+pages and embeds) say "Made with Nabu" instead of Nabu's version number, and embeds gain a footer with the link to
+Nabu's source code; turn the credit off in Settings, Branding. The colour sheets are served at `/brand/{colour}.css`:
+a proxy that only lets known paths through must let these through too.
+
+**Step text in the recorder's language (L10N-03, ADR 0029).** New guides are written in the language of the person who
+recorded them, from their profile, wherever the request came from; with English the only language so far, nothing
+changes but two key names: the Delete and Insert keys are now written "Del" and "Ins" (as on many keyboards), so that a
+translator never takes them for the Delete and Insert buttons. Guides already generated keep their text.
+
+**Accessibility (A11Y-01 to A11Y-03, A11Y-06, ADR 0067).** Screenshots are described by their step's text ("Screenshot
+of step 3: Click the Save button") on every page and in every export, so a PDF, Word or Markdown file exported again
+differs from an earlier one in its images' descriptions. In dark mode, outline buttons and coloured links take lighter
+shades that read on the dark page. The step-by-step viewer adds a step's address (`#step-3`) only when the reader moves
+to another step, no longer as it opens.
+
+**Search at 100,000 guides (NFR-03, ADR 0070).** The migration `GuideSearchText` adds a column holding every word of
+each guide, fills it (a few seconds per 10,000 guides) and adds two triggers that keep it up to date. At the next start
+the full-text index moves to that column and SQL Server indexes every guide again in the background: on a large
+library, a search may miss guides for a few minutes after the upgrade. Nothing else changes for people searching.
+
+**Security hardening to OWASP ASVS level 2 (NFR-09, ADR 0073).** No migration; what people notice:
+
+- **Passwords.** The shipped settings no longer require upper case, lower case and a digit, only 12 characters (4 of
+  them different). If your own settings set `Identity__Password__RequireDigit` and the like, they still apply; remove
+  them to follow ASVS. Existing passwords keep working. New passwords that are easy to guess (a common password, a
+  keyboard run, the person's own name) are turned down with a message saying why. Each password is hashed again, with
+  210,000 iterations instead of 100,000, when its owner next signs in; share-link passwords when the link is next
+  unlocked.
+- **Sessions.** A sign-in now ends 30 days after it began, however much it is used: browsers signed in for longer
+  than that before the upgrade are signed out at their next request. The browser extension's sign-in starts its 30
+  days at its next refresh. Signing other browsers out, creating tokens or API keys, adding a password, linking or
+  unlinking Microsoft or another provider, downloading one's data and deleting one's account ask people to sign in
+  again if they signed in more than 15 minutes earlier. The limits are settings
+  ([sign-in.md](sign-in.md#sessions-and-signing-in-again)).
+- **HSTS** now lasts a year and covers subdomains. If Nabu is served from your domain itself (`https://example.com`
+  rather than `https://nabu.example.com`), every site under that domain must serve HTTPS, or set
+  `Hsts__IncludeSubDomains=false` before upgrading: browsers remember HSTS for the whole year.
+- **Cookies** all carry the `__Host-` prefix. Visitors who unlocked a share link with its password give it once more.
+- **Recovery codes** are stored as hashes from the first time one is used; nothing changes for anyone.
+- **API calls over plain HTTP** through the proxy now get `400` instead of a redirect to HTTPS; clients must call
+  `https://`. Pages still redirect.
+- Responses that say nothing about caching are sent with `Cache-Control: no-store`, signing out clears the browser's
+  cache and storage for Nabu, and `TRACE` requests get `405`.
+- The new `user sign-out <email>` and `user sign-out --all --yes` commands sign people out everywhere.
+
+## How upgrades are tested
+
+Each release's own code made a test install with representative data (people, invitations, recorded and edited
+guides, blurred screenshots, shares, links, exports, encryption at rest on). On every change, CI restores that install,
+upgrades it with the new code and checks that every person, guide, step, screenshot, link and export is still there
+and that every person can do exactly what they could before, nothing more and nothing less. See ADR 0021.

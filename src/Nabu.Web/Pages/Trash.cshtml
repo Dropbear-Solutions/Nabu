@@ -1,0 +1,87 @@
+@page "/trash"
+@model Nabu.Web.Pages.TrashModel
+@using System.Globalization
+@using Nabu.Core.Permissions
+@{
+    ViewData["Title"] = L["Trash"];
+    var trash = Model.Trash!;
+}
+<div class="container py-4">
+    <partial name="_StatusMessage" />
+    <nav aria-label="@L["Back"]" class="mb-2">
+        <a asp-page="/Index" class="link-secondary text-decoration-none"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>@L["All guides"]</a>
+    </nav>
+    <h1 class="h3 mb-1">@L["Trash"]</h1>
+    <p class="text-body-secondary mb-3">
+        @(trash.RetentionDays == 1
+            ? L["Deleted guides, pages and folders stay here for 1 day. Then they are deleted forever."]
+            : L["Deleted guides, pages and folders stay here for {0} days. Then they are deleted forever.", trash.RetentionDays])
+        @if (Model.Session!.IsAdmin)
+        {
+            <a asp-page="/Workspace/Settings" asp-fragment="trash">@L["Change how long they stay"]</a>
+        }
+    </p>
+    @if (trash.Items.Count == 0)
+    {
+        <div class="text-center text-body-secondary border rounded py-5" id="trash-empty">
+            <i class="bi bi-trash fs-1 d-block mb-2" aria-hidden="true"></i>
+            @L["The trash is empty."]
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table align-middle" id="trash-items">
+                <caption class="visually-hidden">@L["Deleted guides, pages and folders, most recently deleted first"]</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">@L["Name"]</th>
+                        <th scope="col">@L["Was in"]</th>
+                        <th scope="col">@L["Deleted"]</th>
+                        <th scope="col">@L["Deleted forever on"]</th>
+                        <th scope="col"><span class="visually-hidden">@L["Actions"]</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in trash.Items)
+                    {
+                        var folder = item.ItemType == ItemType.Folder;
+                        var (icon, kind) = item.ItemType switch
+                        {
+                            ItemType.Folder => ("bi-folder", L["Folder:"]),
+                            ItemType.Page => ("bi-journal-richtext", L["Page:"]),
+                            _ => ("bi-file-earmark-text", L["Guide:"]),
+                        };
+                        <tr data-trash-entry="@item.EntryId">
+                            <th scope="row" class="fw-normal">
+                                <i class="bi @icon me-2" aria-hidden="true"></i><span class="visually-hidden">@kind </span>@item.Name
+                            </th>
+                            <td>@(Model.LocationText(item.Location) ?? "—")</td>
+                            <td>
+                                <time datetime="@item.DeletedUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)">@Dates.Medium(User.ToUserTime(item.DeletedUtc))</time>
+                                @if (item.DeletedBy is not null)
+                                {
+                                    <div class="small text-body-secondary">@item.DeletedBy</div>
+                                }
+                            </td>
+                            <td><time datetime="@item.PurgeUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)">@Dates.Medium(User.ToUserTime(item.PurgeUtc))</time></td>
+                            <td class="text-end text-nowrap">
+                                <form method="post" asp-page-handler="Restore" asp-route-id="@item.EntryId" class="d-inline">
+                                    <button type="submit" class="btn btn-sm btn-outline-primary" aria-label="@L["Restore {0}", item.Name]"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>@L["Restore"]</button>
+                                </form>
+                                <form method="post" asp-page-handler="DeleteForever" asp-route-id="@item.EntryId" class="d-inline"
+                                      data-confirm="@(folder ? L["Delete the folder “{0}” and everything in it forever? This cannot be undone.", item.Name] : L["Delete “{0}” forever? This cannot be undone.", item.Name])">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="@L["Delete {0} forever", item.Name]">@L["Delete forever"]</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (trash.Next is not null)
+        {
+            <a asp-page="/Trash" asp-route-after="@trash.Next" class="btn btn-sm btn-outline-secondary">@L["Show older"]</a>
+        }
+    }
+</div>

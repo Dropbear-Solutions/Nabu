@@ -1,0 +1,20 @@
+@page
+@model Nabu.Web.Pages.Account.ConfirmEmailModel
+@{
+    ViewData["Title"] = L["Confirm email"].Value;
+}
+<div class="container py-5">
+    <div class="auth-card mx-auto">
+        @if (Model.Confirmed)
+        {
+            <h1 class="h3">@L["Email address confirmed"]</h1>
+            <p>@L["Thanks. You can sign in now."]</p>
+            <a asp-page="/Account/Login" class="btn btn-primary">@L["Sign in"]</a>
+        }
+        else
+        {
+            <h1 class="h3">@L["This link has expired or is not valid"]</h1>
+            <p>@L.Html("Links work for 3 hours. <a href=\"{0}\">Send a new link</a>.", Url.Page("/Account/ResendConfirmation"))</p>
+        }
+    </div>
+</div>

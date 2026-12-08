@@ -1,0 +1,54 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.Extensions.Localization;
+using Nabu.Core.Pages;
+using Nabu.Infrastructure.Library;
+using Nabu.Infrastructure.Pages;
+using Nabu.Web.Guides;
+using Nabu.Web.Security;
+using Nabu.Web.Workspaces;
+
+namespace Nabu.Web.Pages.Pages;
+
+/// <summary>
+/// PAG-01 to PAG-04 (ADR 0059): a page as one reader reads it: its blocks, the guides on it as the reader may read
+/// each of them now (PAG-03), and a table of contents of its headings and guides (PAG-04).
+/// </summary>
+[Authorize(Policy = Policies.PageView)]
+public sealed class ViewerModel(PageContentBuilder builder, TrashService trash, IStringLocalizer<SharedResource> l) : PageModel
+{
+    public PageAccess Access { get; private set; } = null!;
+
+    public PageContent Document { get; private set; } = null!;
+
+    public async Task OnGetAsync(CancellationToken cancellationToken)
+    {
+        Access = HttpContext.GetPageAccess();
+        Document = await builder.BuildAsync(Access, cancellationToken);
+        if (Document.Blocks.OfType<PageVideo>().Any(v => v.Provider is VideoProvider.YouTube or VideoProvider.Vimeo))
+        {
+            SecurityHeaders.AllowVideoPlayers(HttpContext);
+        }
+    }
+
+    /// <summary>LIB-08: moves the page to the trash (Manage needed) and returns to the library, where "Undo" restores it.</summary>
+    public async Task<IActionResult> OnPostTrashAsync(CancellationToken cancellationToken)
+    {
+        Access = HttpContext.GetPageAccess();
+        var result = await trash.DeletePageAsync(Access, cancellationToken);
+        if (!result.Succeeded)
+        {
+            TempData["ErrorMessage"] = result.Error;
+            return RedirectToPage(new { pageId = Access.Page.Id });
+        }
+
+        TempData["StatusMessage"] = l["“{0}” was moved to the trash.", Access.Page.Title].Value;
+        if (result.Value is { } entryId)
+        {
+            TempData[TrashModel.UndoKey] = entryId;
+        }
+
+        return RedirectToPage("/Index", new { folder = Access.Page.FolderId });
+    }
+}

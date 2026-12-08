@@ -1,0 +1,143 @@
+@page "/Workspace/Webhooks/{webhookId:guid}"
+@model Nabu.Web.Pages.Workspace.WebhookModel
+@using Nabu.Core.Webhooks
+@{
+    ViewData["Title"] = L["Webhook {0}", Model.Webhook.Name].Value;
+}
+<div class="container py-4">
+    <nav aria-label="@L["Breadcrumb"]">
+        <ol class="breadcrumb mb-2">
+            <li class="breadcrumb-item"><a asp-page="/Workspace/Webhooks">@L["Webhooks"]</a></li>
+            <li class="breadcrumb-item active" aria-current="page">@Model.Webhook.Name</li>
+        </ol>
+    </nav>
+    <h1 class="h3 mb-1">@Model.Webhook.Name</h1>
+    <p class="text-body-secondary mb-3">
+        @if (Model.Webhook.CreatedBy is { } creator)
+        {
+            @L["Added by {0} on {1}.", creator, Dates.Medium(User.ToUserTime(Model.Webhook.CreatedUtc))]
+        }
+        else
+        {
+            @L["Added on {0}.", Dates.Medium(User.ToUserTime(Model.Webhook.CreatedUtc))]
+        }
+        @if (Model.Webhook.PreviousSecretExpiresUtc is { } until && until > DateTime.UtcNow)
+        {
+            <span id="previous-key-note">@L["Until {0}, messages are also signed with the key before the last new one.", Dates.MediumWithTime(User.ToUserTime(until))]</span>
+        }
+    </p>
+    <partial name="_StatusMessage" />
+
+    @if (Model.NewSecret is { } rotated)
+    {
+        var secret = new Nabu.Web.Pages.NewSecretView(L["The new signing key of “{0}”", rotated.Name], rotated.Secret, L["Signing key"])
+        {
+            Kept = Model.KeyKept,
+            Usage = L.Html("For a day, each message carries a signature with the old key and one with this key, so the receiver can switch to it without missing any."),
+        };
+        <partial name="_NewSecret" model="secret" />
+    }
+
+    <section class="card mb-4" aria-labelledby="edit-webhook-heading">
+        <div class="card-body">
+            <h2 class="h5" id="edit-webhook-heading">@L["Settings"]</h2>
+            <form method="post" asp-page-handler="Save" asp-route-webhookId="@Model.Webhook.Id" id="edit-webhook">
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+                <partial name="_WebhookFields" for="Input" />
+                <div class="form-check form-switch mb-3">
+                    <input asp-for="Input.Enabled" class="form-check-input" role="switch" aria-describedby="webhook-enabled-help" />
+                    <label asp-for="Input.Enabled" class="form-check-label"></label>
+                    <div class="form-text" id="webhook-enabled-help">@L["Turned off, the webhook keeps its log but sends nothing, and messages waiting to be tried again are dropped."]</div>
+                </div>
+                <button type="submit" class="btn btn-primary">@L["Save"]</button>
+            </form>
+        </div>
+    </section>
+
+    <section class="card mb-4" aria-labelledby="webhook-actions-heading">
+        <div class="card-body">
+            <h2 class="h5" id="webhook-actions-heading">@L["Test and keys"]</h2>
+            <div class="d-flex flex-wrap gap-2">
+                <form method="post" asp-page-handler="Ping" asp-route-webhookId="@Model.Webhook.Id">
+                    <button type="submit" class="btn btn-outline-primary" id="ping-webhook"><i class="bi bi-send me-1" aria-hidden="true"></i>@L["Send a test message"]</button>
+                </form>
+                <form method="post" asp-page-handler="Secret" asp-route-webhookId="@Model.Webhook.Id"
+                      data-confirm="@L["Give “{0}” a new signing key? For a day, messages are signed with both keys; after that, only with the new one.", Model.Webhook.Name]">
+                    <button type="submit" class="btn btn-outline-secondary" id="rotate-secret"><i class="bi bi-key me-1" aria-hidden="true"></i>@L["New signing key"]</button>
+                </form>
+                <form method="post" asp-page-handler="Delete" asp-route-webhookId="@Model.Webhook.Id"
+                      data-confirm="@L["Delete the webhook “{0}” and its log? Nothing more is sent to it.", Model.Webhook.Name]">
+                    <button type="submit" class="btn btn-outline-danger" id="delete-webhook">@L["Delete webhook"]</button>
+                </form>
+            </div>
+        </div>
+    </section>
+
+    <section aria-labelledby="deliveries-heading">
+        <div class="d-flex flex-wrap align-items-baseline gap-2 mb-2">
+            <h2 class="h5 mb-0" id="deliveries-heading">@L["Recent deliveries"]</h2>
+            <a asp-page="/Workspace/Webhook" asp-route-webhookId="@Model.Webhook.Id" class="small">@L["Refresh"]</a>
+        </div>
+        <p class="small text-body-secondary">@L["The last {0} messages sent to this webhook, kept for 30 days. Times are in your time zone.", WebhookModel.LogSize]</p>
+        @if (Model.Deliveries.Count == 0)
+        {
+            <p class="text-body-secondary border rounded p-4 text-center" id="no-deliveries">@L["Nothing has been sent to this webhook yet."]</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table align-middle" id="delivery-list">
+                    <thead>
+                        <tr>
+                            <th scope="col">@L["Time"]</th>
+                            <th scope="col">@L["Event"]</th>
+                            <th scope="col">@L["Result"]</th>
+                            <th scope="col">@L["Tries"]</th>
+                            <th scope="col"><span class="visually-hidden">@L["Details"]</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var delivery in Model.Deliveries)
+                        {
+                            <tr data-delivery-id="@delivery.Id">
+                                <td>@Dates.MediumWithTime(User.ToUserTime(delivery.CreatedUtc))</td>
+                                <td><code translate="no">@delivery.Event</code></td>
+                                <td>
+                                    <partial name="_WebhookResult" model="delivery" />
+                                    @if (delivery is { Status: WebhookDeliveryStatus.Pending, NextAttemptUtc: { } next } && delivery.Attempts > 0)
+                                    {
+                                        <div class="small text-body-secondary">@L["Next try {0}.", Dates.MediumWithTime(User.ToUserTime(next))]</div>
+                                    }
+                                </td>
+                                <td>
+                                    @delivery.Attempts
+                                    @if (delivery.DurationMs is { } ms)
+                                    {
+                                        <div class="small text-body-secondary">@L["{0} ms", ms]</div>
+                                    }
+                                </td>
+                                <td class="text-end">
+                                    <div class="d-inline-flex flex-wrap justify-content-end gap-2">
+                                        <details class="text-start">
+                                            <summary class="small">@L["Message"]</summary>
+                                            <pre class="small border rounded p-2 mt-1 mb-0 bg-body-tertiary webhook-payload" translate="no">@WebhookModel.Pretty(delivery.Payload)</pre>
+                                        </details>
+                                        @if (delivery.Status == WebhookDeliveryStatus.Failed)
+                                        {
+                                            <form method="post" asp-page-handler="Redeliver" asp-route-webhookId="@Model.Webhook.Id" asp-route-deliveryId="@delivery.Id">
+                                                <button type="submit" class="btn btn-sm btn-outline-secondary" aria-label="@L["Send the {0} message of {1} again", delivery.Event, Dates.MediumWithTime(User.ToUserTime(delivery.CreatedUtc))]">@L["Send again"]</button>
+                                            </form>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+</div>
+@section Scripts {
+    <script src="~/js/pages/secret.js" asp-append-version="true"></script>
+}

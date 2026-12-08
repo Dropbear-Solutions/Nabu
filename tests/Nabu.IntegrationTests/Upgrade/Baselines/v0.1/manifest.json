@@ -1,0 +1,722 @@
+{
+  "version": "v0.1",
+  "commit": "2b11f4ca82cfad1cfbf2f01dd20408d717275411af0520062990f60f532b26e1",
+  "createdUtc": "2026-12-07T01:17:37.0935302Z",
+  "migrations": [
+    "20261206030951_InitialCreate",
+    "20261206032830_AddJobQueue",
+    "20261206040915_AddIdentityAndWorkspaces",
+    "20261206043806_AddOpenIdServerAndTenantIndex",
+    "20261206051304_AddGuides",
+    "20261206053843_AddRecordingGeneration",
+    "20261206071519_AddStepSoftDelete",
+    "20261206075104_AddActiveShareLinkIndex",
+    "20261206082417_AddExportProgress"
+  ],
+  "publicBaseUrl": "https://nabu.test",
+  "storageKey": "5B6FY6XIpkTJ6lnl0rssTtsG7OHCtwtkCv9Vqmty8bA=",
+  "password": "Correct-Horse-42",
+  "users": [
+    {
+      "id": "01a24e13-ccf7-7d8b-9b71-b569e3fa90a1",
+      "email": "ada@example.com",
+      "displayName": "Ada Admin",
+      "timeZone": "UTC",
+      "culture": "en-GB",
+      "hasPassword": true,
+      "logins": [],
+      "memberships": [
+        {
+          "workspaceId": "01a24e13-cac4-7f2d-9a0f-7fadc089eb26",
+          "role": "Admin"
+        }
+      ]
+    },
+    {
+      "id": "01a24e13-cda4-7d0d-bfc6-76f820a01763",
+      "email": "ed@example.com",
+      "displayName": "Ed Editor",
+      "timeZone": "Australia/Sydney",
+      "culture": "en-AU",
+      "hasPassword": true,
+      "avatarKey": "avatars/01a24e13cda47d0dbfc676f820a01763/c294112894a148a2b0ed48d7de41ec73.webp",
+      "logins": [],
+      "memberships": [
+        {
+          "workspaceId": "01a24e13-cac4-7f2d-9a0f-7fadc089eb26",
+          "role": "Editor"
+        },
+        {
+          "workspaceId": "01a24e13-d269-767d-96f5-2ac02e6b94b8",
+          "role": "Viewer"
+        }
+      ]
+    },
+    {
+      "id": "01a24e13-ce1f-7561-ab54-07749c2b6568",
+      "email": "eve@example.com",
+      "displayName": "Eve Editor",
+      "timeZone": "UTC",
+      "culture": "en-GB",
+      "hasPassword": true,
+      "logins": [],
+      "memberships": [
+        {
+          "workspaceId": "01a24e13-cac4-7f2d-9a0f-7fadc089eb26",
+          "role": "Editor"
+        }
+      ]
+    },
+    {
+      "id": "01a24e13-d229-7c0e-b618-b4d2b3acf36f",
+      "email": "mallory@globex.example",
+      "displayName": "mallory",
+      "timeZone": "UTC",
+      "culture": "en-GB",
+      "hasPassword": true,
+      "logins": [],
+      "memberships": [
+        {
+          "workspaceId": "01a24e13-d269-767d-96f5-2ac02e6b94b8",
+          "role": "Owner"
+        }
+      ]
+    },
+    {
+      "id": "01a24e13-ca2f-7cc8-aab6-f06589bc45bf",
+      "email": "owner@example.com",
+      "displayName": "Olive Owner",
+      "timeZone": "UTC",
+      "culture": "en-GB",
+      "hasPassword": true,
+      "logins": [],
+      "memberships": [
+        {
+          "workspaceId": "01a24e13-cac4-7f2d-9a0f-7fadc089eb26",
+          "role": "Owner"
+        }
+      ]
+    },
+    {
+      "id": "01a24e13-cea2-7230-b346-d45343fa2bf4",
+      "email": "vic@example.com",
+      "displayName": "Vic Viewer",
+      "timeZone": "UTC",
+      "culture": "en-GB",
+      "hasPassword": true,
+      "logins": [
+        "Microsoft:3f1c1b5e-7d0a-4b7e-9a51-2c3d4e5f6a7b:9a8b7c6d-5e4f-3a2b-1c0d-9e8f7a6b5c4d"
+      ],
+      "memberships": [
+        {
+          "workspaceId": "01a24e13-cac4-7f2d-9a0f-7fadc089eb26",
+          "role": "Viewer"
+        }
+      ]
+    }
+  ],
+  "workspaces": [
+    {
+      "id": "01a24e13-cac4-7f2d-9a0f-7fadc089eb26",
+      "name": "Acme",
+      "logoKey": "logos/01a24e13cac47f2d9a0f7fadc089eb26/60afe40cb1064cc0ba20a772d5be1bd5.webp",
+      "defaultLinkAccess": "Workspace",
+      "entraTenantId": "3f1c1b5e-7d0a-4b7e-9a51-2c3d4e5f6a7b"
+    },
+    {
+      "id": "01a24e13-d269-767d-96f5-2ac02e6b94b8",
+      "name": "Globex",
+      "defaultLinkAccess": "Workspace"
+    }
+  ],
+  "invitations": [
+    {
+      "id": "01a24e13-cc24-727e-bf53-583ac335990f",
+      "workspaceId": "01a24e13-cac4-7f2d-9a0f-7fadc089eb26",
+      "email": "ada@example.com",
+      "role": "Admin",
+      "accepted": true,
+      "revoked": false
+    },
+    {
+      "id": "01a24e13-cd87-7ac2-badd-d2ffa40ccef9",
+      "workspaceId": "01a24e13-cac4-7f2d-9a0f-7fadc089eb26",
+      "email": "ed@example.com",
+      "role": "Editor",
+      "accepted": true,
+      "revoked": false
+    },
+    {
+      "id": "01a24e13-ce04-7bbb-93da-c98430beaf5b",
+      "workspaceId": "01a24e13-cac4-7f2d-9a0f-7fadc089eb26",
+      "email": "eve@example.com",
+      "role": "Editor",
+      "accepted": true,
+      "revoked": false
+    },
+    {
+      "id": "01a24e13-ce89-7cba-8c4f-0495cd81a315",
+      "workspaceId": "01a24e13-cac4-7f2d-9a0f-7fadc089eb26",
+      "email": "vic@example.com",
+      "role": "Viewer",
+      "accepted": true,
+      "revoked": false
+    },
+    {
+      "id": "01a24e13-cf01-7d0f-9b7a-58ede0e68ca2",
+      "workspaceId": "01a24e13-cac4-7f2d-9a0f-7fadc089eb26",
+      "email": "pending@example.com",
+      "role": "Editor",
+      "accepted": false,
+      "revoked": false
+    },
+    {
+      "id": "01a24e13-cf21-78bf-a13f-89d569bd46d0",
+      "workspaceId": "01a24e13-cac4-7f2d-9a0f-7fadc089eb26",
+      "email": "withdrawn@example.com",
+      "role": "Viewer",
+      "accepted": false,
+      "revoked": true
+    },
+    {
+      "id": "01a24e13-e69b-742a-a4b1-cd2e08fabbf0",
+      "workspaceId": "01a24e13-d269-767d-96f5-2ac02e6b94b8",
+      "email": "ed@example.com",
+      "role": "Viewer",
+      "accepted": true,
+      "revoked": false
+    }
+  ],
+  "guides": [
+    {
+      "id": "01a24e13-d533-76fb-8df8-9e47e0c91554",
+      "workspaceId": "01a24e13-cac4-7f2d-9a0f-7fadc089eb26",
+      "ownerId": "01a24e13-cda4-7d0d-bfc6-76f820a01763",
+      "title": "Submit a travel expense",
+      "descriptionHtml": "\u003Cp\u003EFor \u003Cstrong\u003Etravel\u003C/strong\u003E claims over $50.\u003C/p\u003E",
+      "status": "Published",
+      "sourceDomain": "expenses.example.com",
+      "deleted": false,
+      "steps": [
+        {
+          "id": "01a24e13-dde4-7562-85ea-029e29e52e72",
+          "sortOrder": 0,
+          "actionType": "Manual",
+          "instructionHtml": "\u003Cp\u003EWait for the approval email.\u003C/p\u003E\u003Cul\u003E\u003Cli\u003EIt can take a day.\u003C/li\u003E\u003C/ul\u003E",
+          "instructionText": "Wait for the approval email.\nIt can take a day.",
+          "imageKey": "guides/01a24e13d53376fb8df89e47e0c91554/9e14cca1c8b4481fa1764e17b6ff4e0b.webp",
+          "imageWidth": 800,
+          "imageHeight": 450,
+          "needsReview": false,
+          "deleted": false
+        },
+        {
+          "id": "01a24e13-dda6-783d-87fd-68f0914a403e",
+          "sortOrder": 1,
+          "actionType": "Navigate",
+          "instructionHtml": "\u003Cp\u003EClick \u003Cstrong\u003ENew expense\u003C/strong\u003E at the top of the page.\u003C/p\u003E",
+          "instructionText": "Click New expense at the top of the page.",
+          "pageUrl": "https://expenses.example.com/claims",
+          "pageTitle": "Expenses",
+          "imageKey": "guides/01a24e13d53376fb8df89e47e0c91554/97912040a8644ca59da24311cd6ab3b9.webp",
+          "imageWidth": 1280,
+          "imageHeight": 720,
+          "viewJson": "{\u0022version\u0022:1,\u0022highlight\u0022:{\u0022x\u0022:100,\u0022y\u0022:50,\u0022width\u0022:80,\u0022height\u0022:30,\u0022right\u0022:180,\u0022bottom\u0022:80},\u0022highlightVisible\u0022:true,\u0022crop\u0022:{\u0022x\u0022:0,\u0022y\u0022:0,\u0022width\u0022:960,\u0022height\u0022:540,\u0022right\u0022:960,\u0022bottom\u0022:540},\u0022blurs\u0022:[{\u0022x\u0022:600,\u0022y\u0022:20,\u0022width\u0022:200,\u0022height\u0022:40,\u0022right\u0022:800,\u0022bottom\u0022:60},{\u0022x\u0022:10,\u0022y\u0022:400,\u0022width\u0022:300,\u0022height\u0022:60,\u0022right\u0022:310,\u0022bottom\u0022:460}]}",
+          "needsReview": false,
+          "deleted": true
+        },
+        {
+          "id": "01a24e13-d98a-72d5-beff-7073f668aefc",
+          "sortOrder": 1,
+          "actionType": "Navigate",
+          "instructionHtml": "\u003Cp\u003EClick \u003Cstrong\u003ENew expense\u003C/strong\u003E at the top of the page.\u003C/p\u003E",
+          "instructionText": "Click New expense at the top of the page.",
+          "pageUrl": "https://expenses.example.com/claims",
+          "pageTitle": "Expenses",
+          "imageKey": "guides/01a24e13d53376fb8df89e47e0c91554/79a5ba8d7c27438fb7dfe0b5b7f0e2ce.webp",
+          "imageWidth": 1280,
+          "imageHeight": 720,
+          "viewJson": "{\u0022version\u0022:1,\u0022highlight\u0022:{\u0022x\u0022:100,\u0022y\u0022:50,\u0022width\u0022:80,\u0022height\u0022:30,\u0022right\u0022:180,\u0022bottom\u0022:80},\u0022highlightVisible\u0022:true,\u0022crop\u0022:{\u0022x\u0022:0,\u0022y\u0022:0,\u0022width\u0022:960,\u0022height\u0022:540,\u0022right\u0022:960,\u0022bottom\u0022:540},\u0022blurs\u0022:[{\u0022x\u0022:600,\u0022y\u0022:20,\u0022width\u0022:200,\u0022height\u0022:40,\u0022right\u0022:800,\u0022bottom\u0022:60},{\u0022x\u0022:10,\u0022y\u0022:400,\u0022width\u0022:300,\u0022height\u0022:60,\u0022right\u0022:310,\u0022bottom\u0022:460}]}",
+          "needsReview": false,
+          "deleted": false
+        },
+        {
+          "id": "01a24e13-d990-7a6c-a57e-777baa13a04a",
+          "sortOrder": 2,
+          "actionType": "Click",
+          "instructionHtml": "\u003Cp\u003EClick the \u003Cstrong\u003ENew expense\u003C/strong\u003E button\u003C/p\u003E",
+          "instructionText": "Click the New expense button",
+          "pageUrl": "https://expenses.example.com/claims",
+          "pageTitle": "Expenses",
+          "imageKey": "guides/01a24e13d53376fb8df89e47e0c91554/5d250cdcbc7c4a9c8bdbdacc01e5012a.webp",
+          "imageWidth": 1280,
+          "imageHeight": 720,
+          "viewJson": "{\u0022version\u0022:1,\u0022highlight\u0022:{\u0022x\u0022:100,\u0022y\u0022:50,\u0022width\u0022:80,\u0022height\u0022:30,\u0022right\u0022:180,\u0022bottom\u0022:80},\u0022highlightVisible\u0022:true,\u0022blurs\u0022:[]}",
+          "needsReview": false,
+          "deleted": false
+        },
+        {
+          "id": "01a24e13-d992-7296-b74e-c3ebc615cba3",
+          "sortOrder": 3,
+          "actionType": "Type",
+          "instructionHtml": "\u003Cp\u003EType \u002242.50\u0022 into \u003Cstrong\u003EAmount\u003C/strong\u003E\u003C/p\u003E",
+          "instructionText": "Type \u002242.50\u0022 into Amount",
+          "pageUrl": "https://expenses.example.com/claims",
+          "pageTitle": "Expenses",
+          "typedValue": "42.50",
+          "imageKey": "guides/01a24e13d53376fb8df89e47e0c91554/c7b32a18d93d4a749f56db25aedc74b2.webp",
+          "imageWidth": 1280,
+          "imageHeight": 720,
+          "viewJson": "{\u0022version\u0022:1,\u0022highlight\u0022:{\u0022x\u0022:100,\u0022y\u0022:120,\u0022width\u0022:200,\u0022height\u0022:30,\u0022right\u0022:300,\u0022bottom\u0022:150},\u0022highlightVisible\u0022:true,\u0022blurs\u0022:[]}",
+          "needsReview": false,
+          "deleted": false
+        },
+        {
+          "id": "01a24e13-d992-74d5-a064-3448dd2d010d",
+          "sortOrder": 4,
+          "actionType": "Type",
+          "instructionHtml": "\u003Cp\u003EEnter your password in \u003Cstrong\u003EPassword\u003C/strong\u003E\u003C/p\u003E",
+          "instructionText": "Enter your password in Password",
+          "pageUrl": "https://expenses.example.com/claims",
+          "pageTitle": "Expenses",
+          "imageKey": "guides/01a24e13d53376fb8df89e47e0c91554/3c2d68d342f54f40aad2c2b077d35107.webp",
+          "imageWidth": 1280,
+          "imageHeight": 720,
+          "viewJson": "{\u0022version\u0022:1,\u0022highlight\u0022:{\u0022x\u0022:100,\u0022y\u0022:120,\u0022width\u0022:200,\u0022height\u0022:30,\u0022right\u0022:300,\u0022bottom\u0022:150},\u0022highlightVisible\u0022:true,\u0022blurs\u0022:[]}",
+          "needsReview": false,
+          "deleted": false
+        },
+        {
+          "id": "01a24e13-d993-7ce8-b4bc-4e09197aba7f",
+          "sortOrder": 5,
+          "actionType": "Select",
+          "instructionHtml": "\u003Cp\u003ESelect \u003Cstrong\u003ETravel\u003C/strong\u003E from \u003Cstrong\u003ECategory\u003C/strong\u003E\u003C/p\u003E",
+          "instructionText": "Select Travel from Category",
+          "pageUrl": "https://expenses.example.com/claims",
+          "pageTitle": "Expenses",
+          "imageKey": "guides/01a24e13d53376fb8df89e47e0c91554/d1cd6777d6af4898aeedea8a2fb7422a.webp",
+          "imageWidth": 1280,
+          "imageHeight": 720,
+          "viewJson": "{\u0022version\u0022:1,\u0022highlight\u0022:{\u0022x\u0022:100,\u0022y\u0022:200,\u0022width\u0022:200,\u0022height\u0022:30,\u0022right\u0022:300,\u0022bottom\u0022:230},\u0022highlightVisible\u0022:true,\u0022blurs\u0022:[]}",
+          "needsReview": false,
+          "deleted": false
+        },
+        {
+          "id": "01a24e13-d994-78df-9023-9d5925f1843e",
+          "sortOrder": 6,
+          "actionType": "Click",
+          "instructionHtml": "\u003Cp\u003EClick the \u003Cstrong\u003ESubmit expense\u003C/strong\u003E button\u003C/p\u003E",
+          "instructionText": "Click the Submit expense button",
+          "pageUrl": "https://expenses.example.com/claims",
+          "pageTitle": "Expenses",
+          "imageKey": "guides/01a24e13d53376fb8df89e47e0c91554/df7993c6bd1c48bdb82feb5d60e24694.webp",
+          "imageWidth": 1280,
+          "imageHeight": 720,
+          "viewJson": "{\u0022version\u0022:1,\u0022highlight\u0022:{\u0022x\u0022:100,\u0022y\u0022:50,\u0022width\u0022:80,\u0022height\u0022:30,\u0022right\u0022:180,\u0022bottom\u0022:80},\u0022highlightVisible\u0022:true,\u0022blurs\u0022:[]}",
+          "needsReview": false,
+          "deleted": false
+        },
+        {
+          "id": "01a24e13-d994-744c-87d7-88cb0b1c2cb1",
+          "sortOrder": 7,
+          "actionType": "Click",
+          "instructionHtml": "\u003Cp\u003ECheck \u003Cstrong\u003EBillable\u003C/strong\u003E\u003C/p\u003E",
+          "instructionText": "Check Billable",
+          "pageUrl": "https://expenses.example.com/claims",
+          "pageTitle": "Expenses",
+          "imageKey": "guides/01a24e13d53376fb8df89e47e0c91554/d63feac9aa9c404ea52312643e990585.webp",
+          "imageWidth": 1280,
+          "imageHeight": 720,
+          "viewJson": "{\u0022version\u0022:1,\u0022highlight\u0022:{\u0022x\u0022:100,\u0022y\u0022:250,\u0022width\u0022:20,\u0022height\u0022:20,\u0022right\u0022:120,\u0022bottom\u0022:270},\u0022highlightVisible\u0022:true,\u0022blurs\u0022:[]}",
+          "needsReview": false,
+          "deleted": false
+        }
+      ]
+    },
+    {
+      "id": "01a24e13-de73-78a6-aead-53eca863a899",
+      "workspaceId": "01a24e13-cac4-7f2d-9a0f-7fadc089eb26",
+      "ownerId": "01a24e13-ce1f-7561-ab54-07749c2b6568",
+      "title": "Approve a timesheet",
+      "descriptionHtml": "",
+      "status": "Draft",
+      "sourceDomain": "expenses.example.com",
+      "deleted": false,
+      "steps": [
+        {
+          "id": "01a24e13-de86-7a9d-ae92-894ab8f9969b",
+          "sortOrder": 0,
+          "actionType": "Click",
+          "instructionHtml": "\u003Cp\u003EClick \u003Cstrong\u003ENew expense\u003C/strong\u003E\u003C/p\u003E",
+          "instructionText": "Click New expense",
+          "pageUrl": "https://expenses.example.com/",
+          "pageTitle": "Expenses",
+          "imageKey": "guides/01a24e13de7378a6aead53eca863a899/7a6e44d09a7048c3978ec777ca84af33.webp",
+          "imageWidth": 400,
+          "imageHeight": 300,
+          "viewJson": "{\u0022version\u0022:1,\u0022highlight\u0022:{\u0022x\u0022:250,\u0022y\u0022:200,\u0022width\u0022:80,\u0022height\u0022:30,\u0022right\u0022:330,\u0022bottom\u0022:230},\u0022highlightVisible\u0022:true,\u0022blurs\u0022:[{\u0022x\u0022:40,\u0022y\u0022:40,\u0022width\u0022:160,\u0022height\u0022:60,\u0022right\u0022:200,\u0022bottom\u0022:100}]}",
+          "needsReview": false,
+          "deleted": false
+        },
+        {
+          "id": "01a24e13-de87-7f78-9731-ba6c1eded176",
+          "sortOrder": 1,
+          "actionType": "Manual",
+          "instructionHtml": "\u003Cp\u003EWait for the receipt to upload.\u003C/p\u003E",
+          "instructionText": "Wait for the receipt to upload.",
+          "needsReview": false,
+          "deleted": false
+        }
+      ]
+    },
+    {
+      "id": "01a24e13-df49-7574-92cd-a20d40abab11",
+      "workspaceId": "01a24e13-cac4-7f2d-9a0f-7fadc089eb26",
+      "ownerId": "01a24e13-cda4-7d0d-bfc6-76f820a01763",
+      "title": "Close the month",
+      "descriptionHtml": "\u003Cp\u003EFinance only.\u003C/p\u003E",
+      "status": "Draft",
+      "deleted": true,
+      "steps": [
+        {
+          "id": "01a24e13-df59-746c-ac29-f528f112b16b",
+          "sortOrder": 0,
+          "actionType": "Manual",
+          "instructionHtml": "\u003Cp\u003EExport the ledger.\u003C/p\u003E",
+          "instructionText": "Export the ledger.",
+          "needsReview": false,
+          "deleted": false
+        }
+      ]
+    },
+    {
+      "id": "01a24e13-df74-70f1-9ca3-69fff9eb04ea",
+      "workspaceId": "01a24e13-cac4-7f2d-9a0f-7fadc089eb26",
+      "ownerId": "01a24e13-ccf7-7d8b-9b71-b569e3fa90a1",
+      "title": "Reset a user\u0027s password",
+      "descriptionHtml": "\u003Cp\u003EAdmin runbook\u003C/p\u003E",
+      "status": "Draft",
+      "deleted": false,
+      "steps": [
+        {
+          "id": "01a24e13-df74-7ef5-a749-2e5e91b5f6d7",
+          "sortOrder": 0,
+          "actionType": "Manual",
+          "instructionHtml": "\u003Cp\u003EOpen the admin centre\u003C/p\u003E",
+          "instructionText": "Open the admin centre",
+          "needsReview": false,
+          "deleted": false
+        },
+        {
+          "id": "01a24e13-df74-7b61-84ac-2c98ccd5a2b7",
+          "sortOrder": 1,
+          "actionType": "Manual",
+          "instructionHtml": "\u003Cp\u003EChoose Reset password\u003C/p\u003E",
+          "instructionText": "Choose Reset password",
+          "needsReview": false,
+          "deleted": false
+        }
+      ]
+    },
+    {
+      "id": "01a24e13-df7d-7435-8321-2e83ae6c55eb",
+      "workspaceId": "01a24e13-d269-767d-96f5-2ac02e6b94b8",
+      "ownerId": "01a24e13-d229-7c0e-b618-b4d2b3acf36f",
+      "title": "Globex onboarding",
+      "descriptionHtml": "\u003Cp\u003EDay one\u003C/p\u003E",
+      "status": "Draft",
+      "deleted": false,
+      "steps": [
+        {
+          "id": "01a24e13-df7d-7d4c-87af-6a76d6d75826",
+          "sortOrder": 0,
+          "actionType": "Manual",
+          "instructionHtml": "\u003Cp\u003ECollect your badge\u003C/p\u003E",
+          "instructionText": "Collect your badge",
+          "needsReview": false,
+          "deleted": false
+        }
+      ]
+    }
+  ],
+  "shares": [
+    {
+      "guideId": "01a24e13-de73-78a6-aead-53eca863a899",
+      "userId": "01a24e13-cda4-7d0d-bfc6-76f820a01763",
+      "permission": "Edit"
+    },
+    {
+      "guideId": "01a24e13-de73-78a6-aead-53eca863a899",
+      "userId": "01a24e13-cea2-7230-b346-d45343fa2bf4",
+      "permission": "View"
+    }
+  ],
+  "links": [
+    {
+      "id": "01a24e13-dfad-7b00-b057-3df5fa967872",
+      "guideId": "01a24e13-d533-76fb-8df8-9e47e0c91554",
+      "access": "Anyone",
+      "revoked": false,
+      "token": "V8UQb1TchGqgL7jQ2tanmFvTgO6VWfblaZx2NDzDQ4g"
+    },
+    {
+      "id": "01a24e13-dfe2-76c2-89ae-a93a27ee3f31",
+      "guideId": "01a24e13-de73-78a6-aead-53eca863a899",
+      "access": "Workspace",
+      "revoked": true,
+      "token": "StvrAXidaaRb6CUtLgNC4hIL3_ZknSnqY4UjS2F8BmQ"
+    },
+    {
+      "id": "01a24e13-dffc-77fb-82b7-ea8c8bb1efb7",
+      "guideId": "01a24e13-de73-78a6-aead-53eca863a899",
+      "access": "Workspace",
+      "revoked": false,
+      "token": "aCX_bJ3tqRm7WTveZ2yOh6GpYfrvcC9a_D6Nnoxuf4g"
+    }
+  ],
+  "access": [
+    {
+      "email": "ada@example.com",
+      "guideId": "01a24e13-d533-76fb-8df8-9e47e0c91554",
+      "permission": "Manage"
+    },
+    {
+      "email": "ada@example.com",
+      "guideId": "01a24e13-de73-78a6-aead-53eca863a899",
+      "permission": "Manage"
+    },
+    {
+      "email": "ada@example.com",
+      "guideId": "01a24e13-df49-7574-92cd-a20d40abab11",
+      "permission": "None"
+    },
+    {
+      "email": "ada@example.com",
+      "guideId": "01a24e13-df74-70f1-9ca3-69fff9eb04ea",
+      "permission": "Manage"
+    },
+    {
+      "email": "ada@example.com",
+      "guideId": "01a24e13-df7d-7435-8321-2e83ae6c55eb",
+      "permission": "None"
+    },
+    {
+      "email": "ed@example.com",
+      "guideId": "01a24e13-d533-76fb-8df8-9e47e0c91554",
+      "permission": "Manage"
+    },
+    {
+      "email": "ed@example.com",
+      "guideId": "01a24e13-de73-78a6-aead-53eca863a899",
+      "permission": "Edit"
+    },
+    {
+      "email": "ed@example.com",
+      "guideId": "01a24e13-df49-7574-92cd-a20d40abab11",
+      "permission": "None"
+    },
+    {
+      "email": "ed@example.com",
+      "guideId": "01a24e13-df74-70f1-9ca3-69fff9eb04ea",
+      "permission": "None"
+    },
+    {
+      "email": "ed@example.com",
+      "guideId": "01a24e13-df7d-7435-8321-2e83ae6c55eb",
+      "permission": "None"
+    },
+    {
+      "email": "eve@example.com",
+      "guideId": "01a24e13-d533-76fb-8df8-9e47e0c91554",
+      "permission": "None"
+    },
+    {
+      "email": "eve@example.com",
+      "guideId": "01a24e13-de73-78a6-aead-53eca863a899",
+      "permission": "Manage"
+    },
+    {
+      "email": "eve@example.com",
+      "guideId": "01a24e13-df49-7574-92cd-a20d40abab11",
+      "permission": "None"
+    },
+    {
+      "email": "eve@example.com",
+      "guideId": "01a24e13-df74-70f1-9ca3-69fff9eb04ea",
+      "permission": "None"
+    },
+    {
+      "email": "eve@example.com",
+      "guideId": "01a24e13-df7d-7435-8321-2e83ae6c55eb",
+      "permission": "None"
+    },
+    {
+      "email": "mallory@globex.example",
+      "guideId": "01a24e13-d533-76fb-8df8-9e47e0c91554",
+      "permission": "None"
+    },
+    {
+      "email": "mallory@globex.example",
+      "guideId": "01a24e13-de73-78a6-aead-53eca863a899",
+      "permission": "None"
+    },
+    {
+      "email": "mallory@globex.example",
+      "guideId": "01a24e13-df49-7574-92cd-a20d40abab11",
+      "permission": "None"
+    },
+    {
+      "email": "mallory@globex.example",
+      "guideId": "01a24e13-df74-70f1-9ca3-69fff9eb04ea",
+      "permission": "None"
+    },
+    {
+      "email": "mallory@globex.example",
+      "guideId": "01a24e13-df7d-7435-8321-2e83ae6c55eb",
+      "permission": "Manage"
+    },
+    {
+      "email": "owner@example.com",
+      "guideId": "01a24e13-d533-76fb-8df8-9e47e0c91554",
+      "permission": "Manage"
+    },
+    {
+      "email": "owner@example.com",
+      "guideId": "01a24e13-de73-78a6-aead-53eca863a899",
+      "permission": "Manage"
+    },
+    {
+      "email": "owner@example.com",
+      "guideId": "01a24e13-df49-7574-92cd-a20d40abab11",
+      "permission": "None"
+    },
+    {
+      "email": "owner@example.com",
+      "guideId": "01a24e13-df74-70f1-9ca3-69fff9eb04ea",
+      "permission": "Manage"
+    },
+    {
+      "email": "owner@example.com",
+      "guideId": "01a24e13-df7d-7435-8321-2e83ae6c55eb",
+      "permission": "None"
+    },
+    {
+      "email": "vic@example.com",
+      "guideId": "01a24e13-d533-76fb-8df8-9e47e0c91554",
+      "permission": "None"
+    },
+    {
+      "email": "vic@example.com",
+      "guideId": "01a24e13-de73-78a6-aead-53eca863a899",
+      "permission": "View"
+    },
+    {
+      "email": "vic@example.com",
+      "guideId": "01a24e13-df49-7574-92cd-a20d40abab11",
+      "permission": "None"
+    },
+    {
+      "email": "vic@example.com",
+      "guideId": "01a24e13-df74-70f1-9ca3-69fff9eb04ea",
+      "permission": "None"
+    },
+    {
+      "email": "vic@example.com",
+      "guideId": "01a24e13-df7d-7435-8321-2e83ae6c55eb",
+      "permission": "None"
+    }
+  ],
+  "recordings": [
+    {
+      "id": "01a24e13-d533-76fb-8df8-9e47e0c91554",
+      "userId": "01a24e13-cda4-7d0d-bfc6-76f820a01763",
+      "status": "Complete",
+      "guideId": "01a24e13-d533-76fb-8df8-9e47e0c91554",
+      "events": 0
+    },
+    {
+      "id": "01a24e13-e5d8-707f-b651-8d5ee07d4cbd",
+      "userId": "01a24e13-ce1f-7561-ab54-07749c2b6568",
+      "status": "Uploading",
+      "events": 2
+    }
+  ],
+  "exports": [
+    {
+      "id": "01a24e13-e01c-7719-95c3-dd03e1e98a9d",
+      "guideId": "01a24e13-d533-76fb-8df8-9e47e0c91554",
+      "requestedByUserId": "01a24e13-cda4-7d0d-bfc6-76f820a01763",
+      "format": "Markdown",
+      "status": "Succeeded",
+      "blobKey": "exports/01a24e13d53376fb8df89e47e0c91554/01a24e13e01c771995c3dd03e1e98a9d.zip"
+    },
+    {
+      "id": "01a24e13-e373-78af-a647-f968efb87376",
+      "guideId": "01a24e13-d533-76fb-8df8-9e47e0c91554",
+      "requestedByUserId": "01a24e13-cda4-7d0d-bfc6-76f820a01763",
+      "format": "Native",
+      "status": "Succeeded",
+      "blobKey": "exports/01a24e13d53376fb8df89e47e0c91554/01a24e13e37378afa647f968efb87376.zip"
+    }
+  ],
+  "blobSha256": {
+    "avatars/01a24e13cda47d0dbfc676f820a01763/c294112894a148a2b0ed48d7de41ec73.webp": "49eef1e20f53ec505e221875978e038fa561b494fb056a9acb86d8a722a09e9c",
+    "exports/01a24e13d53376fb8df89e47e0c91554/01a24e13e01c771995c3dd03e1e98a9d.zip": "4584b3a7307a5dbf8b18c4d52d33246c7987e05229082a61ac96c880fce4edc2",
+    "exports/01a24e13d53376fb8df89e47e0c91554/01a24e13e37378afa647f968efb87376.zip": "9be54548fbada0a9b9be81857eb16b3f18d24dae042bfcda157c911f3df6a285",
+    "guides/01a24e13d53376fb8df89e47e0c91554/16a10d278d5fbf1d4448eea0d31bfa9db659353064aba99c9aed5af4f5e82fdc-t.webp": "9380a60f7a08b0f07d764ae100ac3e8aa3e2de1f21b88b5b6e78dce09bb84648",
+    "guides/01a24e13d53376fb8df89e47e0c91554/2944f6bbfe3cdb88a358f51ef977027e6083aca6a7111838669fbf38db30d32a-f.webp": "a007e4b232f9a577c8e74788749049ab5452a35afc9d3550e66869514053a2a9",
+    "guides/01a24e13d53376fb8df89e47e0c91554/371a3526e6c6e478e4df897dcacd1193dace192911d277811d860be0efda6b43-f.webp": "1b208ac1f6e632fd3187bab2210407bff1ddc4593d9148c8921ee70c0072c9b4",
+    "guides/01a24e13d53376fb8df89e47e0c91554/3afacc50e6bfb82fdf7dc70263f83959d9979d0c8b11b6e9dd966333826efeb3-f.webp": "d93b6ae6a14b3c1569d871c5776a2343523feb88d9f110b89b3ec47abc57c889",
+    "guides/01a24e13d53376fb8df89e47e0c91554/3c2d68d342f54f40aad2c2b077d35107.webp": "ac70b16c6f92a7be2acffd5737f760295adadb929630e4ab5976bdb2f8ee95b9",
+    "guides/01a24e13d53376fb8df89e47e0c91554/3d7057a2b783ac5f3d5bf385a576309811fc4355b1cae5a504a477ca4b562401-t.webp": "b9113a07fd31edc43e315aba27cf0d55f8d59c761c8bfe97f55d4e7767807191",
+    "guides/01a24e13d53376fb8df89e47e0c91554/5d250cdcbc7c4a9c8bdbdacc01e5012a.webp": "ac70b16c6f92a7be2acffd5737f760295adadb929630e4ab5976bdb2f8ee95b9",
+    "guides/01a24e13d53376fb8df89e47e0c91554/5e76529ad560e010342762deeaa4d6959c14cc3291c77c8232c6e53146985fed-t.webp": "77497de1f76f5844ab20361e28fcee79d448d662644a97330057c351793eeb3c",
+    "guides/01a24e13d53376fb8df89e47e0c91554/630661b206c55870bd2dc7040c7cb4e51599f97fcb162a3844161ae9cd880cef-f.webp": "04cc2de7f3b7dbb6274ff1be66677d8cdd9306b3dbcbe01524fc8b1c6dbc7115",
+    "guides/01a24e13d53376fb8df89e47e0c91554/648654ebece42d8530a0cb8ad5c3e2599d80e0ffa966fa003c49a7abc08dbb22-t.webp": "c34415e3a6d03aff7dabe752b2aa644891fdfd02cdfd8311a519035cc35c2d5f",
+    "guides/01a24e13d53376fb8df89e47e0c91554/79a5ba8d7c27438fb7dfe0b5b7f0e2ce.webp": "ac70b16c6f92a7be2acffd5737f760295adadb929630e4ab5976bdb2f8ee95b9",
+    "guides/01a24e13d53376fb8df89e47e0c91554/8831542d1ef6e65389d9463ce3719b0b541c63770ebbf00ae24d959547840d4d-f.webp": "f426fc245bea18d9de0eea3ffeecb07616e411dd67505d2d5dcdd5268d22517f",
+    "guides/01a24e13d53376fb8df89e47e0c91554/8b598ea239f1a6dad6bcd0112ca33d3c01cb0648d63d2bf76ff2c60413770b10-f.webp": "659ab0afa4b8ff10ad3e9723cddbb3580ce309d976c26120d3c3667245ce469b",
+    "guides/01a24e13d53376fb8df89e47e0c91554/8bc549ee0dadc3b6ff924fbf9fae431a4a5a592e48e37783ff892c06e72c8112-t.webp": "243a597b8d3a67480a264c5c491c75c74150ff4759a36f5a91c74d1be91f01de",
+    "guides/01a24e13d53376fb8df89e47e0c91554/97912040a8644ca59da24311cd6ab3b9.webp": "ac70b16c6f92a7be2acffd5737f760295adadb929630e4ab5976bdb2f8ee95b9",
+    "guides/01a24e13d53376fb8df89e47e0c91554/9e14cca1c8b4481fa1764e17b6ff4e0b.webp": "659ab0afa4b8ff10ad3e9723cddbb3580ce309d976c26120d3c3667245ce469b",
+    "guides/01a24e13d53376fb8df89e47e0c91554/bb2f7aac558a1f84ea3dfaf5f9f88a8fcf3e297fd37e6d35c080ab55eef5d239-t.webp": "c34415e3a6d03aff7dabe752b2aa644891fdfd02cdfd8311a519035cc35c2d5f",
+    "guides/01a24e13d53376fb8df89e47e0c91554/bcc553f59c206b180d463d155906067c2b2a7155a5ab570103048315c97738ef-t.webp": "103834458ff77cc425dad0fe2985474aec86ae48ee11db8687f42b0370b8c4f9",
+    "guides/01a24e13d53376fb8df89e47e0c91554/c7b32a18d93d4a749f56db25aedc74b2.webp": "ac70b16c6f92a7be2acffd5737f760295adadb929630e4ab5976bdb2f8ee95b9",
+    "guides/01a24e13d53376fb8df89e47e0c91554/d1cd6777d6af4898aeedea8a2fb7422a.webp": "ac70b16c6f92a7be2acffd5737f760295adadb929630e4ab5976bdb2f8ee95b9",
+    "guides/01a24e13d53376fb8df89e47e0c91554/d63feac9aa9c404ea52312643e990585.webp": "ac70b16c6f92a7be2acffd5737f760295adadb929630e4ab5976bdb2f8ee95b9",
+    "guides/01a24e13d53376fb8df89e47e0c91554/df7993c6bd1c48bdb82feb5d60e24694.webp": "ac70b16c6f92a7be2acffd5737f760295adadb929630e4ab5976bdb2f8ee95b9",
+    "guides/01a24e13d53376fb8df89e47e0c91554/ecfb21f5afbcf15d0a49e34b4a8f85c04b41636353da80a0a9e158272421b36f-f.webp": "d93b6ae6a14b3c1569d871c5776a2343523feb88d9f110b89b3ec47abc57c889",
+    "guides/01a24e13d53376fb8df89e47e0c91554/f2689d05d300588ce1f2f0051453f975537b17140aa44962df4deca817987ab7-t.webp": "77497de1f76f5844ab20361e28fcee79d448d662644a97330057c351793eeb3c",
+    "guides/01a24e13d53376fb8df89e47e0c91554/faa65fb7d50b43c7b2cc57bca74e348537cc0206f228fb6369c7b7d31470af54-f.webp": "04cc2de7f3b7dbb6274ff1be66677d8cdd9306b3dbcbe01524fc8b1c6dbc7115",
+    "guides/01a24e13de7378a6aead53eca863a899/7a6e44d09a7048c3978ec777ca84af33.webp": "1d9ae124c289d7f0c2602174c226935666d2c622cdb414dddf73da5995167481",
+    "logos/01a24e13cac47f2d9a0f7fadc089eb26/60afe40cb1064cc0ba20a772d5be1bd5.webp": "f99e631a47f1e26314175138c461f2177c7e988618e010cc3b6c3e7247a633dc",
+    "recordings/01a24e13e5d8707fb6518d5ee07d4cbd/03820ae267c5430fbb11a612963f650e.webp": "ac70b16c6f92a7be2acffd5737f760295adadb929630e4ab5976bdb2f8ee95b9",
+    "recordings/01a24e13e5d8707fb6518d5ee07d4cbd/4330e290eac44df099e5969701446536.webp": "ac70b16c6f92a7be2acffd5737f760295adadb929630e4ab5976bdb2f8ee95b9"
+  },
+  "tableRows": {
+    "AppSecrets": 3,
+    "AspNetUserClaims": 0,
+    "AspNetUserLogins": 1,
+    "AspNetUserPasskeys": 0,
+    "AspNetUserTokens": 0,
+    "AspNetUsers": 6,
+    "DataProtectionKeys": 1,
+    "ExportFiles": 2,
+    "GuideShares": 2,
+    "Guides": 5,
+    "Invitations": 7,
+    "Jobs": 17,
+    "OpenIddictApplications": 1,
+    "OpenIddictAuthorizations": 2,
+    "OpenIddictScopes": 0,
+    "OpenIddictTokens": 8,
+    "RecordingEvents": 2,
+    "Recordings": 2,
+    "ShareLinks": 3,
+    "StepRenditions": 17,
+    "Steps": 15,
+    "WorkspaceMembers": 7,
+    "Workspaces": 2,
+    "__EFMigrationsHistory": 9
+  }
+}

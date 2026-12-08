@@ -1,0 +1,373 @@
+# Installing Nabu
+
+To install on Windows Server with IIS instead, see [install-windows.md](install-windows.md).
+
+This guide takes a Linux server with Docker to a working Nabu at your own HTTPS address. Allow about 15 minutes, plus
+the time your network takes to download about 2 GB of images.
+
+Nabu runs as two containers: the web server and SQL Server (with Full-Text Search). A third, short-lived container
+("provision") prepares the databases before each start and exits. None publishes a port on the host. People reach
+Nabu through **one** of:
+
+- **Cloudflare Tunnel**: no open ports, no certificate to manage. Needs a free Cloudflare account and a domain on
+  Cloudflare.
+- **Nginx** (or Nginx Proxy Manager) that you already run, which holds the TLS certificate.
+
+HTTPS is required (SEC-10): Nabu refuses to start with a public address that is not `https://`.
+
+## 1. What you need
+
+| | |
+|---|---|
+| Server | 2 vCPU x64 (SQL Server's image is x64 only), 4 GB RAM, 20 GB disk plus room for screenshots |
+| Software | Docker Engine 24 or later with the Compose plugin (`docker compose version`), and git |
+| Address | A domain name for Nabu, for example `nabu.example.com` |
+| Email | An SMTP server (or Microsoft 365, see [microsoft-setup.md](microsoft-setup.md)) for invitations and password resets |
+
+Screenshots take about 150–400 KB per step: 1,000 guides of 20 steps need roughly 3–8 GB.
+
+### Preparing a new Linux server (DEP-03)
+
+On a fresh Ubuntu 24.04 LTS or Debian 12 server, as a user with `sudo`:
+
+1. **Updates**, now and from now on (security updates install themselves):
+
+   ```bash
+   sudo apt-get update && sudo apt-get upgrade -y && sudo apt-get install -y unattended-upgrades git
+   ```
+
+   ```bash
+   sudo dpkg-reconfigure -plow unattended-upgrades
+   ```
+
+2. **Docker Engine** with the Compose plugin, from Docker's own packages (the distribution's are often older); see
+   <https://docs.docker.com/engine/install/> for your distribution. Then let your user run it, and log out and in:
+
+   ```bash
+   sudo usermod -aG docker "$USER"
+   ```
+
+3. **Docker's logs** are kept to a few files of 10 MB each, rather than growing until the disk is full. Create
+   `/etc/docker/daemon.json` with:
+
+   ```json
+   { "log-driver": "json-file", "log-opts": { "max-size": "10m", "max-file": "5" } }
+   ```
+
+   ```bash
+   sudo systemctl restart docker
+   ```
+
+4. **A firewall.** Nabu's containers publish no ports. With Cloudflare Tunnel the server needs no open port but SSH;
+   with Nginx on the same server, also 80 and 443:
+
+   ```bash
+   sudo ufw allow OpenSSH && sudo ufw enable
+   ```
+
+   ```bash
+   sudo ufw allow 80,443/tcp
+   ```
+
+5. **Memory.** SQL Server needs 2 GB of its own, and after the first PDF export the Chromium that prints PDFs keeps
+   about 150 MB. On a server with 4 GB, add a swap file so a busy moment does not stop it: `sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile`,
+   and add `/swapfile none swap sw 0 0` to `/etc/fstab`.
+
+The clock must be right for sign-in and two-factor codes; Ubuntu and Debian keep it so (`timedatectl` shows
+"System clock synchronized: yes").
+
+## 2. Get Nabu
+
+```bash
+git clone https://github.com/benringrose/Nabu.git
+```
+
+```bash
+cd Nabu/deploy && cp .env.example .env
+```
+
+To install a released version rather than the latest code, check out its tag first, for example
+`git checkout v0.1.0`.
+
+## 3. Fill in `.env`
+
+Open `deploy/.env` in an editor. It is the only file you change, and it holds secrets: keep it private.
+
+1. **Public address.** Set `PublicBaseUrl=https://nabu.example.com` (your address, with `https://`).
+2. **SQL Server.** Set `MSSQL_ACCEPT_EULA=Y` to accept the
+   [SQL Server licence terms](https://go.microsoft.com/fwlink/?linkid=857698), and choose a strong
+   `MSSQL_SA_PASSWORD` (at least 8 characters with three of: upper case, lower case, digits, symbols; write any `$`
+   as `$$`). Express edition is free and enough for most teams.
+
+   Choose a second, different password for `NABU_DB_PASSWORD`, by the same rules (and avoid `;` and quotes). Nabu
+   signs in to SQL Server with its own login, `nabu_app`, never as `sa`: the provision container creates that login,
+   Nabu's database and a separate audit database, which Nabu can add to and read but never change (ADM-04). Only the
+   provision container is given the `sa` password.
+3. **Sign-in.** To use local accounts only for now, set `Authentication__Microsoft__Enabled=false`. To add "Sign in
+   with Microsoft" later, follow [microsoft-setup.md](microsoft-setup.md).
+4. **Email.** For SMTP, set:
+
+   ```dotenv
+   Email__Provider=Smtp
+   Email__FromAddress=nabu@example.com
+   Email__Smtp__Host=smtp.example.com
+   Email__Smtp__Port=587
+   Email__Smtp__Security=StartTls
+   Email__Smtp__Username=nabu@example.com
+   Email__Smtp__Password=your-smtp-password
+   ```
+
+   For Microsoft 365, leave `Email__Provider=Graph` and follow [microsoft-setup.md](microsoft-setup.md).
+5. **Encryption at rest (recommended).** Generate a key with `openssl rand -base64 32`, then set
+   `Storage__Encryption__Enabled=true` and `Storage__Encryption__Key=<the key>`. It encrypts screenshots, exports and
+   the sign-in key ring. **Back the key up somewhere safe, apart from the server**: without it nothing encrypted can be
+   read and Nabu cannot start. Turn it on now: turning it off later is not supported.
+6. **How people reach Nabu.** Keep one of the two blocks at the top of the file, as below.
+
+### Option A: Cloudflare Tunnel
+
+1. In the [Cloudflare dashboard](https://one.dash.cloudflare.com/), open **Zero Trust > Networks > Tunnels** and
+   choose **Create a tunnel**. Pick **Cloudflared** and give it a name such as `nabu`.
+2. Cloudflare shows install commands containing a long token after `--token`. Copy the token only (you do not need to
+   run the commands: the `cloudflared` container does that).
+3. Add a **public hostname**: your subdomain and domain (for example `nabu` and `example.com`), service type
+   **HTTP**, URL **`web:8080`**. Save.
+4. In `.env`, keep the Cloudflare block and paste the token:
+
+   ```dotenv
+   COMPOSE_FILE=docker-compose.yml:docker-compose.cloudflare.yml
+   COMPOSE_PROFILES=cloudflare
+   Proxy__Mode=cloudflare
+   TUNNEL_TOKEN=eyJh...
+   ```
+
+Cloudflare creates the DNS record and the certificate. WebSockets, which show export progress, are on by default.
+
+### Option B: your Nginx proxy
+
+1. Find the Docker network your proxy container is on, with `docker network ls` (for Nginx Proxy Manager it is often
+   `npm_default` or a network you created, such as `npm_proxy`).
+2. In `.env`, comment out the Cloudflare block and keep the Nginx one:
+
+   ```dotenv
+   COMPOSE_FILE=docker-compose.yml:docker-compose.nginx.yml
+   COMPOSE_PROFILES=nginx
+   Proxy__Mode=nginx
+   PROXY_NETWORK=npm_proxy
+   ```
+
+3. Point the proxy at `http://nabu-web:8080` for your address, with a valid certificate.
+
+   - **Nginx Proxy Manager:** add a proxy host with scheme `http`, forward hostname `nabu-web`, port `8080`. Turn on
+     **Websockets Support**. On the SSL tab, request a certificate and turn on **Force SSL**. On the Advanced tab
+     add `client_max_body_size 100m;` (a screenshot can be up to 25 MB, a video on a page up to 90 MB).
+   - **Nginx:** a server block like this one (the `map` goes in the `http` block):
+
+     ```nginx
+     map $http_upgrade $connection_upgrade { default upgrade; '' close; }
+
+     server {
+         listen 80;
+         server_name nabu.example.com;
+         return 301 https://$host$request_uri;
+     }
+
+     server {
+         listen 443 ssl;
+         http2 on;
+         server_name nabu.example.com;
+         ssl_certificate     /etc/ssl/nabu/fullchain.pem;
+         ssl_certificate_key /etc/ssl/nabu/privkey.pem;
+         client_max_body_size 100m;
+
+         location / {
+             proxy_pass http://nabu-web:8080;
+             proxy_http_version 1.1;
+             proxy_set_header Host $host;
+             proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+             proxy_set_header X-Forwarded-Proto $scheme;
+             proxy_set_header Upgrade $http_upgrade;
+             proxy_set_header Connection $connection_upgrade;
+         }
+     }
+     ```
+
+Nabu trusts forwarded headers only from the proxy's network, which it detects (DEP-18).
+
+## 4. Start Nabu
+
+From the `deploy` folder:
+
+```bash
+docker compose up -d --build
+```
+
+The first start builds the SQL Server image and the web image (a few minutes), then creates the databases. Check that
+both services are healthy (the provision container shows as exited, which is expected):
+
+```bash
+docker compose ps
+```
+
+If the web service keeps restarting, its log says which setting is wrong:
+
+```bash
+docker compose logs web
+```
+
+## 5. Create the first account
+
+Until the first account exists, the web server writes a one-time setup code to its log:
+
+```bash
+docker compose logs web | grep -i "setup code"
+```
+
+Open the address it shows (`https://nabu.example.com/setup`), enter the code, and create your account and your
+workspace. You are the workspace owner.
+
+## 6. Next steps
+
+- **Invite colleagues:** open **Members** in the top bar and use **Invite someone**. They get an email with a link.
+- **Install the browser extension** and point it at your address: see [extension.md](extension.md).
+- **Sign in with Microsoft** (optional): see [microsoft-setup.md](microsoft-setup.md).
+- **Two-factor sign-in, other identity providers** (Keycloak, Okta, Google, Authentik, ...) **or no passwords at
+  all** (optional): see [sign-in.md](sign-in.md).
+- **Choose what is hidden in guides** (email addresses, card numbers, your own patterns...) and whether original
+  screenshots are kept: open **Redaction** in the top bar, and see [redaction.md](redaction.md).
+
+## Backups and upgrades
+
+Nabu backs itself up: both databases and every stored file, in one folder ([backup.md](backup.md)):
+
+```bash
+docker compose --profile tools run --rm tools backup
+```
+
+Copy the backup somewhere else, with `deploy/.env` (above all `Storage__Encryption__Key` if you turned encryption on:
+without it the files cannot be read).
+
+### Every night
+
+A systemd timer backs up at night and keeps two weeks of backups. Create
+`/etc/systemd/system/nabu-backup.service` (with the path of your `deploy` folder):
+
+```ini
+[Unit]
+Description=Back up Nabu
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/nabu/Nabu/deploy
+ExecStart=/usr/bin/docker compose --profile tools run --rm tools backup
+ExecStartPost=/usr/bin/find /var/lib/docker/volumes/nabu_backups/_data -maxdepth 1 -name 'nabu-*' -mtime +14 -exec rm -rf {} +
+```
+
+and `/etc/systemd/system/nabu-backup.timer`:
+
+```ini
+[Unit]
+Description=Back up Nabu every night
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+RandomizedDelaySec=20m
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+```bash
+sudo systemctl daemon-reload && sudo systemctl enable --now nabu-backup.timer
+```
+
+`systemctl list-timers nabu-backup` shows the next run and `journalctl -u nabu-backup` the last one. Copy
+`/var/lib/docker/volumes/nabu_backups/_data` off the server after each run, for example with `rsync` or `rclone` from
+another timer: a backup on the same disk does not survive the disk.
+
+To upgrade, read the release notes, back up, then:
+
+```bash
+git pull
+```
+
+```bash
+docker compose up -d --build
+```
+
+Database changes are applied when the web server starts (`Database__AutoMigrate=true`, the default).
+Version-specific steps are in [upgrading.md](upgrading.md).
+
+## Servers without internet access (DEP-12)
+
+Nabu needs no internet at runtime: its scripts and styles are part of the image (no CDN), it sends no telemetry,
+screenshots are read (OCR) and PDFs printed by programs inside the image, and nothing is downloaded after the start.
+Only the features that talk to a cloud service need one: "Sign in with Microsoft" and Microsoft Graph email. On an
+isolated network, use local accounts or your own OpenID Connect provider ([sign-in.md](sign-in.md)) and your own SMTP
+server. Webhooks to your own systems need their hosts in `Webhooks__AllowedPrivateHosts` (webhooks only reach public
+addresses otherwise).
+
+1. On a computer with internet access, get the images and save them to a file:
+
+   ```bash
+   docker compose build && docker save -o nabu-images.tar ghcr.io/benringrose/nabu:latest nabu-sqlserver-fts:2022
+   ```
+
+2. Copy `nabu-images.tar` and the `Nabu` folder to the server, then load the images there:
+
+   ```bash
+   docker load -i nabu-images.tar
+   ```
+
+3. Fill in `.env` as above with `Authentication__Microsoft__Enabled=false`, `Email__Provider=Smtp` and your SMTP
+   server, choose the Nginx option (your proxy holds the certificate), and start with `docker compose up -d`
+   (without `--build`).
+
+Every pull request runs this setup in CI with no route to the internet at all (`eng/airgap/run.sh`): it creates the
+first account, records a guide whose screenshot is read on the server, exports it to PDF and sends an invitation to a
+local mail server. Upgrades work the same way: save and load the new version's images.
+
+## Reading screenshots (OCR)
+
+To find sensitive data in screenshots ([redaction.md](redaction.md)), Nabu reads them with the Tesseract program, on
+your server only. The Docker image includes Tesseract 5 with English. For text in other languages, add their language
+data to the image (such as `tesseract-ocr-deu` in `deploy/Dockerfile`) and set `Redaction__Ocr__Languages=eng+deu` in
+`deploy/web.env`.
+
+Running Nabu without Docker, install Tesseract 5 and its English data on the server (on Debian and Ubuntu,
+`sudo apt-get install tesseract-ocr tesseract-ocr-eng`), or set `Redaction__Ocr__Command` to where `tesseract` is.
+Without it, or with `Redaction__Ocr__Enabled=false`, nothing in screenshots is found and only step text is masked; each
+workspace's Redaction page says so.
+
+## Settings you may want to change
+
+Most settings have sensible defaults in `src/Nabu.Web/appsettings.json`. Override any of them with an environment
+variable in `deploy/web.env` (create it next to `.env`; like `.env`, git ignores it), using `__` for each level, for
+example:
+
+| Setting | Default | What it does |
+|---|---|---|
+| `Authentication__LocalAccounts__AllowSelfRegistration` | `false` | Let people create accounts without an invitation |
+| `Authentication__LocalAccounts__Require2fa` | `false` | Everyone who signs in with a password must use two-factor sign-in ([sign-in.md](sign-in.md)) |
+| `Authentication__LocalAccounts__Enabled` | `true` | `false` turns passwords off: people sign in with Microsoft or another provider only ([sign-in.md](sign-in.md)) |
+| `Storage__DeletedGuideRetentionDays` | `30` | Days a deleted guide is kept before it is removed for good |
+| `Storage__Provider` | `LocalDisk` | `AzureBlob` keeps screenshots and exports in Azure Storage instead of the `blobs` volume ([storage.md](storage.md)) |
+| `Notifications__DigestHour` | `8` | The hour (0 to 23), in each person's own time zone, at which the daily notification digest is emailed |
+| `Analytics__ViewRetentionDays` | `90` | Days single readings of guides are kept ([analytics.md](analytics.md)); daily counts are kept as long as the guide |
+| `Webhooks__AllowedPrivateHosts__0` (`__1`, ...) | none | Hosts on your own network that webhooks may reach ([api.md](api.md#webhooks-adr-0065)); others must be public addresses. `*` allows every host, the cloud metadata address included |
+| `Webhooks__AllowHttp` | `false` | Allow `http://` webhook addresses (messages and signatures would cross the network readable) |
+| `Webhooks__DeliveryRetentionDays` | `30` | Days the webhooks' logs are kept |
+| `Webhooks__Workers` | `2` | Workers per server that send webhooks and nothing else, so a slow receiver holds up no other work |
+| `Export__PdfEnabled` | `true` | Offer PDF export (needs the Chromium that the image includes; it stays running after the first PDF). Word, HTML and Markdown exports need nothing else. |
+| `Redaction__Ocr__Enabled` | `true` | Read screenshots on the server to find personal data to blur (Tesseract, included in the image; nothing leaves the server). `false` masks step text only ([redaction.md](redaction.md)) |
+| `Redaction__Ocr__Languages` | `eng` | Tesseract languages, joined with `+` (such as `eng+deu`); each needs its language data installed in the image |
+| `Identity__Password__RequiredLength` | `12` | Minimum password length for local accounts (at least 8); no upper case, digits or symbols are required, and guessable passwords are turned down ([sign-in.md](sign-in.md#passwords)) |
+| `Identity__Password__BlockListPath` | none | A text file of more passwords and words to turn down, one on each line |
+| `Identity__Sessions__IdleTimeout` | `14.00:00:00` | A sign-in not used for this long ends ([sign-in.md](sign-in.md#sessions-and-signing-in-again)) |
+| `Identity__Sessions__AbsoluteLifetime` | `30.00:00:00` | A sign-in ends this long after it began, however much it is used |
+| `Identity__Sessions__ReauthenticationWindow` | `00:15:00` | Signing other browsers out, creating tokens and changing sign-in methods need a sign-in this recent |
+| `Hsts__IncludeSubDomains` | `true` | HSTS (a year) covers subdomains too; set `false` if sites under your domain are still served over HTTP |
+| `RateLimiting__ShareLinkPermitLimit` | `600` | Share-link page views a minute from one address |

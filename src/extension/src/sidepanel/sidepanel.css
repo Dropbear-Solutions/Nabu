@@ -1,0 +1,20 @@
+@import 'bootstrap/dist/css/bootstrap.min.css';
+
+.nabu-panel {
+  min-width: 260px;
+}
+
+.nabu-panel .guide-link {
+  text-decoration: none;
+}
+
+.nabu-panel .guide-link:hover .guide-title,
+.nabu-panel .guide-link:focus-visible .guide-title {
+  text-decoration: underline;
+}
+
+.nabu-panel .guide-link:focus-visible {
+  outline: 2px solid var(--bs-focus-ring-color, #86b7fe);
+  outline-offset: 2px;
+  border-radius: var(--bs-border-radius-sm);
+}

@@ -1,0 +1,401 @@
+﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
+using Nabu.Core.Common;
+using Nabu.Core.Guides;
+using Nabu.Core.Permissions;
+using Nabu.Infrastructure.Data;
+using Nabu.Infrastructure.Guides;
+using Nabu.Infrastructure.Identity;
+using Nabu.Infrastructure.Library;
+using Nabu.Infrastructure.Permissions;
+using Nabu.Infrastructure.Media;
+using Nabu.Web.Guides;
+using Nabu.Web.Workspaces;
+
+namespace Nabu.Web.Endpoints;
+
+/// <summary>
+/// LIB-01, EDT-04: guides. Every route with <c>{guideId}</c> is protected by a guide policy (SEC-15), which answers
+/// 404 for a guide the caller cannot see. The IDOR test suite enumerates these routes, so a new one cannot be added
+/// without an access test.
+/// </summary>
+internal static class GuideEndpoints
+{
+    public const int MaxPageSize = 100;
+
+    public static RouteGroupBuilder MapGuideEndpoints(this RouteGroupBuilder api)
+    {
+        var guides = api.MapGroup("/guides").WithTags("Guides");
+        guides.MapGet("/", ListAsync)
+            .RequireAuthorization(Policies.WorkspaceMember)
+            .RequireApiScope(ApiScopes.GuidesRead)
+            .WithName("ListGuides")
+            .WithSummary("Lists the guides in the current workspace that the caller can see. q searches titles, descriptions and step text (LIB-02). folder shows one folder (and everything below it when searching or filtering), favourites=true the caller's favourites; owner, domain, tag, status (active, draft, inreview, published, archived or all; active leaves out archived guides), from and to (when last updated: ISO 8601 times, from inclusive, to exclusive) filter (LIB-05); sort is newest (default), oldest, name, namedescending, created or createdoldest (LIB-06).");
+        guides.MapPost("/", CreateAsync)
+            .RequireAuthorization(Policies.WorkspaceEditor)
+            .RequireApiScope(ApiScopes.GuidesWrite)
+            .WithName("CreateGuide")
+            .WithSummary("Creates an empty draft guide owned by the caller, in folderId if given (LIB-03), otherwise in their personal space.");
+        guides.MapGet("/{guideId:guid}", GetAsync)
+            .RequireAuthorization(Policies.GuideView)
+            .RequireApiScope(ApiScopes.GuidesRead)
+            .WithName("GetGuide")
+            .WithSummary("Returns a guide with its steps. Editors receive each full image (blurs and redactions already applied) and its layers; everyone else flattened images.");
+        guides.MapPatch("/{guideId:guid}", UpdateAsync)
+            .RequireAuthorization(Policies.GuideEdit)
+            .RequireApiScope(ApiScopes.GuidesWrite)
+            .WithName("UpdateGuide")
+            .WithSummary("Changes the title, description or status. Send the rowVersion you last received; 409 means someone else saved first. Answers with the new rowVersion and the fields as stored.");
+        guides.MapDelete("/{guideId:guid}", DeleteAsync)
+            .RequireAuthorization(Policies.GuideManage)
+            .RequireApiScope(ApiScopes.GuidesWrite)
+            .WithName("DeleteGuide")
+            .WithSummary("Moves the guide to the trash (LIB-08), from where it can be restored. Manage is needed.");
+        guides.MapPut("/{guideId:guid}/folder", MoveAsync)
+            .RequireAuthorization(Policies.GuideManage)
+            .RequireApiScope(ApiScopes.GuidesWrite)
+            .WithName("MoveGuide")
+            .WithSummary("LIB-03: moves the guide into another folder. Manage on the guide and the right to add guides to the folder are needed.");
+
+        // SEC-08 (ADR 0037): the signed /media addresses in guide reads open only with the sign-in cookie, so API clients
+        // with a personal access token or an API key read images here.
+        guides.MapGet("/{guideId:guid}/steps/{stepId:guid}/image", StepImageAsync)
+            .RequireAuthorization(Policies.GuideView)
+            .RequireApiScope(ApiScopes.GuidesRead)
+            .WithName("GetStepImage")
+            .WithSummary("The step's image as WebP, with blur, crop and highlight baked in (PRV-02), w pixels wide (400, 800, 1280 or 1920) or full size. For API clients: the image addresses in a guide open only in a signed-in browser.");
+        return api;
+    }
+
+    private static async Task<Results<FileStreamHttpResult, NotFound>> StepImageAsync(
+        Guid stepId,
+        int? w,
+        HttpContext context,
+        GuideReaders readers,
+        GuideMediaService media,
+        Nabu.Core.Storage.IBlobStore blobs,
+        CancellationToken cancellationToken)
+    {
+        var access = context.GetGuideAccess();
+        var step = await readers.StepAsync(access.Guide, stepId, access.CanEdit, cancellationToken);
+        var rendition = step is null ? null : await media.EnsureRenditionAsync(step, Nabu.Core.Imaging.RenditionSizes.Parse(w), cancellationToken);
+        var stream = rendition is null ? null : await blobs.OpenReadAsync(rendition.BlobKey, cancellationToken);
+        if (stream is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        // Access is checked again on every request; nothing is kept by shared caches.
+        context.Response.Headers.CacheControl = "private, no-store";
+        return TypedResults.Stream(stream, Nabu.Core.Storage.BlobKeys.GetContentType(rendition!.BlobKey));
+    }
+
+    private static async Task<Results<Ok<GuideListResponse>, ValidationProblem, ForbidHttpResult>> ListAsync(
+        CurrentWorkspace current,
+        IStringLocalizer<SharedResource> l,
+        GuideLibrary library,
+        GuideMediaService media,
+        string? q,
+        string? sort,
+        int? page,
+        int? pageSize,
+        Guid? folder,
+        bool? favourites,
+        Guid? owner,
+        string? domain,
+        Guid? tag,
+        string? status,
+        DateTimeOffset? from,
+        DateTimeOffset? to,
+        CancellationToken cancellationToken)
+    {
+        if (await current.GetAsync(cancellationToken) is not { } session)
+        {
+            return TypedResults.Forbid();
+        }
+
+        if (!TryParseSort(sort, out var order))
+        {
+            return Invalid(l["Sort by newest, oldest, name, namedescending, created, createdoldest or mostviewed."], "sort");
+        }
+
+        if (!TryParseStatus(status, out var statusFilter))
+        {
+            return Invalid(l["Status is active, draft, inreview, published, archived or all."], "status");
+        }
+
+        var query = new LibraryQuery(q, order, page ?? 1, Math.Clamp(pageSize ?? 50, 1, MaxPageSize), folder, favourites == true, owner, domain, tag, statusFilter, from?.UtcDateTime, to?.UtcDateTime);
+        var result = await library.ListAsync(session.WorkspaceId, session.UserId, session.Role, query, cancellationToken);
+        // COL-04: the guide's current first screenshot is not for readers of a published version.
+        var thumbnails = await media.ExistingThumbnailsAsync([.. result.Items.Where(i => !i.ReadsPublishedVersion).Select(i => i.Id)], MediaAudience.ForUser(session.UserId), cancellationToken);
+        var items = result.Items.Select(i => new GuideSummaryResponse(
+                i.Id,
+                i.Title,
+                i.Status,
+                i.SourceDomain,
+                new PersonResponse(i.OwnerId, i.OwnerName),
+                i.StepCount,
+                i.UpdatedUtc,
+                i.Permission,
+                thumbnails.TryGetValue(i.Id, out var thumbnail) ? StepImageResponse.From(thumbnail) : null,
+                i.CreatedUtc,
+                i.FolderId,
+                i.IsFavourite,
+                [.. (i.Tags ?? []).Select(TagResponse.From)]))
+            .ToList();
+        return TypedResults.Ok(new GuideListResponse(items, result.Total, result.Page, result.PageSize, result.Search));
+    }
+
+    /// <summary>LIB-05: <c>active</c> (or nothing) leaves out archived guides.</summary>
+    internal static bool TryParseStatus(string? value, out StatusFilter status)
+    {
+        status = StatusFilter.Active;
+        if (string.IsNullOrEmpty(value))
+        {
+            return true;
+        }
+
+        return !value.All(char.IsDigit) && Enum.TryParse(value, ignoreCase: true, out status) && Enum.IsDefined(status);
+    }
+
+    internal static bool TryParseSort(string? value, out LibrarySort sort)
+    {
+        sort = LibrarySort.Newest;
+        if (string.IsNullOrEmpty(value))
+        {
+            return true;
+        }
+
+        return !value.All(char.IsDigit) && Enum.TryParse(value, ignoreCase: true, out sort) && Enum.IsDefined(sort);
+    }
+
+    private static async Task<Results<Created<GuideResponse>, ValidationProblem, ForbidHttpResult>> CreateAsync(
+        CreateGuideRequest request,
+        CurrentWorkspace current,
+        GuideService guides,
+        IPermissionService permissions,
+        GuideMediaService media,
+        NabuDbContext db,
+        GuideReaders readers,
+        CancellationToken cancellationToken)
+    {
+        if (await current.GetAsync(cancellationToken) is not { } session)
+        {
+            return TypedResults.Forbid();
+        }
+
+        var result = await guides.CreateAsync(session.WorkspaceId, session.UserId, session.Role, request.Title, request.DescriptionHtml, cancellationToken, request.FolderId);
+        if (!result.Succeeded)
+        {
+            return Invalid(result.Error!);
+        }
+
+        var created = await permissions.FindGuideAsync(result.Value!.Id, session.UserId, cancellationToken)
+            ?? throw new InvalidOperationException("A guide that was just created could not be loaded.");
+        var body = await ToResponseAsync(created, (await readers.ReadAsync(created.Guide, seesDraft: true, cancellationToken))!, media, db, cancellationToken);
+        return TypedResults.Created($"/api/v1/guides/{body.Id}", body);
+    }
+
+    /// <summary>
+    /// The guide as the caller reads it (COL-04): people who can edit it get the guide itself; in a folder that requires
+    /// approvals, everyone else gets the version published for readers, and 404 while none has been.
+    /// </summary>
+    private static async Task<Results<Ok<GuideResponse>, NotFound>> GetAsync(HttpContext context, GuideMediaService media, NabuDbContext db, GuideReaders readers, CancellationToken cancellationToken)
+    {
+        var access = context.GetGuideAccess();
+        var readable = await readers.ReadAsync(access.Guide, access.CanEdit, cancellationToken);
+        return readable is null ? TypedResults.NotFound() : TypedResults.Ok(await ToResponseAsync(access, readable, media, db, cancellationToken));
+    }
+
+    private static async Task<Results<Ok<GuideSavedResponse>, ValidationProblem, Conflict<ProblemDetails>>> UpdateAsync(
+        UpdateGuideRequest request,
+        HttpContext context,
+        GuideService guides,
+        IStringLocalizer<SharedResource> l,
+        CancellationToken cancellationToken)
+    {
+        if (!TryDecodeRowVersion(request.RowVersion, out var rowVersion))
+        {
+            return Invalid(l["Send the rowVersion of the guide you are changing."], "rowVersion");
+        }
+
+        var access = context.GetGuideAccess();
+        var result = await guides.UpdateAsync(access, new GuideChanges(request.Title, request.DescriptionHtml, request.Status), rowVersion, cancellationToken);
+        return result.Status switch
+        {
+            ChangeStatus.Saved => TypedResults.Ok(new GuideSavedResponse(
+                Convert.ToBase64String(result.RowVersion!),
+                access.Guide.UpdatedUtc,
+                access.Guide.Title,
+                access.Guide.DescriptionHtml,
+                access.Guide.Status)),
+            ChangeStatus.Conflict => TypedResults.Conflict(ConflictProblem(l)),
+            _ => Invalid(result.Error!),
+        };
+    }
+
+    private static async Task<Results<NoContent, NotFound, ValidationProblem>> MoveAsync(MoveGuideRequest request, HttpContext context, FolderCommands folders, CancellationToken cancellationToken)
+    {
+        var result = await folders.MoveGuideAsync(context.GetGuideAccess(), request.FolderId, cancellationToken);
+        return result.Outcome switch
+        {
+            LibraryOutcome.Done => TypedResults.NoContent(),
+            LibraryOutcome.NotFound => TypedResults.NotFound(),
+            _ => Invalid(result.Error!, "folderId"),
+        };
+    }
+
+    /// <summary>LIB-08: moves the guide to the trash, from where it can be restored until its retention ends.</summary>
+    private static async Task<Results<NoContent, ValidationProblem>> DeleteAsync(HttpContext context, TrashService trash, CancellationToken cancellationToken)
+    {
+        var result = await trash.DeleteGuideAsync(context.GetGuideAccess(), cancellationToken);
+        return result.Succeeded ? TypedResults.NoContent() : Invalid(result.Error!);
+    }
+
+    private static async Task<GuideResponse> ToResponseAsync(GuideAccess access, ReadableGuide readable, GuideMediaService media, NabuDbContext db, CancellationToken cancellationToken)
+    {
+        var guide = access.Guide;
+        var steps = readable.Rows;
+        var ownerName = await db.Users.Where(u => u.Id == guide.OwnerId).Select(u => u.DisplayName).SingleAsync(cancellationToken);
+        var audience = MediaAudience.ForUser(access.UserId);
+        var numbers = StepNumbers.Of(steps.Select(s => s.Kind));
+        var stepResponses = new List<StepResponse>(steps.Count);
+        foreach (var (step, index) in steps.Select((s, i) => (s, i)))
+        {
+            // PRV-02 and PRV-07: editors receive the full image (blurs and redactions baked in) with its layers; everyone
+            // else the flattened image.
+            var image = access.CanEdit ? await media.EditableAsync(step, audience, cancellationToken) : await media.FlattenedAsync(step, audience, cancellationToken);
+            stepResponses.Add(ToStepResponse(step, numbers[index], image, access.CanEdit));
+        }
+
+        return new GuideResponse(
+            guide.Id,
+            guide.WorkspaceId,
+            readable.Title,
+            readable.DescriptionHtml,
+            guide.SourceDomain,
+            guide.Status,
+            new PersonResponse(guide.OwnerId, ownerName),
+            guide.CreatedUtc,
+            readable.UpdatedUtc,
+            Convert.ToBase64String(guide.RowVersion),
+            access.Level,
+            stepResponses);
+    }
+
+    /// <summary>
+    /// A step as the API returns it. <paramref name="canEdit"/> adds the layers of the original image (IMG-08). A section
+    /// heading (GEN-06) and a callout (EDT-07, with its <c>calloutStyle</c>) have no number, image or layers.
+    /// </summary>
+    internal static StepResponse ToStepResponse(Step step, int? number, StepImage? image, bool canEdit) => new(
+        step.Id,
+        number,
+        step.Kind,
+        step.CalloutStyle,
+        step.ActionType,
+        step.InstructionHtml,
+        step.PageUrl,
+        step.PageTitle,
+        step.TypedValue,
+        step.NeedsReview,
+        image is null ? null : StepImageResponse.From(image),
+        canEdit && step.ImageBlobKey is not null ? StepView.Parse(step.ViewJson) : null,
+        canEdit ? step.FlattenDueUtc : null,
+        Convert.ToBase64String(step.RowVersion));
+
+    internal static bool TryDecodeRowVersion(string? value, out byte[] rowVersion)
+    {
+        rowVersion = [];
+        if (string.IsNullOrEmpty(value) || value.Length > 24)
+        {
+            return false;
+        }
+
+        var buffer = new byte[16];
+        if (!Convert.TryFromBase64String(value, buffer, out var written) || written != 8)
+        {
+            return false;
+        }
+
+        rowVersion = buffer[..written];
+        return true;
+    }
+
+    internal static ProblemDetails ConflictProblem(IStringLocalizer l) => new()
+    {
+        Status = StatusCodes.Status409Conflict,
+        Title = l["Someone else changed this in the meantime."],
+        Detail = l["Reload to see their changes, then make yours again."],
+    };
+
+    private static ValidationProblem Invalid(string error, string field = "") =>
+        TypedResults.ValidationProblem(new Dictionary<string, string[]> { [field] = [error] }, title: error);
+}
+
+internal sealed record PersonResponse(Guid Id, string DisplayName);
+
+internal sealed record StepImageResponse(string Url, int Width, int Height, bool Original)
+{
+    public static StepImageResponse From(StepImage image) => new(image.Url, image.Width, image.Height, image.IsOriginal);
+}
+
+internal sealed record GuideSummaryResponse(
+    Guid Id,
+    string Title,
+    GuideStatus Status,
+    string? SourceDomain,
+    PersonResponse Owner,
+    int StepCount,
+    DateTime UpdatedUtc,
+    AccessLevel Permission,
+    StepImageResponse? Thumbnail,
+    DateTime CreatedUtc,
+    Guid FolderId,
+    bool Favourite,
+    IReadOnlyList<TagResponse> Tags);
+
+internal sealed record GuideListResponse(IReadOnlyList<GuideSummaryResponse> Items, int Total, int Page, int PageSize, string Search);
+
+/// <summary>
+/// A row of a guide. <see cref="Kind"/> (GEN-06, ADR 0033) is <c>Step</c> or <c>Section</c>, a heading whose title is
+/// <see cref="InstructionHtml"/>; clients that do not know a kind should show its text without a number. Only steps
+/// have a <see cref="Number"/>: 1, 2, 3 and on, straight through the sections.
+/// </summary>
+internal sealed record StepResponse(
+    Guid Id,
+    int? Number,
+    StepKind Kind,
+    CalloutStyle? CalloutStyle,
+    StepActionType ActionType,
+    string InstructionHtml,
+    string? PageUrl,
+    string? PageTitle,
+    string? TypedValue,
+    bool NeedsReview,
+    StepImageResponse? Image,
+    StepView? View,
+    DateTime? ReviewDueUtc,
+    string RowVersion);
+
+internal sealed record GuideResponse(
+    Guid Id,
+    Guid WorkspaceId,
+    string Title,
+    string DescriptionHtml,
+    string? SourceDomain,
+    GuideStatus Status,
+    PersonResponse Owner,
+    DateTime CreatedUtc,
+    DateTime UpdatedUtc,
+    string RowVersion,
+    AccessLevel Permission,
+    IReadOnlyList<StepResponse> Steps);
+
+/// <summary>The guide's new row version and its fields as stored (title tidied, description sanitised).</summary>
+internal sealed record GuideSavedResponse(string RowVersion, DateTime UpdatedUtc, string Title, string DescriptionHtml, GuideStatus Status);
+
+internal sealed record CreateGuideRequest(string? Title, string? DescriptionHtml, Guid? FolderId = null);
+
+internal sealed record UpdateGuideRequest(string? RowVersion, string? Title, string? DescriptionHtml, GuideStatus? Status);

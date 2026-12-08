@@ -1,0 +1,62 @@
+@model WorkspaceSession?
+@inject Microsoft.Extensions.Options.IOptions<Nabu.Infrastructure.Identity.LocalAccountOptions> LocalAccounts
+@if (User.Identity?.IsAuthenticated == true)
+{
+    <ul class="navbar-nav">
+        <li class="nav-item dropdown">
+            <button class="nav-link dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                <i class="bi bi-person-circle me-1" aria-hidden="true"></i>@User.GetDisplayName()
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end">
+                @if (Model is not null)
+                {
+                    <li><h6 class="dropdown-header">@Model.Current.WorkspaceName · @L.Role(Model.Role)</h6></li>
+                }
+                <li><a class="dropdown-item" asp-page="/Account/Profile">@L["Profile"]</a></li>
+                @* COL-06 (ADR 0041): notifications, and how they are emailed. *@
+                <li><a class="dropdown-item" asp-page="/Account/Notifications">@L["Notifications"]</a></li>
+                @if (LocalAccounts.Value.Enabled)
+                {
+                    @* SEC-18: no password pages when password sign-in is turned off. *@
+                    <li><a class="dropdown-item" asp-page="/Account/ChangePassword">@L["Change password"]</a></li>
+                }
+                @* SEC-12 (ADR 0038): the browsers and extensions signed in to the account. *@
+                <li><a class="dropdown-item" asp-page="/Account/Sessions">@L["Signed-in devices"]</a></li>
+                @* SEC-08 (ADR 0037): tokens for the API. *@
+                <li><a class="dropdown-item" asp-page="/Account/Tokens">@L["Personal access tokens"]</a></li>
+                <li><hr class="dropdown-divider" /></li>
+                <li><h6 class="dropdown-header" id="colour-mode-label">@L["Appearance"]</h6></li>
+                <li>
+                    @* BRD-06: light, dark or as the device is set. *@
+                    <form method="post" asp-page="/Account/ColourMode" class="px-3 pb-2" id="colour-mode-form">
+                        <input type="hidden" name="returnUrl" value="@(Context.Request.Path + Context.Request.QueryString)" />
+                        <div class="btn-group btn-group-sm w-100" role="group" aria-labelledby="colour-mode-label">
+                            @foreach (var (mode, icon, label) in new[]
+                            {
+                                (ColourMode.Light, "bi-sun", L["Light"].Value),
+                                (ColourMode.Dark, "bi-moon-stars", L["Dark"].Value),
+                                (ColourMode.System, "bi-circle-half", L["Match device"].Value),
+                            })
+                            {
+                                var current = User.GetColourMode() == mode;
+                                <button type="submit" name="mode" value="@mode" class="btn btn-outline-secondary@(current ? " active" : null)" aria-pressed="@(current ? "true" : "false")" title="@label">
+                                    <i class="bi @icon" aria-hidden="true"></i><span class="visually-hidden">@label</span>
+                                </button>
+                            }
+                        </div>
+                    </form>
+                </li>
+                <li><hr class="dropdown-divider" /></li>
+                <li>
+                    <form method="post" asp-page="/Account/Logout">
+                        <button type="submit" class="dropdown-item">@L["Sign out"]</button>
+                    </form>
+                </li>
+            </ul>
+        </li>
+    </ul>
+}
+else if (ViewContext.RouteData.Values["page"] as string is not "/Account/Login")
+{
+    <a class="btn btn-outline-primary btn-sm" asp-page="/Account/Login">@L["Sign in"]</a>
+}

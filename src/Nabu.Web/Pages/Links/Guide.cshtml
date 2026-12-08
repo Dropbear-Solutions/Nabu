@@ -1,0 +1,48 @@
+@page "/s/{token}"
+@model Nabu.Web.Pages.Links.GuideModel
+@{
+    ViewData["Title"] = Model.Guide?.Title ?? L["This guide is protected"];
+}
+@section Styles {
+    <meta name="robots" content="noindex, nofollow" />
+}
+@if (Model.AsksForPassword)
+{
+    @* SHR-04 (ADR 0060): nothing of the guide shows until the password is given, not even its title. *@
+    <div class="container py-5 share-link-password">
+        <div class="card mx-auto">
+            <div class="card-body">
+                <h1 class="h4 card-title"><i class="bi bi-lock me-2" aria-hidden="true"></i>@L["This guide is protected"]</h1>
+                <p class="text-body-secondary">@L["Enter the password you were given with the link."]</p>
+                <form method="post" id="share-link-password-form" novalidate>
+                    <div class="mb-3">
+                        <label class="form-label" for="share-link-password-input">@L["Password"]</label>
+                        <input type="password" class="form-control @(Model.PasswordError is null ? null : "is-invalid")" id="share-link-password-input" name="Password"
+                               autocomplete="current-password" required maxlength="@Nabu.Core.Guides.ShareLink.PasswordMaxLength" autofocus
+                               aria-describedby="@(Model.PasswordError is null ? null : "share-link-password-error")" aria-invalid="@(Model.PasswordError is null ? null : "true")" />
+                        @if (Model.PasswordError is not null)
+                        {
+                            <div class="invalid-feedback" id="share-link-password-error" role="alert">@Model.PasswordError</div>
+                        }
+                    </div>
+                    <button type="submit" class="btn btn-primary">@L["Open the guide"]</button>
+                </form>
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="container guide-viewer py-4">
+        @if (Model.OpenInNabuUrl is not null)
+        {
+            <div class="d-flex justify-content-end mb-3 d-print-none">
+                <a href="@Model.OpenInNabuUrl" class="btn btn-sm btn-outline-secondary" id="open-in-nabu"><i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>@L["Open in Nabu"]</a>
+            </div>
+        }
+        <partial name="/Pages/Guides/_GuideContent.cshtml" model="Model.Guide" view-data="@(new ViewDataDictionary(ViewData) { ["GuideMode"] = Model.Mode })" />
+    </div>
+}
+@section Scripts {
+    <script src="~/js/guide-viewer.js" asp-append-version="true"></script>
+}

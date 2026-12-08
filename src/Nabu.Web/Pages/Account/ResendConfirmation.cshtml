@@ -1,0 +1,27 @@
+@page
+@model Nabu.Web.Pages.Account.ResendConfirmationModel
+@{
+    ViewData["Title"] = L["Resend confirmation"].Value;
+}
+<div class="container py-5">
+    <div class="auth-card mx-auto">
+        <h1 class="h3 mb-3">@L["Send the confirmation link again"]</h1>
+        @if (Model.Sent)
+        {
+            <div class="alert alert-success" role="status">@L.Html("If <strong>{0}</strong> has an unconfirmed account, a new link is on its way.", Model.Email)</div>
+            <a asp-page="/Account/Login">@L["Back to sign in"]</a>
+        }
+        else
+        {
+            <form method="post">
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+                <div class="mb-3">
+                    <label asp-for="Email" class="form-label"></label>
+                    <input asp-for="Email" class="form-control" autocomplete="username" />
+                    <span asp-validation-for="Email" class="text-danger small"></span>
+                </div>
+                <button type="submit" class="btn btn-primary">@L["Send link"]</button>
+            </form>
+        }
+    </div>
+</div>

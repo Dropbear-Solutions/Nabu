@@ -1,0 +1,67 @@
+using System.Diagnostics;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Nabu.IntegrationTests.Accounts;
+using Nabu.IntegrationTests.Guides;
+using Nabu.IntegrationTests.Infrastructure;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Trace;
+
+namespace Nabu.IntegrationTests.Platform;
+
+/// <summary>
+/// DEP-10 (ADR 0053): with OpenTelemetry switched on, requests, SQL and Nabu's jobs become spans and metrics, and a
+/// share link's token never leaves the server in a span (paths become route templates). Off, nothing is collected.
+/// </summary>
+public sealed class TelemetryTests(SqlServerFixture sql) : IAsyncLifetime
+{
+    private readonly List<Activity> _spans = [];
+    private readonly List<Metric> _metrics = [];
+    private NabuAppFactory _factory = null!;
+    private TestBrowser _owner = null!;
+
+    public async ValueTask InitializeAsync()
+    {
+        _factory = new NabuAppFactory(sql.NewDatabaseConnectionString());
+        _factory.Settings["OpenTelemetry:Enabled"] = "true";
+
+        // Port 9 (discard) on this machine: the OTLP exporters have nowhere to send to, which they put up with.
+        _factory.Settings["OTEL_EXPORTER_OTLP_ENDPOINT"] = "http://127.0.0.1:9";
+        _factory.ServiceOverrides.Add(services => services
+            .ConfigureOpenTelemetryTracerProvider(tracing => tracing.AddInMemoryExporter(_spans))
+            .ConfigureOpenTelemetryMeterProvider(metrics => metrics.AddInMemoryExporter(_metrics)));
+        _owner = new TestBrowser(_factory);
+        await _owner.SetupOwnerAsync(_factory);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _owner.Dispose();
+        await _factory.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task Requests_and_jobs_are_traced_without_the_secrets_in_their_paths()
+    {
+        var guide = await _factory.CreateGuideAsync("owner@example.com", "Telemetry guide");
+        var created = await _owner.SendJsonAsync(HttpMethod.Put, $"/api/v1/guides/{guide.Id}/link", new { access = "Anyone" });
+        var url = new Uri((await created.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken)).GetProperty("url").GetString()!).PathAndQuery;
+        using var visitor = new TestBrowser(_factory);
+        (await visitor.GetAsync(url)).IsSuccessStatusCode.Should().BeTrue();
+        await _factory.RunJobsAsync();
+        Flush();
+
+        var request = _spans.Should().Contain(s => s.GetTagItem("http.route") as string == "s/{token}").Subject;
+        request.GetTagItem("url.path").Should().Be("/s/{token}", "the token stays on the server");
+        _spans.Should().NotContain(s => (s.GetTagItem("url.path") as string ?? string.Empty).Contains(url.Split('/')[2], StringComparison.Ordinal));
+        _spans.Should().Contain(s => s.Source.Name == "Nabu" && s.DisplayName.StartsWith("job ", StringComparison.Ordinal) && s.GetTagItem("nabu.job.outcome") as string == "succeeded");
+        _metrics.Select(m => m.Name).Should().Contain("nabu.jobs.finished").And.Contain("http.server.request.duration");
+    }
+
+    private void Flush()
+    {
+        _factory.Services.GetRequiredService<TracerProvider>().ForceFlush();
+        _factory.Services.GetRequiredService<MeterProvider>().ForceFlush();
+    }
+}

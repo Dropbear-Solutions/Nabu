@@ -1,0 +1,76 @@
+# Architecture decision records
+
+Short records of decisions that are hard to reverse. Format: context, decision, consequences.
+Add a new numbered file for each decision; supersede rather than edit accepted records.
+
+| # | Decision | Status |
+|---|---|---|
+| [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
+| [0002](0002-licence-agpl.md) | Licence: AGPL-3.0 | Accepted |
+| [0003](0003-requirements-interpretation-v0.1.md) | How the v0.1 brief maps onto the requirement IDs | Accepted |
+| [0004](0004-sql-server-full-text-search-image.md) | SQL Server image with Full-Text Search; Express edition | Accepted |
+| [0005](0005-docker-networks-and-proxy-modes.md) | Docker networks, proxy modes and trusted proxies | Accepted |
+| [0006](0006-blob-storage-and-encryption-at-rest.md) | Blob storage and optional encryption at rest | Accepted |
+| [0007](0007-front-end-libraries-via-libman.md) | Front-end libraries restored by LibMan, served locally | Accepted |
+| [0008](0008-accounts-workspaces-and-invitations.md) | Accounts, workspaces and invitations | Accepted |
+| [0009](0009-signed-media-urls-uploads-and-rate-limits.md) | Signed media URLs, image uploads and rate limits | Accepted |
+| [0010](0010-microsoft-sign-in-and-extension-tokens.md) | Microsoft sign-in and tokens for the browser extension | Accepted |
+| [0011](0011-guide-permissions-and-blur-safe-media.md) | Guide permissions, the 404 rule and blur-safe media | Accepted |
+| [0012](0012-recording-upload-and-guide-generation.md) | Recording upload and template-based guide generation | Accepted |
+| [0013](0013-browser-extension.md) | The browser extension: permissions, capture, storage and upload | Accepted |
+| [0014](0014-library-search-and-viewer.md) | Library search, the viewer and image addresses for pages | Accepted |
+| [0015](0015-editor-autosave-and-image-layers.md) | The editor: autosave, concurrency, undoable deletes and image layers | Accepted |
+| [0016](0016-sharing-and-share-links.md) | Sharing with people and share links | Accepted |
+| [0017](0017-exports.md) | Exports: PDF, Markdown and the Nabu guide file | Accepted |
+| [0018](0018-storage-housekeeping-and-key-ring-encryption.md) | Storage housekeeping and key ring encryption | Accepted |
+| [0019](0019-requirements-interpretation-v1.md) | How the v1 brief maps onto the requirement IDs | Accepted |
+| [0020](0020-feature-flags.md) | Feature flags for unfinished features | Accepted |
+| [0021](0021-upgrade-testing.md) | Upgrade testing from released versions | Accepted |
+| [0022](0022-domain-events-and-outbox.md) | Domain events and the transactional outbox | Accepted |
+| [0023](0023-audit-log-database.md) | The audit log: its own database, which the application cannot change | Accepted |
+| [0024](0024-items.md) | Items: one permission model for folders, guides and pages | Accepted |
+| [0025](0025-permission-model.md) | Permission model: roles, grants, teams, inheritance, Restricted folders, guests | Accepted |
+| [0026](0026-folder-storage.md) | Folder storage: parent ID with a materialised path | Accepted |
+| [0027](0027-content-addressed-images.md) | Content-addressed images, media URLs that name their item, and safe clean-up | Accepted |
+| [0028](0028-responsive-renditions.md) | Responsive renditions, stored by what they show | Accepted |
+| [0029](0029-localisation.md) | Localisation: resources, the script bundle, culture and time zone | Accepted |
+| [0030](0030-colour-modes.md) | Colour modes: light, dark or as the device is set | Accepted |
+| [0031](0031-trash.md) | Trash, retention and purge | Accepted |
+| [0032](0032-bulk-actions.md) | Bulk actions as jobs with live progress | Accepted |
+| [0033](0033-sections-and-auto-zoom.md) | Sections and auto zoom: headings as rows of a guide, crops suggested at generation | Accepted |
+| [0034](0034-workspace-urls.md) | Workspace addresses: library and admin pages under `/w/{slug}`, the switcher and slugs | Accepted |
+| [0035](0035-deactivation.md) | Deactivating a member: no access at once, their content to someone else | Accepted |
+| [0036](0036-two-factor-and-openid-connect-providers.md) | Two-factor sign-in (required by a workspace or the server), other OpenID Connect providers, servers without passwords | Accepted |
+| [0037](0037-api-tokens-and-keys.md) | Personal access tokens and workspace API keys: scopes, service accounts, one workspace | Accepted |
+| [0038](0038-server-side-sessions.md) | Server-side sessions: listed and ended from any browser | Accepted |
+| [0039](0039-entra-credentials.md) | Entra ID credentials: certificates instead of secrets, and warnings before they expire | Accepted |
+| [0040](0040-comments-and-mentions.md) | Comments, mentions and Markdown-lite | Accepted |
+| [0041](0041-notifications-and-digests.md) | Notifications, email preferences and daily digests; transferring a guide | Accepted |
+| [0042](0042-detecting-sensitive-data.md) | Detecting sensitive data: detectors, OCR on the server, text masking and custom rules | Accepted |
+| [0043](0043-originals-and-the-redaction-review.md) | Originals and the redaction review: what editors see, and when blurs become permanent | Accepted |
+| [0044](0044-administration-audit-and-personal-data.md) | Administration: the audit log, the dashboard, sharing policies, and people's data | Accepted |
+| [0045](0045-recording-api-v1-1.md) | Recording API v1.1: client step ids, chunked screenshots and the offline queue | Accepted |
+| [0046](0046-frames-shadow-dom-and-site-lists.md) | Frames, Shadow DOM, and the sites the extension may record | Accepted |
+| [0047](0047-strict-mode-the-recording-policy-and-managed-configuration.md) | Strict mode, the recording policy, and managed configuration | Accepted |
+| [0048](0048-firefox-and-reproducible-builds.md) | Firefox, and packages anyone can rebuild byte for byte | Accepted |
+| [0049](0049-the-side-panel.md) | The side panel: guides for the site you are on, and the library's search | Accepted |
+| [0050](0050-azure-blob-storage-and-storage-migration.md) | Azure Blob storage, and moving files between stores | Accepted |
+| [0051](0051-backups-and-the-workspace-file.md) | Backups, and the workspace file: restoring a server vs moving a workspace | Accepted |
+| [0052](0052-windows-server-and-iis.md) | Windows Server and IIS: one script to install and upgrade, no database password | Accepted |
+| [0053](0053-opentelemetry.md) | OpenTelemetry: off until switched on, with no secrets in paths | Accepted |
+| [0054](0054-air-gapped-operation.md) | Air-gapped operation, and a CI test on networks with no route out | Accepted |
+| [0055](0055-annotations.md) | Annotations: layers drawn the same way in the editor and on the server, in a font Nabu ships | Accepted |
+| [0056](0056-editor-undo-redo-and-shortcuts.md) | The editor's undo and redo (actions replayed through the API), and its keyboard shortcuts | Accepted |
+| [0057](0057-guide-versions.md) | Versions of a guide: kept after quiet editing, by name and around restores; compared row by row and word by word; restored with blurs drawn in kept so | Accepted |
+| [0058](0058-approvals-and-published-versions.md) | Approvals: folders require them; readers get the version approved last, with its blurs drawn in; the last approval publishes | Accepted |
+| [0059](0059-pages.md) | Pages: blocks, live guides, templates and video | Accepted |
+| [0060](0060-share-link-passwords-expiry-embeds-and-viewer-modes.md) | Share-link passwords, expiry, embeds and viewer modes | Accepted |
+| [0061](0061-html-and-word-exports-branding-and-a-warm-chromium.md) | HTML and Word exports, branded exports, and one Chromium kept running | Accepted |
+| [0066](0066-branding-in-the-app-and-on-shared-guides.md) | Branding in the app and on shared guides: the colour made readable, the logo, "Made with Nabu" as a setting, the brand colour for annotations | Accepted |
+| [0067](0067-accessibility-testing.md) | Accessibility testing: axe-core on every page in light and dark mode, the keyboard alone, alt text from step text, reduced motion | Accepted |
+| [0070](0070-search-at-100000-guides.md) | Search at 100,000 guides: permissions per folder, every word of a guide in one indexed column kept by triggers, each searched word once into a temporary table, a 100,000-guide test | Accepted |
+| [0072](0072-dependency-scanning-and-sbom.md) | Dependency scanning and SBOMs: Dependabot, every dependency checked against published advisories (OSV for `wwwroot/lib`), accepted advisories with a review date, CycloneDX SBOMs on each release and image | Accepted |
+| [0073](0073-asvs-level-2-hardening.md) | Hardening to OWASP ASVS 5.0 level 2: no composition rules but guessable passwords turned down, PBKDF2 210,000, hashed recovery codes, idle and absolute session limits for browsers and the extension, a new session at every sign-in, signing in again before sensitive changes, prefixed cookies, a year of HSTS, `no-store` by default, `Clear-Site-Data` at sign-out; the record is `docs/asvs.md` | Accepted |
+| [0065](0065-webhooks-signing-retries-and-ssrf-defence.md) | Webhooks: Standard Webhooks signing, a day of retries, only public addresses (SSRF defence) | Accepted |
+| [0064](0064-public-api-reference-and-versioning.md) | Public API: the people of a workspace, a reference page drawn by Swagger UI, versioning and deprecation | Accepted |
+| [0063](0063-analytics-readings-privacy-modes-and-daily-counts.md) | Analytics: readings counted on the server, readers told apart a day at a time, three privacy modes, daily counts (0062 is kept for AI, M18) | Accepted |

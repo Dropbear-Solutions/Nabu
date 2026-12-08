@@ -1,0 +1,226 @@
+# OSS-05 / NFR-14: build and test on every push and pull request: .NET, the browser extension and end-to-end tests.
+name: CI
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+# The repository uses SHA-256 object IDs. actions/checkout supports them from v6.0.3 (it detects the format);
+# older versions create a SHA-1 repository and cannot fetch the commit.
+
+jobs:
+  config-secrets:
+    name: No committed secrets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check configuration files for secret values
+        run: python3 eng/check-config-secrets.py .
+      - name: Every version number agrees (OSS-06)
+        run: python3 eng/changelog.py --check-version "$(sed -n 's:.*<VersionPrefix>\(.*\)</VersionPrefix>.*:\1:p' Directory.Build.props)"
+
+  dotnet:
+    name: .NET build, unit and integration tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Free disk space for SQL Server (removes preinstalled toolchains this job does not use)
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL /usr/share/miniconda /usr/local/julia*
+          df -h /
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Restore
+        run: dotnet restore Nabu.sln
+      - name: Build (warnings are errors)
+        run: dotnet build Nabu.sln --no-restore -c Release
+      - name: Unit tests
+        run: dotnet test tests/Nabu.UnitTests --no-build -c Release --logger "trx;LogFileName=unit.trx"
+      - name: Install Chromium for PDF export (EXP-01)
+        run: pwsh tests/Nabu.IntegrationTests/bin/Release/net10.0/playwright.ps1 install --with-deps --only-shell chromium
+      - name: Install Tesseract for OCR (PRV-10)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-eng
+      - name: Build SQL Server image with Full-Text Search
+        run: docker build -t nabu-sqlserver-fts:2022 deploy/sqlserver
+      - name: Allow more file watchers (each test host has its own)
+        run: sudo sysctl -w fs.inotify.max_user_instances=1024
+      - name: Integration tests (Testcontainers SQL Server)
+        env:
+          NABU_TEST_SQL_IMAGE: nabu-sqlserver-fts:2022
+        run: dotnet test tests/Nabu.IntegrationTests --no-build -c Release --filter "Category!=Upgrade&Category!=UpgradeBaseline&Category!=Performance" --logger "trx;LogFileName=integration.trx"
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dotnet-test-results
+          path: "**/TestResults/*.trx"
+          if-no-files-found: ignore
+
+  upgrade:
+    # DEP-13 / ADR 0021: restore a database and blob store made by a released version, migrate them with this
+    # commit's code and check that no data was lost and nobody's access changed.
+    name: Upgrade from v0.1 (restored database and blobs)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Free disk space for SQL Server (removes preinstalled toolchains this job does not use)
+        run: |
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL /usr/share/miniconda /usr/local/julia*
+          df -h /
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Build the tests
+        run: dotnet build tests/Nabu.IntegrationTests -c Release
+      - name: Build SQL Server image with Full-Text Search
+        run: docker build -t nabu-sqlserver-fts:2022 deploy/sqlserver
+      - name: Upgrade tests
+        env:
+          NABU_TEST_SQL_IMAGE: nabu-sqlserver-fts:2022
+        run: dotnet test tests/Nabu.IntegrationTests --no-build -c Release --filter "Category=Upgrade" --logger "trx;LogFileName=upgrade.trx"
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upgrade-test-results
+          path: "**/TestResults/*.trx"
+          if-no-files-found: ignore
+
+  extension:
+    name: Browser extension (typecheck, unit tests, Chrome, Edge and Firefox packages)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/extension
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/extension/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit tests (Vitest)
+        run: npm test
+      - name: The same sources give the same packages, byte for byte (ADR 0048)
+        run: npm run check:reproducible
+      - name: Build the Chrome, Edge and Firefox packages (CAP-18, CAP-19)
+        run: npm run package
+      - name: The packages are ready for the Chrome, Edge and Firefox stores (OSS-08)
+        run: python3 ../../eng/stores.py check dist
+      - name: Upload the extension packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: nabu-extension
+          path: src/extension/dist/*.zip
+          if-no-files-found: error
+
+  e2e:
+    name: End-to-end tests (Playwright, web app and extension)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Free disk space for SQL Server (removes preinstalled toolchains this job does not use)
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL /usr/share/miniconda /usr/local/julia*
+          df -h /
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/extension/package-lock.json
+      - name: Build the extension for tests
+        working-directory: src/extension
+        run: |
+          npm ci
+          npm run build:e2e
+      - name: Build the tests
+        run: dotnet build tests/Nabu.E2ETests -c Release
+      - name: Install Playwright Chromium
+        run: pwsh tests/Nabu.E2ETests/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
+      - name: Install Tesseract for OCR (PRV-10)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-eng
+      - name: Firefox and geckodriver for the Firefox test (CAP-19), which GitHub's runner image includes
+        run: |
+          firefox --version
+          "$GECKOWEBDRIVER/geckodriver" --version
+      - name: Build SQL Server image with Full-Text Search
+        run: docker build -t nabu-sqlserver-fts:2022 deploy/sqlserver
+      - name: End-to-end tests
+        env:
+          NABU_TEST_SQL_IMAGE: nabu-sqlserver-fts:2022
+        run: dotnet test tests/Nabu.E2ETests --no-build -c Release --logger "trx;LogFileName=e2e.trx"
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-test-results
+          path: "**/TestResults/*.trx"
+          if-no-files-found: ignore
+
+  airgap:
+    name: Air-gapped install (no route to the internet)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Free disk space for SQL Server and the image build
+        run: sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL /usr/share/miniconda /usr/local/julia*
+      - name: Install, record, read screenshots, export and invite with no route to the internet (DEP-12)
+        run: eng/airgap/run.sh
+
+  docker:
+    name: Docker image builds and Compose files are valid
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build the web image
+        run: docker build -f deploy/Dockerfile -t nabu:ci .
+      - name: The image serves the front-end libraries (LibMan output is in the static assets manifest)
+        run: docker run --rm --entrypoint sh nabu:ci -c "grep -q 'lib/jquery/dist/jquery.min.js' /app/Nabu.Web.staticwebassets.endpoints.json && grep -q 'lib/bootstrap/dist/css/bootstrap.min.css' /app/Nabu.Web.staticwebassets.endpoints.json"
+      - name: "The image can print PDFs (EXP-01): the Playwright driver and Chromium run as the app's user"
+        run: |
+          docker run --rm --entrypoint sh nabu:ci -c \
+            'set -e; "$(ls /app/.playwright/node/linux-*/node)" /app/.playwright/package/cli.js --version' \
+            | grep -q 'Version'
+          docker run --rm --entrypoint sh nabu:ci -c \
+            'set -e; shell=$(ls /opt/playwright/chromium_headless_shell-*/*/chrome-headless-shell); "$shell" --no-sandbox --dump-dom "data:text/html,<p>printed</p>" 2>/dev/null' \
+            | grep -q '<p>printed</p>'
+      - name: Validate Compose files (both profiles, no published ports)
+        working-directory: deploy
+        run: |
+          cp .env.example .env
+          sed -i 's/^MSSQL_ACCEPT_EULA=.*/MSSQL_ACCEPT_EULA=Y/; s/^MSSQL_SA_PASSWORD=.*/MSSQL_SA_PASSWORD=Ci_Only_Passw0rd/; s/^NABU_DB_PASSWORD=.*/NABU_DB_PASSWORD=Ci_Only_App_Passw0rd/; s/^TUNNEL_TOKEN=.*/TUNNEL_TOKEN=ci/' .env
+          COMPOSE_FILE=docker-compose.yml:docker-compose.cloudflare.yml docker compose --profile cloudflare config > cloudflare.rendered.yml
+          PROXY_NETWORK=ci_proxy COMPOSE_FILE=docker-compose.yml:docker-compose.nginx.yml docker compose --profile nginx config > nginx.rendered.yml
+          # SEC-19: the certificate overlay mounts the PFX file as a secret and points Nabu at it (a placeholder file here).
+          touch entra-certificate.pfx
+          COMPOSE_FILE=docker-compose.yml:docker-compose.cloudflare.yml:docker-compose.entra-certificate.yml docker compose --profile cloudflare config > certificate.rendered.yml
+          grep -q 'Authentication__Microsoft__Certificate__Path: /run/secrets/entra_certificate.pfx' certificate.rendered.yml
+          if grep -nE '^\s+(ports|published):' cloudflare.rendered.yml nginx.rendered.yml certificate.rendered.yml; then
+            echo "::error::A service publishes a host port (DEP-15)"; exit 1
+          fi
+          # ADR 0023: only the provision service may be given the sa password.
+          if docker compose -f cloudflare.rendered.yml config --format json | jq -e '.services | to_entries[] | select(.key != "provision" and .key != "sqlserver") | .value.environment | tostring | test("User Id=sa;")'; then
+            echo "::error::A service other than provision signs in to SQL Server as sa (ADR 0023)"; exit 1
+          fi

@@ -1,0 +1,189 @@
+@page "/pages/{pageId:guid}/edit"
+@model Nabu.Web.Pages.Pages.EditorModel
+@using Nabu.Core.Pages
+@using Nabu.Web.Security
+@{
+    ViewData["Title"] = L["Edit {0}", Model.Access.Page.Title];
+}
+@section Styles {
+    <link rel="stylesheet" href="~/lib/quill/dist/quill.snow.css" asp-append-version="true" />
+}
+<div class="container page-editor py-4" id="page-editor">
+    <div class="editor-bar d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <a asp-page="/Index" asp-route-folder="@Model.Access.Page.FolderId" class="link-secondary text-decoration-none"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>@L["All guides"]</a>
+        <div class="d-flex flex-wrap align-items-center gap-3">
+            <span id="block-announcer" class="visually-hidden" role="status" aria-live="polite"></span>
+            <span id="save-status" class="save-status small text-body-secondary" role="status" aria-live="polite" data-state="saved">
+                <i class="bi bi-check2-circle me-1" aria-hidden="true"></i><span class="save-status-text">@L["All changes saved"]</span>
+            </span>
+            <a class="btn btn-sm btn-outline-secondary" asp-page="/Pages/Viewer" asp-route-pageId="@Model.Access.Page.Id" id="view-page"><i class="bi bi-eye me-1" aria-hidden="true"></i>@L["View"]</a>
+        </div>
+    </div>
+
+    @* No display utility on an element hidden with the attribute: Bootstrap's d-* classes would override it. *@
+    <div id="editor-alert" class="alert alert-warning" role="alert" hidden>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="editor-alert-text flex-grow-1"></span>
+            <button type="button" class="btn btn-sm btn-warning" data-action="reload">@L["Reload"]</button>
+        </div>
+    </div>
+
+    <div class="mb-4">
+        <label for="page-title" class="form-label visually-hidden">@L["Title"]</label>
+        <input id="page-title" class="form-control form-control-lg guide-title-input" maxlength="@Nabu.Core.Pages.Page.TitleMaxLength" autocomplete="off" required aria-describedby="page-title-feedback" />
+        <div class="invalid-feedback" id="page-title-feedback">@L["Enter a title of up to {0} characters.", Nabu.Core.Pages.Page.TitleMaxLength]</div>
+    </div>
+
+    <ol id="block-list" class="list-unstyled block-list mb-3" aria-label="@L["Blocks of the page"]"></ol>
+    <p id="no-blocks" class="text-body-secondary" hidden>@L["This page is empty. Add a block below."]</p>
+
+    @* PAG-01 and PAG-02: new blocks go at the end; each block's + menu adds one below it. *@
+    <div class="d-flex flex-wrap align-items-center gap-2" id="add-blocks" role="group" aria-labelledby="add-blocks-label">
+        <span class="small text-body-secondary" id="add-blocks-label">@L["Add"]</span>
+        @foreach (var kind in Enum.GetValues<PageBlockKind>())
+        {
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-add="@kind"><i class="bi @Icon(kind) me-1" aria-hidden="true"></i>@Label(kind)</button>
+        }
+    </div>
+</div>
+
+<template id="block-template">
+    <li class="page-block card mb-3">
+        <div class="card-body">
+            <div class="d-flex align-items-start gap-2">
+                <span class="block-handle text-body-secondary" title="@L["Drag to reorder"]" aria-hidden="true"><i class="bi bi-grip-vertical"></i></span>
+                <div class="flex-grow-1 min-w-0">
+                    <div class="block-kind small text-body-secondary mb-2"><i class="bi block-icon me-1" aria-hidden="true"></i><span class="block-kind-text"></span></div>
+                    <div class="block-body"></div>
+                </div>
+                <div class="block-actions d-flex gap-1 flex-shrink-0">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-action="move-up" title="@L["Move up"]" aria-keyshortcuts="Alt+ArrowUp"><i class="bi bi-arrow-up" aria-hidden="true"></i><span class="visually-hidden">@L["Move up"]</span></button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-action="move-down" title="@L["Move down"]" aria-keyshortcuts="Alt+ArrowDown"><i class="bi bi-arrow-down" aria-hidden="true"></i><span class="visually-hidden">@L["Move down"]</span></button>
+                    <button type="button" class="btn btn-sm btn-outline-danger" data-action="delete" title="@L["Delete"]"><i class="bi bi-trash" aria-hidden="true"></i><span class="visually-hidden">@L["Delete block"]</span></button>
+                    <div class="dropdown">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false" title="@L["Add below"]"><i class="bi bi-plus-lg" aria-hidden="true"></i><span class="visually-hidden">@L["Add a block below"]</span></button>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            @foreach (var kind in Enum.GetValues<PageBlockKind>())
+                            {
+                                <li><button type="button" class="dropdown-item" data-add-below="@kind"><i class="bi @Icon(kind) me-2" aria-hidden="true"></i>@Label(kind)</button></li>
+                            }
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </li>
+</template>
+
+@* What each kind of block holds. data-label and data-icon name the kind on its card. *@
+<template id="body-Heading" data-label="@Label(PageBlockKind.Heading)" data-icon="@Icon(PageBlockKind.Heading)">
+    <div class="row g-2 align-items-center">
+        <div class="col-auto">
+            <select class="form-select form-select-sm block-level" aria-label="@L["Heading level"]">
+                <option value="2">@L["Heading"]</option>
+                <option value="3">@L["Subheading"]</option>
+            </select>
+        </div>
+        <div class="col">
+            <input type="text" class="form-control block-heading" maxlength="@PageBlock.HeadingMaxLength" autocomplete="off" required aria-label="@L["Heading text"]" />
+            <div class="invalid-feedback">@L["Enter a heading of up to {0} characters.", PageBlock.HeadingMaxLength]</div>
+        </div>
+    </div>
+</template>
+
+<template id="body-Text" data-label="@Label(PageBlockKind.Text)" data-icon="@Icon(PageBlockKind.Text)">
+    <div class="rich-text-editor block-text-editor">
+        <div class="block-editor"></div>
+    </div>
+</template>
+
+<template id="body-Guide" data-label="@Label(PageBlockKind.Guide)" data-icon="@Icon(PageBlockKind.Guide)">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <span class="block-guide-title fw-semibold text-break"></span>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-action="choose-guide"><i class="bi bi-arrow-left-right me-1" aria-hidden="true"></i>@L["Choose another guide"]</button>
+    </div>
+    <p class="small text-body-secondary mt-1 mb-0">@L["Readers see the guide as it is now, as each of them may read it. Those who cannot see it see a note instead."]</p>
+</template>
+
+<template id="body-Video" data-label="@Label(PageBlockKind.Video)" data-icon="@Icon(PageBlockKind.Video)">
+    <div class="block-preview mb-2"></div>
+    <div class="input-group input-group-sm">
+        <input type="url" class="form-control block-video-url" autocomplete="off" placeholder="@L["Paste the address of a YouTube or Vimeo video"]" aria-label="@L["Video address"]" />
+        <button type="button" class="btn btn-outline-secondary" data-action="set-video">@L["Use this video"]</button>
+    </div>
+    <div class="invalid-feedback block-video-feedback"></div>
+    <div class="small mt-1 mb-2">
+        @L["or"] <button type="button" class="btn btn-link btn-sm p-0 align-baseline" data-action="choose-file">@L["upload an MP4 file of up to {0} MB", Model.Limits.MaxVideoMegabytes]</button>
+    </div>
+    <input type="file" class="block-file" accept="video/mp4" hidden />
+    <input type="text" class="form-control form-control-sm block-caption" maxlength="@PageBlock.CaptionMaxLength" autocomplete="off" placeholder="@L["Caption (optional)"]" aria-label="@L["Caption"]" />
+</template>
+
+<template id="body-Image" data-label="@Label(PageBlockKind.Image)" data-icon="@Icon(PageBlockKind.Image)">
+    <div class="block-preview mb-2"></div>
+    <button type="button" class="btn btn-sm btn-outline-secondary mb-2" data-action="choose-file">
+        <i class="bi bi-upload me-1" aria-hidden="true"></i><span class="when-empty">@L["Choose an image"]</span><span class="when-filled" hidden>@L["Replace the image"]</span>
+    </button>
+    <input type="file" class="block-file" accept="image/png,image/jpeg,image/webp" hidden />
+    <input type="text" class="form-control form-control-sm block-caption" maxlength="@PageBlock.CaptionMaxLength" autocomplete="off" placeholder="@L["Describe the image for people who cannot see it"]" aria-label="@L["Alternative text"]" />
+</template>
+
+<template id="body-File" data-label="@Label(PageBlockKind.File)" data-icon="@Icon(PageBlockKind.File)">
+    <div class="block-preview mb-2"></div>
+    <button type="button" class="btn btn-sm btn-outline-secondary mb-2" data-action="choose-file">
+        <i class="bi bi-upload me-1" aria-hidden="true"></i><span class="when-empty">@L["Choose a file of up to {0} MB", Model.Limits.MaxFileMegabytes]</span><span class="when-filled" hidden>@L["Replace the file"]</span>
+    </button>
+    <input type="file" class="block-file" hidden />
+    <input type="text" class="form-control form-control-sm block-caption" maxlength="@PageBlock.CaptionMaxLength" autocomplete="off" placeholder="@L["Caption (optional)"]" aria-label="@L["Caption"]" />
+</template>
+
+@* PAG-01 and PAG-03: a guide of this workspace the person can see, shown on the page as each reader may read it. *@
+<div class="modal fade" id="guide-picker" tabindex="-1" aria-labelledby="guide-picker-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="guide-picker-title">@L["Choose a guide"]</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Close"]"></button>
+            </div>
+            <div class="modal-body">
+                <label class="form-label" for="guide-picker-search">@L["Find a guide"]</label>
+                <input type="search" class="form-control mb-2" id="guide-picker-search" autocomplete="off" placeholder="@L["Search by title or words in its steps"]" />
+                <div class="list-group" id="guide-picker-list" role="radiogroup" aria-label="@L["Guides"]"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@L["Cancel"]</button>
+                <button type="button" class="btn btn-primary" id="guide-picker-confirm" disabled>@L["Choose"]</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script type="application/json" id="editor-data" nonce="@HttpContext.GetCspNonce()">@Html.Raw(Model.DataJson)</script>
+
+@section Scripts {
+    <script src="~/lib/sortablejs/Sortable.min.js" asp-append-version="true"></script>
+    <script src="~/lib/quill/dist/quill.js" asp-append-version="true"></script>
+    <script src="~/js/rich-text.js" asp-append-version="true"></script>
+    <script src="~/js/pages/page-editor.js" asp-append-version="true"></script>
+}
+@functions {
+    private static string Icon(PageBlockKind kind) => kind switch
+    {
+        PageBlockKind.Heading => "bi-type-h2",
+        PageBlockKind.Text => "bi-text-paragraph",
+        PageBlockKind.Guide => "bi-file-earmark-text",
+        PageBlockKind.Video => "bi-play-btn",
+        PageBlockKind.Image => "bi-image",
+        _ => "bi-paperclip",
+    };
+
+    private string Label(PageBlockKind kind) => kind switch
+    {
+        PageBlockKind.Heading => L["Heading"],
+        PageBlockKind.Text => L["Text"],
+        PageBlockKind.Guide => L["Guide"],
+        PageBlockKind.Video => L["Video"],
+        PageBlockKind.Image => L["Image"],
+        _ => L["File"],
+    };
+}

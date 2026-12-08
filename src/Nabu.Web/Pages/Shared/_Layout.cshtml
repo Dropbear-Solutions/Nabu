@@ -1,0 +1,111 @@
+@using Microsoft.Extensions.Options
+@using Nabu.Web.Configuration
+@using Nabu.Web.Endpoints
+@inject IOptions<SiteOptions> Site
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@inject ClientStrings ClientStrings
+@inject CurrentWorkspace Workspace
+@inject Nabu.Web.Workspaces.PageBrand PageBrand
+@using System.Globalization
+<!DOCTYPE html>
+@* L10N-01 and L10N-06: the language of the text, and the culture and time zone scripts format dates and numbers in. *@
+@{
+    // BRD-06 (ADR 0030): the person's colour mode; theme.js resolves "system" before the page is painted.
+    var colourMode = User.GetColourMode();
+
+    // BRD-01 and BRD-04 (ADR 0066): the workspace's logo and colour, and on shared guides its choice of credit.
+    var brand = await PageBrand.GetAsync(Context.RequestAborted);
+}
+<html lang="@CultureInfo.CurrentUICulture.Name" data-culture="@CultureInfo.CurrentCulture.Name" data-time-zone="@User.GetTimeZoneId()"
+      data-colour-mode="@colourMode.ToString().ToLowerInvariant()" data-bs-theme="@(colourMode == Nabu.Core.Accounts.ColourMode.Dark ? "dark" : "light")"
+      class="@(brand?.Colour is null ? null : "branded")">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script src="~/js/theme.js" asp-append-version="true"></script>
+    @if (User.Identity?.IsAuthenticated == true)
+    {
+        @* SEC-14: jQuery sends this token with API calls that change something (window.nabu.api). *@
+        <meta name="request-verification-token" content="@Antiforgery.GetAndStoreTokens(Context).RequestToken" />
+        @if (await Workspace.GetAsync(Context.RequestAborted) is { } workspace)
+        {
+            @* USR-11 (ADR 0034): the page's workspace, which scripts name in their API calls (site.js). *@
+            <meta name="nabu-workspace" content="@workspace.WorkspaceId" />
+        }
+    }
+    <title>@(ViewData["Title"]?.ToString() is { Length: > 0 } title ? $"{title} · Nabu" : "Nabu")</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/lib/bootstrap-icons/font/bootstrap-icons.min.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    @if (brand?.StyleSheet is { } brandStyles)
+    {
+        <link rel="stylesheet" href="@brandStyles" />
+    }
+    @await RenderSectionAsync("Styles", required: false)
+</head>
+<body class="d-flex flex-column min-vh-100">
+    <a class="visually-hidden-focusable" href="#main">@L["Skip to content"]</a>
+    <header>
+        <nav class="navbar navbar-expand-md border-bottom bg-body">
+            <div class="container-fluid">
+                <a class="navbar-brand fw-semibold" asp-page="/Index">
+                    @if (brand?.LogoUrl is { } logo)
+                    {
+                        <img src="@logo" alt="@brand.Name" class="navbar-logo" />
+                    }
+                    else if (brand is { IsShared: true })
+                    {
+                        <span translate="no">@brand.Name</span>
+                    }
+                    else
+                    {
+                        <i class="bi bi-journal-text me-1" aria-hidden="true"></i>@:Nabu
+                    }
+                </a>
+                <partial name="_NotificationBell" />
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav-main" aria-controls="nav-main" aria-expanded="false" aria-label="@L["Toggle navigation"]">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+                <div class="collapse navbar-collapse" id="nav-main">
+                    <partial name="_NavLinks" />
+                </div>
+            </div>
+        </nav>
+    </header>
+    <main id="main" class="flex-grow-1" role="main">
+        <partial name="_CredentialWarning" />
+        @RenderBody()
+    </main>
+    <footer class="border-top py-3 small text-body-secondary">
+        <div class="container-fluid d-flex flex-wrap gap-3 justify-content-between">
+            @if (brand is { IsShared: true })
+            {
+                @* BRD-04 (ADR 0066): shared guides say "Made with Nabu" unless the workspace turned it off, never the version. *@
+                <span id="nabu-credit">
+                    @if (brand.ShowNabuCredit)
+                    {
+                        @L["Made with Nabu"]
+                    }
+                </span>
+            }
+            else
+            {
+                <span>Nabu @AppVersion.Current</span>
+            }
+            @* ADR 0002: the source code is offered on every page, whatever the branding (AGPL-3.0). *@
+            <a href="@Site.Value.SourceCodeUrl" rel="noopener">@L["Source code (AGPL-3.0)"]</a>
+        </div>
+    </footer>
+    <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toast-container" aria-live="polite" aria-atomic="true"></div>
+    <script src="@ClientStrings.UrlFor(CultureInfo.CurrentUICulture)"></script>
+    <script src="~/lib/jquery/dist/jquery.min.js" asp-append-version="true"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js" asp-append-version="true"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @if (User.Identity?.IsAuthenticated == true)
+    {
+        @* COL-06: the notification bell (_NotificationBell). *@
+        <script src="~/js/notifications.js" asp-append-version="true"></script>
+    }
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

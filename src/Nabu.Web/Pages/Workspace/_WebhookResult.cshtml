@@ -1,0 +1,20 @@
+@model Nabu.Infrastructure.Webhooks.WebhookDeliveryView
+@using Nabu.Core.Webhooks
+@* EXT-03 (ADR 0065): how a delivery went, in words and an icon, never in colour alone. *@
+@switch (Model.Status)
+{
+    case WebhookDeliveryStatus.Succeeded:
+        <span class="text-success-emphasis" data-delivery-status="succeeded"><i class="bi bi-check-circle-fill me-1" aria-hidden="true"></i>@L["Delivered ({0})", Model.ResponseStatus ?? 0]</span>
+        break;
+    case WebhookDeliveryStatus.Failed:
+        <span class="text-danger-emphasis" data-delivery-status="failed"><i class="bi bi-x-circle-fill me-1" aria-hidden="true"></i>@L["Failed"]</span>
+        <div class="small">@L.WebhookFailure(Model.Error, Model.ResponseStatus)</div>
+        break;
+    default:
+        <span class="text-body-secondary" data-delivery-status="pending"><i class="bi bi-hourglass-split me-1" aria-hidden="true"></i>@(Model.Attempts == 0 ? L["Sending"] : L["Waiting to try again"])</span>
+        @if (Model.Attempts > 0)
+        {
+            <div class="small">@L.WebhookFailure(Model.Error, Model.ResponseStatus)</div>
+        }
+        break;
+}

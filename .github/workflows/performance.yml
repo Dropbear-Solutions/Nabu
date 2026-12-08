@@ -1,0 +1,38 @@
+# NFR-03 (ADR 0070): with 100,000 guides, every library list and search answers in under 500 ms, for an Owner and for
+# an Editor who sees part of the workspace. Seeding and indexing take several minutes, so the test runs on its own: on
+# pushes to main, every Monday and on request.
+name: Performance
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "43 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  search:
+    name: Search at 100,000 guides
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Free disk space for SQL Server (removes preinstalled toolchains this job does not use)
+        run: sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL /usr/share/miniconda /usr/local/julia*
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Build the tests
+        run: dotnet build tests/Nabu.IntegrationTests -c Release
+      - name: Build SQL Server image with Full-Text Search
+        run: docker build -t nabu-sqlserver-fts:2022 deploy/sqlserver
+      - name: Search and library lists at 100,000 guides
+        env:
+          NABU_TEST_SQL_IMAGE: nabu-sqlserver-fts:2022
+        run: dotnet test tests/Nabu.IntegrationTests --no-build -c Release --filter "Category=Performance" --logger "console;verbosity=detailed"

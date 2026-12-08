@@ -1,0 +1,56 @@
+{
+  "version": "3.0",
+  "defaultProvider": "jsdelivr",
+  "libraries": [
+    {
+      "library": "bootstrap@5.3.9",
+      "destination": "wwwroot/lib/bootstrap/",
+      "files": [ "dist/css/bootstrap.min.css", "dist/css/bootstrap.min.css.map", "dist/js/bootstrap.bundle.min.js", "dist/js/bootstrap.bundle.min.js.map" ]
+    },
+    {
+      "library": "bootstrap-icons@1.13.2",
+      "destination": "wwwroot/lib/bootstrap-icons/",
+      "files": [ "font/bootstrap-icons.min.css", "font/fonts/bootstrap-icons.woff2", "font/fonts/bootstrap-icons.woff" ]
+    },
+    {
+      "library": "jquery@3.7.1",
+      "destination": "wwwroot/lib/jquery/",
+      "files": [ "dist/jquery.min.js", "dist/jquery.min.map" ]
+    },
+    {
+      "library": "sortablejs@1.15.7",
+      "destination": "wwwroot/lib/sortablejs/",
+      "files": [ "Sortable.min.js" ]
+    },
+    {
+      "library": "quill@2.0.3",
+      "destination": "wwwroot/lib/quill/",
+      "files": [ "dist/quill.js", "dist/quill.snow.css" ]
+    },
+    {
+      "library": "fabric@6.9.1",
+      "destination": "wwwroot/lib/fabric/",
+      "files": [ "dist/index.min.js", "dist/index.min.js.map" ]
+    },
+    {
+      "library": "jstree@3.3.17",
+      "destination": "wwwroot/lib/jstree/",
+      "files": [ "dist/jstree.min.js", "dist/themes/default/style.min.css", "dist/themes/default/32px.png", "dist/themes/default/40px.png", "dist/themes/default/throbber.gif" ]
+    },
+    {
+      "library": "chart.js@4.6.3",
+      "destination": "wwwroot/lib/chart.js/",
+      "files": [ "dist/chart.umd.min.js", "dist/chart.umd.min.js.map", "LICENSE.md" ]
+    },
+    {
+      "library": "swagger-ui-dist@5.36.0",
+      "destination": "wwwroot/lib/swagger-ui/",
+      "files": [ "swagger-ui-bundle.js", "swagger-ui-bundle.js.LICENSE.txt", "swagger-ui.css", "LICENSE", "NOTICE" ]
+    },
+    {
+      "library": "@microsoft/signalr@10.0.11",
+      "destination": "wwwroot/lib/signalr/",
+      "files": [ "dist/browser/signalr.min.js", "dist/browser/signalr.min.js.map" ]
+    }
+  ]
+}

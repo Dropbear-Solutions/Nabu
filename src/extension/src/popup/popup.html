@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Nabu</title>
+  <link rel="stylesheet" href="./popup.css">
+  <script type="module" src="../shared/theme.ts"></script>
+</head>
+<body class="nabu-popup p-3">
+  <header class="d-flex align-items-center gap-2 mb-3">
+    <img src="/icons/icon-32.png" width="24" height="24" alt="">
+    <strong class="fs-6">Nabu</strong>
+    <button type="button" id="open-side-panel" class="btn btn-link btn-sm ms-auto p-0 d-none" data-i18n="guidesForThisSite">Guides for this site</button>
+    <button type="button" id="open-options" class="btn btn-link btn-sm p-0 ms-2" data-i18n="settings">Settings</button>
+  </header>
+
+  <div id="message" class="alert alert-danger py-2 small d-none" role="alert"></div>
+
+  <section id="setup" class="d-none">
+    <p class="small mb-2" id="setup-text"></p>
+    <button type="button" id="setup-button" class="btn btn-primary w-100" data-i18n="setUp">Set up</button>
+  </section>
+
+  <section id="idle" class="d-none">
+    <p class="small text-body-secondary mb-2" id="account"></p>
+    <button type="button" id="start" class="btn btn-danger w-100" data-i18n="startRecording">Start recording</button>
+    <p class="small text-body-secondary mt-2 mb-0" data-i18n="recordingHint">Every click becomes a step with a screenshot. Passwords are never recorded.</p>
+    <p class="small mt-2 mb-0 d-none" id="strict-note"><span class="badge text-bg-success me-1" data-i18n="strictBadge">Strict mode</span><span id="strict-text"></span></p>
+  </section>
+
+  <section id="countdown" class="d-none">
+    <p class="small mb-2" data-i18n="countdownHint">Recording starts in a moment. Press Esc on the page to cancel.</p>
+    <button type="button" id="cancel-countdown" class="btn btn-outline-secondary w-100" data-i18n="cancel">Cancel</button>
+  </section>
+
+  <section id="recording" class="d-none">
+    <div class="d-flex align-items-baseline mb-1">
+      <span id="state" class="badge text-bg-danger me-2">Recording</span>
+      <span><strong id="steps">0</strong> <span id="steps-word">steps</span></span>
+    </div>
+    <p id="last" class="small text-body-secondary text-truncate mb-2">&nbsp;</p>
+    <div class="d-flex gap-2 mb-2">
+      <button type="button" id="pause" class="btn btn-outline-secondary flex-fill" data-i18n="pause">Pause</button>
+      <button type="button" id="resume" class="btn btn-outline-secondary flex-fill d-none" data-i18n="resume">Resume</button>
+      <button type="button" id="stop" class="btn btn-primary flex-fill" data-i18n="stopAndUpload">Stop and upload</button>
+    </div>
+    <div class="d-flex gap-3">
+      <button type="button" id="screenshot" class="btn btn-link btn-sm p-0" data-i18n="takeScreenshot">Take screenshot</button>
+      <button type="button" id="delete-last" class="btn btn-link btn-sm p-0" data-i18n="deleteLastStep">Delete last step</button>
+    </div>
+  </section>
+
+  <section id="uploads" class="mt-3 d-none" aria-labelledby="uploads-heading">
+    <h2 id="uploads-heading" class="h6 mb-2" data-i18n="pendingUploads">Pending uploads</h2>
+    <p class="small text-body-secondary mb-2" data-i18n="pendingHelp">Kept on this computer until your server has the guide. Nabu retries by itself when the network or the server is back.</p>
+    <ul id="upload-list" class="list-group"></ul>
+  </section>
+
+  <section id="shortcuts" class="mt-3 border-top pt-2 small text-body-secondary d-none" data-i18n-aria-label="keyboardShortcuts" aria-label="Keyboard shortcuts">
+    <ul id="shortcut-list" class="list-unstyled mb-1"></ul>
+    <button type="button" id="change-shortcuts" class="btn btn-link btn-sm p-0" data-i18n="changeShortcuts">Change shortcuts</button>
+  </section>
+
+  <script type="module" src="./popup.ts"></script>
+</body>
+</html>

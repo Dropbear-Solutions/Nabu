@@ -1,0 +1,19 @@
+# SEC-19 (ADR 0039): sign in to Microsoft and send Graph email with a certificate instead of a client secret.
+# Add this file to COMPOSE_FILE in .env, for example
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.cloudflare.yml:docker-compose.entra-certificate.yml
+# put the PFX file next to it as entra-certificate.pfx (readable by the container's user only:
+#   sudo chown 1654 entra-certificate.pfx && sudo chmod 400 entra-certificate.pfx)
+# set Authentication__Microsoft__Certificate__Password in .env and leave Authentication__Microsoft__ClientSecret empty.
+# See docs/microsoft-setup.md, step 2.
+services:
+  web:
+    secrets:
+      - source: entra_certificate
+        target: /run/secrets/entra_certificate.pfx
+    environment:
+      Authentication__Microsoft__Certificate__Path: /run/secrets/entra_certificate.pfx
+      Authentication__Microsoft__Certificate__Password: ${Authentication__Microsoft__Certificate__Password:-}
+
+secrets:
+  entra_certificate:
+    file: ./entra-certificate.pfx

@@ -1,0 +1,492 @@
+using System.Globalization;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
+using Microsoft.Extensions.Logging;
+using Nabu.Core.Comments;
+using Nabu.Core.Common;
+using Nabu.Core.Events;
+using Nabu.Core.Permissions;
+using Nabu.Core.Workspaces;
+using Nabu.Infrastructure.Audit;
+using Nabu.Infrastructure.Data;
+using OpenIddict.Abstractions;
+
+namespace Nabu.Infrastructure.Identity;
+
+/// <summary>ADM-09: why a person's data cannot be erased yet, each as a sentence to show.</summary>
+public sealed record ErasureCheck(IReadOnlyList<string> Blockers)
+{
+    public bool CanErase => Blockers.Count == 0;
+}
+
+/// <summary>
+/// ADM-09 (ADR 0044): a person's own data. <see cref="ExportAsync"/> writes everything Nabu holds about them as JSON;
+/// <see cref="EraseAsync"/> anonymises the account, which stays because guides, grants and the audit log refer to it,
+/// and deletes or clears everything that is only theirs. A person must not own guides or folders when erased:
+/// deactivating them first hands those to someone else (ADR 0035).
+/// </summary>
+public sealed partial class PersonalDataService(
+    NabuDbContext db,
+    AuditDbContext audit,
+    IOpenIddictAuthorizationManager authorizations,
+    IOpenIddictTokenManager tokens,
+    IDomainEvents events,
+    TimeProvider time,
+    IStringLocalizer l,
+    ILogger<PersonalDataService> logger)
+{
+    public const int FormatVersion = 1;
+
+    /// <summary>What an erased person's mentions in other people's comments become.</summary>
+    public const string ErasedMention = "@Deleted user";
+
+    private static readonly JsonWriterOptions Indented = new() { Indented = true };
+
+    private DateTime Now => time.GetUtcNow().UtcDateTime;
+
+    /// <summary>The name an erased person's account is left with: no part of who they were, but the start of their ID.</summary>
+    public static string ErasedName(Guid userId) => "Deleted user #" + userId.ToString("N")[..8];
+
+    /// <summary>Writes everything Nabu holds about the person as one JSON document, and audits the download.</summary>
+    public async Task ExportAsync(Guid userId, Stream output, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        var user = await db.Users.AsNoTracking().SingleAsync(u => u.Id == userId, cancellationToken);
+        await using var json = new Utf8JsonWriter(output, Indented);
+        json.WriteStartObject();
+        json.WriteString("format", "nabu-personal-data");
+        json.WriteNumber("version", FormatVersion);
+        json.WriteString("exportedUtc", Now);
+
+        json.WriteStartObject("profile");
+        json.WriteString("id", user.Id);
+        json.WriteString("displayName", user.DisplayName);
+        json.WriteString("email", user.Email);
+        json.WriteBoolean("emailConfirmed", user.EmailConfirmed);
+        json.WriteBoolean("hasPassword", user.PasswordHash is not null);
+        json.WriteBoolean("twoFactorEnabled", user.TwoFactorEnabled);
+        json.WriteString("culture", user.Culture);
+        json.WriteString("timeZone", user.TimeZone);
+        json.WriteString("colourMode", user.ColourMode.ToString());
+        json.WriteString("createdUtc", user.CreatedUtc);
+        json.WriteEndObject();
+
+        var logins = await db.UserLogins.AsNoTracking().Where(x => x.UserId == userId).Select(x => new { x.LoginProvider, x.ProviderDisplayName }).ToListAsync(cancellationToken);
+        await WriteArrayAsync(json, "signInProviders", logins, (w, x) =>
+        {
+            w.WriteString("provider", x.LoginProvider);
+            w.WriteString("name", x.ProviderDisplayName);
+        });
+
+        var memberships = await (from m in db.WorkspaceMembers.IgnoreQueryFilters()
+                                 join w in db.Workspaces on m.WorkspaceId equals w.Id
+                                 where m.UserId == userId
+                                 select new { w.Name, m.Role, m.JoinedUtc, m.DeactivatedUtc }).AsNoTracking().ToListAsync(cancellationToken);
+        await WriteArrayAsync(json, "workspaces", memberships, (w, x) =>
+        {
+            w.WriteString("workspace", x.Name);
+            w.WriteString("role", x.Role.ToString());
+            w.WriteString("joinedUtc", x.JoinedUtc);
+            WriteDate(w, "deactivatedUtc", x.DeactivatedUtc);
+        });
+
+        var teams = await (from t in db.TeamMembers.AsNoTracking()
+                           join team in db.Teams on t.TeamId equals team.Id
+                           join w in db.Workspaces on team.WorkspaceId equals w.Id
+                           where t.UserId == userId
+                           select new { Workspace = w.Name, Team = team.Name }).ToListAsync(cancellationToken);
+        await WriteArrayAsync(json, "teams", teams, (w, x) =>
+        {
+            w.WriteString("workspace", x.Workspace);
+            w.WriteString("team", x.Team);
+        });
+
+        var guides = await (from g in db.Guides.IgnoreQueryFilters()
+                            join w in db.Workspaces on g.WorkspaceId equals w.Id
+                            where g.OwnerId == userId
+                            orderby g.CreatedUtc
+                            select new { g.Id, Workspace = w.Name, g.Title, g.Status, g.CreatedUtc, g.UpdatedUtc, g.DeletedUtc }).AsNoTracking().ToListAsync(cancellationToken);
+        await WriteArrayAsync(json, "guidesOwned", guides, (w, x) =>
+        {
+            w.WriteString("id", x.Id);
+            w.WriteString("workspace", x.Workspace);
+            w.WriteString("title", x.Title);
+            w.WriteString("status", x.Status.ToString());
+            w.WriteString("createdUtc", x.CreatedUtc);
+            w.WriteString("updatedUtc", x.UpdatedUtc);
+            WriteDate(w, "deletedUtc", x.DeletedUtc);
+        });
+
+        // PAG-01 (ADR 0059): the pages they own, with what they wrote on them.
+        var pages = await (from p in db.Pages.IgnoreQueryFilters()
+                           join w in db.Workspaces on p.WorkspaceId equals w.Id
+                           where p.OwnerId == userId
+                           orderby p.CreatedUtc
+                           select new { p.Id, Workspace = w.Name, p.Title, p.CreatedUtc, p.UpdatedUtc, p.DeletedUtc }).AsNoTracking().ToListAsync(cancellationToken);
+        var pageIds = pages.Select(p => p.Id).ToList();
+        var pageText = (await db.PageBlocks.AsNoTracking()
+                .Where(b => pageIds.Contains(b.PageId) && b.Text != string.Empty)
+                .OrderBy(b => b.SortOrder)
+                .Select(b => new { b.PageId, b.Text })
+                .ToListAsync(cancellationToken))
+            .ToLookup(b => b.PageId, b => b.Text);
+        await WriteArrayAsync(json, "pagesOwned", pages, (w, x) =>
+        {
+            w.WriteString("id", x.Id);
+            w.WriteString("workspace", x.Workspace);
+            w.WriteString("title", x.Title);
+            w.WriteStartArray("text");
+            foreach (var text in pageText[x.Id])
+            {
+                w.WriteStringValue(text);
+            }
+
+            w.WriteEndArray();
+            w.WriteString("createdUtc", x.CreatedUtc);
+            w.WriteString("updatedUtc", x.UpdatedUtc);
+            WriteDate(w, "deletedUtc", x.DeletedUtc);
+        });
+
+        var comments = await db.Comments.AsNoTracking().Where(c => c.AuthorId == userId).OrderBy(c => c.CreatedUtc)
+            .Select(c => new { c.Id, c.ItemType, c.ItemId, c.StepId, c.Body, c.CreatedUtc, c.EditedUtc, c.DeletedUtc }).ToListAsync(cancellationToken);
+        await WriteArrayAsync(json, "comments", comments, (w, x) =>
+        {
+            w.WriteString("id", x.Id);
+            w.WriteString("itemType", x.ItemType.ToString());
+            w.WriteString("itemId", x.ItemId);
+            if (x.StepId is { } step)
+            {
+                w.WriteString("stepId", step);
+            }
+
+            w.WriteString("text", x.Body);
+            w.WriteString("createdUtc", x.CreatedUtc);
+            WriteDate(w, "editedUtc", x.EditedUtc);
+            WriteDate(w, "deletedUtc", x.DeletedUtc);
+        });
+
+        var notifications = await db.Notifications.AsNoTracking().Where(n => n.UserId == userId).OrderBy(n => n.CreatedUtc)
+            .Select(n => new { n.Type, n.ItemType, n.ItemId, n.CreatedUtc, n.ReadUtc, n.EmailedUtc }).ToListAsync(cancellationToken);
+        await WriteArrayAsync(json, "notifications", notifications, (w, x) =>
+        {
+            w.WriteString("type", x.Type);
+            if (x.ItemId is { } item)
+            {
+                w.WriteString("itemType", x.ItemType?.ToString());
+                w.WriteString("itemId", item);
+            }
+
+            w.WriteString("createdUtc", x.CreatedUtc);
+            WriteDate(w, "readUtc", x.ReadUtc);
+            WriteDate(w, "emailedUtc", x.EmailedUtc);
+        });
+
+        // ANL-02 (ADR 0063): the guides they read where the workspace names readers, as long as readings are kept.
+        var readings = await db.GuideViews.AsNoTracking().Where(v => v.UserId == userId).OrderBy(v => v.ViewedUtc)
+            .Select(v => new { v.GuideId, v.WorkspaceId, v.ViewedUtc, v.Source }).ToListAsync(cancellationToken);
+        await WriteArrayAsync(json, "guidesRead", readings, (w, x) =>
+        {
+            w.WriteString("guideId", x.GuideId);
+            w.WriteString("workspaceId", x.WorkspaceId);
+            w.WriteString("viewedUtc", x.ViewedUtc);
+            w.WriteString("source", x.Source.ToString());
+        });
+
+        var preferences = await db.NotificationPreferences.AsNoTracking().Where(p => p.UserId == userId).Select(p => new { p.Type, p.Email }).ToListAsync(cancellationToken);
+        await WriteArrayAsync(json, "notificationPreferences", preferences, (w, x) =>
+        {
+            w.WriteString("type", x.Type);
+            w.WriteString("email", x.Email.ToString());
+        });
+
+        var sessions = await db.UserSessions.AsNoTracking().Where(s => s.UserId == userId).OrderBy(s => s.CreatedUtc)
+            .Select(s => new { s.CreatedUtc, s.LastSeenUtc, s.UserAgent, s.IpAddress }).ToListAsync(cancellationToken);
+        await WriteArrayAsync(json, "signedInDevices", sessions, (w, x) =>
+        {
+            w.WriteString("createdUtc", x.CreatedUtc);
+            w.WriteString("lastSeenUtc", x.LastSeenUtc);
+            w.WriteString("browser", x.UserAgent);
+            w.WriteString("address", x.IpAddress);
+        });
+
+        var apiTokens = await db.ApiTokens.AsNoTracking().Where(t => t.UserId == userId).OrderBy(t => t.CreatedUtc)
+            .Select(t => new { t.Name, t.Kind, t.Prefix, t.Scopes, t.CreatedUtc, t.ExpiresUtc, t.LastUsedUtc, t.RevokedUtc }).ToListAsync(cancellationToken);
+        await WriteArrayAsync(json, "tokens", apiTokens, (w, x) =>
+        {
+            w.WriteString("name", x.Name);
+            w.WriteString("kind", x.Kind.ToString());
+            w.WriteString("prefix", x.Prefix);
+            w.WriteString("scopes", x.Scopes);
+            w.WriteString("createdUtc", x.CreatedUtc);
+            WriteDate(w, "expiresUtc", x.ExpiresUtc);
+            WriteDate(w, "lastUsedUtc", x.LastUsedUtc);
+            WriteDate(w, "revokedUtc", x.RevokedUtc);
+        });
+
+        var recordings = await db.Recordings.AsNoTracking().Where(r => r.UserId == userId).OrderBy(r => r.StartedUtc)
+            .Select(r => new { r.Id, r.StartedUtc, r.Status, r.GuideId }).ToListAsync(cancellationToken);
+        await WriteArrayAsync(json, "recordings", recordings, (w, x) =>
+        {
+            w.WriteString("id", x.Id);
+            w.WriteString("startedUtc", x.StartedUtc);
+            w.WriteString("status", x.Status.ToString());
+            if (x.GuideId is { } guide)
+            {
+                w.WriteString("guideId", guide);
+            }
+        });
+
+        // The audit entries in which the person acted, with the personal data kept apart from them (ADR 0023).
+        json.WriteStartArray("auditEntries");
+        long? before = null;
+        while (true)
+        {
+            var page = await audit.AuditEntries.AsNoTracking()
+                .Where(e => e.ActorUserId == userId && (before == null || e.Id < before))
+                .OrderByDescending(e => e.Id).Take(500).ToListAsync(cancellationToken);
+            var messageIds = page.Select(e => e.OutboxMessageId).ToList();
+            var personal = await db.AuditPersonalData.AsNoTracking().Where(p => messageIds.Contains(p.OutboxMessageId)).ToDictionaryAsync(p => p.OutboxMessageId, cancellationToken);
+            foreach (var entry in page)
+            {
+                personal.TryGetValue(entry.OutboxMessageId, out var data);
+                json.WriteStartObject();
+                json.WriteString("occurredUtc", DateTime.SpecifyKind(entry.OccurredUtc, DateTimeKind.Utc));
+                json.WriteString("action", entry.Action);
+                json.WriteString("targetType", entry.TargetType);
+                if (entry.TargetId is { } target)
+                {
+                    json.WriteString("targetId", target);
+                }
+
+                json.WriteString("targetName", data?.TargetName);
+                json.WriteString("address", data?.ClientIp);
+                json.WriteString("browser", data?.UserAgent);
+                json.WriteString("details", entry.DetailsJson);
+                json.WriteEndObject();
+            }
+
+            if (page.Count < 500)
+            {
+                break;
+            }
+
+            before = page[^1].Id;
+        }
+
+        json.WriteEndArray();
+        json.WriteEndObject();
+        await json.FlushAsync(cancellationToken);
+        await events.PublishAsync(new UserDataExported(userId) { ActorUserId = userId }, cancellationToken);
+    }
+
+    /// <summary>
+    /// What stands in the way of erasing the person: being an API key, owning guides, pages or folders, and (when they erase
+    /// themselves) being the only Owner of a workspace with other members. For a workspace's Owner erasing someone,
+    /// the person must be deactivated there and belong to no other workspace.
+    /// </summary>
+    public async Task<ErasureCheck> CheckAsync(Guid userId, Guid? byWorkspaceOwnerOf, CancellationToken cancellationToken)
+    {
+        var blockers = new List<string>();
+        var user = await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => new { u.IsServiceAccount, u.ErasedUtc }).SingleOrDefaultAsync(cancellationToken);
+        if (user is null || user.ErasedUtc is not null)
+        {
+            return new ErasureCheck([l["This person's data was already erased."]]);
+        }
+
+        if (user.IsServiceAccount)
+        {
+            blockers.Add(l["This is an API key: delete it on the API keys page."]);
+        }
+
+        var guides = await db.Guides.IgnoreQueryFilters().CountAsync(g => g.OwnerId == userId, cancellationToken);
+        if (guides > 0)
+        {
+            blockers.Add(guides == 1
+                ? l["They own 1 guide (in the trash too). Give it to someone else, or deactivate them and choose who receives their guides."]
+                : l["They own {0} guides (in the trash too). Give them to someone else, or deactivate them and choose who receives their guides.", guides]);
+        }
+
+        var pages = await db.Pages.IgnoreQueryFilters().CountAsync(p => p.OwnerId == userId, cancellationToken);
+        if (pages > 0)
+        {
+            blockers.Add(pages == 1
+                ? l["They own 1 page (in the trash too). Deactivate them and choose who receives their guides and pages."]
+                : l["They own {0} pages (in the trash too). Deactivate them and choose who receives their guides and pages.", pages]);
+        }
+
+        if (await db.Folders.IgnoreQueryFilters().AnyAsync(f => f.OwnerUserId == userId && (db.Folders.IgnoreQueryFilters().Any(c => c.ParentId == f.Id) || db.Guides.IgnoreQueryFilters().Any(g => g.FolderId == f.Id) || db.Pages.IgnoreQueryFilters().Any(p => p.FolderId == f.Id)), cancellationToken))
+        {
+            blockers.Add(l["Their personal space still holds folders, guides or pages. Deactivate them and choose who receives it."]);
+        }
+
+        var memberships = await db.WorkspaceMembers.IgnoreQueryFilters().AsNoTracking().Where(m => m.UserId == userId).ToListAsync(cancellationToken);
+        if (byWorkspaceOwnerOf is { } workspaceId)
+        {
+            if (!memberships.Any(m => m.WorkspaceId == workspaceId && m.DeactivatedUtc != null))
+            {
+                blockers.Add(l["Only members who are deactivated in this workspace can be erased here."]);
+            }
+
+            if (memberships.Any(m => m.WorkspaceId != workspaceId))
+            {
+                blockers.Add(l["They are a member of another workspace too. The server's operator can erase them."]);
+            }
+        }
+        else
+        {
+            foreach (var owned in memberships.Where(m => m.Role == WorkspaceRole.Owner && m.DeactivatedUtc == null))
+            {
+                var others = await db.WorkspaceMembers.CountAsync(m => m.WorkspaceId == owned.WorkspaceId && m.UserId != userId, cancellationToken);
+                var otherOwners = await db.WorkspaceMembers.CountAsync(m => m.WorkspaceId == owned.WorkspaceId && m.UserId != userId && m.Role == WorkspaceRole.Owner, cancellationToken);
+                if (others > 0 && otherOwners == 0)
+                {
+                    var name = await db.Workspaces.Where(w => w.Id == owned.WorkspaceId).Select(w => w.Name).SingleAsync(cancellationToken);
+                    blockers.Add(l["They are the only owner of {0}, which has other members. Make someone else an owner first.", name]);
+                }
+            }
+        }
+
+        return new ErasureCheck(blockers);
+    }
+
+    /// <summary>
+    /// Erases the person's data (see the class), if <see cref="CheckAsync"/> finds nothing in the way. <paramref name="by"/>
+    /// is one of the <see cref="UserErased"/> constants; <paramref name="actorUserId"/> is who did it (null for the
+    /// operator).
+    /// </summary>
+    public async Task<OperationResult> EraseAsync(Guid userId, Guid? actorUserId, string by, Guid? byWorkspaceOwnerOf, CancellationToken cancellationToken)
+    {
+        var check = await CheckAsync(userId, byWorkspaceOwnerOf, cancellationToken);
+        if (!check.CanErase)
+        {
+            return OperationResult.Fail(string.Join(" ", check.Blockers));
+        }
+
+        // The audit entries the person acted in or is the subject of, whose personal data (kept apart) is cleared.
+        var messages = await audit.AuditEntries.AsNoTracking()
+            .Where(e => e.ActorUserId == userId || (e.TargetType == "User" && e.TargetId == userId))
+            .Select(e => e.OutboxMessageId)
+            .ToListAsync(cancellationToken);
+        var now = Now;
+        var subject = userId.ToString();
+        var name = ErasedName(userId);
+        var idText = userId.ToString("D");
+
+        await db.InTransactionAsync(
+            async ct =>
+            {
+                var email = await db.Users.Where(u => u.Id == userId).Select(u => u.NormalizedEmail).SingleAsync(ct);
+
+                // Their comments are cleared as a deletion clears them (ADR 0040); mentions of them become plain text.
+                await db.Comments.Where(c => c.AuthorId == userId)
+                    .ExecuteUpdateAsync(set => set.SetProperty(c => c.Body, string.Empty).SetProperty(c => c.DeletedUtc, c => c.DeletedUtc ?? now), ct);
+                var mentioning = await db.Comments.Where(c => c.Body.Contains("(user:" + idText + ")")).ToListAsync(ct);
+                foreach (var comment in mentioning)
+                {
+                    comment.Body = MarkdownLite.Unmention(comment.Body, userId, ErasedMention);
+                }
+
+                await db.CommentMentions.Where(m => m.UserId == userId || db.Comments.Any(c => c.Id == m.CommentId && c.AuthorId == userId)).ExecuteDeleteAsync(ct);
+
+                await db.Notifications.Where(n => n.UserId == userId).ExecuteDeleteAsync(ct);
+                await db.Notifications.Where(n => n.ActorUserId == userId).ExecuteUpdateAsync(set => set.SetProperty(n => n.ActorUserId, (Guid?)null), ct);
+                await db.NotificationPreferences.Where(p => p.UserId == userId).ExecuteDeleteAsync(ct);
+                await db.GuideViews.Where(v => v.UserId == userId).ExecuteDeleteAsync(ct);
+
+                // EXT-03 (ADR 0065): webhook messages that name them (who did it, or a comment of theirs), from the logs.
+                var mention = userId.ToString("D");
+                await db.WebhookDeliveries.Where(d => d.Payload.Contains(mention)).ExecuteDeleteAsync(ct);
+                await db.Favourites.Where(f => f.UserId == userId).ExecuteDeleteAsync(ct);
+                await db.Grants.Where(g => g.PrincipalType == PrincipalType.User && g.PrincipalId == userId).ExecuteDeleteAsync(ct);
+                await db.TeamMembers.Where(t => t.UserId == userId).ExecuteDeleteAsync(ct);
+
+                // Their empty personal spaces (CheckAsync made sure they are empty), then their memberships.
+                var personal = db.Folders.IgnoreQueryFilters().Where(f => f.OwnerUserId == userId);
+                await db.Grants.Where(g => g.ItemType == ItemType.Folder && personal.Any(f => f.Id == g.ItemId)).ExecuteDeleteAsync(ct);
+                await personal.ExecuteDeleteAsync(ct);
+                await db.WorkspaceMembers.IgnoreQueryFilters().Where(m => m.UserId == userId).ExecuteDeleteAsync(ct);
+                if (email is not null)
+                {
+                    await db.Invitations.Where(i => i.NormalizedEmail == email).ExecuteDeleteAsync(ct);
+                }
+
+                // Recordings that never became guides, with their screenshots (the storage clean-up deletes the files).
+                await db.Recordings.Where(r => r.UserId == userId && r.GuideId == null).ExecuteDeleteAsync(ct);
+
+                await UserSessionService.EndAllAsync(db, userId, keep: null, ct);
+                await db.ApiTokens.Where(t => t.UserId == userId).ExecuteDeleteAsync(ct);
+                await db.UserLogins.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+                await db.UserTokens.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+                await db.UserClaims.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+
+                // The audit log stays; what it keeps about them in the main database does not.
+                foreach (var batch in messages.Chunk(1000))
+                {
+                    await db.AuditPersonalData.Where(p => batch.Contains(p.OutboxMessageId))
+                        .ExecuteUpdateAsync(set => set.SetProperty(p => p.ClientIp, (string?)null).SetProperty(p => p.UserAgent, (string?)null).SetProperty(p => p.TargetName, (string?)null), ct);
+                }
+
+                await db.OutboxMessages.Where(m => m.DispatchedUtc != null && m.PayloadJson.Contains(idText)).ExecuteDeleteAsync(ct);
+
+                var erasedUserName = "deleted-" + userId.ToString("N");
+                var erasedEmail = erasedUserName + "@erased.invalid";
+                await db.Users.Where(u => u.Id == userId).ExecuteUpdateAsync(
+                    set => set
+                        .SetProperty(u => u.DisplayName, name)
+                        .SetProperty(u => u.UserName, erasedUserName)
+                        .SetProperty(u => u.NormalizedUserName, erasedUserName.ToUpperInvariant())
+                        .SetProperty(u => u.Email, erasedEmail)
+                        .SetProperty(u => u.NormalizedEmail, erasedEmail.ToUpperInvariant())
+                        .SetProperty(u => u.EmailConfirmed, false)
+                        .SetProperty(u => u.PasswordHash, (string?)null)
+                        .SetProperty(u => u.PhoneNumber, (string?)null)
+                        .SetProperty(u => u.PhoneNumberConfirmed, false)
+                        .SetProperty(u => u.TwoFactorEnabled, false)
+                        .SetProperty(u => u.LockoutEnabled, true)
+                        .SetProperty(u => u.LockoutEnd, DateTimeOffset.MaxValue)
+                        .SetProperty(u => u.AccessFailedCount, 0)
+                        .SetProperty(u => u.SecurityStamp, Guid.NewGuid().ToString())
+                        .SetProperty(u => u.ConcurrencyStamp, Guid.NewGuid().ToString())
+                        .SetProperty(u => u.AvatarBlobKey, (string?)null)
+                        .SetProperty(u => u.TimeZone, "UTC")
+                        .SetProperty(u => u.DeactivatedUtc, u => u.DeactivatedUtc ?? now)
+                        .SetProperty(u => u.ErasedUtc, now),
+                    ct);
+                events.Raise(new UserErased(userId, by) { ActorUserId = actorUserId });
+                return true;
+            },
+            cancellationToken);
+
+        // Extension sign-ins stop at their next use (ADR 0035).
+        await authorizations.RevokeBySubjectAsync(subject, cancellationToken);
+        await tokens.RevokeBySubjectAsync(subject, cancellationToken);
+        LogErased(userId, by);
+        return OperationResult.Ok;
+    }
+
+    private static async Task WriteArrayAsync<T>(Utf8JsonWriter json, string name, IEnumerable<T> items, Action<Utf8JsonWriter, T> write)
+    {
+        json.WriteStartArray(name);
+        foreach (var item in items)
+        {
+            json.WriteStartObject();
+            write(json, item);
+            json.WriteEndObject();
+        }
+
+        json.WriteEndArray();
+        await json.FlushAsync();
+    }
+
+    private static void WriteDate(Utf8JsonWriter json, string name, DateTime? value)
+    {
+        if (value is { } date)
+        {
+            json.WriteString(name, DateTime.SpecifyKind(date, DateTimeKind.Utc).ToString("O", CultureInfo.InvariantCulture));
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The data of user {UserId} was erased ({By}).")]
+    private partial void LogErased(Guid userId, string by);
+}

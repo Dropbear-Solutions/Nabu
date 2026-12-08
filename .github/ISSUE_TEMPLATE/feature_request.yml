@@ -1,0 +1,19 @@
+name: Feature request
+description: Suggest a feature or a change to an existing one.
+labels: ["enhancement"]
+body:
+  - type: input
+    id: feature-id
+    attributes:
+      label: Feature ID
+      description: The ID from docs/Feature-Requirements.md, if there is one (for example LIB-03).
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution

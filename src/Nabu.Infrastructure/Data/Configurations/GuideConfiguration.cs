@@ -1,0 +1,261 @@
+﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Nabu.Core.Guides;
+using Nabu.Core.Imaging;
+using Nabu.Core.Storage;
+using Nabu.Core.Workspaces;
+using Nabu.Infrastructure.Identity;
+
+namespace Nabu.Infrastructure.Data.Configurations;
+
+internal sealed class GuideConfiguration : IEntityTypeConfiguration<Guide>
+{
+    public void Configure(EntityTypeBuilder<Guide> builder)
+    {
+        // LIB-08 (ADR 0031): a guide is in the trash exactly when it carries the trash entry it was deleted with, so
+        // nothing can be hidden without being restorable and, once its retention ends, purged.
+        // NFR-03 (ADR 0070): a trigger keeps the guide's words for search (SearchText, a column EF does not map) in step
+        // with its title, description and steps; EF must know, to save without an OUTPUT clause the trigger would refuse.
+        builder.ToTable("Guides", t =>
+        {
+            t.HasCheckConstraint("CK_Guides_TrashEntry", TrashConstraint.Sql);
+            t.HasTrigger(SearchTextTriggers.Guides);
+        });
+        builder.Property(g => g.Title).HasMaxLength(Guide.TitleMaxLength).IsRequired();
+        builder.Property(g => g.DescriptionHtml).HasMaxLength(Guide.DescriptionMaxLength * 2).IsRequired();
+        builder.Property(g => g.DescriptionText).HasMaxLength(Guide.DescriptionMaxLength).IsRequired();
+        builder.Property(g => g.SourceDomain).HasMaxLength(Guide.SourceDomainMaxLength);
+        builder.Property(g => g.RowVersion).IsRowVersion();
+
+        // LIB-01: the library lists a workspace's guides, newest change first.
+        builder.HasIndex(g => new { g.WorkspaceId, g.UpdatedUtc }).HasFilter("[DeletedUtc] IS NULL");
+
+        // LIB-06: sorting by name and by creation.
+        builder.HasIndex(g => new { g.WorkspaceId, g.Title }).HasFilter("[DeletedUtc] IS NULL");
+        builder.HasIndex(g => new { g.WorkspaceId, g.CreatedUtc }).HasFilter("[DeletedUtc] IS NULL");
+
+        // LIB-08: the items of a trash entry, restored or purged together.
+        builder.HasIndex(g => g.TrashEntryId).HasFilter("[TrashEntryId] IS NOT NULL");
+        builder.HasIndex(g => g.OwnerId);
+        builder.HasIndex(g => g.FolderId);
+        builder.HasOne<Core.Permissions.Folder>().WithMany().HasForeignKey(g => g.FolderId).OnDelete(DeleteBehavior.NoAction);
+        builder.HasOne<Workspace>().WithMany().HasForeignKey(g => g.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+
+        // A person who owns guides cannot be deleted until the guides are handed over or deleted.
+        builder.HasOne<NabuUser>().WithMany().HasForeignKey(g => g.OwnerId).OnDelete(DeleteBehavior.NoAction);
+        builder.HasMany(g => g.Steps).WithOne().HasForeignKey(s => s.GuideId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class StepConfiguration : IEntityTypeConfiguration<Step>
+{
+    public void Configure(EntityTypeBuilder<Step> builder)
+    {
+        // EDT-07: a callout always has a style, and nothing else has one.
+        builder.ToTable("Steps", t =>
+        {
+            t.HasCheckConstraint("CK_Steps_CalloutStyle", "([Kind] = 2 AND [CalloutStyle] IS NOT NULL) OR ([Kind] <> 2 AND [CalloutStyle] IS NULL)");
+            t.HasTrigger(SearchTextTriggers.Steps);
+        });
+        builder.Property(s => s.InstructionHtml).HasMaxLength(Step.InstructionMaxLength * 2).IsRequired();
+        builder.Property(s => s.InstructionText).HasMaxLength(Step.InstructionMaxLength).IsRequired();
+        builder.Property(s => s.TargetJson).HasMaxLength(Step.TargetJsonMaxLength);
+        builder.Property(s => s.PageUrl).HasMaxLength(Step.PageUrlMaxLength);
+        builder.Property(s => s.PageTitle).HasMaxLength(Step.PageTitleMaxLength);
+        builder.Property(s => s.TypedValue).HasMaxLength(Step.TypedValueMaxLength);
+        builder.Property(s => s.ImageBlobKey).HasMaxLength(BlobKeys.MaxLength);
+        builder.Property(s => s.ViewJson).HasMaxLength(Step.ViewJsonMaxLength);
+
+        // PRV-07 (ADR 0043): the flatten task finds the images due.
+        builder.HasIndex(s => s.FlattenDueUtc).HasFilter("[FlattenDueUtc] IS NOT NULL");
+        builder.Property(s => s.RowVersion).IsRowVersion();
+        builder.HasIndex(s => new { s.GuideId, s.SortOrder });
+
+        // ADR 0028: computed by the database from the image and its layers, so it can never go stale. Renditions are
+        // found, authorised and cleaned up by it.
+        builder.Property(s => s.ImageSourceHash).HasMaxLength(32).IsFixedLength().HasComputedColumnSql(ImageSource.ComputedColumnSql, stored: true);
+        builder.HasIndex(s => s.ImageSourceHash);
+
+        // ADR 0027: the clean-up asks whether any step, deleted or not, still shows a stored image.
+        builder.HasIndex(s => s.ImageBlobKey).HasFilter("[ImageBlobKey] IS NOT NULL");
+        builder.Property(s => s.OriginalBlobKey).HasMaxLength(BlobKeys.MaxLength);
+        builder.HasIndex(s => s.OriginalBlobKey).HasFilter("[OriginalBlobKey] IS NOT NULL");
+
+        // EDT-02: a deleted step is invisible to every query (pages, API, search, media, exports) until it is restored
+        // or purged. Only the undo and purge code paths ask for deleted steps, with IgnoreQueryFilters.
+        builder.HasQueryFilter(s => s.DeletedUtc == null);
+    }
+}
+
+internal sealed class ImageRenditionConfiguration : IEntityTypeConfiguration<ImageRendition>
+{
+    public void Configure(EntityTypeBuilder<ImageRendition> builder)
+    {
+        builder.ToTable("ImageRenditions");
+        builder.HasKey(r => new { r.SourceHash, r.RendererVersion, r.Size });
+        builder.Property(r => r.SourceHash).HasMaxLength(32).IsFixedLength();
+        builder.Property(r => r.BlobKey).HasMaxLength(BlobKeys.MaxLength).IsRequired();
+        builder.HasIndex(r => r.BlobKey).IsUnique();
+    }
+}
+
+internal sealed class StoredBlobConfiguration : IEntityTypeConfiguration<StoredBlob>
+{
+    public void Configure(EntityTypeBuilder<StoredBlob> builder)
+    {
+        builder.ToTable("Blobs");
+        builder.HasKey(b => b.Key);
+        builder.Property(b => b.Key).HasMaxLength(BlobKeys.MaxLength);
+        builder.HasIndex(b => b.OrphanedUtc).HasFilter("[OrphanedUtc] IS NOT NULL");
+    }
+}
+
+internal sealed class ShareLinkConfiguration : IEntityTypeConfiguration<ShareLink>
+{
+    public void Configure(EntityTypeBuilder<ShareLink> builder)
+    {
+        builder.ToTable("ShareLinks");
+        builder.Property(l => l.TokenHash).HasMaxLength(32).IsFixedLength().IsRequired();
+        builder.Property(l => l.TokenProtected).HasMaxLength(1024).IsRequired();
+        builder.Property(l => l.PasswordHash).HasMaxLength(ShareLink.PasswordHashMaxLength);
+        builder.HasIndex(l => l.TokenHash).IsUnique();
+        builder.HasIndex(l => l.GuideId);
+
+        // SHR-02: at most one active link per guide, so "Revoke" in the share dialog really ends link access.
+        builder.HasIndex(l => l.GuideId, "IX_ShareLinks_GuideId_Active").IsUnique().HasFilter("[RevokedUtc] IS NULL");
+        builder.Ignore(l => l.IsActive);
+        builder.HasOne<Guide>().WithMany().HasForeignKey(l => l.GuideId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<NabuUser>().WithMany().HasForeignKey(l => l.CreatedByUserId).OnDelete(DeleteBehavior.NoAction);
+    }
+}
+
+internal sealed class RecordingConfiguration : IEntityTypeConfiguration<Recording>
+{
+    public void Configure(EntityTypeBuilder<Recording> builder)
+    {
+        builder.ToTable("Recordings");
+        builder.Property(r => r.FailureReason).HasMaxLength(Recording.FailureReasonMaxLength);
+        builder.HasIndex(r => new { r.UserId, r.StartedUtc });
+        builder.HasIndex(r => new { r.Status, r.StartedUtc });
+
+        // ADR 0045: starting a recording again with the same client id returns the one already started.
+        builder.HasIndex(r => new { r.UserId, r.ClientId }).IsUnique().HasFilter("[ClientId] IS NOT NULL");
+        builder.HasOne<Workspace>().WithMany().HasForeignKey(r => r.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<NabuUser>().WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
+
+        // NoAction: SQL Server allows only one cascade path from Workspaces (through Guides) to Recordings.
+        builder.HasOne<Guide>().WithMany().HasForeignKey(r => r.GuideId).OnDelete(DeleteBehavior.NoAction);
+    }
+}
+
+internal sealed class RecordingEventConfiguration : IEntityTypeConfiguration<RecordingEvent>
+{
+    public void Configure(EntityTypeBuilder<RecordingEvent> builder)
+    {
+        builder.ToTable("RecordingEvents");
+        builder.HasKey(e => new { e.RecordingId, e.Sequence });
+        builder.Property(e => e.EventJson).HasMaxLength(RecordingEvent.EventJsonMaxLength).IsRequired();
+        builder.Property(e => e.ImageBlobKey).HasMaxLength(BlobKeys.MaxLength);
+
+        // ADR 0045: uploads are idempotent per client step id; v0.1 events have none and keep their sequence.
+        builder.HasIndex(e => new { e.RecordingId, e.ClientId }).IsUnique().HasFilter("[ClientId] IS NOT NULL");
+        builder.HasOne<Recording>().WithMany().HasForeignKey(e => e.RecordingId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class ExportFileConfiguration : IEntityTypeConfiguration<ExportFile>
+{
+    public void Configure(EntityTypeBuilder<ExportFile> builder)
+    {
+        builder.ToTable("ExportFiles");
+        builder.Property(e => e.BlobKey).HasMaxLength(BlobKeys.MaxLength);
+        builder.Property(e => e.FileName).HasMaxLength(ExportFile.FileNameMaxLength);
+        builder.Property(e => e.FailureReason).HasMaxLength(ExportFile.FailureReasonMaxLength);
+        builder.HasIndex(e => new { e.RequestedByUserId, e.Status });
+        builder.HasIndex(e => e.GuideId);
+        builder.HasIndex(e => e.ExpiresUtc).HasFilter("[ExpiresUtc] IS NOT NULL");
+        builder.HasOne<Guide>().WithMany().HasForeignKey(e => e.GuideId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<NabuUser>().WithMany().HasForeignKey(e => e.RequestedByUserId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+/// <summary>EDT-12 (ADR 0057).</summary>
+internal sealed class GuideVersionConfiguration : IEntityTypeConfiguration<GuideVersion>
+{
+    public void Configure(EntityTypeBuilder<GuideVersion> builder)
+    {
+        builder.ToTable("GuideVersions");
+        builder.HasIndex(v => new { v.GuideId, v.Number }).IsUnique();
+        builder.Property(v => v.Name).HasMaxLength(GuideVersion.NameMaxLength);
+        builder.Property(v => v.Title).HasMaxLength(Guide.TitleMaxLength).IsRequired();
+        builder.Property(v => v.ContentHash).HasMaxLength(32).IsFixedLength();
+        builder.HasOne<Guide>().WithMany().HasForeignKey(v => v.GuideId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<NabuUser>().WithMany().HasForeignKey(v => v.AuthorId).OnDelete(DeleteBehavior.SetNull);
+    }
+}
+
+/// <summary>ADR 0057 with ADR 0027 and ADR 0028.</summary>
+internal sealed class GuideVersionImageConfiguration : IEntityTypeConfiguration<GuideVersionImage>
+{
+    public void Configure(EntityTypeBuilder<GuideVersionImage> builder)
+    {
+        builder.ToTable("GuideVersionImages");
+        // A version can show one file twice with different layers (a duplicated step): one row per look.
+        builder.HasKey(i => new { i.VersionId, i.SourceHash });
+        builder.Property(i => i.BlobKey).HasMaxLength(BlobKeys.MaxLength);
+        builder.Property(i => i.SourceHash).HasMaxLength(32).IsFixedLength();
+
+        // The storage clean-up asks whether a version keeps a file; the media endpoint whether a version of the guide
+        // shows a rendition's source.
+        builder.HasIndex(i => i.BlobKey).HasFilter("[KeepsBlob] = 1");
+        builder.HasIndex(i => new { i.GuideId, i.SourceHash });
+        builder.HasOne<GuideVersion>().WithMany().HasForeignKey(i => i.VersionId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+/// <summary>COL-04 (ADR 0058).</summary>
+internal sealed class GuideReviewConfiguration : IEntityTypeConfiguration<GuideReview>
+{
+    public void Configure(EntityTypeBuilder<GuideReview> builder)
+    {
+        builder.ToTable("GuideReviews", t => t.HasCheckConstraint("CK_GuideReviews_RequiredApprovals", "[RequiredApprovals] >= 1"));
+        builder.HasKey(r => r.Id);
+        builder.Property(r => r.Message).HasMaxLength(GuideReview.MessageMaxLength);
+
+        // At most one open review per guide: a new request replaces the open one in the same transaction.
+        builder.HasIndex(r => r.GuideId).IsUnique().HasFilter("[State] = 0").HasDatabaseName("IX_GuideReviews_Open");
+        builder.HasIndex(r => new { r.GuideId, r.RequestedUtc });
+        builder.HasOne<Guide>().WithMany().HasForeignKey(r => r.GuideId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<NabuUser>().WithMany().HasForeignKey(r => r.RequestedById).OnDelete(DeleteBehavior.SetNull);
+    }
+}
+
+/// <summary>COL-04 (ADR 0058).</summary>
+internal sealed class GuideReviewerConfiguration : IEntityTypeConfiguration<GuideReviewer>
+{
+    public void Configure(EntityTypeBuilder<GuideReviewer> builder)
+    {
+        builder.ToTable("GuideReviewers");
+        builder.HasKey(r => new { r.ReviewId, r.UserId });
+        builder.Property(r => r.Comment).HasMaxLength(GuideReviewer.CommentMaxLength);
+
+        // "Reviews waiting for me".
+        builder.HasIndex(r => new { r.UserId, r.Decision });
+        builder.HasOne<GuideReview>().WithMany().HasForeignKey(r => r.ReviewId).OnDelete(DeleteBehavior.Cascade);
+
+        // A person erased for good (ADM-09) leaves the review; nobody else's decision changes.
+        builder.HasOne<NabuUser>().WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+/// <summary>EDT-12 (ADR 0057).</summary>
+internal sealed class GuideSnapshotScheduleConfiguration : IEntityTypeConfiguration<GuideSnapshotSchedule>
+{
+    public void Configure(EntityTypeBuilder<GuideSnapshotSchedule> builder)
+    {
+        builder.ToTable("GuideSnapshotSchedules");
+        builder.HasKey(s => s.GuideId);
+        builder.HasOne<Guide>().WithOne().HasForeignKey<GuideSnapshotSchedule>(s => s.GuideId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+

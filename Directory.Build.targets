@@ -1,0 +1,13 @@
+<Project>
+  <!--
+    Packages such as SkiaSharp ship debug symbols for their native libraries (about 100 MB for each Windows
+    target). Nothing here debugs native code, and copying them made every build output (and the CI runner's disk)
+    hundreds of megabytes larger. Managed symbols are unaffected.
+  -->
+  <Target Name="NabuSkipNativeSymbols" AfterTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)" Condition="'%(Extension)' == '.pdb'" />
+      <NativeCopyLocalItems Remove="@(NativeCopyLocalItems)" Condition="'%(Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
+</Project>

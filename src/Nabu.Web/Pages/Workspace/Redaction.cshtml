@@ -1,0 +1,353 @@
+@page
+@model Nabu.Web.Pages.Workspace.RedactionModel
+@using System.Globalization
+@using Nabu.Core.Privacy
+@using Nabu.Infrastructure.Privacy
+@{
+    ViewData["Title"] = L["Redaction"];
+    var settings = Model.Settings;
+    var originalsKept = settings.OriginalsKept;
+    var asksToDelete = settings.OriginalsPolicy == OriginalsPolicy.KeepForAdmins && originalsKept > 0;
+    var detectors = new (string Id, string Name, bool On, string Label, string? Help)[]
+    {
+        ("detector-emails", "Detectors.Emails", Model.Detectors.Emails, L["Email addresses"], null),
+        ("detector-phones", "Detectors.Phones", Model.Detectors.Phones, L["Phone numbers"], L["Written with + or 00, or grouped with spaces, dashes, dots or brackets."]),
+        ("detector-card-numbers", "Detectors.CardNumbers", Model.Detectors.CardNumbers, L["Card numbers"], L["Only numbers that pass the card number check (Luhn)."]),
+        ("detector-ibans", "Detectors.Ibans", Model.Detectors.Ibans, L["IBANs"], L["Only numbers that pass the IBAN check."]),
+        ("detector-api-keys", "Detectors.ApiKeys", Model.Detectors.ApiKeys, L["API keys and secrets"], L["Keys and tokens with a known prefix, such as those of AWS, GitHub and Stripe, and long random-looking strings."]),
+    };
+    string? Invalid(string key) => Model.Error(key) is null ? null : "is-invalid";
+}
+<div class="container py-4">
+    <h1 class="h3 mb-1">@L["Redaction"]</h1>
+    <p class="text-body-secondary">@L["Nabu finds sensitive data, such as email addresses and card numbers, in new guides and hides it before anyone else sees them. Choose what it looks for and what it keeps of the original screenshots, and add rules of your own."]</p>
+    <partial name="_StatusMessage" />
+    <div class="row g-4">
+        <div class="col-lg-7">
+            @* PRV-03 (ADR 0042) and PRV-06 *@
+            <section class="card card-body" aria-labelledby="automatic-heading" id="automatic">
+                <h2 class="h5" id="automatic-heading">@L["Automatic redaction"]</h2>
+                <form method="post" asp-page-handler="Detectors" id="detectors-form">
+                    <div class="form-check form-switch mb-1">
+                        <input class="form-check-input" type="checkbox" role="switch" id="redaction-enabled" name="Detectors.Enabled" value="true" checked="@Model.Detectors.Enabled" aria-describedby="redaction-enabled-help" />
+                        <label class="form-check-label fw-semibold" for="redaction-enabled">@L["Find and hide sensitive data automatically"]</label>
+                    </div>
+                    <div class="form-text mb-3" id="redaction-enabled-help">@L["Each new screenshot, recorded or added in the editor, is read on this server, and what the detectors below find in it is blurred before anyone else sees it. The same detectors mask the text of recorded steps, such as what was typed and page titles. Changes apply from now on: guides already made keep what was found in them."]</div>
+                    <fieldset class="mb-3" id="detectors">
+                        <legend class="form-label fs-6">@L["Look for"]</legend>
+                        @foreach (var detector in detectors)
+                        {
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" role="switch" id="@detector.Id" name="@detector.Name" value="true" checked="@detector.On"
+                                       aria-describedby="@(detector.Help is null ? null : detector.Id + "-help")" />
+                                <label class="form-check-label" for="@detector.Id">@detector.Label</label>
+                                @if (detector.Help is { } help)
+                                {
+                                    <div class="form-text mt-0" id="@(detector.Id)-help">@help</div>
+                                }
+                            </div>
+                        }
+                    </fieldset>
+                    <fieldset class="mb-3" id="national-ids" aria-describedby="national-ids-help">
+                        <legend class="form-label fs-6">@L["National ID numbers"]</legend>
+                        @foreach (var format in NationalIds.Formats)
+                        {
+                            var id = "national-id-" + format.Name;
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="@id" name="Detectors.NationalIdFormats" value="@format.Name" checked="@Model.Detectors.NationalIdFormats.Contains(format.Name)" />
+                                <label class="form-check-label" for="@id">@L.NationalIdFormat(format)</label>
+                            </div>
+                        }
+                        <div class="form-text" id="national-ids-help">@L["Each number is checked as its country checks it. Formats that are a plain nine-digit number are off by default: order and customer numbers would match them too often."]</div>
+                    </fieldset>
+                    <button type="submit" class="btn btn-primary">@L["Save"]</button>
+                </form>
+            </section>
+
+            @* PRV-04 (ADR 0047): strict mode in the browser extension. *@
+            <section class="card card-body mt-4" aria-labelledby="recording-heading" id="recording">
+                <h2 class="h5" id="recording-heading">@L["Recording in the browser"]</h2>
+                <form method="post" asp-page-handler="Recording" id="recording-form">
+                    <div class="form-check form-switch mb-1">
+                        <input class="form-check-input" type="checkbox" role="switch" id="strict-mode" name="Recording.StrictMode" value="true" checked="@Model.Recording.StrictMode" aria-describedby="strict-mode-help" />
+                        <label class="form-check-label fw-semibold" for="strict-mode">@L["Require strict mode"]</label>
+                    </div>
+                    <div class="form-text mb-3" id="strict-mode-help">
+                        @L["In strict mode the browser extension blurs what the detectors above find in the page on the person's own computer, before anything is uploaded, and masks it in the text of steps. This server still reads every screenshot as well. With this on, everyone who records in this workspace records in strict mode; without it, people can still turn strict mode on for themselves."]
+                    </div>
+                    <button type="submit" class="btn btn-primary">@L["Save"]</button>
+                </form>
+            </section>
+        </div>
+        <div class="col-lg-5">
+            @* PRV-10 (ADR 0042): OCR runs on this server only. *@
+            <section class="card card-body mb-4" aria-labelledby="ocr-heading" id="ocr">
+                <h2 class="h5" id="ocr-heading">@L["Reading screenshots"]</h2>
+                @if (settings.OcrAvailable)
+                {
+                    <p class="mb-0" id="ocr-status"><i class="bi bi-check-circle text-success me-1" aria-hidden="true"></i>@L["Screenshots are read on this server with Tesseract, so what the detectors find in them is blurred. Nothing is sent to another service."]</p>
+                }
+                else
+                {
+                    <p class="mb-0" id="ocr-status"><i class="bi bi-exclamation-triangle text-warning me-1" aria-hidden="true"></i>@L["Screenshots are not read on this server, so only step text is masked. Install Tesseract (see docs/install.md)."]</p>
+                }
+            </section>
+
+            @* PRV-07 (ADR 0043) *@
+            <section class="card card-body" aria-labelledby="originals-heading" id="originals">
+                <h2 class="h5" id="originals-heading">@L["Original screenshots"]</h2>
+                <p class="text-body-secondary small">@L["What is blurred stays a layer until its review ends; then it is drawn into the screenshot for good. Choose whether the screenshot as it was is kept."]</p>
+                <form method="post" asp-page-handler="Originals" id="originals-form">
+                    <fieldset class="mb-3">
+                        <legend class="visually-hidden">@L["What to keep of the original screenshots"]</legend>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" id="originals-keep-for-admins" name="Originals.OriginalsPolicy" value="@OriginalsPolicy.KeepForAdmins"
+                                   checked="@(Model.Originals.OriginalsPolicy == OriginalsPolicy.KeepForAdmins)" aria-describedby="originals-keep-for-admins-help" />
+                            <label class="form-check-label" for="originals-keep-for-admins">@L["Keep the original screenshot, for owners and admins only"]</label>
+                            <div class="form-text mt-0" id="originals-keep-for-admins-help">@L["Only owners and admins can see it, and each time one is opened is recorded in the audit log."]</div>
+                        </div>
+                        <div class="form-check mt-2">
+                            <input class="form-check-input" type="radio" id="originals-keep-none" name="Originals.OriginalsPolicy" value="@OriginalsPolicy.KeepNone"
+                                   checked="@(Model.Originals.OriginalsPolicy == OriginalsPolicy.KeepNone)" aria-describedby="originals-keep-none-help" />
+                            <label class="form-check-label" for="originals-keep-none">@L["Keep no original"]</label>
+                            <div class="form-text mt-0" id="originals-keep-none-help">@L["Once a review ends, nobody can see what was blurred: the original is deleted."]</div>
+                        </div>
+                        @if (asksToDelete)
+                        {
+                            @* The explicit confirmation keeping none needs: how many originals go, for good. redaction.js shows it only with "Keep no original" chosen. *@
+                            var deleteError = Model.Error("Originals.DeleteOriginals");
+                            <div class="form-check border border-danger-subtle rounded p-2 ps-5 mt-2" id="delete-originals-confirm" hidden="@(Model.Originals.OriginalsPolicy != OriginalsPolicy.KeepNone)">
+                                <input class="form-check-input @(deleteError is null ? null : "is-invalid")" type="checkbox" id="delete-originals" name="Originals.DeleteOriginals" value="true"
+                                       aria-describedby="@(deleteError is null ? null : "delete-originals-error")" />
+                                <label class="form-check-label" for="delete-originals">
+                                    @(originalsKept == 1
+                                        ? L["Delete the 1 original kept now. This cannot be undone."]
+                                        : L["Delete the {0} originals kept now. This cannot be undone.", originalsKept.ToString("N0", CultureInfo.CurrentCulture)])
+                                </label>
+                                @if (deleteError is not null)
+                                {
+                                    <div class="invalid-feedback" id="delete-originals-error">@deleteError</div>
+                                }
+                            </div>
+                        }
+                    </fieldset>
+                    @{ var daysError = Model.Error("Originals.ReviewDays"); }
+                    <div class="mb-3">
+                        <label class="form-label" for="review-days">@L["Review time in days"]</label>
+                        <input type="number" class="form-control @Invalid("Originals.ReviewDays")" id="review-days" name="Originals.ReviewDays" value="@Model.Originals.ReviewDays"
+                               min="1" max="@Nabu.Core.Workspaces.Workspace.MaxRedactionReviewDays" required aria-describedby="review-days-help@(daysError is null ? null : " review-days-error")" />
+                        @if (daysError is not null)
+                        {
+                            <div class="invalid-feedback" id="review-days-error">@daysError</div>
+                        }
+                        <div class="form-text" id="review-days-help">
+                            @L["Editors can keep or remove what was blurred for this many days, until the guide is published, or until someone finishes the review; then it is drawn into the screenshot for good."]
+                            @L["A change applies to reviews that start from now on."]
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary">@L["Save"]</button>
+                </form>
+            </section>
+        </div>
+
+        @* PRV-05 (ADR 0042) *@
+        <div class="col-12">
+            <section class="card card-body" aria-labelledby="rules-heading" id="rules">
+                <h2 class="h5" id="rules-heading">@L["Custom rules"] <span class="text-body-secondary fw-normal small">@L["{0} of {1}", Model.Rules.Count, RedactionRule.MaxPerWorkspace]</span></h2>
+                <p class="text-body-secondary small mb-2">@L["Rules of your own, for what the detectors do not know, such as employee or customer numbers, and for the sites the browser extension may record."]</p>
+                <dl class="row small mb-3">
+                    <dt class="col-sm-3">@L.RuleKind(RedactionRuleKind.Pattern)</dt>
+                    <dd class="col-sm-9">@L.Html("A .NET regular expression, matched without regard to case in screenshots and step text, for example <code>{0}</code>.", @"EMP-\d{5}")</dd>
+                    <dt class="col-sm-3">@L.RuleKind(RedactionRuleKind.CssSelector)</dt>
+                    <dd class="col-sm-9">@L.Html("Parts of a web page the browser extension blurs in every screenshot on the person's own computer, before anything is uploaded, and whose text it leaves out of steps, for example <code>{0}</code>.", "#account-number")</dd>
+                    <dt class="col-sm-3">@L.RuleKind(RedactionRuleKind.WindowName)</dt>
+                    <dd class="col-sm-9">@L["Windows the desktop recorder covers, by their title. They apply once the Windows desktop recorder is available, in version 1.0."]</dd>
+                    <dt class="col-sm-3">@L.RuleKind(RedactionRuleKind.BlockedSite)</dt>
+                    <dd class="col-sm-9">@L.Html("A site the browser extension never records, follows or takes a screenshot of, for example <code>{0}</code> for that site and every site under it, or <code>{1}</code> for that site only. A blocked site wins over everything else.", "*.bank.example", "intranet.example")</dd>
+                    <dt class="col-sm-3">@L.RuleKind(RedactionRuleKind.AllowedSite)</dt>
+                    <dd class="col-sm-9 mb-0">@L["A site the browser extension records, written the same way. With at least one allowed site, it records only on allowed sites."]</dd>
+                </dl>
+
+                @if (Model.Rules.Count == 0)
+                {
+                    <p class="text-body-secondary border rounded p-3 text-center" id="no-rules">@L["No rules yet."]</p>
+                }
+                else
+                {
+                    <ul class="list-group mb-3" id="rule-list" aria-label="@L["Rules of this workspace"]">
+                        @foreach (var rule in Model.Rules)
+                        {
+                            var failed = Model.FailedEdit is { } edit && edit.Id == rule.Id ? edit : null;
+                            var nameError = failed?.Errors.GetValueOrDefault("name");
+                            var valueError = failed?.Errors.GetValueOrDefault("value");
+                            var prefix = "rule-" + rule.Id.ToString("N");
+                            <li class="list-group-item" data-rule-id="@rule.Id">
+                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                    <span class="fw-semibold">@rule.Name</span>
+                                    <span class="badge text-bg-secondary">@L.RuleKind(rule.Kind)</span>
+                                    @if (!rule.Enabled)
+                                    {
+                                        <span class="badge bg-body-tertiary text-body border">@L["Off"]</span>
+                                    }
+                                    <div class="d-flex flex-wrap gap-2 ms-auto">
+                                        <form method="post" asp-page-handler="EnableRule" asp-route-id="@rule.Id">
+                                            <input type="hidden" name="enabled" value="@(rule.Enabled ? "false" : "true")" />
+                                            <button type="submit" class="btn btn-sm btn-outline-secondary" aria-label="@(rule.Enabled ? L["Turn off the rule {0}", rule.Name] : L["Turn on the rule {0}", rule.Name])">
+                                                @(rule.Enabled ? L["Turn off"] : L["Turn on"])
+                                            </button>
+                                        </form>
+                                        <form method="post" asp-page-handler="DeleteRule" asp-route-id="@rule.Id"
+                                              data-confirm="@L["Delete the rule “{0}”? What it found in guides already made stays blurred.", rule.Name]">
+                                            <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="@L["Delete the rule {0}", rule.Name]">@L["Delete"]</button>
+                                        </form>
+                                    </div>
+                                </div>
+                                <code class="d-block text-break mt-1">@rule.Value</code>
+                                <details class="mt-2" open="@(failed is not null)">
+                                    <summary class="small">@L["Edit"]<span class="visually-hidden"> @rule.Name</span></summary>
+                                    <form method="post" asp-page-handler="UpdateRule" asp-route-id="@rule.Id" class="row g-2 mt-1">
+                                        <div class="col-md-4">
+                                            <label class="form-label small" for="@(prefix)-name">@L["Name"]</label>
+                                            <input type="text" class="form-control form-control-sm @(nameError is null ? null : "is-invalid")" id="@(prefix)-name" name="name"
+                                                   value="@(failed?.Name ?? rule.Name)" maxlength="@RedactionRule.NameMaxLength" required
+                                                   aria-describedby="@(nameError is null ? null : prefix + "-name-error")" />
+                                            @if (nameError is not null)
+                                            {
+                                                <div class="invalid-feedback" id="@(prefix)-name-error">@nameError</div>
+                                            }
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="form-label small" for="@(prefix)-value">@L.RuleKind(rule.Kind)</label>
+                                            <input type="text" class="form-control form-control-sm font-monospace @(valueError is null ? null : "is-invalid")" id="@(prefix)-value" name="value"
+                                                   value="@(failed?.Value ?? rule.Value)" maxlength="@RedactionRule.ValueMaxLength" required autocomplete="off" spellcheck="false"
+                                                   aria-describedby="@(valueError is null ? null : prefix + "-value-error")" />
+                                            @if (valueError is not null)
+                                            {
+                                                <div class="invalid-feedback" id="@(prefix)-value-error">@valueError</div>
+                                            }
+                                        </div>
+                                        <div class="col-md-2 d-flex align-items-end">
+                                            <button type="submit" class="btn btn-sm btn-outline-primary" aria-label="@L["Save the rule {0}", rule.Name]">@L["Save"]</button>
+                                        </div>
+                                    </form>
+                                </details>
+                            </li>
+                        }
+                    </ul>
+                }
+
+                @if (Model.RulesFull)
+                {
+                    <p class="alert alert-info mb-0" id="rules-full">@L["This workspace has {0} rules, the most it can have. Delete one to add another.", RedactionRule.MaxPerWorkspace]</p>
+                }
+                else
+                {
+                    var addError = Model.Error("NewRule");
+                    var kindError = Model.Error("NewRule.Kind");
+                    var newNameError = Model.Error("NewRule.Name");
+                    var newValueError = Model.Error("NewRule.Value");
+                    <form method="post" asp-page-handler="AddRule" id="add-rule" class="border rounded p-3" aria-labelledby="add-rule-heading">
+                        <h3 class="h6" id="add-rule-heading">@L["Add a rule"]</h3>
+                        @if (addError is not null)
+                        {
+                            <div class="alert alert-danger" role="alert">@addError</div>
+                        }
+                        <div class="row g-2 mb-2">
+                            <div class="col-md-3">
+                                <label class="form-label" for="new-rule-kind">@L["Kind"]</label>
+                                <select class="form-select @(kindError is null ? null : "is-invalid")" id="new-rule-kind" name="NewRule.Kind">
+                                    @foreach (var kind in Enum.GetValues<RedactionRuleKind>())
+                                    {
+                                        <option value="@kind" selected="@(Model.NewRule.Kind == kind)">@L.RuleKind(kind)</option>
+                                    }
+                                </select>
+                                @if (kindError is not null)
+                                {
+                                    <div class="invalid-feedback">@kindError</div>
+                                }
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label" for="new-rule-name">@L["Name"]</label>
+                                <input type="text" class="form-control @(newNameError is null ? null : "is-invalid")" id="new-rule-name" name="NewRule.Name" value="@Model.NewRule.Name"
+                                       maxlength="@RedactionRule.NameMaxLength" required aria-describedby="@(newNameError is null ? null : "new-rule-name-error")" />
+                                @if (newNameError is not null)
+                                {
+                                    <div class="invalid-feedback" id="new-rule-name-error">@newNameError</div>
+                                }
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label" for="new-rule-value">@L["Pattern, CSS selector, window name or site"]</label>
+                                <input type="text" class="form-control font-monospace @(newValueError is null ? null : "is-invalid")" id="new-rule-value" name="NewRule.Value" value="@Model.NewRule.Value"
+                                       maxlength="@RedactionRule.ValueMaxLength" required autocomplete="off" spellcheck="false"
+                                       aria-describedby="@(newValueError is null ? null : "new-rule-value-error")" />
+                                @if (newValueError is not null)
+                                {
+                                    <div class="invalid-feedback" id="new-rule-value-error">@newValueError</div>
+                                }
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>@L["Add rule"]</button>
+                    </form>
+                }
+            </section>
+        </div>
+
+        @* PRV-05: the tester runs on the server, with the same code and time limits as new guides. *@
+        <div class="col-12">
+            @{
+                var sampleError = Model.Error("Tester.Sample");
+                var patternError = Model.Error("Tester.Pattern");
+            }
+            <section class="card card-body" aria-labelledby="tester-heading" id="tester">
+                <h2 class="h5" id="tester-heading">@L["Test what is masked"]</h2>
+                <p class="text-body-secondary small">@L["Paste some text to see what the saved detectors and rules would mask in it, or try a pattern before you add it. It runs on this server with the same code and time limits as new guides. Nothing is saved."]</p>
+                <form method="post" asp-page-handler="Test" asp-fragment="tester" id="tester-form">
+                    <div class="mb-3">
+                        <label class="form-label" for="tester-sample">@L["Sample text"]</label>
+                        <textarea class="form-control font-monospace @(sampleError is null ? null : "is-invalid")" id="tester-sample" name="Tester.Sample" rows="4"
+                                  maxlength="@RedactionSettingsService.MaxSampleLength" required spellcheck="false"
+                                  aria-describedby="@(sampleError is null ? null : "tester-sample-error")">@Model.Tester.Sample</textarea>
+                        <div class="invalid-feedback" id="tester-sample-error">@sampleError</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="tester-pattern">@L["Pattern to try (optional)"]</label>
+                        <input type="text" class="form-control font-monospace @(patternError is null ? null : "is-invalid")" id="tester-pattern" name="Tester.Pattern" value="@Model.Tester.Pattern"
+                               maxlength="@RedactionRule.ValueMaxLength" autocomplete="off" spellcheck="false"
+                               aria-describedby="tester-pattern-help@(patternError is null ? null : " tester-pattern-error")" />
+                        <div class="invalid-feedback" id="tester-pattern-error">@patternError</div>
+                        <div class="form-text" id="tester-pattern-help">@L["Leave it empty to test the saved detectors and rules."]</div>
+                    </div>
+                    <button type="submit" class="btn btn-outline-primary"><i class="bi bi-search me-1" aria-hidden="true"></i>@L["Test"]</button>
+                </form>
+                <div id="tester-result" aria-live="polite">
+                    @if (Model.TestResult is { } result)
+                    {
+                        <div class="mt-3" id="tester-output">
+                            @if (result.RedactionOff)
+                            {
+                                <div class="alert alert-secondary">@L["Automatic redaction is off, so nothing would be masked."]</div>
+                            }
+                            <p class="mb-2" id="tester-summary">
+                                @(result.Matches switch
+                                {
+                                    0 => L["Nothing in this text would be masked."],
+                                    1 => L["1 match would be masked."],
+                                    _ => L["{0} matches would be masked.", result.Matches.ToString("N0", CultureInfo.CurrentCulture)],
+                                })
+                            </p>
+                            <div class="redaction-sample border rounded p-2 font-monospace" id="tester-highlighted">@Model.Highlight(result)</div>
+                            <p class="small mt-2 mb-0"><span class="text-body-secondary">@L["In step text:"]</span> <span class="redaction-sample font-monospace" id="tester-masked">@result.Masked</span></p>
+                            @foreach (var timeout in result.TimedOut)
+                            {
+                                <div class="alert alert-warning mt-2 mb-0 tester-timeout">@L["{0} ran out of time on this text, so it found nothing. What runs out of time masks nothing: make the pattern simpler.", L.Found(timeout.Kind, timeout.Detail, timeout.RuleName)]</div>
+                            }
+                        </div>
+                    }
+                </div>
+            </section>
+        </div>
+    </div>
+</div>
+@section Scripts {
+    <script src="~/js/pages/redaction.js" asp-append-version="true"></script>
+}

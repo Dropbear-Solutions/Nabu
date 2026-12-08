@@ -1,0 +1,95 @@
+@page
+@model Nabu.Web.Pages.Workspace.AnalyticsModel
+@using System.Globalization
+@using Nabu.Core.Analytics
+@{
+    ViewData["Title"] = L["Analytics"].Value;
+    var report = Model.Report;
+}
+<div class="container py-4">
+    <h1 class="h3 mb-3">@L["Analytics"]</h1>
+    <partial name="_AnalyticsPeriods" model="report.Period" />
+
+    @if (report.Mode == AnalyticsMode.Off)
+    {
+        <div class="alert alert-secondary" role="note" id="analytics-off">
+            @L["Analytics are turned off in this workspace: nothing new is recorded."]
+            <a asp-page="/Workspace/Settings" asp-fragment="analytics">@L["Change this in the settings"]</a>
+        </div>
+    }
+
+    <div class="row row-cols-1 row-cols-sm-3 g-3 mb-4" id="analytics-figures">
+        <div class="col">
+            <div class="card card-body stat-tile h-100">
+                <div class="small text-body-secondary">@L["Views"]</div>
+                <div class="stat-value" id="views-period">@report.Views.ToString("N0", CultureInfo.CurrentCulture)</div>
+            </div>
+        </div>
+        <div class="col">
+            <div class="card card-body stat-tile h-100">
+                <div class="small text-body-secondary">@L["Unique viewers"]</div>
+                <div class="stat-value" id="visitors-period">@report.Visitors.ToString("N0", CultureInfo.CurrentCulture)</div>
+            </div>
+        </div>
+        <div class="col">
+            <div class="card card-body stat-tile h-100">
+                <div class="small text-body-secondary">@L["Guides read"]</div>
+                <div class="stat-value" id="guides-read">@report.GuidesRead.ToString("N0", CultureInfo.CurrentCulture)</div>
+            </div>
+        </div>
+    </div>
+
+    <section class="card card-body mb-4" aria-labelledby="views-chart-caption">
+        <partial name="_ViewsChart" model="Model.Chart" />
+        <p class="small text-body-secondary mt-2 mb-0">@L["Days run from midnight to midnight UTC. A viewer is counted once a day for each guide they read, and a guide's owner is not counted."]</p>
+    </section>
+
+    <div class="row g-4">
+        @foreach (var (id, heading, rows, empty) in new[]
+        {
+            ("most-viewed", L["Most viewed"].Value, report.MostViewed, L["No guide was read in this period."].Value),
+            ("least-viewed", L["Least viewed"].Value, report.LeastViewed, L["There are no guides yet."].Value),
+        })
+        {
+            <div class="col-lg-6">
+                <section class="card card-body h-100" aria-labelledby="@id-heading" id="@id">
+                    <h2 class="h6" id="@id-heading">@heading</h2>
+                    @if (rows.Count == 0)
+                    {
+                        <p class="mb-0 text-body-secondary">@empty</p>
+                    }
+                    else
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">@L["Guide"]</th>
+                                        <th scope="col" class="text-end">@L["Views"]</th>
+                                        <th scope="col" class="text-end">@L["Unique viewers"]</th>
+                                        <th scope="col">@L["Last viewed"]</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var row in rows)
+                                    {
+                                        <tr>
+                                            <td translate="no"><a asp-page="/Guides/Analytics" asp-route-guideId="@row.GuideId">@row.Title</a></td>
+                                            <td class="text-end font-tabular">@row.Views.ToString("N0", CultureInfo.CurrentCulture)</td>
+                                            <td class="text-end font-tabular">@row.Visitors.ToString("N0", CultureInfo.CurrentCulture)</td>
+                                            <td>@(row.LastViewedUtc is { } at ? Dates.Medium(User.ToUserTime(at)) : L["Never"].Value)</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </section>
+            </div>
+        }
+    </div>
+</div>
+@section Scripts {
+    <script src="~/lib/chart.js/dist/chart.umd.min.js" asp-append-version="true"></script>
+    <script src="~/js/pages/analytics.js" asp-append-version="true"></script>
+}

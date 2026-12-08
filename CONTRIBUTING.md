@@ -1,0 +1,141 @@
+# Contributing to Nabu
+
+Thanks for helping. Nabu is a self-hostable, open-source alternative to Scribe: record a process in the browser,
+get a step-by-step guide with annotated screenshots.
+
+By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md). Nabu is licensed under
+[AGPL-3.0](LICENSE); contributions are accepted under the same licence.
+
+## Find something to work on
+
+- Every feature has an ID in [docs/Feature-Requirements.md](docs/Feature-Requirements.md) (for example `CAP-03`)
+  and a priority tag (`MVP`, `v1`, `v2`, `Idea`). Reference the ID in issues, pull requests and commits.
+- Architecture decisions are recorded in [docs/adr](docs/adr). Propose a new ADR for decisions that are hard to
+  reverse (a new dependency, a storage format, a security boundary).
+
+## Development setup
+
+You need the .NET 10 SDK, Docker, and Node.js 22 (only for the browser extension). See section 28.4 of the
+requirements for the full list.
+
+```bash
+# SQL Server with Full-Text Search, for local development (port 1433 on localhost only)
+docker build -t nabu-sqlserver-fts:2022 deploy/sqlserver
+docker run -d --name nabu-sql -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD='Dev_Passw0rd!' -p 127.0.0.1:1433:1433 nabu-sqlserver-fts:2022
+
+cd src/Nabu.Web
+dotnet user-secrets set "ConnectionStrings:Admin" "Server=localhost,1433;User Id=sa;Password=Dev_Passw0rd!;TrustServerCertificate=True"
+dotnet user-secrets set "ConnectionStrings:Default" "Server=localhost,1433;Database=Nabu;User Id=nabu_dev;Password=Dev_App_Passw0rd!;TrustServerCertificate=True"
+dotnet user-secrets set "ConnectionStrings:Audit" "Server=localhost,1433;Database=NabuAudit;User Id=nabu_dev;Password=Dev_App_Passw0rd!;TrustServerCertificate=True"
+dotnet run -- db provision   # once, and again when the audit database's schema changes (ADR 0023)
+dotnet run
+```
+
+Nabu runs as its own login, never as `sa`, as in production: `db provision` creates that login, the database and the
+separate audit database that the app can only append to. The server refuses to start if it could change the audit log.
+
+Run the tests:
+
+```bash
+dotnet test tests/Nabu.UnitTests
+NABU_TEST_SQL_IMAGE=nabu-sqlserver-fts:2022 dotnet test tests/Nabu.IntegrationTests   # needs Docker
+```
+
+The browser extension lives in `src/extension` ([docs/extension.md](docs/extension.md)):
+
+```bash
+cd src/extension
+npm ci
+npm run typecheck && npm test   # TypeScript and the Vitest unit tests
+npm run build                   # dist/chrome and dist/edge ("Load unpacked"), and dist/firefox
+npm run lint:firefox            # Mozilla's web-ext checks on dist/firefox
+npm run check:reproducible      # the packages are the same, byte for byte, when built twice
+```
+
+The end-to-end tests run the server on HTTPS, a SQL Server container and Playwright's Chromium with the extension
+loaded. Build the test variant of the extension and install the browser once:
+
+```bash
+(cd src/extension && npm run build:e2e)
+dotnet build tests/Nabu.E2ETests
+pwsh tests/Nabu.E2ETests/bin/Debug/net10.0/playwright.ps1 install chromium
+NABU_TEST_SQL_IMAGE=nabu-sqlserver-fts:2022 dotnet test tests/Nabu.E2ETests   # NABU_E2E_HEADED=1 to watch
+```
+
+The strict mode test reads the uploaded screenshots with Tesseract, so `tesseract` must be on the `PATH`
+(`NABU_E2E_SCREENSHOTS=<folder>` keeps them to look at). The Firefox test needs Firefox and geckodriver: on the `PATH`,
+or named by `NABU_FIREFOX` and `NABU_GECKODRIVER`; without them it is skipped (CI always runs it).
+
+## Rules the build enforces
+
+- Nullable reference types are on and **warnings are errors**. Analyzers and `.editorconfig` style rules run
+  during the build (NFR-15).
+- Package versions live only in `Directory.Packages.props` (central package management).
+  Packages come only from nuget.org: the repository's `nuget.config` clears any other feeds your machine's NuGet
+  configuration adds (a vendor feed, for example), which would otherwise fail the build with NU1507.
+- No secrets in any `appsettings*.json` or `.env.example`: `eng/check-config-secrets.py` fails the build.
+- Front-end libraries are served from the app (LibMan restores them into `wwwroot/lib`), never from a CDN, so
+  air-gapped installs work. No inline `<script>`: the Content Security Policy blocks it.
+- The browser extension's content scripts have no runtime dependencies (no jQuery, no frameworks).
+- No dependency with an unchecked advisory (NFR-12, ADR 0072): `python3 eng/dependencies.py check` asks about every
+  NuGet package, the extension's npm packages and the libraries in `libman.json`, on every push and every Monday.
+  When it fails, upgrade the package; if an advisory cannot affect Nabu, add it to `eng/accepted-advisories.json`
+  with the reason and a date to look again, in a pull request of its own.
+
+## Text, translations and colour modes
+
+Nabu is translatable (L10N-01, [ADR 0029](docs/adr/0029-localisation.md)). The English text is the key:
+
+- Razor: `@L["Save profile"]`, `aria-label="@L["Close"]"`, `@L["{0} steps", count]`; text with markup:
+  `@L.Html("Signed in as <strong>{0}</strong>", name)` (arguments are encoded).
+- Page models, endpoints and web services: an `IStringLocalizer<SharedResource> l` constructor parameter;
+  services in `Nabu.Infrastructure` take the plain `IStringLocalizer l`. Put `.Value` when storing in `TempData`.
+- `[Display(Name = "…")]` and `ErrorMessage = "…"` are translated automatically.
+- Scripts: `const t = window.nabu.t;` then `t('Saved')` or `t('Step {0} of {1}', n, total)`; dates and numbers with
+  `nabu.formatDateTime()` and `nabu.formatNumber()`.
+- Keys are string literals. No sentence built from pieces; two keys for plurals (`"1 step"`, `"{0} steps"`);
+  keys must not differ only in case. Logs, exceptions and configuration errors stay English.
+
+After adding or changing text, rewrite the English resource files and check them:
+
+```bash
+NABU_UPDATE_RESOURCES=1 dotnet test tests/Nabu.UnitTests --filter ResourceFilesTests
+dotnet test tests/Nabu.UnitTests --filter "FullyQualifiedName~Localization"
+```
+
+`PseudoLocaleTests` (integration) loads every page in a test-only pseudo-language and lists any text that did not
+go through the localiser. To add a language, add `Resources/SharedResource.{culture}.resx` and
+`Resources/ClientResource.{culture}.resx` with the same keys; it is offered automatically.
+
+Pages work in light and dark mode (BRD-06, [ADR 0030](docs/adr/0030-colour-modes.md)): use Bootstrap's colour
+variables and classes (`bg-body-tertiary`, `text-body`, `var(--bs-border-color)`), not fixed colours.
+
+## Commits and pull requests
+
+- Use [Conventional Commits](https://www.conventionalcommits.org/) with the feature ID, for example
+  `feat(capture): CAP-04 record typed values` or `test: CAP-05 password values never captured`. The changelog is
+  generated from these messages.
+- Write tests with the code: unit tests for pure logic, integration tests (Testcontainers) for anything touching
+  SQL Server, and Playwright end-to-end tests for editor and recording flows.
+- Keep pull requests focused, fill in the template, and tick the feature checkboxes in the requirements document
+  when an item is finished.
+- Add any new dependency, with its licence, to [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Its licence must
+  be compatible with AGPL-3.0 (OSS-11).
+
+## Releases
+
+Nabu follows [Semantic Versioning](https://semver.org/) (OSS-06): a fix is a patch release, a new feature a minor
+release, and anything that breaks an existing install, API client or extension a major one (before 1.0, a minor
+one). Releases are tags named `vMAJOR.MINOR.PATCH` on `main`.
+
+1. Set the new version in `Directory.Build.props` (`VersionPrefix`), `src/extension/package.json` (`version`) and
+   `deploy/Dockerfile` (both `ARG VERSION`). `python3 eng/changelog.py --check-version 0.2.0` checks them.
+2. Update the changelog from the commits since the last release, read it, and edit it if a line needs it:
+   `python3 eng/changelog.py --version 0.2.0 --update CHANGELOG.md`
+3. Merge that to `main`, then tag and push: `git tag v0.2.0` and `git push origin v0.2.0`.
+
+The tag starts two workflows. **Release** checks the version numbers, builds the Chrome, Edge and Firefox packages
+(lints Firefox's and prints each package's SHA-256), stops if a dependency has an unchecked advisory, and creates the
+GitHub release with the same notes and CycloneDX SBOMs of the server, the extension and the web libraries. **Docker image** publishes `ghcr.io/benringrose/nabu` as `0.2.0`,
+`0.2` and `latest`.
+

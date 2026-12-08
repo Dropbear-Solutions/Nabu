@@ -1,0 +1,136 @@
+@page
+@model Nabu.Web.Pages.Account.TwoFactorModel
+@using System.Globalization
+@{
+    ViewData["Title"] = L["Two-factor sign-in"].Value;
+    var status = Model.Status;
+}
+<div class="container py-4">
+    <h1 class="h3 mb-2">@L["Two-factor sign-in"]</h1>
+    <p class="text-body-secondary">@L["With two-factor sign-in, signing in with your password also needs a code from an authenticator app on your phone, such as Microsoft Authenticator, Google Authenticator or a password manager."]</p>
+    <partial name="_StatusMessage" />
+    @if (ViewData["Done"] is string done)
+    {
+        <div class="alert alert-success" role="status" id="two-factor-done">@done</div>
+    }
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+
+    @if (status.HasPassword && !status.Enabled && Model.Required)
+    {
+        <div class="alert alert-warning" role="alert" id="two-factor-required">
+            @(Model.RequiredByServer
+                ? L["This server requires two-factor sign-in of everyone who signs in with a password. Set it up to continue."]
+                : L["{0} requires two-factor sign-in of everyone who signs in with a password. Set it up to continue.", string.Join(", ", Model.RequiredBy)])
+        </div>
+    }
+
+    @if (!status.HasPassword)
+    {
+        <p id="two-factor-no-password">@L["Your account has no password: you sign in with Microsoft or another identity provider, whose own two-factor sign-in protects your account."]</p>
+    }
+    else if (Model.RecoveryCodes is { Count: > 0 } codes)
+    {
+        <section class="card card-body mb-4" aria-labelledby="recovery-codes-heading" id="recovery-codes">
+            <h2 class="h5" id="recovery-codes-heading">@L["Your recovery codes"]</h2>
+            <p>@L["If you lose your phone, each of these codes signs you in once instead of a code from the app. Save them somewhere safe now, such as a password manager or a printout: they are not shown again."]</p>
+            <ul class="list-unstyled row row-cols-2 row-cols-sm-5 g-2 font-monospace fs-6 mb-3">
+                @foreach (var code in codes)
+                {
+                    <li class="col"><span class="d-inline-block border rounded px-2 py-1 recovery-code">@code</span></li>
+                }
+            </ul>
+            <a href="@(Model.SafeReturnUrl ?? Url.Page("/Account/TwoFactor"))" class="btn btn-primary align-self-start" id="recovery-codes-saved">@L["I have saved my recovery codes"]</a>
+        </section>
+    }
+    else if (Model.Setup is { } setup)
+    {
+        <section class="card card-body mb-4" aria-labelledby="setup-heading" id="authenticator-setup">
+            <h2 class="h5" id="setup-heading">@L["Set up your authenticator app"]</h2>
+            <ol class="mb-3">
+                <li>@L["In the app, add an account and scan this QR code."]</li>
+                <li>@L["Or type this key instead:"] <code class="fs-6 text-break" id="authenticator-key">@setup.Grouped</code></li>
+                <li>@L["Enter the 6-digit code the app shows, and your password, to finish."]</li>
+            </ol>
+            <div class="authenticator-qr bg-white p-2 rounded border mb-3 align-self-start" role="img" aria-label="@L["QR code for your authenticator app"]">
+                @Html.Raw(setup.QrSvg)
+            </div>
+            <form method="post" asp-page-handler="Confirm" class="row g-2 align-items-end" id="confirm-form">
+                <input type="hidden" name="ReturnUrl" value="@Model.SafeReturnUrl" />
+                <div class="col-sm-4">
+                    <label for="setup-code" class="form-label">@L["Code from the app"]</label>
+                    <input id="setup-code" name="Code" class="form-control font-monospace" inputmode="numeric" maxlength="7" autocomplete="one-time-code" required />
+                </div>
+                <div class="col-sm-5">
+                    <label for="setup-password" class="form-label">@L["Your password"]</label>
+                    <input id="setup-password" name="Password" type="password" class="form-control" autocomplete="current-password" required />
+                </div>
+                <div class="col-sm-3">
+                    <button type="submit" class="btn btn-primary w-100">@L["Turn on"]</button>
+                </div>
+            </form>
+        </section>
+    }
+    else if (status.Enabled)
+    {
+        <section class="card card-body mb-4" aria-labelledby="enabled-heading" id="two-factor-enabled">
+            <h2 class="h5" id="enabled-heading"><i class="bi bi-shield-check text-success me-2" aria-hidden="true"></i>@L["Two-factor sign-in is on"]</h2>
+            <p class="mb-3" id="recovery-codes-left">
+                @(status.RecoveryCodesLeft == 1 ? L["1 recovery code left."] : L["{0} recovery codes left.", status.RecoveryCodesLeft.ToString(CultureInfo.CurrentCulture)])
+                @if (status.RecoveryCodesLeft <= 3)
+                {
+                    <strong>@L["Make new ones before you run out."]</strong>
+                }
+            </p>
+            <form method="post" asp-page-handler="RecoveryCodes" class="row g-2 align-items-end mb-3" id="recovery-codes-form">
+                <div class="col-sm-7">
+                    <label for="codes-password" class="form-label">@L["Your password, to make new recovery codes"]</label>
+                    <input id="codes-password" name="Password" type="password" class="form-control" autocomplete="current-password" required />
+                </div>
+                <div class="col-sm-5">
+                    <button type="submit" class="btn btn-outline-primary w-100">@L["Make new recovery codes"]</button>
+                </div>
+            </form>
+            @if (Model.Required)
+            {
+                <p class="text-body-secondary" id="two-factor-required-note">
+                    @(Model.RequiredByServer
+                        ? L["This server requires two-factor sign-in, so it can't be turned off. You can move it to another app or phone."]
+                        : L["{0} requires two-factor sign-in, so it can't be turned off. You can move it to another app or phone.", string.Join(", ", Model.RequiredBy)])
+                </p>
+            }
+            else
+            {
+                <form method="post" asp-page-handler="Disable" class="row g-2 align-items-end mb-3" id="disable-form"
+                      data-confirm="@L["Turn off two-factor sign-in? Your password alone will sign you in."]">
+                    <div class="col-sm-7">
+                        <label for="disable-password" class="form-label">@L["Your password, to turn it off"]</label>
+                        <input id="disable-password" name="Password" type="password" class="form-control" autocomplete="current-password" required />
+                    </div>
+                    <div class="col-sm-5">
+                        <button type="submit" class="btn btn-outline-danger w-100">@L["Turn off"]</button>
+                    </div>
+                </form>
+            }
+            <div class="d-flex flex-wrap gap-2">
+                <form method="post" asp-page-handler="Begin">
+                    <button type="submit" class="btn btn-outline-secondary">@L["Move to another app or phone"]</button>
+                </form>
+                <form method="post" asp-page-handler="ForgetBrowser">
+                    <button type="submit" class="btn btn-outline-secondary">@L["Ask for a code again on this browser"]</button>
+                </form>
+            </div>
+        </section>
+    }
+    else
+    {
+        <section class="card card-body mb-4" aria-labelledby="disabled-heading" id="two-factor-disabled">
+            <h2 class="h5" id="disabled-heading">@L["Two-factor sign-in is off"]</h2>
+            <p>@L["Turn it on so that someone who learns your password still cannot sign in as you."]</p>
+            <form method="post" asp-page-handler="Begin">
+                <input type="hidden" name="ReturnUrl" value="@Model.SafeReturnUrl" />
+                <button type="submit" class="btn btn-primary" id="begin-setup">@L["Set up an authenticator app"]</button>
+            </form>
+        </section>
+    }
+    <p><a asp-page="/Account/Profile">@L["Back to your profile"]</a></p>
+</div>

@@ -1,0 +1,10 @@
+@page
+@model ErrorModel
+@{
+    ViewData["Title"] = L["Error"].Value;
+}
+<div class="container py-5">
+    <h1 class="h3">@L["Something went wrong"]</h1>
+    <p>@L["The request could not be completed. If this keeps happening, give your administrator this reference:"]</p>
+    <p><code>@Model.RequestId</code></p>
+</div>

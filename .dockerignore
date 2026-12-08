@@ -1,0 +1,15 @@
+**/bin/
+**/obj/
+**/node_modules/
+**/TestResults/
+**/.vs/
+**/.vscode/
+**/.idea/
+.git/
+src/Nabu.Web/wwwroot/lib/
+src/Nabu.Web/data/
+src/extension/
+tests/
+docs/
+deploy/.env
+**/*.local.json

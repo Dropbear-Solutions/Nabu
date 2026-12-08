@@ -1,0 +1,26 @@
+@page "/embed/{token}"
+@model Nabu.Web.Pages.Links.EmbedModel
+@{
+    Layout = "_EmbedLayout";
+    ViewData["Title"] = Model.Guide?.Title ?? L["Guide"];
+}
+@if (Model.Guide is { } guide)
+{
+    <div class="container-fluid py-3">
+        <partial name="/Pages/Guides/_GuideContent.cshtml" model="guide" view-data="@(new ViewDataDictionary(ViewData) { ["GuideMode"] = Model.Mode })" />
+        <p class="small text-body-secondary mt-4 mb-0 d-print-none">
+            <a href="@Model.LinkUrl" target="_blank" rel="noopener" id="open-link"><i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>@L["Open in a new tab"]</a>
+        </p>
+    </div>
+}
+else
+{
+    @* SHR-06: a link for members, or with a password, cannot open here: sign-in and the password need the link's own page. *@
+    <div class="container-fluid py-4 text-center" id="embed-unavailable">
+        <p class="mb-3">@L["This guide cannot be shown here."]</p>
+        <a href="@Model.LinkUrl" target="_blank" rel="noopener" class="btn btn-primary" id="open-link"><i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>@L["Open it in a new tab"]</a>
+    </div>
+}
+@section Scripts {
+    <script src="~/js/guide-viewer.js" asp-append-version="true"></script>
+}

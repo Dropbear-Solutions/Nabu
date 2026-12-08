@@ -1,0 +1,30 @@
+{
+  "name": "nabu-extension",
+  "version": "0.5.0",
+  "private": true,
+  "description": "Nabu browser extension: record a process in Chrome, Edge or Firefox and upload it to your Nabu server.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:e2e": "node scripts/build.mjs --e2e",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "package": "node scripts/build.mjs --zip",
+    "check:reproducible": "node scripts/reproducible.mjs"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.10",
+    "fake-indexeddb": "^6.2.9",
+    "happy-dom": "^21.0.4",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "bootstrap": "^5.3.9"
+  }
+}

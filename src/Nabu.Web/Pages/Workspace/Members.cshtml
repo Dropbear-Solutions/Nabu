@@ -1,0 +1,216 @@
+@page
+@model Nabu.Web.Pages.Workspace.MembersModel
+@{
+    ViewData["Title"] = L["Members"];
+}
+<div class="container py-4">
+    <h1 class="h3 mb-4">@L["Members of {0}", Model.Session.Current.WorkspaceName]</h1>
+    <partial name="_StatusMessage" />
+
+    <section class="card card-body mb-4" aria-labelledby="invite-heading">
+        <h2 class="h5" id="invite-heading">@L["Invite someone"]</h2>
+        <form method="post" asp-page-handler="Invite" class="row g-2 align-items-end">
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger col-12" role="alert"></div>
+            <div class="col-md-6">
+                <label asp-for="Invite.Email" class="form-label"></label>
+                <input asp-for="Invite.Email" class="form-control" autocomplete="off" />
+                <span asp-validation-for="Invite.Email" class="text-danger small"></span>
+            </div>
+            <div class="col-md-3">
+                <label asp-for="Invite.Role" class="form-label"></label>
+                <select asp-for="Invite.Role" class="form-select">
+                    @foreach (var role in Model.GrantableRoles)
+                    {
+                        <option value="@role">@L.Role(role)</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <button type="submit" class="btn btn-primary w-100"><i class="bi bi-envelope me-1" aria-hidden="true"></i>@L["Send invitation"]</button>
+            </div>
+            <div class="col-12 form-text">@L["The invitation link works for 7 days."] @string.Join(" ", Model.GrantableRoles.Select(r => L.RoleDescription(r)))</div>
+        </form>
+    </section>
+
+    <section class="mb-4" aria-labelledby="members-heading">
+        <h2 class="h5" id="members-heading">@L["Members ({0})", Model.Members.Count]</h2>
+        <div class="table-responsive">
+            <table class="table align-middle">
+                <thead>
+                    <tr><th scope="col">@L["Name"]</th><th scope="col">@L["Email"]</th><th scope="col">@L["Role"]</th><th scope="col">@L["Joined"]</th><th scope="col"><span class="visually-hidden">@L["Actions"]</span></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var member in Model.Members)
+                    {
+                        <tr>
+                            <td>@member.DisplayName @if (member.UserId == Model.Session.UserId) { <span class="badge text-bg-secondary ms-1">@L["You"]</span> }</td>
+                            <td>@member.Email</td>
+                            <td>
+                                @if (Model.CanManage(member))
+                                {
+                                    <form method="post" asp-page-handler="ChangeRole" class="d-flex gap-2" data-auto-submit>
+                                        <input type="hidden" name="userId" value="@member.UserId" />
+                                        <label class="visually-hidden" for="role-@member.UserId">@L["Role for {0}", member.DisplayName]</label>
+                                        <select id="role-@member.UserId" name="role" class="form-select form-select-sm w-auto">
+                                            @foreach (var role in Model.GrantableRoles)
+                                            {
+                                                <option value="@role" selected="@(role == member.Role)">@L.Role(role)</option>
+                                            }
+                                        </select>
+                                        <button type="submit" class="btn btn-sm btn-outline-secondary" data-auto-submit-button>@L["Change"]</button>
+                                    </form>
+                                }
+                                else
+                                {
+                                    @L.Role(member.Role)
+                                }
+                            </td>
+                            <td>@Dates.Medium(User.ToUserTime(member.JoinedUtc))</td>
+                            <td class="text-end">
+                                @if (Model.CanManage(member))
+                                {
+                                    <div class="d-inline-flex flex-wrap justify-content-end gap-2">
+                                        @* USR-08: opens the dialog below, which asks who receives their content. *@
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#deactivate-dialog"
+                                                data-member-id="@member.UserId" data-member-name="@member.DisplayName" aria-label="@L["Deactivate {0}", member.DisplayName]">@L["Deactivate"]</button>
+                                        <form method="post" asp-page-handler="Remove" data-confirm="@L["Remove {0} from this workspace? They will lose access to its guides.", member.DisplayName]">
+                                            <input type="hidden" name="userId" value="@member.UserId" />
+                                            <button type="submit" class="btn btn-sm btn-outline-danger">@L["Remove"]</button>
+                                        </form>
+                                    </div>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    @if (Model.DeactivatedMembers.Count > 0)
+    {
+        <section class="mb-4" aria-labelledby="deactivated-heading">
+            <h2 class="h5" id="deactivated-heading">@L["Deactivated members ({0})", Model.DeactivatedMembers.Count]</h2>
+            <p class="text-body-secondary small">@L["They cannot open this workspace. Reactivating someone gives them back their role; their guides and personal space stay with whoever received them."]</p>
+            <div class="table-responsive">
+                <table class="table align-middle" id="deactivated-members">
+                    <thead>
+                        <tr><th scope="col">@L["Name"]</th><th scope="col">@L["Email"]</th><th scope="col">@L["Role"]</th><th scope="col">@L["Deactivated on"]</th><th scope="col"><span class="visually-hidden">@L["Actions"]</span></th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var member in Model.DeactivatedMembers)
+                        {
+                            <tr>
+                                <td>@member.DisplayName</td>
+                                <td>@member.Email</td>
+                                <td>@L.Role(member.Role)</td>
+                                <td>@Dates.Medium(User.ToUserTime(member.DeactivatedUtc))</td>
+                                <td class="text-end">
+                                    @if (Model.CanManage(member))
+                                    {
+                                        <form method="post" asp-page-handler="Reactivate" data-confirm="@L["Reactivate {0}? They get their role back and can open this workspace again.", member.DisplayName]">
+                                            <input type="hidden" name="userId" value="@member.UserId" />
+                                            <button type="submit" class="btn btn-sm btn-outline-primary" aria-label="@L["Reactivate {0}", member.DisplayName]">@L["Reactivate"]</button>
+                                        </form>
+                                    }
+                                    @if (Model.Session.Role == Nabu.Core.Workspaces.WorkspaceRole.Owner)
+                                    {
+                                        @* ADM-09 (ADR 0044): erasing their data, for someone who has left. *@
+                                        <details class="erase-member mt-2 text-start">
+                                            <summary class="small text-danger">@L["Erase their data"]</summary>
+                                            <form method="post" asp-page-handler="Erase" class="mt-2">
+                                                <input type="hidden" name="userId" value="@member.UserId" />
+                                                <p class="small mb-2">@L["Their name, email and everything that is only theirs are deleted for good; their comments are cleared. This cannot be undone."]</p>
+                                                <label class="form-label small" for="erase-confirm-@member.UserId">@L["Type their email address to confirm"]</label>
+                                                <div class="input-group input-group-sm">
+                                                    <input type="email" class="form-control" id="erase-confirm-@member.UserId" name="confirmEmail" autocomplete="off" required />
+                                                    <button type="submit" class="btn btn-danger">@L["Erase"]</button>
+                                                </div>
+                                            </form>
+                                        </details>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+
+    <section aria-labelledby="invitations-heading">
+        <h2 class="h5" id="invitations-heading">@L["Pending invitations ({0})", Model.Invitations.Count]</h2>
+        @if (Model.Invitations.Count == 0)
+        {
+            <p class="text-body-secondary">@L["No pending invitations."]</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table align-middle">
+                    <thead>
+                        <tr><th scope="col">@L["Email"]</th><th scope="col">@L["Role"]</th><th scope="col">@L["Invited by"]</th><th scope="col">@L["Expires"]</th><th scope="col"><span class="visually-hidden">@L["Actions"]</span></th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var invitation in Model.Invitations)
+                        {
+                            <tr>
+                                <td>@invitation.Email</td>
+                                <td>@L.Role(invitation.Role)</td>
+                                <td>@invitation.InvitedBy</td>
+                                <td>@Dates.MediumWithTime(User.ToUserTime(invitation.ExpiresUtc))</td>
+                                <td class="text-end">
+                                    <form method="post" asp-page-handler="Revoke" data-confirm="@L["Withdraw the invitation to {0}?", invitation.Email]">
+                                        <input type="hidden" name="invitationId" value="@invitation.Id" />
+                                        <button type="submit" class="btn btn-sm btn-outline-secondary">@L["Withdraw"]</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+</div>
+
+@if (Model.Members.Any(Model.CanManage))
+{
+    @* USR-08 (ADR 0035): members.js fills in who is deactivated and leaves them out of the people who can receive. *@
+    <div class="modal fade" id="deactivate-dialog" tabindex="-1" aria-labelledby="deactivate-dialog-title" aria-hidden="true">
+        <div class="modal-dialog">
+            <form method="post" asp-page-handler="Deactivate" class="modal-content" id="deactivate-form">
+                <div class="modal-header">
+                    <h2 class="modal-title h5" id="deactivate-dialog-title">@L["Deactivate a member"]</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Close"]"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" name="userId" id="deactivate-user-id" />
+                    <p class="fw-semibold" id="deactivate-member-name"></p>
+                    <ul class="small ps-3">
+                        <li>@L["They lose access to this workspace at once, in the browser and in the extension."]</li>
+                        <li>@L["Their guides and their personal space go to the person you choose. Their shares and team memberships here end."]</li>
+                        <li>@L["If this is their only workspace, they can no longer sign in at all."]</li>
+                        <li>@L["You can reactivate them later; what they had stays with the person you choose."]</li>
+                    </ul>
+                    <label for="deactivate-receiver" class="form-label">@L["Give their guides and personal space to"]</label>
+                    <select class="form-select" id="deactivate-receiver" name="receiverId" required aria-describedby="deactivate-receiver-help">
+                        @foreach (var receiver in Model.Receivers)
+                        {
+                            <option value="@receiver.UserId" selected="@(receiver.UserId == Model.Session.UserId)">@(receiver.UserId == Model.Session.UserId ? L["{0} (you)", receiver.DisplayName].Value : receiver.DisplayName) · @receiver.Email</option>
+                        }
+                    </select>
+                    <div class="form-text" id="deactivate-receiver-help">@L["Only editors, admins and owners can receive them."]</div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@L["Cancel"]</button>
+                    <button type="submit" class="btn btn-danger">@L["Deactivate"]</button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <script src="~/js/pages/members.js" asp-append-version="true"></script>
+}

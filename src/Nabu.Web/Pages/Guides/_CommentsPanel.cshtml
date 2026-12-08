@@ -1,0 +1,50 @@
+@model Nabu.Infrastructure.Guides.GuideAccess
+@*
+    COL-01 to COL-03 (ADR 0040): the guide's comments, in a panel beside it. comments.js fills it through the API:
+    threads oldest first, open ones unless the reader chooses resolved or all, those on one step when a step's comment
+    button opened it. People who can comment write with @mentions (COL-02); the warning about mentioned people who
+    cannot see the guide appears in #comments-notice.
+*@
+<div class="offcanvas offcanvas-end comments-panel" tabindex="-1" id="comments-panel" aria-labelledby="comments-title"
+     data-guide-id="@Model.Guide.Id" data-can-comment="@(Model.CanComment ? "true" : "false")">
+    <div class="offcanvas-header border-bottom">
+        <h2 class="offcanvas-title h5" id="comments-title">@L["Comments"]</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="@L["Close"]"></button>
+    </div>
+    <div class="offcanvas-body d-flex flex-column gap-3">
+        <div class="btn-group btn-group-sm" role="group" aria-label="@L["Which comments"]">
+            <input type="radio" class="btn-check" name="comment-status" id="comment-status-open" value="open" checked />
+            <label class="btn btn-outline-secondary" for="comment-status-open">@L["Open"] <span class="badge text-bg-secondary ms-1" id="comment-open-count">0</span></label>
+            <input type="radio" class="btn-check" name="comment-status" id="comment-status-resolved" value="resolved" />
+            <label class="btn btn-outline-secondary" for="comment-status-resolved">@L["Resolved"] <span class="badge text-bg-secondary ms-1" id="comment-resolved-count">0</span></label>
+            <input type="radio" class="btn-check" name="comment-status" id="comment-status-all" value="all" />
+            <label class="btn btn-outline-secondary" for="comment-status-all">@L["All"]</label>
+        </div>
+        <div class="alert alert-info py-2 px-3 mb-0 d-flex align-items-center justify-content-between gap-2" id="comment-step-filter" hidden>
+            <span id="comment-step-filter-text"></span>
+            <button type="button" class="btn btn-sm btn-link alert-link p-0" id="comment-step-filter-clear">@L["Show all"]</button>
+        </div>
+        <div id="comments-notice" class="alert alert-warning mb-0" role="alert" hidden></div>
+        <div id="comment-threads" class="vstack gap-3" aria-live="polite" aria-busy="false"></div>
+        <p id="comments-empty" class="text-body-secondary mb-0" hidden>@L["No comments here yet."]</p>
+        @if (Model.CanComment)
+        {
+            <form id="comment-form" class="mt-auto comment-compose" novalidate>
+                <label for="comment-body" class="form-label fw-semibold" id="comment-form-label">@L["Add a comment"]</label>
+                <div class="position-relative">
+                    <textarea id="comment-body" class="form-control" rows="3" maxlength="5000" required
+                              aria-describedby="comment-help" data-mention-input></textarea>
+                </div>
+                <div class="form-text" id="comment-help">@L["Type @ and a name to mention someone. **bold**, *italic* and `code` work."]</div>
+                <div class="d-flex justify-content-end mt-2">
+                    <button type="submit" class="btn btn-primary btn-sm">@L["Comment"]</button>
+                </div>
+            </form>
+        }
+        else
+        {
+            <p class="text-body-secondary small mt-auto mb-0" id="comments-read-only">@L["You can read the comments on this guide, but not add any."]</p>
+        }
+        <div class="visually-hidden" role="status" aria-live="polite" id="comments-announcer"></div>
+    </div>
+</div>

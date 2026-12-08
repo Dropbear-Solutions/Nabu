@@ -1,0 +1,343 @@
+﻿@page
+@model IndexModel
+@using Nabu.Core.Permissions
+@using Nabu.Infrastructure.Guides
+@{
+    var folder = Model.CurrentFolder;
+    ViewData["Title"] = Model.IsFavourites ? L["Favourites"] : folder is not null ? Model.FolderName(folder) : L["Guides"];
+}
+<div class="container-xxl py-4">
+    <partial name="_StatusMessage" />
+    @if (Model.Session is null || Model.Library is null)
+    {
+        <h1 class="h3">@L["You're not in a workspace yet"]</h1>
+        <p class="text-body-secondary">@L["Ask your administrator for an invitation. When you accept it, the workspace's guides appear here."]</p>
+    }
+    else
+    {
+        var options = Model.Options!;
+        <div class="row g-4">
+            @* LIB-03 and LIB-07: views and the folder tree. Without JavaScript the tree is a nested list of links. *@
+            <aside class="col-lg-3 d-print-none library-sidebar" aria-label="@L["Library"]">
+                <nav class="list-group list-group-flush mb-3" aria-label="@L["Views"]">
+                    <a asp-page="/Index" class="list-group-item list-group-item-action @(folder is null && !Model.IsFavourites ? "active" : null)" aria-current="@(folder is null && !Model.IsFavourites ? "page" : null)" id="all-guides-view">
+                        @if (Model.IsGuest)
+                        {
+                            <i class="bi bi-people me-2" aria-hidden="true"></i>@L["Shared with you"]
+                        }
+                        else
+                        {
+                            <i class="bi bi-collection me-2" aria-hidden="true"></i>@L["All guides"]
+                        }
+                    </a>
+                    <a asp-page="/Index" asp-route-view="@IndexModel.FavouritesView" class="list-group-item list-group-item-action @(Model.IsFavourites ? "active" : null)" aria-current="@(Model.IsFavourites ? "page" : null)" id="favourites-view">
+                        <i class="bi bi-star me-2" aria-hidden="true"></i>@L["Favourites"]
+                    </a>
+                    @if (Model.CanCreate)
+                    {
+                        <a asp-page="/Trash" class="list-group-item list-group-item-action" id="open-trash"><i class="bi bi-trash me-2" aria-hidden="true"></i>@L["Trash"]</a>
+                    }
+                </nav>
+                @if (Model.IsGuest)
+                {
+                    @* USR-07: Guests never see the folder tree. *@
+                    <p class="small text-body-secondary" id="guest-note">@L["You are a guest in this workspace: you see the guides shared with you."]</p>
+                }
+                else
+                {
+                    <div class="d-flex align-items-center justify-content-between mb-1">
+                        <h2 class="h6 mb-0" id="folders-heading">@L["Folders"]</h2>
+                        @if (Model.CanCreate)
+                        {
+                            <button type="button" class="btn btn-sm btn-link" data-folder-action="create" data-parent-id="" title="@L["New folder"]" aria-label="@L["New folder at the top level"]">
+                                <i class="bi bi-folder-plus" aria-hidden="true"></i>
+                            </button>
+                        }
+                    </div>
+                    @if (Model.Folders.Count == 0)
+                    {
+                        <p class="small text-body-secondary" id="no-folders">@L["No folders yet."]</p>
+                    }
+                    else
+                    {
+                        <div id="folder-tree" class="folder-tree" aria-labelledby="folders-heading" data-selected="@folder?.Id">
+                            <ul>
+                                @{ RenderFolders(null); }
+                            </ul>
+                        </div>
+                    }
+                }
+            </aside>
+
+            <div class="col-lg-9">
+                @if (folder is not null)
+                {
+                    <nav aria-label="@L["Breadcrumb"]">
+                        <ol class="breadcrumb small mb-1">
+                            <li class="breadcrumb-item"><a asp-page="/Index">@L["All guides"]</a></li>
+                            @foreach (var above in Model.Breadcrumb)
+                            {
+                                <li class="breadcrumb-item"><a href="@Model.FolderUrl(above.Id)">@Model.FolderName(above)</a></li>
+                            }
+                            <li class="breadcrumb-item active" aria-current="page">@Model.FolderName(folder)</li>
+                        </ol>
+                    </nav>
+                }
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                    <div class="me-auto">
+                        @if (folder is not null)
+                        {
+                            <h1 class="h3 mb-0" id="library-heading">
+                                <i class="bi @(folder.Kind == FolderKind.Personal ? "bi-person-workspace" : "bi-folder2-open") me-2 text-body-secondary" aria-hidden="true"></i>@Model.FolderName(folder)
+                                @if (folder.IsRestricted && folder.Kind != FolderKind.Personal)
+                                {
+                                    <span class="badge text-bg-warning align-middle fs-6 ms-1" id="restricted-badge"><i class="bi bi-lock me-1" aria-hidden="true"></i>@L["Restricted"]</span>
+                                }
+                            </h1>
+                        }
+                        else if (Model.IsFavourites)
+                        {
+                            <h1 class="h3 mb-0" id="library-heading"><i class="bi bi-star me-2 text-body-secondary" aria-hidden="true"></i>@L["Favourites"]</h1>
+                        }
+                        else
+                        {
+                            <h1 class="h3 mb-0" id="library-heading">@Model.Session.Current.WorkspaceName</h1>
+                            <p class="small text-body-secondary mb-0">@L["Signed in as {0} ({1})", User.GetDisplayName(), L.Role(Model.Session.Role)]</p>
+                        }
+                    </div>
+                    @if (folder is not null && (folder.CanCreateIn || (folder.Kind != FolderKind.Personal && folder.CanEdit)))
+                    {
+                        <div class="dropdown d-print-none" id="folder-actions" data-folder-id="@folder.Id" data-folder-name="@folder.Name" data-parent-id="@folder.ParentId">
+                            <button type="button" class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" id="folder-actions-button"><i class="bi bi-folder me-1" aria-hidden="true"></i>@L["Folder"]</button>
+                            <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="folder-actions-button">
+                                @if (folder.CanCreateIn)
+                                {
+                                    <li><button type="button" class="dropdown-item" data-folder-action="create" data-parent-id="@folder.Id"><i class="bi bi-folder-plus me-2" aria-hidden="true"></i>@L["New folder inside"]</button></li>
+                                }
+                                @if (folder.Kind != FolderKind.Personal && folder.CanEdit)
+                                {
+                                    <li><button type="button" class="dropdown-item" data-folder-action="rename"><i class="bi bi-input-cursor-text me-2" aria-hidden="true"></i>@L["Rename"]</button></li>
+                                }
+                                @if (folder.Kind != FolderKind.Personal && folder.CanManage)
+                                {
+                                    <li><button type="button" class="dropdown-item" id="share-folder" data-bs-toggle="modal" data-bs-target="#folder-share-dialog"><i class="bi bi-share me-2" aria-hidden="true"></i>@L["Share"]</button></li>
+                                    <li><button type="button" class="dropdown-item" data-folder-action="move"><i class="bi bi-folder-symlink me-2" aria-hidden="true"></i>@L["Move"]</button></li>
+                                    @* COL-04 (ADR 0058) *@
+                                    <li><button type="button" class="dropdown-item" data-folder-action="approvals" data-required="@folder.RequiredApprovals"><i class="bi bi-patch-check me-2" aria-hidden="true"></i>@L["Approvals"]</button></li>
+                                    <li>
+                                        <button type="button" class="dropdown-item" data-folder-action="restrict" data-restricted="@(folder.IsRestricted ? "false" : "true")"
+                                                data-question="@(folder.IsRestricted
+                                                    ? L["Stop restricting “{0}”? People who can see the folders above it will see what is in it again.", folder.Name]
+                                                    : L["Restrict “{0}”? Only people given access to it or to something in it, and admins, will see what is in it. Access given on folders above it stops here.", folder.Name])">
+                                            <i class="bi @(folder.IsRestricted ? "bi-unlock" : "bi-lock") me-2" aria-hidden="true"></i>@(folder.IsRestricted ? L["Stop restricting"] : L["Restrict"])
+                                        </button>
+                                    </li>
+                                    <li><hr class="dropdown-divider" /></li>
+                                    <li>
+                                        <button type="button" class="dropdown-item text-danger" data-folder-action="delete"
+                                                data-question="@L["Move the folder “{0}” and everything in it to the trash? It can be restored from the trash.", folder.Name]">
+                                            <i class="bi bi-trash me-2" aria-hidden="true"></i>@L["Move to trash"]
+                                        </button>
+                                    </li>
+                                }
+                            </ul>
+                        </div>
+                    }
+                    @if (Model.CanCreate)
+                    {
+                        @* PAG-01 and PAG-05 (ADR 0059): a page, from a template. *@
+                        <button type="button" class="btn btn-outline-primary d-print-none" data-bs-toggle="modal" data-bs-target="#new-page-dialog" id="new-page"><i class="bi bi-journal-plus me-1" aria-hidden="true"></i>@L["New page"]</button>
+                        <form method="post" asp-page-handler="NewGuide" asp-route-folder="@(folder?.CanCreateIn == true ? folder.Id : null)" class="d-print-none">
+                            <button type="submit" class="btn btn-primary"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>@L["New manual guide"]</button>
+                        </form>
+                    }
+                </div>
+
+                @* LIB-02, LIB-05, LIB-06: search, filters and order in a GET form; library.js refreshes the results as they change. *@
+                <form method="get" asp-page="/Index" role="search" id="library-search" class="mb-3 d-print-none">
+                    @if (folder is not null)
+                    {
+                        <input type="hidden" name="folder" value="@folder.Id" />
+                    }
+                    @if (Model.IsFavourites)
+                    {
+                        <input type="hidden" name="view" value="@IndexModel.FavouritesView" />
+                    }
+                    <div class="row g-2">
+                        <div class="col-12 col-md">
+                            <label for="library-q" class="visually-hidden">@L["Search guides"]</label>
+                            <div class="input-group">
+                                <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
+                                <input type="search" class="form-control" id="library-q" name="q" value="@Model.Library.Search"
+                                       maxlength="@Nabu.Core.Guides.SearchTerms.MaxInputLength" autocomplete="off"
+                                       placeholder="@(folder is not null ? L["Search this folder and the folders in it"] : L["Search titles, descriptions and steps"])" />
+                            </div>
+                        </div>
+                        <div class="col-auto">
+                            <label for="library-sort" class="visually-hidden">@L["Order"]</label>
+                            <select class="form-select" id="library-sort" name="sort">
+                                <option value="newest" selected="@(Model.Order == LibrarySort.Newest)">@L["Last updated, newest first"]</option>
+                                <option value="oldest" selected="@(Model.Order == LibrarySort.Oldest)">@L["Last updated, oldest first"]</option>
+                                <option value="name" selected="@(Model.Order == LibrarySort.Name)">@L["Name, A to Z"]</option>
+                                <option value="namedescending" selected="@(Model.Order == LibrarySort.NameDescending)">@L["Name, Z to A"]</option>
+                                <option value="created" selected="@(Model.Order == LibrarySort.Created)">@L["Created, newest first"]</option>
+                                <option value="createdoldest" selected="@(Model.Order == LibrarySort.CreatedOldest)">@L["Created, oldest first"]</option>
+                                <option value="mostviewed" selected="@(Model.Order == LibrarySort.MostViewed)">@L["Most viewed"]</option>
+                            </select>
+                        </div>
+                        <div class="col-auto">
+                            <button type="button" class="btn btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#library-filters" id="toggle-filters"
+                                    aria-expanded="@(Model.HasFilters ? "true" : "false")" aria-controls="library-filters">
+                                <i class="bi bi-funnel me-1" aria-hidden="true"></i>@L["Filters"]
+                            </button>
+                        </div>
+                        <div class="col-auto">
+                            <button type="submit" class="btn btn-outline-secondary" data-search-button>@L["Search"]</button>
+                        </div>
+                    </div>
+                    <div class="collapse @(Model.HasFilters ? "show" : null)" id="library-filters">
+                        <div class="row g-2 mt-1">
+                            <div class="col-sm-6 col-xl">
+                                <label for="filter-owner" class="form-label small mb-0">@L["Owner"]</label>
+                                <select class="form-select form-select-sm" id="filter-owner" name="owner">
+                                    <option value="">@L["Anyone"]</option>
+                                    @foreach (var (id, name) in options.Owners)
+                                    {
+                                        <option value="@id" selected="@(Model.OwnerId == id)">@name</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-sm-6 col-xl">
+                                <label for="filter-tag" class="form-label small mb-0">@L["Tag"]</label>
+                                <select class="form-select form-select-sm" id="filter-tag" name="tag">
+                                    <option value="">@L["Any tag"]</option>
+                                    @foreach (var tag in options.Tags)
+                                    {
+                                        <option value="@tag.Id" selected="@(Model.TagId == tag.Id)">@tag.Name</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-sm-6 col-xl">
+                                <label for="filter-domain" class="form-label small mb-0">@L["App or site"]</label>
+                                <select class="form-select form-select-sm" id="filter-domain" name="domain">
+                                    <option value="">@L["Any app or site"]</option>
+                                    @foreach (var domain in options.Domains)
+                                    {
+                                        <option value="@domain" selected="@(string.Equals(Model.Domain, domain, StringComparison.Ordinal))">@domain</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-sm-6 col-xl">
+                                <label for="filter-status" class="form-label small mb-0">@L["Status"]</label>
+                                <select class="form-select form-select-sm" id="filter-status" name="status">
+                                    <option value="" selected="@(Model.StatusValue == StatusFilter.Active)">@L["All but archived"]</option>
+                                    <option value="draft" selected="@(Model.StatusValue == StatusFilter.Draft)">@L.Status(Nabu.Core.Guides.GuideStatus.Draft)</option>
+                                    <option value="inreview" selected="@(Model.StatusValue == StatusFilter.InReview)">@L.Status(Nabu.Core.Guides.GuideStatus.InReview)</option>
+                                    <option value="published" selected="@(Model.StatusValue == StatusFilter.Published)">@L.Status(Nabu.Core.Guides.GuideStatus.Published)</option>
+                                    <option value="archived" selected="@(Model.StatusValue == StatusFilter.Archived)">@L.Status(Nabu.Core.Guides.GuideStatus.Archived)</option>
+                                    <option value="all" selected="@(Model.StatusValue == StatusFilter.All)">@L["All, archived too"]</option>
+                                </select>
+                            </div>
+                            <div class="col-sm-6 col-xl">
+                                <fieldset class="row g-1">
+                                    <legend class="form-label small mb-0">@L["Updated between"]</legend>
+                                    <div class="col">
+                                        <label for="filter-from" class="visually-hidden">@L["From"]</label>
+                                        <input type="date" class="form-control form-control-sm" id="filter-from" name="from" value="@Model.From?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)" />
+                                    </div>
+                                    <div class="col">
+                                        <label for="filter-to" class="visually-hidden">@L["To"]</label>
+                                        <input type="date" class="form-control form-control-sm" id="filter-to" name="to" value="@Model.To?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)" />
+                                    </div>
+                                </fieldset>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+                <partial name="/Pages/Guides/_BulkActions.cshtml" model="Model" />
+                <div id="library-results">
+                    <partial name="/Pages/Guides/_LibraryResults.cshtml" model="Model" />
+                </div>
+            </div>
+        </div>
+        <partial name="/Pages/Guides/_FolderDialogs.cshtml" model="Model" />
+        @if (Model.CanCreate)
+        {
+            <div class="modal fade" id="new-page-dialog" tabindex="-1" aria-labelledby="new-page-title" aria-hidden="true">
+                <div class="modal-dialog modal-lg modal-dialog-scrollable">
+                    <form class="modal-content" method="post" asp-page-handler="NewPage" asp-route-folder="@(folder?.CanCreateIn == true ? folder.Id : null)">
+                        <div class="modal-header">
+                            <h2 class="modal-title fs-5" id="new-page-title">@L["New page"]</h2>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Close"]"></button>
+                        </div>
+                        <div class="modal-body">
+                            <p class="text-body-secondary">@L["A page puts guides, text, headings, videos, images and files together, with a table of contents for its readers."]</p>
+                            <div class="mb-3">
+                                <label class="form-label" for="new-page-name">@L["Title"]</label>
+                                <input class="form-control" id="new-page-name" name="title" maxlength="@Nabu.Core.Pages.Page.TitleMaxLength" autocomplete="off" aria-describedby="new-page-name-help" />
+                                <div class="form-text" id="new-page-name-help">@L["Leave it empty to use the template's name."]</div>
+                            </div>
+                            <fieldset>
+                                <legend class="form-label fs-6">@L["Start from"]</legend>
+                                <div class="row row-cols-1 row-cols-md-2 g-2" id="page-templates">
+                                    @foreach (var template in Model.Templates)
+                                    {
+                                        <div class="col">
+                                            <label class="card card-body h-100 flex-row align-items-start gap-2 page-template" for="template-@template.Key">
+                                                <input class="form-check-input flex-shrink-0 mt-1" type="radio" name="template" id="template-@template.Key" value="@template.Key" checked="@(template.Key == Nabu.Infrastructure.Pages.PageTemplates.Blank)" />
+                                                <span><span class="fw-semibold d-block">@template.Name</span><span class="small text-body-secondary">@template.Description</span></span>
+                                            </label>
+                                        </div>
+                                    }
+                                </div>
+                            </fieldset>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@L["Cancel"]</button>
+                            <button type="submit" class="btn btn-primary" id="create-page">@L["Create page"]</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        }
+    }
+</div>
+@functions {
+    /// <summary>LIB-03: the folders below <paramref name="parentId"/> as nested list items, which jsTree turns into a tree.</summary>
+    private void RenderFolders(Guid? parentId)
+    {
+        foreach (var child in Model.Folders.Where(f => f.ParentId == parentId))
+        {
+            var selected = Model.CurrentFolder?.Id == child.Id;
+            var opened = Model.Breadcrumb.Any(b => b.Id == child.Id) || selected;
+            var icon = child.Kind == FolderKind.Personal ? "bi bi-person-workspace" : child.IsRestricted ? "bi bi-folder-x" : "bi bi-folder";
+            var state = $$"""{"icon":"{{icon}}","opened":{{(opened ? "true" : "false")}},"selected":{{(selected ? "true" : "false")}}}""";
+            <li id="folder-@child.Id" data-jstree="@state" data-folder-id="@child.Id"
+                data-can-create="@(child.CanCreateIn ? "true" : "false")" data-can-manage="@(child.CanManage && child.Kind != FolderKind.Personal ? "true" : "false")">
+                <a href="@Model.FolderUrl(child.Id)" aria-current="@(selected ? "page" : null)">@Model.FolderName(child)@if (child.IsRestricted && child.Kind != FolderKind.Personal)
+                    {<span class="visually-hidden"> @L["(restricted)"]</span>}</a>
+                @if (Model.Folders.Any(f => f.ParentId == child.Id))
+                {
+                    <ul>
+                        @{ RenderFolders(child.Id); }
+                    </ul>
+                }
+            </li>
+        }
+    }
+}
+@section Styles {
+    <link rel="stylesheet" href="~/lib/jstree/dist/themes/default/style.min.css" asp-append-version="true" />
+}
+@section Scripts {
+    <script src="~/lib/jstree/dist/jstree.min.js" asp-append-version="true"></script>
+    <script src="~/lib/signalr/dist/browser/signalr.min.js" asp-append-version="true"></script>
+    <script src="~/js/pages/library.js" asp-append-version="true"></script>
+    <script src="~/js/pages/folder-tree.js" asp-append-version="true"></script>
+    @if (Model.CurrentFolder is { Kind: Nabu.Core.Permissions.FolderKind.Shared, CanManage: true })
+    {
+        <script src="~/js/access-editor.js" asp-append-version="true"></script>
+        <script src="~/js/pages/folder-share.js" asp-append-version="true"></script>
+    }
+    <script src="~/js/pages/bulk-actions.js" asp-append-version="true"></script>
+}

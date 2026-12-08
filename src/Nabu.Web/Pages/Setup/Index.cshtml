@@ -1,0 +1,115 @@
+@page
+@model Nabu.Web.Pages.Setup.IndexModel
+@{
+    ViewData["Title"] = L["Set up Nabu"].Value;
+}
+<div class="container py-5">
+    <div class="auth-card mx-auto">
+        <h1 class="h3 mb-3">@L["Set up Nabu"]</h1>
+        <p class="text-body-secondary">@L["Create the first account. You become the owner of a new workspace and can then invite your colleagues."]</p>
+        @if (Model.Microsoft is { } microsoft)
+        {
+            <form method="post" asp-page-handler="Microsoft" id="microsoft-setup-form">
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+                <p>
+                    @(microsoft.Email is null
+                        ? L.Html("You're creating the first account with your Microsoft account <strong>{0}</strong>.", microsoft.DisplayName)
+                        : L.Html("You're creating the first account with your Microsoft account <strong>{0}</strong> ({1}).", microsoft.DisplayName ?? microsoft.Email, microsoft.Email))
+                </p>
+                @if (Nabu.Infrastructure.Configuration.EntraTenants.IsOrganisation(microsoft.TenantId))
+                {
+                    <p class="text-body-secondary">@L["The workspace is linked to your Microsoft organisation, so colleagues can join it without an invitation if this server allows that. You can change this in the workspace settings."]</p>
+                }
+                <div class="mb-3">
+                    <label asp-for="MicrosoftInput.SetupCode" class="form-label"></label>
+                    <input asp-for="MicrosoftInput.SetupCode" class="form-control font-monospace" autocomplete="off" placeholder="@L["XXXX-XXXX-XXXX"]" aria-describedby="microsoft-setup-code-help" />
+                    <div class="form-text" id="microsoft-setup-code-help">@L.Html("The server printed a one-time setup code in its log when it started. With Docker, run <code>docker compose logs web</code>.")</div>
+                    <span asp-validation-for="MicrosoftInput.SetupCode" class="text-danger small"></span>
+                </div>
+                <div class="mb-4">
+                    <label asp-for="MicrosoftInput.WorkspaceName" class="form-label"></label>
+                    <input asp-for="MicrosoftInput.WorkspaceName" class="form-control" autocomplete="organization" />
+                    <span asp-validation-for="MicrosoftInput.WorkspaceName" class="text-danger small"></span>
+                </div>
+                <button type="submit" class="btn btn-primary w-100">@L["Create workspace"]</button>
+            </form>
+        }
+        else if (Model.External is { } external)
+        {
+            @* SEC-04: the first account from another OpenID Connect provider. *@
+            <form method="post" asp-page-handler="Provider" id="provider-setup-form">
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+                <p>
+                    @(external.Email is null
+                        ? L.Html("You're creating the first account with your {0} account <strong>{1}</strong>.", external.ProviderName, external.DisplayName ?? external.ProviderKey)
+                        : L.Html("You're creating the first account with your {0} account <strong>{1}</strong> ({2}).", external.ProviderName, external.DisplayName ?? external.Email, external.Email))
+                </p>
+                <div class="mb-3">
+                    <label asp-for="MicrosoftInput.SetupCode" class="form-label"></label>
+                    <input asp-for="MicrosoftInput.SetupCode" class="form-control font-monospace" autocomplete="off" placeholder="@L["XXXX-XXXX-XXXX"]" aria-describedby="provider-setup-code-help" />
+                    <div class="form-text" id="provider-setup-code-help">@L.Html("The server printed a one-time setup code in its log when it started. With Docker, run <code>docker compose logs web</code>.")</div>
+                    <span asp-validation-for="MicrosoftInput.SetupCode" class="text-danger small"></span>
+                </div>
+                <div class="mb-4">
+                    <label asp-for="MicrosoftInput.WorkspaceName" class="form-label"></label>
+                    <input asp-for="MicrosoftInput.WorkspaceName" class="form-control" autocomplete="organization" />
+                    <span asp-validation-for="MicrosoftInput.WorkspaceName" class="text-danger small"></span>
+                </div>
+                <button type="submit" class="btn btn-primary w-100">@L["Create workspace"]</button>
+            </form>
+        }
+        else if (!Model.LocalAccountsEnabled)
+        {
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+            <p>@L["Email and password accounts are turned off. Sign in with one of these to create the first account."]</p>
+            <partial name="_ExternalSignInButtons" model="@("/Setup")" />
+        }
+        else
+        {
+            <form method="post">
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+                <div class="mb-3">
+                    <label asp-for="Input.SetupCode" class="form-label"></label>
+                    <input asp-for="Input.SetupCode" class="form-control font-monospace" autocomplete="off" placeholder="@L["XXXX-XXXX-XXXX"]" aria-describedby="setup-code-help" />
+                    <div class="form-text" id="setup-code-help">@L.Html("The server printed a one-time setup code in its log when it started. With Docker, run <code>docker compose logs web</code>.")</div>
+                    <span asp-validation-for="Input.SetupCode" class="text-danger small"></span>
+                </div>
+                <div class="mb-3">
+                    <label asp-for="Input.WorkspaceName" class="form-label"></label>
+                    <input asp-for="Input.WorkspaceName" class="form-control" autocomplete="organization" />
+                    <span asp-validation-for="Input.WorkspaceName" class="text-danger small"></span>
+                </div>
+                <div class="mb-3">
+                    <label asp-for="Input.DisplayName" class="form-label"></label>
+                    <input asp-for="Input.DisplayName" class="form-control" autocomplete="name" />
+                    <span asp-validation-for="Input.DisplayName" class="text-danger small"></span>
+                </div>
+                <div class="mb-3">
+                    <label asp-for="Input.Email" class="form-label"></label>
+                    <input asp-for="Input.Email" class="form-control" autocomplete="username" />
+                    <span asp-validation-for="Input.Email" class="text-danger small"></span>
+                </div>
+                <div class="mb-3">
+                    <label asp-for="Input.Password" class="form-label"></label>
+                    <input asp-for="Input.Password" class="form-control" autocomplete="new-password" data-password-input aria-describedby="password-rules-help" />
+                    <div class="invalid-feedback">@L["Your password doesn't meet the rules below."]</div>
+                    <span asp-validation-for="Input.Password" class="text-danger small"></span>
+                    <partial name="_PasswordRules" model="Model.PasswordRules" />
+                </div>
+                <div class="mb-4">
+                    <label asp-for="Input.ConfirmPassword" class="form-label"></label>
+                    <input asp-for="Input.ConfirmPassword" class="form-control" autocomplete="new-password" data-password-confirm />
+                    <div class="invalid-feedback">@L["The passwords don't match."]</div>
+                    <span asp-validation-for="Input.ConfirmPassword" class="text-danger small"></span>
+                </div>
+                <button type="submit" class="btn btn-primary w-100">@L["Create account and workspace"]</button>
+            </form>
+            <div class="mt-4">
+                <partial name="_ExternalSignInButtons" model="@("/Setup")" />
+            </div>
+        }
+    </div>
+</div>
+@section Scripts {
+    <script src="~/js/password-rules.js" asp-append-version="true"></script>
+}

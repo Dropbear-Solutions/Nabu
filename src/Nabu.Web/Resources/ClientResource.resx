@@ -1,0 +1,1347 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="(edited)" xml:space="preserve">
+    <value>(edited)</value>
+  </data>
+  <data name="1 area to review" xml:space="preserve">
+    <value>1 area to review</value>
+  </data>
+  <data name="1 guide selected" xml:space="preserve">
+    <value>1 guide selected</value>
+  </data>
+  <data name="1 match would be masked." xml:space="preserve">
+    <value>1 match would be masked.</value>
+  </data>
+  <data name="1 row changed." xml:space="preserve">
+    <value>1 row changed.</value>
+  </data>
+  <data name="1 step" xml:space="preserve">
+    <value>1 step</value>
+  </data>
+  <data name="1 step inserted." xml:space="preserve">
+    <value>1 step inserted.</value>
+  </data>
+  <data name="1 step kept its screenshot: blurs were drawn into the one in the version since, or its file was removed." xml:space="preserve">
+    <value>1 step kept its screenshot: blurs were drawn into the one in the version since, or its file was removed.</value>
+  </data>
+  <data name="1 to review" xml:space="preserve">
+    <value>1 to review</value>
+  </data>
+  <data name="1 unique viewer" xml:space="preserve">
+    <value>1 unique viewer</value>
+  </data>
+  <data name="1 unread notification" xml:space="preserve">
+    <value>1 unread notification</value>
+  </data>
+  <data name="1 view" xml:space="preserve">
+    <value>1 view</value>
+  </data>
+  <data name="A file can be at most {0} MB." xml:space="preserve">
+    <value>A file can be at most {0} MB.</value>
+  </data>
+  <data name="A guide can have at most {0} steps." xml:space="preserve">
+    <value>A guide can have at most {0} steps.</value>
+  </data>
+  <data name="A guide you cannot see" xml:space="preserve">
+    <value>A guide you cannot see</value>
+  </data>
+  <data name="A link's password has {0} to {1} characters." xml:space="preserve">
+    <value>A link's password has {0} to {1} characters.</value>
+  </data>
+  <data name="A page has at most {0} blocks." xml:space="preserve">
+    <value>A page has at most {0} blocks.</value>
+  </data>
+  <data name="A reviewer" xml:space="preserve">
+    <value>A reviewer</value>
+  </data>
+  <data name="A screenshot can have at most {0} annotations." xml:space="preserve">
+    <value>A screenshot can have at most {0} annotations.</value>
+  </data>
+  <data name="A screenshot can have at most {0} blurred areas." xml:space="preserve">
+    <value>A screenshot can have at most {0} blurred areas.</value>
+  </data>
+  <data name="A screenshot was added." xml:space="preserve">
+    <value>A screenshot was added.</value>
+  </data>
+  <data name="A video can be at most {0} MB." xml:space="preserve">
+    <value>A video can be at most {0} MB.</value>
+  </data>
+  <data name="API key or secret" xml:space="preserve">
+    <value>API key or secret</value>
+  </data>
+  <data name="API key · no longer a member" xml:space="preserve">
+    <value>API key · no longer a member</value>
+  </data>
+  <data name="API key · {0}" xml:space="preserve">
+    <value>API key · {0}</value>
+  </data>
+  <data name="Access for {0}" xml:space="preserve">
+    <value>Access for {0}</value>
+  </data>
+  <data name="Actions for version {0}" xml:space="preserve">
+    <value>Actions for version {0}</value>
+  </data>
+  <data name="Add a comment" xml:space="preserve">
+    <value>Add a comment</value>
+  </data>
+  <data name="Add a comment on step {0}" xml:space="preserve">
+    <value>Add a comment on step {0}</value>
+  </data>
+  <data name="Add a description (optional)" xml:space="preserve">
+    <value>Add a description (optional)</value>
+  </data>
+  <data name="Add callout" xml:space="preserve">
+    <value>Add callout</value>
+  </data>
+  <data name="Add section heading" xml:space="preserve">
+    <value>Add section heading</value>
+  </data>
+  <data name="Add step {0}" xml:space="preserve">
+    <value>Add step {0}</value>
+  </data>
+  <data name="Add to favourites" xml:space="preserve">
+    <value>Add to favourites</value>
+  </data>
+  <data name="Added" xml:space="preserve">
+    <value>Added</value>
+  </data>
+  <data name="Admin" xml:space="preserve">
+    <value>Admin</value>
+  </data>
+  <data name="All changes saved" xml:space="preserve">
+    <value>All changes saved</value>
+  </data>
+  <data name="Annotation" xml:space="preserve">
+    <value>Annotation</value>
+  </data>
+  <data name="Anyone who has the link can open it. With a password, they must also give it." xml:space="preserve">
+    <value>Anyone who has the link can open it. With a password, they must also give it.</value>
+  </data>
+  <data name="Anyone with the link can now open it." xml:space="preserve">
+    <value>Anyone with the link can now open it.</value>
+  </data>
+  <data name="Anyone with the link can read this guide without signing in. Blurred areas stay unreadable, and the original screenshots are never shared." xml:space="preserve">
+    <value>Anyone with the link can read this guide without signing in. Blurred areas stay unreadable, and the original screenshots are never shared.</value>
+  </data>
+  <data name="Approved" xml:space="preserve">
+    <value>Approved</value>
+  </data>
+  <data name="Approved." xml:space="preserve">
+    <value>Approved.</value>
+  </data>
+  <data name="Approved. Readers now see version {0}." xml:space="preserve">
+    <value>Approved. Readers now see version {0}.</value>
+  </data>
+  <data name="Arrow" xml:space="preserve">
+    <value>Arrow</value>
+  </data>
+  <data name="Asked for changes" xml:space="preserve">
+    <value>Asked for changes</value>
+  </data>
+  <data name="Automatic redaction is off, so nothing would be masked." xml:space="preserve">
+    <value>Automatic redaction is off, so nothing would be masked.</value>
+  </data>
+  <data name="Before restoring version {0}" xml:space="preserve">
+    <value>Before restoring version {0}</value>
+  </data>
+  <data name="Black" xml:space="preserve">
+    <value>Black</value>
+  </data>
+  <data name="Black, high contrast" xml:space="preserve">
+    <value>Black, high contrast</value>
+  </data>
+  <data name="Block deleted." xml:space="preserve">
+    <value>Block deleted.</value>
+  </data>
+  <data name="Blue" xml:space="preserve">
+    <value>Blue</value>
+  </data>
+  <data name="Blur" xml:space="preserve">
+    <value>Blur</value>
+  </data>
+  <data name="Blurred area" xml:space="preserve">
+    <value>Blurred area</value>
+  </data>
+  <data name="Blurred areas can be changed until the guide is published or you finish the review. Then they become part of the screenshots for good." xml:space="preserve">
+    <value>Blurred areas can be changed until the guide is published or you finish the review. Then they become part of the screenshots for good.</value>
+  </data>
+  <data name="Blurred areas can be changed until {0}, until the guide is published, or until you finish the review. Then they become part of the screenshots for good." xml:space="preserve">
+    <value>Blurred areas can be changed until {0}, until the guide is published, or until you finish the review. Then they become part of the screenshots for good.</value>
+  </data>
+  <data name="Bold" xml:space="preserve">
+    <value>Bold</value>
+  </data>
+  <data name="Brand colour" xml:space="preserve">
+    <value>Brand colour</value>
+  </data>
+  <data name="Bulleted list" xml:space="preserve">
+    <value>Bulleted list</value>
+  </data>
+  <data name="Callout" xml:space="preserve">
+    <value>Callout</value>
+  </data>
+  <data name="Callout deleted." xml:space="preserve">
+    <value>Callout deleted.</value>
+  </data>
+  <data name="Callout duplicated." xml:space="preserve">
+    <value>Callout duplicated.</value>
+  </data>
+  <data name="Callout text" xml:space="preserve">
+    <value>Callout text</value>
+  </data>
+  <data name="Callout: {0}" xml:space="preserve">
+    <value>Callout: {0}</value>
+  </data>
+  <data name="Can comment" xml:space="preserve">
+    <value>Can comment</value>
+  </data>
+  <data name="Can edit" xml:space="preserve">
+    <value>Can edit</value>
+  </data>
+  <data name="Can manage" xml:space="preserve">
+    <value>Can manage</value>
+  </data>
+  <data name="Can view" xml:space="preserve">
+    <value>Can view</value>
+  </data>
+  <data name="Can't see this guide: won't be notified" xml:space="preserve">
+    <value>Can't see this guide: won't be notified</value>
+  </data>
+  <data name="Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Card number" xml:space="preserve">
+    <value>Card number</value>
+  </data>
+  <data name="Change password" xml:space="preserve">
+    <value>Change password</value>
+  </data>
+  <data name="Change the callout style" xml:space="preserve">
+    <value>Change the callout style</value>
+  </data>
+  <data name="Changed" xml:space="preserve">
+    <value>Changed</value>
+  </data>
+  <data name="Choose a PNG, JPEG or WebP image." xml:space="preserve">
+    <value>Choose a PNG, JPEG or WebP image.</value>
+  </data>
+  <data name="Choose at least 1 reviewer. They see the guide as it is now, with what is blurred drawn in." xml:space="preserve">
+    <value>Choose at least 1 reviewer. They see the guide as it is now, with what is blurred drawn in.</value>
+  </data>
+  <data name="Choose at least {0} reviewers. They see the guide as it is now, with what is blurred drawn in." xml:space="preserve">
+    <value>Choose at least {0} reviewers. They see the guide as it is now, with what is blurred drawn in.</value>
+  </data>
+  <data name="Clear formatting" xml:space="preserve">
+    <value>Clear formatting</value>
+  </data>
+  <data name="Click in the text where the step should be split, then choose Split at the cursor." xml:space="preserve">
+    <value>Click in the text where the step should be split, then choose Split at the cursor.</value>
+  </data>
+  <data name="Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="Code" xml:space="preserve">
+    <value>Code</value>
+  </data>
+  <data name="Code block" xml:space="preserve">
+    <value>Code block</value>
+  </data>
+  <data name="Code copied." xml:space="preserve">
+    <value>Code copied.</value>
+  </data>
+  <data name="Comment added." xml:space="preserve">
+    <value>Comment added.</value>
+  </data>
+  <data name="Comment deleted." xml:space="preserve">
+    <value>Comment deleted.</value>
+  </data>
+  <data name="Comment saved." xml:space="preserve">
+    <value>Comment saved.</value>
+  </data>
+  <data name="Comments (1 open)" xml:space="preserve">
+    <value>Comments (1 open)</value>
+  </data>
+  <data name="Comments ({0} open)" xml:space="preserve">
+    <value>Comments ({0} open)</value>
+  </data>
+  <data name="Comments on step {0} (1 open)" xml:space="preserve">
+    <value>Comments on step {0} (1 open)</value>
+  </data>
+  <data name="Comments on step {0} ({1} open)" xml:space="preserve">
+    <value>Comments on step {0} ({1} open)</value>
+  </data>
+  <data name="Compare version {0} with the guide now" xml:space="preserve">
+    <value>Compare version {0} with the guide now</value>
+  </data>
+  <data name="Compare with now" xml:space="preserve">
+    <value>Compare with now</value>
+  </data>
+  <data name="Compare with version {0}" xml:space="preserve">
+    <value>Compare with version {0}</value>
+  </data>
+  <data name="Compare with version {0}, which readers see" xml:space="preserve">
+    <value>Compare with version {0}, which readers see</value>
+  </data>
+  <data name="Confirm" xml:space="preserve">
+    <value>Confirm</value>
+  </data>
+  <data name="Copied. Keep it somewhere safe." xml:space="preserve">
+    <value>Copied. Keep it somewhere safe.</value>
+  </data>
+  <data name="Could not queue the test email." xml:space="preserve">
+    <value>Could not queue the test email.</value>
+  </data>
+  <data name="Could not read the status." xml:space="preserve">
+    <value>Could not read the status.</value>
+  </data>
+  <data name="Couldn’t save. Retrying…" xml:space="preserve">
+    <value>Couldn’t save. Retrying…</value>
+  </data>
+  <data name="Created by {0} on {1}" xml:space="preserve">
+    <value>Created by {0} on {1}</value>
+  </data>
+  <data name="Creating the export." xml:space="preserve">
+    <value>Creating the export.</value>
+  </data>
+  <data name="Creating the {0}." xml:space="preserve">
+    <value>Creating the {0}.</value>
+  </data>
+  <data name="Creating the {0}… {1}%" xml:space="preserve">
+    <value>Creating the {0}… {1}%</value>
+  </data>
+  <data name="Crop" xml:space="preserve">
+    <value>Crop</value>
+  </data>
+  <data name="Ctrl+Y" xml:space="preserve">
+    <value>Ctrl+Y</value>
+  </data>
+  <data name="Ctrl+Z" xml:space="preserve">
+    <value>Ctrl+Z</value>
+  </data>
+  <data name="Danger" xml:space="preserve">
+    <value>Danger</value>
+  </data>
+  <data name="Delete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="Delete callout" xml:space="preserve">
+    <value>Delete callout</value>
+  </data>
+  <data name="Delete step {0}" xml:space="preserve">
+    <value>Delete step {0}</value>
+  </data>
+  <data name="Delete this block? This cannot be undone." xml:space="preserve">
+    <value>Delete this block? This cannot be undone.</value>
+  </data>
+  <data name="Delete this comment? This can't be undone." xml:space="preserve">
+    <value>Delete this comment? This can't be undone.</value>
+  </data>
+  <data name="Describe this step" xml:space="preserve">
+    <value>Describe this step</value>
+  </data>
+  <data name="Description" xml:space="preserve">
+    <value>Description</value>
+  </data>
+  <data name="Dismiss" xml:space="preserve">
+    <value>Dismiss</value>
+  </data>
+  <data name="Download" xml:space="preserve">
+    <value>Download</value>
+  </data>
+  <data name="Duplicate callout" xml:space="preserve">
+    <value>Duplicate callout</value>
+  </data>
+  <data name="Duplicate step {0}" xml:space="preserve">
+    <value>Duplicate step {0}</value>
+  </data>
+  <data name="Edit" xml:space="preserve">
+    <value>Edit</value>
+  </data>
+  <data name="Edit callout" xml:space="preserve">
+    <value>Edit callout</value>
+  </data>
+  <data name="Edit comment" xml:space="preserve">
+    <value>Edit comment</value>
+  </data>
+  <data name="Edit step {0}" xml:space="preserve">
+    <value>Edit step {0}</value>
+  </data>
+  <data name="Edit the description" xml:space="preserve">
+    <value>Edit the description</value>
+  </data>
+  <data name="Edit the image of step {0}" xml:space="preserve">
+    <value>Edit the image of step {0}</value>
+  </data>
+  <data name="Edit the title" xml:space="preserve">
+    <value>Edit the title</value>
+  </data>
+  <data name="Edit {0}" xml:space="preserve">
+    <value>Edit {0}</value>
+  </data>
+  <data name="Editor" xml:space="preserve">
+    <value>Editor</value>
+  </data>
+  <data name="Ellipse" xml:space="preserve">
+    <value>Ellipse</value>
+  </data>
+  <data name="Email address" xml:space="preserve">
+    <value>Email address</value>
+  </data>
+  <data name="Enter a name for the version." xml:space="preserve">
+    <value>Enter a name for the version.</value>
+  </data>
+  <data name="Enter a section title." xml:space="preserve">
+    <value>Enter a section title.</value>
+  </data>
+  <data name="Enter a title." xml:space="preserve">
+    <value>Enter a title.</value>
+  </data>
+  <data name="Enter link:" xml:space="preserve">
+    <value>Enter link:</value>
+  </data>
+  <data name="Expiry saved." xml:space="preserve">
+    <value>Expiry saved.</value>
+  </data>
+  <data name="Export" xml:space="preserve">
+    <value>Export</value>
+  </data>
+  <data name="Export guides" xml:space="preserve">
+    <value>Export guides</value>
+  </data>
+  <data name="Export ready." xml:space="preserve">
+    <value>Export ready.</value>
+  </data>
+  <data name="Exporting guides…" xml:space="preserve">
+    <value>Exporting guides…</value>
+  </data>
+  <data name="Failed: unknown error" xml:space="preserve">
+    <value>Failed: unknown error</value>
+  </data>
+  <data name="Failed: {0}" xml:space="preserve">
+    <value>Failed: {0}</value>
+  </data>
+  <data name="Finish the review? Everything blurred in this guide's screenshots becomes part of them for good, and nobody can remove it afterwards." xml:space="preserve">
+    <value>Finish the review? Everything blurred in this guide's screenshots becomes part of them for good, and nobody can remove it afterwards.</value>
+  </data>
+  <data name="Finishing the review…" xml:space="preserve">
+    <value>Finishing the review…</value>
+  </data>
+  <data name="Folder created." xml:space="preserve">
+    <value>Folder created.</value>
+  </data>
+  <data name="Folder moved." xml:space="preserve">
+    <value>Folder moved.</value>
+  </data>
+  <data name="Folder renamed." xml:space="preserve">
+    <value>Folder renamed.</value>
+  </data>
+  <data name="Freehand drawing" xml:space="preserve">
+    <value>Freehand drawing</value>
+  </data>
+  <data name="From a folder above" xml:space="preserve">
+    <value>From a folder above</value>
+  </data>
+  <data name="From the folder “{0}”" xml:space="preserve">
+    <value>From the folder “{0}”</value>
+  </data>
+  <data name="Green" xml:space="preserve">
+    <value>Green</value>
+  </data>
+  <data name="Guest" xml:space="preserve">
+    <value>Guest</value>
+  </data>
+  <data name="Guides moved to the trash." xml:space="preserve">
+    <value>Guides moved to the trash.</value>
+  </data>
+  <data name="Guides moved." xml:space="preserve">
+    <value>Guides moved.</value>
+  </data>
+  <data name="Guides shared." xml:space="preserve">
+    <value>Guides shared.</value>
+  </data>
+  <data name="Heading" xml:space="preserve">
+    <value>Heading</value>
+  </data>
+  <data name="Heading: {0}" xml:space="preserve">
+    <value>Heading: {0}</value>
+  </data>
+  <data name="Highlight" xml:space="preserve">
+    <value>Highlight</value>
+  </data>
+  <data name="IBAN" xml:space="preserve">
+    <value>IBAN</value>
+  </data>
+  <data name="In step text:" xml:space="preserve">
+    <value>In step text:</value>
+  </data>
+  <data name="Insert" xml:space="preserve">
+    <value>Insert</value>
+  </data>
+  <data name="Insert 1 step" xml:space="preserve">
+    <value>Insert 1 step</value>
+  </data>
+  <data name="Insert steps from “{0}”" xml:space="preserve">
+    <value>Insert steps from “{0}”</value>
+  </data>
+  <data name="Insert {0} steps" xml:space="preserve">
+    <value>Insert {0} steps</value>
+  </data>
+  <data name="Instruction" xml:space="preserve">
+    <value>Instruction</value>
+  </data>
+  <data name="Italic" xml:space="preserve">
+    <value>Italic</value>
+  </data>
+  <data name="Keep" xml:space="preserve">
+    <value>Keep</value>
+  </data>
+  <data name="Keep area {0} blurred" xml:space="preserve">
+    <value>Keep area {0} blurred</value>
+  </data>
+  <data name="Kept" xml:space="preserve">
+    <value>Kept</value>
+  </data>
+  <data name="Kept automatically" xml:space="preserve">
+    <value>Kept automatically</value>
+  </data>
+  <data name="Line" xml:space="preserve">
+    <value>Line</value>
+  </data>
+  <data name="Link" xml:space="preserve">
+    <value>Link</value>
+  </data>
+  <data name="Link copied." xml:space="preserve">
+    <value>Link copied.</value>
+  </data>
+  <data name="Link created." xml:space="preserve">
+    <value>Link created.</value>
+  </data>
+  <data name="Link revoked. It no longer opens the guide." xml:space="preserve">
+    <value>Link revoked. It no longer opens the guide.</value>
+  </data>
+  <data name="Loading…" xml:space="preserve">
+    <value>Loading…</value>
+  </data>
+  <data name="Markdown" xml:space="preserve">
+    <value>Markdown</value>
+  </data>
+  <data name="Matches a rule of your workspace" xml:space="preserve">
+    <value>Matches a rule of your workspace</value>
+  </data>
+  <data name="Members of this workspace can read the guide after signing in, even if it is not shared with them." xml:space="preserve">
+    <value>Members of this workspace can read the guide after signing in, even if it is not shared with them.</value>
+  </data>
+  <data name="Merge steps {0} and {1}" xml:space="preserve">
+    <value>Merge steps {0} and {1}</value>
+  </data>
+  <data name="Move a step" xml:space="preserve">
+    <value>Move a step</value>
+  </data>
+  <data name="Move callout" xml:space="preserve">
+    <value>Move callout</value>
+  </data>
+  <data name="Move guides" xml:space="preserve">
+    <value>Move guides</value>
+  </data>
+  <data name="Move guides to the trash" xml:space="preserve">
+    <value>Move guides to the trash</value>
+  </data>
+  <data name="Move section heading" xml:space="preserve">
+    <value>Move section heading</value>
+  </data>
+  <data name="Move section with its steps" xml:space="preserve">
+    <value>Move section with its steps</value>
+  </data>
+  <data name="Move step {0}" xml:space="preserve">
+    <value>Move step {0}</value>
+  </data>
+  <data name="Move the selected guide to the trash? It can be restored from the trash." xml:space="preserve">
+    <value>Move the selected guide to the trash? It can be restored from the trash.</value>
+  </data>
+  <data name="Move the {0} selected guides to the trash? They can be restored from the trash." xml:space="preserve">
+    <value>Move the {0} selected guides to the trash? They can be restored from the trash.</value>
+  </data>
+  <data name="Move to trash" xml:space="preserve">
+    <value>Move to trash</value>
+  </data>
+  <data name="Moved" xml:space="preserve">
+    <value>Moved</value>
+  </data>
+  <data name="Moved to place {0} of {1}." xml:space="preserve">
+    <value>Moved to place {0} of {1}.</value>
+  </data>
+  <data name="Moved to {0}." xml:space="preserve">
+    <value>Moved to {0}.</value>
+  </data>
+  <data name="Moving guides to the trash…" xml:space="preserve">
+    <value>Moving guides to the trash…</value>
+  </data>
+  <data name="Moving guides…" xml:space="preserve">
+    <value>Moving guides…</value>
+  </data>
+  <data name="Nabu blurred 1 area that looks like personal data. Check it in the image editor of its step: keep it, or remove it if it is not." xml:space="preserve">
+    <value>Nabu blurred 1 area that looks like personal data. Check it in the image editor of its step: keep it, or remove it if it is not.</value>
+  </data>
+  <data name="Nabu blurred {0} areas that look like personal data. Check them in the image editors of their steps: keep them, or remove those that are not." xml:space="preserve">
+    <value>Nabu blurred {0} areas that look like personal data. Check them in the image editors of their steps: keep them, or remove those that are not.</value>
+  </data>
+  <data name="Nabu guide file" xml:space="preserve">
+    <value>Nabu guide file</value>
+  </data>
+  <data name="Name this version" xml:space="preserve">
+    <value>Name this version</value>
+  </data>
+  <data name="Name version {0}" xml:space="preserve">
+    <value>Name version {0}</value>
+  </data>
+  <data name="National ID number" xml:space="preserve">
+    <value>National ID number</value>
+  </data>
+  <data name="New section" xml:space="preserve">
+    <value>New section</value>
+  </data>
+  <data name="No differences." xml:space="preserve">
+    <value>No differences.</value>
+  </data>
+  <data name="No file yet: readers see nothing here until you choose one." xml:space="preserve">
+    <value>No file yet: readers see nothing here until you choose one.</value>
+  </data>
+  <data name="No guide matches." xml:space="preserve">
+    <value>No guide matches.</value>
+  </data>
+  <data name="No image yet: readers see nothing here until you choose one." xml:space="preserve">
+    <value>No image yet: readers see nothing here until you choose one.</value>
+  </data>
+  <data name="No longer an active member" xml:space="preserve">
+    <value>No longer an active member</value>
+  </data>
+  <data name="No one else in this workspace matches." xml:space="preserve">
+    <value>No one else in this workspace matches.</value>
+  </data>
+  <data name="No one has been given access here yet." xml:space="preserve">
+    <value>No one has been given access here yet.</value>
+  </data>
+  <data name="No other guide matches." xml:space="preserve">
+    <value>No other guide matches.</value>
+  </data>
+  <data name="No site may show this workspace's guides yet: an admin lists them in the workspace settings." xml:space="preserve">
+    <value>No site may show this workspace's guides yet: an admin lists them in the workspace settings.</value>
+  </data>
+  <data name="No unread notifications" xml:space="preserve">
+    <value>No unread notifications</value>
+  </data>
+  <data name="No video yet: readers see nothing here until you add one." xml:space="preserve">
+    <value>No video yet: readers see nothing here until you add one.</value>
+  </data>
+  <data name="Nobody else who can edit this guide matches." xml:space="preserve">
+    <value>Nobody else who can edit this guide matches.</value>
+  </data>
+  <data name="Nobody found who can own this guide." xml:space="preserve">
+    <value>Nobody found who can own this guide.</value>
+  </data>
+  <data name="Nobody found." xml:space="preserve">
+    <value>Nobody found.</value>
+  </data>
+  <data name="Not decided yet" xml:space="preserve">
+    <value>Not decided yet</value>
+  </data>
+  <data name="Not saved" xml:space="preserve">
+    <value>Not saved</value>
+  </data>
+  <data name="Not saved: {0}" xml:space="preserve">
+    <value>Not saved: {0}</value>
+  </data>
+  <data name="Note" xml:space="preserve">
+    <value>Note</value>
+  </data>
+  <data name="Nothing in this text would be masked." xml:space="preserve">
+    <value>Nothing in this text would be masked.</value>
+  </data>
+  <data name="Now" xml:space="preserve">
+    <value>Now</value>
+  </data>
+  <data name="Numbered badge {0}" xml:space="preserve">
+    <value>Numbered badge {0}</value>
+  </data>
+  <data name="Numbered list" xml:space="preserve">
+    <value>Numbered list</value>
+  </data>
+  <data name="On a step" xml:space="preserve">
+    <value>On a step</value>
+  </data>
+  <data name="On step {0}" xml:space="preserve">
+    <value>On step {0}</value>
+  </data>
+  <data name="Only a step followed by another step can be merged with it." xml:space="preserve">
+    <value>Only a step followed by another step can be merged with it.</value>
+  </data>
+  <data name="Only the sites your workspace lists can show it." xml:space="preserve">
+    <value>Only the sites your workspace lists can show it.</value>
+  </data>
+  <data name="Only workspace members can now open the link." xml:space="preserve">
+    <value>Only workspace members can now open the link.</value>
+  </data>
+  <data name="Orange" xml:space="preserve">
+    <value>Orange</value>
+  </data>
+  <data name="Owner" xml:space="preserve">
+    <value>Owner</value>
+  </data>
+  <data name="PDF" xml:space="preserve">
+    <value>PDF</value>
+  </data>
+  <data name="Password changed. Visitors must give the new one." xml:space="preserve">
+    <value>Password changed. Visitors must give the new one.</value>
+  </data>
+  <data name="Password removed." xml:space="preserve">
+    <value>Password removed.</value>
+  </data>
+  <data name="Password set. Visitors must give it to open the link." xml:space="preserve">
+    <value>Password set. Visitors must give it to open the link.</value>
+  </data>
+  <data name="Paste or drop an image here, or" xml:space="preserve">
+    <value>Paste or drop an image here, or</value>
+  </data>
+  <data name="Paste the address of a YouTube or Vimeo video, or upload an MP4 file." xml:space="preserve">
+    <value>Paste the address of a YouTube or Vimeo video, or upload an MP4 file.</value>
+  </data>
+  <data name="People to mention" xml:space="preserve">
+    <value>People to mention</value>
+  </data>
+  <data name="Phone number" xml:space="preserve">
+    <value>Phone number</value>
+  </data>
+  <data name="Preparing the {0}…" xml:space="preserve">
+    <value>Preparing the {0}…</value>
+  </data>
+  <data name="Published" xml:space="preserve">
+    <value>Published</value>
+  </data>
+  <data name="Purple" xml:space="preserve">
+    <value>Purple</value>
+  </data>
+  <data name="Queued for {0}…" xml:space="preserve">
+    <value>Queued for {0}…</value>
+  </data>
+  <data name="Queued…" xml:space="preserve">
+    <value>Queued…</value>
+  </data>
+  <data name="Queuing…" xml:space="preserve">
+    <value>Queuing…</value>
+  </data>
+  <data name="Quote" xml:space="preserve">
+    <value>Quote</value>
+  </data>
+  <data name="Readers cannot see this guide yet: no version of it has been approved." xml:space="preserve">
+    <value>Readers cannot see this guide yet: no version of it has been approved.</value>
+  </data>
+  <data name="Readers see version {0}, published {1}." xml:space="preserve">
+    <value>Readers see version {0}, published {1}.</value>
+  </data>
+  <data name="Rectangle" xml:space="preserve">
+    <value>Rectangle</value>
+  </data>
+  <data name="Red" xml:space="preserve">
+    <value>Red</value>
+  </data>
+  <data name="Redo" xml:space="preserve">
+    <value>Redo</value>
+  </data>
+  <data name="Redo: {0}" xml:space="preserve">
+    <value>Redo: {0}</value>
+  </data>
+  <data name="Redone: {0}" xml:space="preserve">
+    <value>Redone: {0}</value>
+  </data>
+  <data name="Remove" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="Remove access for {0}" xml:space="preserve">
+    <value>Remove access for {0}</value>
+  </data>
+  <data name="Remove area {0}: it is not personal data" xml:space="preserve">
+    <value>Remove area {0}: it is not personal data</value>
+  </data>
+  <data name="Remove from favourites" xml:space="preserve">
+    <value>Remove from favourites</value>
+  </data>
+  <data name="Remove section heading" xml:space="preserve">
+    <value>Remove section heading</value>
+  </data>
+  <data name="Remove the screenshot of step {0}? Undo cannot bring it back." xml:space="preserve">
+    <value>Remove the screenshot of step {0}? Undo cannot bring it back.</value>
+  </data>
+  <data name="Remove the tag {0}" xml:space="preserve">
+    <value>Remove the tag {0}</value>
+  </data>
+  <data name="Removed" xml:space="preserve">
+    <value>Removed</value>
+  </data>
+  <data name="Rename" xml:space="preserve">
+    <value>Rename</value>
+  </data>
+  <data name="Rename section heading" xml:space="preserve">
+    <value>Rename section heading</value>
+  </data>
+  <data name="Reopen" xml:space="preserve">
+    <value>Reopen</value>
+  </data>
+  <data name="Reply" xml:space="preserve">
+    <value>Reply</value>
+  </data>
+  <data name="Resolve" xml:space="preserve">
+    <value>Resolve</value>
+  </data>
+  <data name="Resolved" xml:space="preserve">
+    <value>Resolved</value>
+  </data>
+  <data name="Resolved by {0}" xml:space="preserve">
+    <value>Resolved by {0}</value>
+  </data>
+  <data name="Restore this version" xml:space="preserve">
+    <value>Restore this version</value>
+  </data>
+  <data name="Restore version {0}" xml:space="preserve">
+    <value>Restore version {0}</value>
+  </data>
+  <data name="Restore version {0}?" xml:space="preserve">
+    <value>Restore version {0}?</value>
+  </data>
+  <data name="Restored version {0}" xml:space="preserve">
+    <value>Restored version {0}</value>
+  </data>
+  <data name="Retrying… Last error: unknown" xml:space="preserve">
+    <value>Retrying… Last error: unknown</value>
+  </data>
+  <data name="Retrying… Last error: {0}" xml:space="preserve">
+    <value>Retrying… Last error: {0}</value>
+  </data>
+  <data name="Save" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="Saving…" xml:space="preserve">
+    <value>Saving…</value>
+  </data>
+  <data name="Screenshot of this step" xml:space="preserve">
+    <value>Screenshot of this step</value>
+  </data>
+  <data name="Screenshot of this step: {0}" xml:space="preserve">
+    <value>Screenshot of this step: {0}</value>
+  </data>
+  <data name="Screenshot. Tab selects each box and annotation in turn; the arrow keys move the selected one, Alt and the arrow keys resize it, and Delete removes it." xml:space="preserve">
+    <value>Screenshot. Tab selects each box and annotation in turn; the arrow keys move the selected one, Alt and the arrow keys resize it, and Delete removes it.</value>
+  </data>
+  <data name="Section heading removed. Its steps stay." xml:space="preserve">
+    <value>Section heading removed. Its steps stay.</value>
+  </data>
+  <data name="See what changed since version {0}" xml:space="preserve">
+    <value>See what changed since version {0}</value>
+  </data>
+  <data name="Selected: {0} ({1} of {2})" xml:space="preserve">
+    <value>Selected: {0} ({1} of {2})</value>
+  </data>
+  <data name="Send again for review" xml:space="preserve">
+    <value>Send again for review</value>
+  </data>
+  <data name="Send for review" xml:space="preserve">
+    <value>Send for review</value>
+  </data>
+  <data name="Sending…" xml:space="preserve">
+    <value>Sending…</value>
+  </data>
+  <data name="Sent by {0} on {1}. {2} of {3} approvals." xml:space="preserve">
+    <value>Sent by {0} on {1}. {2} of {3} approvals.</value>
+  </data>
+  <data name="Sent. Check your inbox." xml:space="preserve">
+    <value>Sent. Check your inbox.</value>
+  </data>
+  <data name="Set password" xml:space="preserve">
+    <value>Set password</value>
+  </data>
+  <data name="Share guides" xml:space="preserve">
+    <value>Share guides</value>
+  </data>
+  <data name="Shared with {0}." xml:space="preserve">
+    <value>Shared with {0}.</value>
+  </data>
+  <data name="Sharing guides…" xml:space="preserve">
+    <value>Sharing guides…</value>
+  </data>
+  <data name="Sharing stopped." xml:space="preserve">
+    <value>Sharing stopped.</value>
+  </data>
+  <data name="Someone else added or deleted steps in this guide. Reload to see their changes." xml:space="preserve">
+    <value>Someone else added or deleted steps in this guide. Reload to see their changes.</value>
+  </data>
+  <data name="Someone else added or removed blocks while you were editing. Reload to see the page as it is now." xml:space="preserve">
+    <value>Someone else added or removed blocks while you were editing. Reload to see the page as it is now.</value>
+  </data>
+  <data name="Someone else changed these steps while you were editing. Reload to see their changes." xml:space="preserve">
+    <value>Someone else changed these steps while you were editing. Reload to see their changes.</value>
+  </data>
+  <data name="Someone else changed this guide while you were editing. Reload to see their changes, then make yours again." xml:space="preserve">
+    <value>Someone else changed this guide while you were editing. Reload to see their changes, then make yours again.</value>
+  </data>
+  <data name="Someone else changed this guide while you were editing. Reload to see their changes." xml:space="preserve">
+    <value>Someone else changed this guide while you were editing. Reload to see their changes.</value>
+  </data>
+  <data name="Someone else changed this page while you were editing. Reload to see their changes." xml:space="preserve">
+    <value>Someone else changed this page while you were editing. Reload to see their changes.</value>
+  </data>
+  <data name="Someone else changed this step while you were editing. Reload to see their changes." xml:space="preserve">
+    <value>Someone else changed this step while you were editing. Reload to see their changes.</value>
+  </data>
+  <data name="Someone else removed a block of this page while you were editing. Reload to see the page as it is now." xml:space="preserve">
+    <value>Someone else removed a block of this page while you were editing. Reload to see the page as it is now.</value>
+  </data>
+  <data name="Someone else renamed this page while you were editing. Reload to see their changes." xml:space="preserve">
+    <value>Someone else renamed this page while you were editing. Reload to see their changes.</value>
+  </data>
+  <data name="Something went wrong." xml:space="preserve">
+    <value>Something went wrong.</value>
+  </data>
+  <data name="Something went wrong. Try again." xml:space="preserve">
+    <value>Something went wrong. Try again.</value>
+  </data>
+  <data name="Split step {0}" xml:space="preserve">
+    <value>Split step {0}</value>
+  </data>
+  <data name="Spotlight" xml:space="preserve">
+    <value>Spotlight</value>
+  </data>
+  <data name="Start" xml:space="preserve">
+    <value>Start</value>
+  </data>
+  <data name="Step" xml:space="preserve">
+    <value>Step</value>
+  </data>
+  <data name="Step duplicated." xml:space="preserve">
+    <value>Step duplicated.</value>
+  </data>
+  <data name="Step {0}" xml:space="preserve">
+    <value>Step {0}</value>
+  </data>
+  <data name="Step {0} deleted." xml:space="preserve">
+    <value>Step {0} deleted.</value>
+  </data>
+  <data name="Step {0}: {1}" xml:space="preserve">
+    <value>Step {0}: {1}</value>
+  </data>
+  <data name="Still waiting. The background worker may be busy; check the server log." xml:space="preserve">
+    <value>Still waiting. The background worker may be busy; check the server log.</value>
+  </data>
+  <data name="Stopping sharing…" xml:space="preserve">
+    <value>Stopping sharing…</value>
+  </data>
+  <data name="Strikethrough" xml:space="preserve">
+    <value>Strikethrough</value>
+  </data>
+  <data name="Tag added." xml:space="preserve">
+    <value>Tag added.</value>
+  </data>
+  <data name="Tag guides" xml:space="preserve">
+    <value>Tag guides</value>
+  </data>
+  <data name="Tagging guides…" xml:space="preserve">
+    <value>Tagging guides…</value>
+  </data>
+  <data name="Team · 1 member" xml:space="preserve">
+    <value>Team · 1 member</value>
+  </data>
+  <data name="Team · {0} members" xml:space="preserve">
+    <value>Team · {0} members</value>
+  </data>
+  <data name="Text" xml:space="preserve">
+    <value>Text</value>
+  </data>
+  <data name="Text label: {0}" xml:space="preserve">
+    <value>Text label: {0}</value>
+  </data>
+  <data name="The bulk action stopped before the end." xml:space="preserve">
+    <value>The bulk action stopped before the end.</value>
+  </data>
+  <data name="The callout changed from {0} to {1}." xml:space="preserve">
+    <value>The callout changed from {0} to {1}.</value>
+  </data>
+  <data name="The export could not be started. Try again." xml:space="preserve">
+    <value>The export could not be started. Try again.</value>
+  </data>
+  <data name="The folder could not be moved." xml:space="preserve">
+    <value>The folder could not be moved.</value>
+  </data>
+  <data name="The folder no longer requires approvals." xml:space="preserve">
+    <value>The folder no longer requires approvals.</value>
+  </data>
+  <data name="The folder now requires approvals." xml:space="preserve">
+    <value>The folder now requires approvals.</value>
+  </data>
+  <data name="The folder was moved to the trash." xml:space="preserve">
+    <value>The folder was moved to the trash.</value>
+  </data>
+  <data name="The formatting changed." xml:space="preserve">
+    <value>The formatting changed.</value>
+  </data>
+  <data name="The guide could not be loaded." xml:space="preserve">
+    <value>The guide could not be loaded.</value>
+  </data>
+  <data name="The guide could not be moved." xml:space="preserve">
+    <value>The guide could not be moved.</value>
+  </data>
+  <data name="The guide was sent for review." xml:space="preserve">
+    <value>The guide was sent for review.</value>
+  </data>
+  <data name="The guides could not be loaded." xml:space="preserve">
+    <value>The guides could not be loaded.</value>
+  </data>
+  <data name="The highlight, crop, blurs or annotations changed." xml:space="preserve">
+    <value>The highlight, crop, blurs or annotations changed.</value>
+  </data>
+  <data name="The image could not be loaded. Close the editor and try again." xml:space="preserve">
+    <value>The image could not be loaded. Close the editor and try again.</value>
+  </data>
+  <data name="The link now works until it is turned off." xml:space="preserve">
+    <value>The link now works until it is turned off.</value>
+  </data>
+  <data name="The link stops working after {0}." xml:space="preserve">
+    <value>The link stops working after {0}.</value>
+  </data>
+  <data name="The link works until it is turned off." xml:space="preserve">
+    <value>The link works until it is turned off.</value>
+  </data>
+  <data name="The review is finished: what was blurred is now part of the screenshots." xml:space="preserve">
+    <value>The review is finished: what was blurred is now part of the screenshots.</value>
+  </data>
+  <data name="The review of version {0} was withdrawn." xml:space="preserve">
+    <value>The review of version {0} was withdrawn.</value>
+  </data>
+  <data name="The review was withdrawn." xml:space="preserve">
+    <value>The review was withdrawn.</value>
+  </data>
+  <data name="The screenshot could not be taken." xml:space="preserve">
+    <value>The screenshot could not be taken.</value>
+  </data>
+  <data name="The screenshot was removed." xml:space="preserve">
+    <value>The screenshot was removed.</value>
+  </data>
+  <data name="The screenshot was replaced." xml:space="preserve">
+    <value>The screenshot was replaced.</value>
+  </data>
+  <data name="The tags could not be saved. Try again." xml:space="preserve">
+    <value>The tags could not be saved. Try again.</value>
+  </data>
+  <data name="The text could not be tested. Try again." xml:space="preserve">
+    <value>The text could not be tested. Try again.</value>
+  </data>
+  <data name="The token is selected: copy it now." xml:space="preserve">
+    <value>The token is selected: copy it now.</value>
+  </data>
+  <data name="This comment was deleted." xml:space="preserve">
+    <value>This comment was deleted.</value>
+  </data>
+  <data name="This guide or step no longer exists. Reload to see the guide as it is now." xml:space="preserve">
+    <value>This guide or step no longer exists. Reload to see the guide as it is now.</value>
+  </data>
+  <data name="This guide's folder requires 1 approval before readers get a change." xml:space="preserve">
+    <value>This guide's folder requires 1 approval before readers get a change.</value>
+  </data>
+  <data name="This guide's folder requires {0} approvals before readers get a change." xml:space="preserve">
+    <value>This guide's folder requires {0} approvals before readers get a change.</value>
+  </data>
+  <data name="This link stopped working on {0}." xml:space="preserve">
+    <value>This link stopped working on {0}.</value>
+  </data>
+  <data name="This page or one of its blocks no longer exists. Reload to see the page as it is now." xml:space="preserve">
+    <value>This page or one of its blocks no longer exists. Reload to see the page as it is now.</value>
+  </data>
+  <data name="This replaces the open review: its approvals were for version {0}." xml:space="preserve">
+    <value>This replaces the open review: its approvals were for version {0}.</value>
+  </data>
+  <data name="This screenshot cannot be shown: blurs were drawn into it later, or its file was removed." xml:space="preserve">
+    <value>This screenshot cannot be shown: blurs were drawn into it later, or its file was removed.</value>
+  </data>
+  <data name="This screenshot has too many annotations or drawings to save. Remove some, then apply again." xml:space="preserve">
+    <value>This screenshot has too many annotations or drawings to save. Remove some, then apply again.</value>
+  </data>
+  <data name="This step already has an image. Use “Replace image” in its menu to change it." xml:space="preserve">
+    <value>This step already has an image. Use “Replace image” in its menu to change it.</value>
+  </data>
+  <data name="Thread reopened." xml:space="preserve">
+    <value>Thread reopened.</value>
+  </data>
+  <data name="Thread resolved." xml:space="preserve">
+    <value>Thread resolved.</value>
+  </data>
+  <data name="Tip" xml:space="preserve">
+    <value>Tip</value>
+  </data>
+  <data name="Title" xml:space="preserve">
+    <value>Title</value>
+  </data>
+  <data name="Too many test emails. Wait a few minutes." xml:space="preserve">
+    <value>Too many test emails. Wait a few minutes.</value>
+  </data>
+  <data name="Transfer ownership" xml:space="preserve">
+    <value>Transfer ownership</value>
+  </data>
+  <data name="Unchanged" xml:space="preserve">
+    <value>Unchanged</value>
+  </data>
+  <data name="Underline" xml:space="preserve">
+    <value>Underline</value>
+  </data>
+  <data name="Undo" xml:space="preserve">
+    <value>Undo</value>
+  </data>
+  <data name="Undo: {0}" xml:space="preserve">
+    <value>Undo: {0}</value>
+  </data>
+  <data name="Undone: {0}" xml:space="preserve">
+    <value>Undone: {0}</value>
+  </data>
+  <data name="Unread:" xml:space="preserve">
+    <value>Unread:</value>
+  </data>
+  <data name="Unsaved changes" xml:space="preserve">
+    <value>Unsaved changes</value>
+  </data>
+  <data name="Upload the video as an MP4 file." xml:space="preserve">
+    <value>Upload the video as an MP4 file.</value>
+  </data>
+  <data name="Uploading {0}…" xml:space="preserve">
+    <value>Uploading {0}…</value>
+  </data>
+  <data name="Uploading…" xml:space="preserve">
+    <value>Uploading…</value>
+  </data>
+  <data name="Use a PNG, JPEG or WebP image." xml:space="preserve">
+    <value>Use a PNG, JPEG or WebP image.</value>
+  </data>
+  <data name="Version {0}" xml:space="preserve">
+    <value>Version {0}</value>
+  </data>
+  <data name="Version {0} compared with the guide now" xml:space="preserve">
+    <value>Version {0} compared with the guide now</value>
+  </data>
+  <data name="Version {0} compared with version {1}" xml:space="preserve">
+    <value>Version {0} compared with version {1}</value>
+  </data>
+  <data name="Version {0} in review" xml:space="preserve">
+    <value>Version {0} in review</value>
+  </data>
+  <data name="Version {0} named “{1}”." xml:space="preserve">
+    <value>Version {0} named “{1}”.</value>
+  </data>
+  <data name="Version {0} restored. The guide as it was before is kept as a version." xml:space="preserve">
+    <value>Version {0} restored. The guide as it was before is kept as a version.</value>
+  </data>
+  <data name="Version {0} saved as “{1}”." xml:space="preserve">
+    <value>Version {0} saved as “{1}”.</value>
+  </data>
+  <data name="Version {0} was approved and published {1}." xml:space="preserve">
+    <value>Version {0} was approved and published {1}.</value>
+  </data>
+  <data name="Version {0} was replaced by a newer version sent for review." xml:space="preserve">
+    <value>Version {0} was replaced by a newer version sent for review.</value>
+  </data>
+  <data name="Viewer" xml:space="preserve">
+    <value>Viewer</value>
+  </data>
+  <data name="Vimeo video:" xml:space="preserve">
+    <value>Vimeo video:</value>
+  </data>
+  <data name="Visit URL:" xml:space="preserve">
+    <value>Visit URL:</value>
+  </data>
+  <data name="Visitors must give the password. A new one replaces it, and visitors give the new one." xml:space="preserve">
+    <value>Visitors must give the password. A new one replaces it, and visitors give the new one.</value>
+  </data>
+  <data name="Waiting for review" xml:space="preserve">
+    <value>Waiting for review</value>
+  </data>
+  <data name="Warning" xml:space="preserve">
+    <value>Warning</value>
+  </data>
+  <data name="Web page" xml:space="preserve">
+    <value>Web page</value>
+  </data>
+  <data name="White" xml:space="preserve">
+    <value>White</value>
+  </data>
+  <data name="Who can see the folder has changed." xml:space="preserve">
+    <value>Who can see the folder has changed.</value>
+  </data>
+  <data name="Why guides were skipped" xml:space="preserve">
+    <value>Why guides were skipped</value>
+  </data>
+  <data name="Word" xml:space="preserve">
+    <value>Word</value>
+  </data>
+  <data name="Write here" xml:space="preserve">
+    <value>Write here</value>
+  </data>
+  <data name="Write the callout" xml:space="preserve">
+    <value>Write the callout</value>
+  </data>
+  <data name="Yellow, high contrast" xml:space="preserve">
+    <value>Yellow, high contrast</value>
+  </data>
+  <data name="You asked for changes." xml:space="preserve">
+    <value>You asked for changes.</value>
+  </data>
+  <data name="You can no longer edit this guide. Reload to see it." xml:space="preserve">
+    <value>You can no longer edit this guide. Reload to see it.</value>
+  </data>
+  <data name="You can no longer edit this page." xml:space="preserve">
+    <value>You can no longer edit this page.</value>
+  </data>
+  <data name="You seem to be offline. Try again." xml:space="preserve">
+    <value>You seem to be offline. Try again.</value>
+  </data>
+  <data name="You were signed out. Reload to sign in again; your last changes were not saved." xml:space="preserve">
+    <value>You were signed out. Reload to sign in again; your last changes were not saved.</value>
+  </data>
+  <data name="YouTube video:" xml:space="preserve">
+    <value>YouTube video:</value>
+  </data>
+  <data name="added:" xml:space="preserve">
+    <value>added:</value>
+  </data>
+  <data name="removed:" xml:space="preserve">
+    <value>removed:</value>
+  </data>
+  <data name="someone" xml:space="preserve">
+    <value>someone</value>
+  </data>
+  <data name="was step {0}" xml:space="preserve">
+    <value>was step {0}</value>
+  </data>
+  <data name="{0} ({1})" xml:space="preserve">
+    <value>{0} ({1})</value>
+  </data>
+  <data name="{0} B" xml:space="preserve">
+    <value>{0} B</value>
+  </data>
+  <data name="{0} GB" xml:space="preserve">
+    <value>{0} GB</value>
+  </data>
+  <data name="{0} KB" xml:space="preserve">
+    <value>{0} KB</value>
+  </data>
+  <data name="{0} MB" xml:space="preserve">
+    <value>{0} MB</value>
+  </data>
+  <data name="{0} Reload to see the guide as it is now." xml:space="preserve">
+    <value>{0} Reload to see the guide as it is now.</value>
+  </data>
+  <data name="{0} TB" xml:space="preserve">
+    <value>{0} TB</value>
+  </data>
+  <data name="{0} approvals" xml:space="preserve">
+    <value>{0} approvals</value>
+  </data>
+  <data name="{0} areas to review" xml:space="preserve">
+    <value>{0} areas to review</value>
+  </data>
+  <data name="{0} asked for changes to version {1}." xml:space="preserve">
+    <value>{0} asked for changes to version {1}.</value>
+  </data>
+  <data name="{0} can't see this guide, so they were not notified. A mention doesn't give access: share the guide with them if they should see it." xml:space="preserve">
+    <value>{0} can't see this guide, so they were not notified. A mention doesn't give access: share the guide with them if they should see it.</value>
+  </data>
+  <data name="{0} can't see this guide. A mention doesn't give access." xml:space="preserve">
+    <value>{0} can't see this guide. A mention doesn't give access.</value>
+  </data>
+  <data name="{0} done, {1} skipped." xml:space="preserve">
+    <value>{0} done, {1} skipped.</value>
+  </data>
+  <data name="{0} export failed." xml:space="preserve">
+    <value>{0} export failed.</value>
+  </data>
+  <data name="{0} export failed. Try again." xml:space="preserve">
+    <value>{0} export failed. Try again.</value>
+  </data>
+  <data name="{0} export failed. {1}" xml:space="preserve">
+    <value>{0} export failed. {1}</value>
+  </data>
+  <data name="{0} export progress" xml:space="preserve">
+    <value>{0} export progress</value>
+  </data>
+  <data name="{0} guides selected" xml:space="preserve">
+    <value>{0} guides selected</value>
+  </data>
+  <data name="{0} is now the owner of this guide." xml:space="preserve">
+    <value>{0} is now the owner of this guide.</value>
+  </data>
+  <data name="{0} is ready and downloading." xml:space="preserve">
+    <value>{0} is ready and downloading.</value>
+  </data>
+  <data name="{0} matches would be masked." xml:space="preserve">
+    <value>{0} matches would be masked.</value>
+  </data>
+  <data name="{0} no longer has access here." xml:space="preserve">
+    <value>{0} no longer has access here.</value>
+  </data>
+  <data name="{0} of {1} guides" xml:space="preserve">
+    <value>{0} of {1} guides</value>
+  </data>
+  <data name="{0} ran out of time on this text, so it found nothing. What runs out of time masks nothing: make the pattern simpler." xml:space="preserve">
+    <value>{0} ran out of time on this text, so it found nothing. What runs out of time masks nothing: make the pattern simpler.</value>
+  </data>
+  <data name="{0} ready: {1}" xml:space="preserve">
+    <value>{0} ready: {1}</value>
+  </data>
+  <data name="{0} rows changed." xml:space="preserve">
+    <value>{0} rows changed.</value>
+  </data>
+  <data name="{0} steps" xml:space="preserve">
+    <value>{0} steps</value>
+  </data>
+  <data name="{0} steps inserted." xml:space="preserve">
+    <value>{0} steps inserted.</value>
+  </data>
+  <data name="{0} steps kept their screenshot: blurs were drawn into the ones in the version since, or their files were removed." xml:space="preserve">
+    <value>{0} steps kept their screenshot: blurs were drawn into the ones in the version since, or their files were removed.</value>
+  </data>
+  <data name="{0} to review" xml:space="preserve">
+    <value>{0} to review</value>
+  </data>
+  <data name="{0} unique viewers" xml:space="preserve">
+    <value>{0} unique viewers</value>
+  </data>
+  <data name="{0} unread notifications" xml:space="preserve">
+    <value>{0} unread notifications</value>
+  </data>
+  <data name="{0} uploaded." xml:space="preserve">
+    <value>{0} uploaded.</value>
+  </data>
+  <data name="{0} views" xml:space="preserve">
+    <value>{0} views</value>
+  </data>
+  <data name="{0}: {1}" xml:space="preserve">
+    <value>{0}: {1}</value>
+  </data>
+  <data name="{0}: {1}." xml:space="preserve">
+    <value>{0}: {1}.</value>
+  </data>
+  <data name="⇧⌘Z" xml:space="preserve">
+    <value>⇧⌘Z</value>
+  </data>
+  <data name="⌘" xml:space="preserve">
+    <value>⌘</value>
+  </data>
+  <data name="⌘Z" xml:space="preserve">
+    <value>⌘Z</value>
+  </data>
+</root>

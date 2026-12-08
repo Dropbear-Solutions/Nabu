@@ -1,0 +1,13 @@
+@using Microsoft.AspNetCore.Identity
+@using Nabu.Core.Accounts
+@using Nabu.Core.Workspaces
+@using Nabu.Web
+@using Nabu.Web.Accounts
+@using Nabu.Web.Localization
+@using Microsoft.Extensions.Localization
+@using Nabu.Web.Security
+@using Nabu.Web.Workspaces
+@namespace Nabu.Web.Pages
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@* L10N-01 (ADR 0029): every piece of text goes through the localiser L, with the English text as the key. *@
+@inject IStringLocalizer<SharedResource> L

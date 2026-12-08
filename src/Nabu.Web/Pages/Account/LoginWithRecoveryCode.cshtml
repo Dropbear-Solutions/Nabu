@@ -1,0 +1,22 @@
+@page
+@model Nabu.Web.Pages.Account.LoginWithRecoveryCodeModel
+@{
+    ViewData["Title"] = L["Sign in with a recovery code"].Value;
+}
+<div class="container py-5">
+    <div class="auth-card mx-auto">
+        <h1 class="h3 mb-2">@L["Sign in with a recovery code"]</h1>
+        <p class="text-body-secondary">@L["Enter one of the recovery codes you saved when you set up two-factor sign-in. Each code works once."]</p>
+        <form method="post" id="recovery-code-form">
+            <input type="hidden" asp-for="ReturnUrl" />
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+            <div class="mb-3">
+                <label asp-for="RecoveryCode" class="form-label"></label>
+                <input asp-for="RecoveryCode" class="form-control form-control-lg font-monospace" autocomplete="off" autocapitalize="characters" spellcheck="false" autofocus />
+                <span asp-validation-for="RecoveryCode" class="text-danger small"></span>
+            </div>
+            <button type="submit" class="btn btn-primary w-100">@L["Sign in"]</button>
+        </form>
+        <p class="mt-3 small"><a asp-page="/Account/LoginWith2fa" asp-route-returnUrl="@Model.ReturnUrl">@L["Use a code from the authenticator app instead"]</a></p>
+    </div>
+</div>

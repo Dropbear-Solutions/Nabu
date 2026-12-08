@@ -1,0 +1,60 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Nabu.Core.Pages;
+using Nabu.Core.Storage;
+using Nabu.Core.Workspaces;
+using Nabu.Infrastructure.Identity;
+
+namespace Nabu.Infrastructure.Data.Configurations;
+
+/// <summary>PAG-01 (ADR 0059).</summary>
+internal sealed class PageConfiguration : IEntityTypeConfiguration<Page>
+{
+    public void Configure(EntityTypeBuilder<Page> builder)
+    {
+        // LIB-08 (ADR 0031): in the trash exactly when it carries the trash entry it was deleted with.
+        builder.ToTable("Pages", t => t.HasCheckConstraint("CK_Pages_TrashEntry", TrashConstraint.Sql));
+        builder.Property(p => p.Title).HasMaxLength(Page.TitleMaxLength).IsRequired();
+        builder.Property(p => p.RowVersion).IsRowVersion();
+        builder.HasIndex(p => new { p.WorkspaceId, p.UpdatedUtc }).HasFilter("[DeletedUtc] IS NULL");
+        builder.HasIndex(p => p.FolderId);
+        builder.HasIndex(p => p.OwnerId);
+        builder.HasIndex(p => p.TrashEntryId).HasFilter("[TrashEntryId] IS NOT NULL");
+        builder.HasOne<Core.Permissions.Folder>().WithMany().HasForeignKey(p => p.FolderId).OnDelete(DeleteBehavior.NoAction);
+        builder.HasOne<Workspace>().WithMany().HasForeignKey(p => p.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+
+        // As for guides: a person who owns pages cannot be deleted until they are handed over or deleted.
+        builder.HasOne<NabuUser>().WithMany().HasForeignKey(p => p.OwnerId).OnDelete(DeleteBehavior.NoAction);
+    }
+}
+
+/// <summary>PAG-01 (ADR 0059).</summary>
+internal sealed class PageBlockConfiguration : IEntityTypeConfiguration<PageBlock>
+{
+    public void Configure(EntityTypeBuilder<PageBlock> builder)
+    {
+        builder.ToTable("PageBlocks", t =>
+        {
+            t.HasCheckConstraint("CK_PageBlocks_Level", "[Level] IS NULL OR [Level] IN (2, 3)");
+            t.HasCheckConstraint("CK_PageBlocks_Guide", "([Kind] = 2 AND [GuideId] IS NOT NULL) OR ([Kind] <> 2 AND [GuideId] IS NULL)");
+        });
+        builder.Property(b => b.Html).HasMaxLength(PageBlock.TextMaxLength * 2).IsRequired();
+        builder.Property(b => b.Text).HasMaxLength(PageBlock.TextMaxLength).IsRequired();
+        builder.Property(b => b.VideoId).HasMaxLength(PageBlock.VideoIdMaxLength);
+        builder.Property(b => b.FileKey).HasMaxLength(BlobKeys.MaxLength);
+        builder.Property(b => b.FileName).HasMaxLength(PageBlock.FileNameMaxLength);
+        builder.Property(b => b.ContentType).HasMaxLength(PageBlock.ContentTypeMaxLength);
+        builder.Property(b => b.RowVersion).IsRowVersion();
+        builder.HasIndex(b => new { b.PageId, b.SortOrder });
+
+        // ADR 0027: the storage clean-up asks whether a page shows a file.
+        builder.HasIndex(b => b.FileKey).HasFilter("[FileKey] IS NOT NULL");
+
+        // PAG-03: the pages a guide is shown on.
+        builder.HasIndex(b => b.GuideId).HasFilter("[GuideId] IS NOT NULL");
+        builder.HasOne<Page>().WithMany().HasForeignKey(b => b.PageId).OnDelete(DeleteBehavior.Cascade);
+
+        // A guide shown on a page is a reference without a foreign key: purging the guide leaves the block, which
+        // then says the guide was deleted.
+    }
+}

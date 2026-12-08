@@ -1,0 +1,66 @@
+@model Nabu.Infrastructure.Guides.GuideAccess
+@*
+    COL-04 (ADR 0058): reviews of a guide whose folder requires approvals, in a panel beside the editor. reviews.js fills
+    it through the API: what readers see, the open review with its reviewers' decisions (a reviewer approves or asks
+    for changes here), the last review closed, and sending the guide as it is for review.
+*@
+<div class="offcanvas offcanvas-end review-panel" tabindex="-1" id="review-panel" aria-labelledby="review-title" data-guide-id="@Model.Guide.Id">
+    <div class="offcanvas-header border-bottom">
+        <h2 class="offcanvas-title h5" id="review-title">@L["Review and publishing"]</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="@L["Close"]"></button>
+    </div>
+    <div class="offcanvas-body d-flex flex-column gap-3">
+        <section aria-labelledby="readers-title">
+            <h3 class="h6" id="readers-title">@L["What readers see"]</h3>
+            <p class="mb-1" id="review-policy"></p>
+            <p class="mb-0" id="review-published"></p>
+            <button type="button" class="btn btn-link btn-sm p-0" id="review-compare-published" hidden></button>
+        </section>
+
+        <section id="review-open" aria-labelledby="review-open-title" hidden>
+            <h3 class="h6" id="review-open-title"></h3>
+            <p class="small text-body-secondary mb-2" id="review-open-meta"></p>
+            <blockquote class="border-start border-3 ps-2 mb-2 text-break" id="review-open-message" hidden></blockquote>
+            <ul class="list-unstyled vstack gap-2 mb-2" id="review-reviewers"></ul>
+            <div class="d-flex flex-wrap gap-2 mb-2">
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="review-compare"></button>
+                <button type="button" class="btn btn-sm btn-outline-danger" id="review-withdraw">@L["Withdraw the review"]</button>
+            </div>
+            <form id="review-decision" class="vstack gap-2" novalidate hidden>
+                <label for="review-comment" class="form-label fw-semibold mb-0">@L["Your decision"]</label>
+                <textarea class="form-control form-control-sm" id="review-comment" rows="2" maxlength="@Nabu.Core.Guides.GuideReviewer.CommentMaxLength"
+                          placeholder="@L["A comment for the person who sent it (optional)"]"></textarea>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-sm btn-success" data-decision="approve"><i class="bi bi-check2 me-1" aria-hidden="true"></i>@L["Approve"]</button>
+                    <button type="button" class="btn btn-sm btn-outline-danger" data-decision="request-changes"><i class="bi bi-arrow-return-left me-1" aria-hidden="true"></i>@L["Ask for changes"]</button>
+                </div>
+            </form>
+        </section>
+
+        <section id="review-last" aria-labelledby="review-last-title" hidden>
+            <h3 class="h6" id="review-last-title">@L["Last review"]</h3>
+            <p class="mb-1" id="review-last-text"></p>
+            <ul class="list-unstyled vstack gap-1 small mb-0" id="review-last-comments"></ul>
+        </section>
+
+        <form id="review-request" class="vstack gap-2 border-top pt-3" novalidate>
+            <h3 class="h6 mb-0" id="review-request-title">@L["Send for review"]</h3>
+            <p class="small text-body-secondary mb-0" id="review-request-help"></p>
+            <fieldset>
+                <legend class="form-label fw-semibold fs-6 mb-1">@L["Reviewers"]</legend>
+                <input type="search" class="form-control form-control-sm mb-2" id="reviewer-filter" autocomplete="off"
+                       placeholder="@L["Find people who can edit this guide"]" aria-label="@L["Find reviewers"]" />
+                <div id="reviewer-options" class="vstack gap-1 reviewer-options" aria-live="polite" aria-busy="false"></div>
+            </fieldset>
+            <div>
+                <label for="review-message" class="form-label">@L["Message (optional)"]</label>
+                <textarea class="form-control form-control-sm" id="review-message" rows="2" maxlength="@Nabu.Core.Guides.GuideReview.MessageMaxLength"></textarea>
+            </div>
+            <div class="alert alert-danger py-2 mb-0" id="review-request-error" role="alert" hidden></div>
+            <div>
+                <button type="submit" class="btn btn-primary btn-sm" id="review-send">@L["Send for review"]</button>
+            </div>
+        </form>
+        <div class="visually-hidden" role="status" aria-live="polite" id="review-announcer"></div>
+    </div>
+</div>

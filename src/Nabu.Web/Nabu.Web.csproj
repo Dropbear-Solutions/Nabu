@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <RootNamespace>Nabu.Web</RootNamespace>
+    <!-- L10N-01: Resources/*.resx are English; translations build into satellite assemblies (ADR 0029). -->
+    <NeutralLanguage>en</NeutralLanguage>
+    <UserSecretsId>nabu-web-7b6f1f0e</UserSecretsId>
+    <!-- Front-end libraries are restored by LibMan into wwwroot/lib at build time and served locally (no CDN at runtime). -->
+    <LibraryRestore>true</LibraryRestore>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Microsoft.Identity.Web" />
+    <PackageReference Include="Net.Codecrete.QrCodeGenerator" />
+    <PackageReference Include="OpenIddict.AspNetCore" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.SqlClient" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" />
+    <PackageReference Include="Microsoft.Web.LibraryManager.Build" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Nabu.Infrastructure\Nabu.Infrastructure.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Nabu.UnitTests" />
+    <InternalsVisibleTo Include="Nabu.IntegrationTests" />
+    <InternalsVisibleTo Include="Nabu.E2ETests" />
+  </ItemGroup>
+  <!--
+    LibMan restores wwwroot/lib during the build, after MSBuild has already listed wwwroot's files. Without this, the
+    first build or publish of a fresh checkout (CI, the Docker image) leaves the libraries out of the static web assets
+    manifest, and pages are served without Bootstrap or jQuery. Later builds pick the files up from the glob.
+  -->
+  <Target Name="IncludeRestoredLibraries" AfterTargets="LibraryManagerRestore" Condition="'@(_FilesWritten)' != ''">
+    <ItemGroup>
+      <!-- LibMan reports absolute paths; static web assets are discovered by their path under the project. -->
+      <Content Include="$([MSBuild]::MakeRelative('$(MSBuildProjectDirectory)', '%(_FilesWritten.FullPath)'))" Exclude="@(Content)" />
+    </ItemGroup>
+  </Target>
+  <ItemGroup Label="OSS-11: the licence and third-party notices ship with the app and the container image">
+    <None Include="../../LICENSE" Link="licenses/LICENSE" Visible="false"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../THIRD-PARTY-NOTICES.md" Link="licenses/THIRD-PARTY-NOTICES.md" Visible="false"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

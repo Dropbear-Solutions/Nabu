@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Fails if a secret value is committed in configuration files.
+
+Checks every appsettings*.json (comments and trailing commas allowed, as in .NET configuration), every
+*.env.example file, and any other *.env file that git tracks (deploy/.env and deploy/web.env are ignored, but a
+forced add would publish them). A setting whose name looks secret (password, secret, token, key, ...) must be empty,
+and connection strings must not contain a literal password, Azure Storage account key or shared access signature
+(DEP-06: a setting named ConnectionString, such as Storage:AzureBlob:ConnectionString, must be empty).
+Usage: eng/check-config-secrets.py [root]
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+
+SECRET_NAME = re.compile(r"(secret|password|passwd|pwd|token|apikey|api_key|privatekey|private_key|credential|^key$|connectionstring)", re.I)
+# Passwords, and (DEP-06) Azure Storage account keys and shared access signatures.
+CONNECTION_PASSWORD = re.compile(r"(password|pwd|accountkey|sharedaccesssignature)\s*=\s*([^;]*)", re.I)
+ENV_REFERENCE = re.compile(r"^\$\{[A-Za-z_][A-Za-z0-9_]*\}$")
+SKIP_DIRS = {".git", "bin", "obj", "node_modules", "dist", "TestResults"}
+
+
+def strip_json_comments(text):
+    out, i, in_string, escape = [], 0, False, False
+    while i < len(text):
+        ch = text[i]
+        if in_string:
+            out.append(ch)
+            if escape:
+                escape = False
+            elif ch == "\\":
+                escape = True
+            elif ch == '"':
+                in_string = False
+            i += 1
+        elif ch == '"':
+            in_string = True
+            out.append(ch)
+            i += 1
+        elif text.startswith("//", i):
+            while i < len(text) and text[i] != "\n":
+                i += 1
+        elif text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            i = len(text) if end < 0 else end + 2
+        else:
+            out.append(ch)
+            i += 1
+    return re.sub(r",(\s*[}\]])", r"\1", "".join(out))
+
+
+def is_secret_name(name):
+    return bool(SECRET_NAME.search(name))
+
+
+def connection_string_problem(value):
+    for match in CONNECTION_PASSWORD.finditer(value):
+        password = match.group(2).strip()
+        if password and not ENV_REFERENCE.match(password):
+            return "connection string contains a literal password or key"
+    return None
+
+
+def walk(node, path, problems, in_connection_strings=False):
+    if isinstance(node, dict):
+        for key, value in node.items():
+            child = f"{path}:{key}" if path else key
+            walk(value, child, problems, in_connection_strings or key.lower() == "connectionstrings")
+            if is_secret_name(key) and not isinstance(value, (dict, bool, int, float)) and value not in ("", None, []):
+                problems.append(f"{child} must be empty (secret values come from environment variables or Docker secrets)")
+    elif isinstance(node, list):
+        for index, item in enumerate(node):
+            walk(item, f"{path}:{index}", problems, in_connection_strings)
+    elif isinstance(node, str) and in_connection_strings:
+        problem = connection_string_problem(node)
+        if problem:
+            problems.append(f"{path}: {problem}")
+
+
+def check_json(path):
+    with open(path, encoding="utf-8-sig") as handle:
+        data = json.loads(strip_json_comments(handle.read()))
+    problems = []
+    walk(data, "", problems)
+    return problems
+
+
+def check_env(path):
+    problems = []
+    with open(path, encoding="utf-8") as handle:
+        for number, line in enumerate(handle, 1):
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            name, value = line.split("=", 1)
+            value = value.split(" #", 1)[0].strip().strip("'\"")
+            if name.lower().startswith("connectionstrings__"):
+                problem = connection_string_problem(value)
+                if problem:
+                    problems.append(f"line {number} {name}: {problem}")
+            elif is_secret_name(name.split("__")[-1]) and value and not ENV_REFERENCE.match(value):
+                problems.append(f"line {number} {name} must be empty in a committed file (secret values come from environment variables or Docker secrets)")
+    return problems
+
+
+def tracked_env_files(root):
+    """The *.env files git tracks under root (none outside a git checkout): untracked ones are a developer's own."""
+    try:
+        listed = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return set()
+    return {os.path.normpath(os.path.join(root, name)) for name in listed.decode("utf-8").split("\0") if name.endswith(".env")}
+
+
+def main():
+    root = sys.argv[1] if len(sys.argv) > 1 else "."
+    failures = 0
+    checked = 0
+    tracked_env = tracked_env_files(root)
+    for directory, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        for name in files:
+            path = os.path.join(directory, name)
+            if re.match(r"^appsettings.*\.json$", name, re.I):
+                problems = check_json(path)
+            elif name.endswith(".env.example") or os.path.normpath(path) in tracked_env:
+                problems = check_env(path)
+            else:
+                continue
+            checked += 1
+            for problem in problems:
+                failures += 1
+                print(f"::error file={path}::{problem}")
+    print(f"Checked {checked} configuration file(s); {failures} problem(s) found.")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

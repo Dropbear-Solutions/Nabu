@@ -1,0 +1,18 @@
+# DEP-16: Cloudflare Tunnel. cloudflared makes an outbound connection to Cloudflare and forwards requests to web:8080.
+# In the Cloudflare Zero Trust dashboard, set the tunnel's public hostname service to http://web:8080.
+# TLS ends at Cloudflare. Selected in .env with:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.cloudflare.yml
+#   COMPOSE_PROFILES=cloudflare
+services:
+  cloudflared:
+    image: ${CLOUDFLARED_IMAGE:-cloudflare/cloudflared:latest}
+    profiles: ["cloudflare"]
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Set TUNNEL_TOKEN in .env (Cloudflare Zero Trust > Networks > Tunnels)}
+    depends_on:
+      web:
+        condition: service_started
+    networks:
+      - edge

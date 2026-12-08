@@ -1,0 +1,93 @@
+@page
+@model Nabu.Web.Pages.Workspace.WebhooksModel
+@using Nabu.Core.Webhooks
+@{
+    ViewData["Title"] = L["Webhooks"].Value;
+}
+<div class="container py-4">
+    <h1 class="h3 mb-1">@L["Webhooks"]</h1>
+    <p class="text-body-secondary">
+        @L["A webhook tells another system what happens in this workspace: when a guide is made, changed, published or deleted, or someone comments, Nabu sends it a message signed with the webhook's own key. Messages that are not taken are tried again for a day."]
+        <a asp-page="/Developers/ApiReference" id="api-reference-link">@L["API reference"]</a>
+    </p>
+    <partial name="_StatusMessage" />
+
+    @if (Model.Created is { } created)
+    {
+        var secret = new Nabu.Web.Pages.NewSecretView(L["The signing key of “{0}”", created.Name], created.Secret, L["Signing key"])
+        {
+            Kept = Model.KeyKept,
+            Usage = L.Html("The receiver checks the <code>webhook-signature</code> header of each message with it, as the Standard Webhooks libraries do."),
+        };
+        <partial name="_NewSecret" model="secret" />
+    }
+
+    <section class="card mb-4" aria-labelledby="create-webhook-heading">
+        <div class="card-body">
+            <h2 class="h5" id="create-webhook-heading">@L["Add a webhook"]</h2>
+            <form method="post" asp-page-handler="Create" id="create-webhook">
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+                <partial name="_WebhookFields" for="Input" />
+                <button type="submit" class="btn btn-primary"><i class="bi bi-broadcast me-1" aria-hidden="true"></i>@L["Add webhook"]</button>
+            </form>
+        </div>
+    </section>
+
+    <section aria-labelledby="webhooks-heading">
+        <h2 class="h5" id="webhooks-heading">@L["Webhooks ({0})", Model.Webhooks.Count]</h2>
+        @if (Model.Webhooks.Count == 0)
+        {
+            <p class="text-body-secondary border rounded p-4 text-center" id="no-webhooks">@L["This workspace has no webhooks yet."]</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table align-middle" id="webhook-list">
+                    <thead>
+                        <tr>
+                            <th scope="col">@L["Name"]</th>
+                            <th scope="col">@L["Address"]</th>
+                            <th scope="col">@L["Events"]</th>
+                            <th scope="col">@L["Last delivery"]</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var webhook in Model.Webhooks)
+                        {
+                            <tr data-webhook-id="@webhook.Id">
+                                <td>
+                                    <a asp-page="/Workspace/Webhook" asp-route-webhookId="@webhook.Id">@webhook.Name</a>
+                                    @if (!webhook.Enabled)
+                                    {
+                                        <span class="badge bg-body-tertiary text-body border ms-1">@L["Off"]</span>
+                                    }
+                                </td>
+                                <td class="text-break"><code translate="no">@webhook.Url</code></td>
+                                <td>
+                                    @foreach (var webhookEvent in webhook.Events)
+                                    {
+                                        <span class="badge text-bg-secondary me-1" translate="no">@webhookEvent</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (webhook.LastDelivery is { } last)
+                                    {
+                                        <partial name="_WebhookResult" model="last" />
+                                        <div class="small text-body-secondary">@Dates.MediumWithTime(User.ToUserTime(last.CreatedUtc))</div>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-body-secondary">@L["None yet"]</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+</div>
+@section Scripts {
+    <script src="~/js/pages/secret.js" asp-append-version="true"></script>
+}

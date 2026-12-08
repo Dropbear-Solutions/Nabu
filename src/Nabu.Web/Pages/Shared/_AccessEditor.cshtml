@@ -1,0 +1,38 @@
+@model string
+@using Nabu.Core.Permissions
+@*
+    USR-05 and USR-06: the "People and teams" part of a share dialog, for guides and folders. The model is the prefix
+    of the element IDs; access-editor.js wires it to the item's /access API.
+*@
+@{
+    var p = Model;
+}
+<section class="mb-4" aria-labelledby="@(p)-people-title">
+    <h3 class="h6" id="@(p)-people-title"><i class="bi bi-people me-1" aria-hidden="true"></i>@L["People and teams"]</h3>
+    <form id="@(p)-add" class="row g-2 align-items-end mb-3" autocomplete="off" novalidate>
+        <div class="col-sm position-relative">
+            <label for="@(p)-person" class="form-label small mb-1">@L["Add a person or a team"]</label>
+            <input id="@(p)-person" class="form-control" type="text" placeholder="@L["Name, email or team"]"
+                   role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="@(p)-suggestions" />
+            <div class="list-group share-suggestions shadow-sm" id="@(p)-suggestions" role="listbox" aria-label="@L["People and teams"]" hidden></div>
+        </div>
+        <div class="col-6 col-sm-auto">
+            <label for="@(p)-permission" class="form-label small mb-1">@L["Access"]</label>
+            <select id="@(p)-permission" class="form-select">
+                @foreach (var level in new[] { AccessLevel.View, AccessLevel.Comment, AccessLevel.Edit, AccessLevel.Manage })
+                {
+                    <option value="@level">@L.Access(level)</option>
+                }
+            </select>
+        </div>
+        <div class="col-6 col-sm-auto">
+            <button type="submit" class="btn btn-primary w-100" id="@(p)-add-button" disabled>@L["Share"]</button>
+        </div>
+    </form>
+    <ul class="list-group" id="@(p)-people" aria-label="@L["People and teams with access"]"></ul>
+    <div id="@(p)-inherited-group" hidden>
+        <h4 class="h6 small text-body-secondary mt-3 mb-1" id="@(p)-inherited-title">@L["Access from the folders above"]</h4>
+        <ul class="list-group list-group-flush small" id="@(p)-inherited" aria-labelledby="@(p)-inherited-title"></ul>
+    </div>
+    <p class="small text-body-secondary mt-2 mb-0">@L["Workspace owners and admins can always open and manage everything. Viewers and guests can be given at most “Can comment”; a team's members never get more than their own role allows."]</p>
+</section>

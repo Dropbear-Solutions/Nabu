@@ -1,0 +1,135 @@
+# DEP-01 / DEP-15: Nabu web server and SQL Server on internal Docker networks. No service publishes a host port.
+# External access comes only through the Cloudflare Tunnel or Nginx overlay; .env selects one with COMPOSE_FILE.
+#
+#   cp .env.example .env    # then fill it in
+#   docker compose up -d
+name: nabu
+
+# ADR 0023: Nabu signs in to SQL Server as its own login, never as sa. "provision" creates that login, Nabu's database
+# and the separate audit database (which Nabu may append to and read, but never change) before the web server starts.
+x-nabu-connections: &nabu-connections
+  ConnectionStrings__Default: Server=sqlserver;Database=${NABU_DB_NAME:-Nabu};User Id=${NABU_DB_USER:-nabu_app};Password=${NABU_DB_PASSWORD:?Set NABU_DB_PASSWORD in .env, a new password for Nabu's own database login. See docs/upgrading.md};TrustServerCertificate=True;Encrypt=True
+  ConnectionStrings__Audit: Server=sqlserver;Database=${NABU_AUDIT_DB_NAME:-NabuAudit};User Id=${NABU_DB_USER:-nabu_app};Password=${NABU_DB_PASSWORD};TrustServerCertificate=True;Encrypt=True
+
+services:
+  sqlserver:
+    build:
+      context: ./sqlserver
+    image: nabu-sqlserver-fts:2022
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: ${MSSQL_ACCEPT_EULA:?Set MSSQL_ACCEPT_EULA=Y in .env to accept the SQL Server licence terms}
+      MSSQL_PID: ${MSSQL_PID:-Express}
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env}
+    volumes:
+      - sqldata:/var/opt/mssql
+      - backups:/backups
+    networks:
+      - db
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+
+  # Runs once before every start and exits; safe to run again. It is the only service given the sa password.
+  provision:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: ${NABU_IMAGE:-ghcr.io/benringrose/nabu}:${NABU_VERSION:-latest}
+    command: ["db", "provision"]
+    restart: "no"
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    environment:
+      <<: *nabu-connections
+      ConnectionStrings__Admin: Server=sqlserver;Database=master;User Id=sa;Password=${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env};TrustServerCertificate=True;Encrypt=True
+    networks:
+      - db
+
+  # DEP-09 (ADR 0051): backups and restores, run when needed, never started with the rest:
+  #   docker compose --profile tools run --rm tools backup
+  #   docker compose stop web && docker compose --profile tools run --rm tools restore nabu-20261207-120000 --yes
+  # Like provision, it is given the sa password; it also sees the files and the backup volume. See docs/backup.md.
+  tools:
+    profiles: ["tools"]
+    image: ${NABU_IMAGE:-ghcr.io/benringrose/nabu}:${NABU_VERSION:-latest}
+    restart: "no"
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    environment:
+      <<: *nabu-connections
+      ConnectionStrings__Admin: Server=sqlserver;Database=master;User Id=sa;Password=${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env};TrustServerCertificate=True;Encrypt=True
+      PublicBaseUrl: ${PublicBaseUrl:-https://localhost}
+      Storage__Encryption__Enabled: ${Storage__Encryption__Enabled:-false}
+      Storage__Encryption__Key: ${Storage__Encryption__Key:-}
+    env_file:
+      - path: ./web.env
+        required: false
+    volumes:
+      - blobs:/data/blobs
+      - backups:/backups
+    networks:
+      - db
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: ${NABU_IMAGE:-ghcr.io/benringrose/nabu}:${NABU_VERSION:-latest}
+    restart: unless-stopped
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+      provision:
+        condition: service_completed_successfully
+    environment:
+      <<: *nabu-connections
+      PublicBaseUrl: ${PublicBaseUrl:?Set PublicBaseUrl in .env, e.g. https://nabu.example.com}
+      Proxy__Mode: ${Proxy__Mode:?Set Proxy__Mode in .env to cloudflare or nginx}
+      Database__AutoMigrate: ${Database__AutoMigrate:-true}
+      Authentication__Microsoft__Enabled: ${Authentication__Microsoft__Enabled:-true}
+      Authentication__Microsoft__TenantId: ${Authentication__Microsoft__TenantId:-}
+      Authentication__Microsoft__ClientId: ${Authentication__Microsoft__ClientId:-}
+      Authentication__Microsoft__ClientSecret: ${Authentication__Microsoft__ClientSecret:-}
+      Authentication__Microsoft__ClientSecretExpiresOn: ${Authentication__Microsoft__ClientSecretExpiresOn:-}
+      Email__Provider: ${Email__Provider:-Graph}
+      Email__FromAddress: ${Email__FromAddress:-}
+      Email__Graph__SenderUserIdOrUpn: ${Email__Graph__SenderUserIdOrUpn:-}
+      Email__Graph__TenantId: ${Email__Graph__TenantId:-}
+      Email__Smtp__Host: ${Email__Smtp__Host:-}
+      Email__Smtp__Port: ${Email__Smtp__Port:-587}
+      Email__Smtp__Security: ${Email__Smtp__Security:-StartTls}
+      Email__Smtp__Username: ${Email__Smtp__Username:-}
+      Email__Smtp__Password: ${Email__Smtp__Password:-}
+      Storage__Encryption__Enabled: ${Storage__Encryption__Enabled:-false}
+      Storage__Encryption__Key: ${Storage__Encryption__Key:-}
+      Export__PdfEnabled: ${Export__PdfEnabled:-true}
+    # Any other setting can be overridden with environment variables in web.env (optional), for example
+    # Identity__Password__RequiredLength=16, or in the mounted appsettings.Production.json.
+    env_file:
+      - path: ./web.env
+        required: false
+    volumes:
+      - blobs:/data/blobs
+      - ./appsettings.Production.json:/app/appsettings.Production.json:ro
+    networks:
+      - db
+      - edge
+
+volumes:
+  sqldata:
+  blobs:
+  backups:
+
+networks:
+  # SQL Server's network has no route outside Docker at all.
+  db:
+    internal: true
+  # The web server needs outbound access (Microsoft sign-in, Graph, SMTP) and is reached by cloudflared here.
+  # It is a plain bridge network with no published ports.
+  edge:

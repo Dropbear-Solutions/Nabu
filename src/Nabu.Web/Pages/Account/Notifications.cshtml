@@ -1,0 +1,124 @@
+@page
+@model Nabu.Web.Pages.Account.NotificationsModel
+@using System.Globalization
+@using Nabu.Core.Notifications
+@{
+    ViewData["Title"] = L["Notifications"].Value;
+    var list = Model.Listing;
+    string EmailLabel(NotificationEmail email) => email switch
+    {
+        NotificationEmail.Immediately => L["Immediately"].Value,
+        NotificationEmail.DailyDigest => L["Daily digest"].Value,
+        _ => L["Never"].Value,
+    };
+}
+@* COL-06 (ADR 0041): the person's notifications and how they are emailed about them. *@
+<div class="container py-4">
+    <h1 class="h3 mb-1">@L["Notifications"]</h1>
+    <p class="text-body-secondary">@L["Things that happened in Nabu that concern you: mentions, replies, comments on your guides, access given to you and guides given to you."]</p>
+    <partial name="_StatusMessage" />
+
+    <section class="mb-5" aria-labelledby="notifications-heading">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+            <h2 class="h5 mb-0 me-auto" id="notifications-heading">@(Model.UnreadOnly ? L["Unread notifications"] : L["All notifications"])</h2>
+            <div class="btn-group btn-group-sm" role="group" aria-label="@L["Show"]">
+                <a class="btn btn-outline-secondary@(Model.UnreadOnly ? null : " active")" asp-page="/Account/Notifications" aria-current="@(Model.UnreadOnly ? null : "page")">@L["All"]</a>
+                <a class="btn btn-outline-secondary@(Model.UnreadOnly ? " active" : null)" asp-page="/Account/Notifications" asp-route-unread="true" aria-current="@(Model.UnreadOnly ? "page" : null)">@L["Unread"]</a>
+            </div>
+            @if (list.Unread > 0)
+            {
+                <form method="post" asp-page-handler="ReadAll" asp-route-unread="@(Model.UnreadOnly ? true : null)" id="notification-page-read-all">
+                    <button type="submit" class="btn btn-sm btn-outline-primary">@L["Mark all as read"]</button>
+                </form>
+            }
+        </div>
+        @if (list.Items.Count == 0)
+        {
+            <p class="text-body-secondary" id="notification-page-empty">@(Model.UnreadOnly ? L["You have no unread notifications."] : L["You have no notifications."])</p>
+        }
+        else
+        {
+            <ul class="list-group mb-3" id="notification-page-list">
+                @foreach (var notification in list.Items)
+                {
+                    var unread = notification.ReadUtc is null;
+                    <li class="list-group-item notification-item@(unread ? " is-unread" : null)" data-notification-id="@notification.Id">
+                        <div class="d-flex gap-2">
+                            <span class="notification-dot mt-2" aria-hidden="true"></span>
+                            <div class="flex-grow-1 min-w-0">
+                                @if (notification.Url is not null)
+                                {
+                                    <a href="@notification.Url" class="notification-link stretched-link text-decoration-none" data-notification-id="@notification.Id" data-unread="@(unread ? "true" : "false")">
+                                        @if (unread)
+                                        {
+                                            <span class="visually-hidden">@L["Unread:"]</span>
+                                        }
+                                        <span class="notification-text">@notification.Text</span>
+                                    </a>
+                                }
+                                else
+                                {
+                                    @if (unread)
+                                    {
+                                        <span class="visually-hidden">@L["Unread:"]</span>
+                                    }
+                                    <span class="notification-text">@notification.Text</span>
+                                }
+                                @if (notification.Excerpt is not null)
+                                {
+                                    <div class="small text-body-secondary text-break notification-excerpt">@notification.Excerpt</div>
+                                }
+                                <div class="small text-body-secondary">
+                                    <time datetime="@notification.CreatedUtc.ToString("O", CultureInfo.InvariantCulture)">@Dates.MediumWithTime(User.ToUserTime(notification.CreatedUtc))</time>
+                                </div>
+                            </div>
+                        </div>
+                    </li>
+                }
+            </ul>
+            @if (list.Page > 1 || list.HasMore)
+            {
+                <nav aria-label="@L["Pages of notifications"]">
+                    <ul class="pagination pagination-sm">
+                        <li class="page-item@(list.Page > 1 ? null : " disabled")">
+                            <a class="page-link" asp-page="/Account/Notifications" asp-route-p="@(list.Page - 1)" asp-route-unread="@(Model.UnreadOnly ? true : null)" aria-disabled="@(list.Page > 1 ? null : "true")">@L["Newer"]</a>
+                        </li>
+                        <li class="page-item@(list.HasMore ? null : " disabled")">
+                            <a class="page-link" asp-page="/Account/Notifications" asp-route-p="@(list.Page + 1)" asp-route-unread="@(Model.UnreadOnly ? true : null)" aria-disabled="@(list.HasMore ? null : "true")">@L["Older"]</a>
+                        </li>
+                    </ul>
+                </nav>
+            }
+        }
+    </section>
+
+    <section aria-labelledby="email-heading">
+        <h2 class="h5" id="email-heading">@L["Email"]</h2>
+        <p class="text-body-secondary">@L["Choose when Nabu emails you about each kind of notification. You always find them here and under the bell."]</p>
+        @if (!Model.CanBeEmailed)
+        {
+            <div class="alert alert-info" id="no-email-address">@L["Your account has no confirmed email address, so Nabu cannot email you."]</div>
+        }
+        <form method="post" asp-page-handler="Preferences" asp-route-p="@(Model.PageNumber > 1 ? Model.PageNumber : null)" asp-route-unread="@(Model.UnreadOnly ? true : null)" id="notification-preferences">
+            @for (var i = 0; i < Model.Preferences.Count; i++)
+            {
+                var preference = Model.Preferences[i];
+                <fieldset class="mb-3" aria-describedby="preference-@(i)-help" data-type="@preference.Type">
+                    <legend class="fs-6 fw-medium mb-0">@preference.Name</legend>
+                    <p class="small text-body-secondary mb-1" id="preference-@(i)-help">@preference.Description</p>
+                    <input type="hidden" name="Choices[@i].Type" value="@preference.Type" />
+                    @foreach (var email in new[] { NotificationEmail.Immediately, NotificationEmail.DailyDigest, NotificationEmail.Never })
+                    {
+                        var id = $"preference-{i}-{email}";
+                        <div class="form-check form-check-inline">
+                            <input class="form-check-input" type="radio" name="Choices[@i].Email" id="@id" value="@email" checked="@(preference.Email == email)" />
+                            <label class="form-check-label" for="@id">@(preference.Default == email ? L["{0} (default)", EmailLabel(email)].Value : EmailLabel(email))</label>
+                        </div>
+                    }
+                </fieldset>
+            }
+            <p class="form-text">@L["The daily digest comes once a day at {0}, in your time zone ({1}), with what happened since the one before.", new DateTime(2000, 1, 1, Model.DigestHour, 0, 0, DateTimeKind.Unspecified).ToString("t", CultureInfo.CurrentCulture), User.GetTimeZoneId().Replace('_', ' ')]</p>
+            <button type="submit" class="btn btn-primary">@L["Save"]</button>
+        </form>
+    </section>
+</div>

@@ -1,0 +1,616 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Nabu.Core.Common;
+using Nabu.Core.Imaging;
+using Nabu.Core.Pages;
+using Nabu.Core.Permissions;
+using Nabu.Core.Workspaces;
+using Nabu.Infrastructure.Data;
+using Nabu.Infrastructure.Guides;
+using Nabu.Infrastructure.Permissions;
+using Nabu.Infrastructure.Storage;
+
+namespace Nabu.Infrastructure.Pages;
+
+/// <summary>
+/// PAG-02: how large uploaded files and videos may be (section <c>Pages</c>). The video limit stays under the 100 MB a
+/// request may carry through Cloudflare's free and Pro plans, and under the limits <c>web.config</c> and the proxy
+/// guides set.
+/// </summary>
+public sealed class PageOptions
+{
+    public const string SectionName = "Pages";
+
+    public int MaxFileMegabytes { get; set; } = 25;
+
+    public int MaxVideoMegabytes { get; set; } = 90;
+
+    public long MaxFileBytes => MaxFileMegabytes * 1024L * 1024L;
+
+    public long MaxVideoBytes => MaxVideoMegabytes * 1024L * 1024L;
+}
+
+/// <summary>A block to add after <see cref="AfterBlockId"/> (first when null).</summary>
+public sealed record NewBlock(Guid? AfterBlockId, PageBlockKind Kind, string? Html = null, string? Text = null, int? Level = null, Guid? GuideId = null, string? VideoUrl = null);
+
+/// <summary>What to change in a block; null leaves a field as it is.</summary>
+public sealed record BlockChanges(string? Html = null, string? Text = null, int? Level = null, Guid? GuideId = null, string? VideoUrl = null);
+
+/// <summary>PAG-01: a page in the library.</summary>
+public sealed record PageListItem(Guid Id, string Title, Guid FolderId, Guid OwnerId, string OwnerName, DateTime CreatedUtc, DateTime UpdatedUtc);
+
+/// <summary>The outcome of a page command, with the block it changed and the page's blocks in order.</summary>
+public sealed record PageResult(StepOutcome Outcome, string? Error = null, PageBlock? Block = null, IReadOnlyList<PageBlock>? Blocks = null, byte[]? PageRowVersion = null)
+{
+    public static PageResult NotFound { get; } = new(StepOutcome.NotFound);
+
+    public static PageResult Invalid(string error) => new(StepOutcome.Invalid, error);
+
+    public static PageResult Conflict(string error) => new(StepOutcome.Conflict, error);
+}
+
+/// <summary>
+/// PAG-01 to PAG-05 (ADR 0059): pages and their blocks. Every command checks the person's level on the page again and
+/// only touches blocks of that page. Rich text is sanitised (SEC-14); a guide block names a guide of the same
+/// workspace that the person can see; a video block keeps only a YouTube or Vimeo video's ID, or an uploaded MP4;
+/// images are decoded and encoded again; other files are kept as they are and only ever offered for download.
+/// </summary>
+public sealed class PageService(
+    NabuDbContext db,
+    RichTextSanitizer sanitizer,
+    FolderService folders,
+    IPermissionService permissions,
+    ContentStore content,
+    IImageProcessor images,
+    IOptions<PageOptions> options,
+    TimeProvider time,
+    IStringLocalizer l,
+    ILogger<PageService> logger)
+{
+    private DateTime Now => time.GetUtcNow().UtcDateTime;
+
+    /// <summary>
+    /// PAG-01 and PAG-05: makes a page in <paramref name="folderId"/> (the person's own space when null), started from
+    /// <paramref name="template"/>, in the person's language.
+    /// </summary>
+    public async Task<OperationResult<Page>> CreateAsync(Guid workspaceId, Guid ownerId, WorkspaceRole role, string? title, Guid? folderId, string? template, CancellationToken cancellationToken)
+    {
+        if (!WorkspacePermissions.CanRecord(role))
+        {
+            return OperationResult<Page>.Fail(l["Viewers cannot create pages."]);
+        }
+
+        if (folderId is { } target && !(await db.Folders.AnyAsync(f => f.Id == target && f.WorkspaceId == workspaceId && f.DeletedUtc == null, cancellationToken)
+            && await permissions.CanCreateInAsync(ownerId, target, cancellationToken)))
+        {
+            return OperationResult<Page>.Fail(l["You cannot add pages to this folder."]);
+        }
+
+        if (PageTemplates.Find(template, l) is not { } chosen)
+        {
+            return OperationResult<Page>.Fail(l["Choose one of the page templates."]);
+        }
+
+        var name = string.IsNullOrWhiteSpace(title) ? (chosen.Key == PageTemplates.Blank ? l["Untitled page"].Value : chosen.Name) : title;
+        if (CleanTitle(name) is not { } clean)
+        {
+            return OperationResult<Page>.Fail(l["Enter a title of up to {0} characters.", Page.TitleMaxLength]);
+        }
+
+        var now = Now;
+        var page = new Page
+        {
+            WorkspaceId = workspaceId,
+            OwnerId = ownerId,
+            FolderId = folderId ?? await folders.EnsurePersonalFolderAsync(workspaceId, ownerId, cancellationToken),
+            Title = clean,
+            CreatedUtc = now,
+            UpdatedUtc = now,
+        };
+        db.Pages.Add(page);
+        var order = 0;
+        foreach (var block in chosen.Blocks)
+        {
+            var text = sanitizer.Sanitize($"<p>{System.Net.WebUtility.HtmlEncode(block.Text)}</p>");
+            db.PageBlocks.Add(new PageBlock
+            {
+                PageId = page.Id,
+                SortOrder = order++,
+                Kind = block.Kind,
+                Html = block.Kind == PageBlockKind.Text ? text.Html : string.Empty,
+                Text = block.Kind == PageBlockKind.Text ? text.Text : block.Text,
+                Level = block.Level,
+                CreatedUtc = now,
+                UpdatedUtc = now,
+            });
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        logger.LogInformation("Page {PageId} created from template {Template} in workspace {WorkspaceId} by {UserId}.", page.Id, chosen.Key, workspaceId, ownerId);
+        return OperationResult<Page>.Ok(page);
+    }
+
+    /// <summary>The most pages the library lists at once.</summary>
+    public const int ListLimit = 100;
+
+    /// <summary>
+    /// PAG-01: the pages the person can see for a view of the library (LIB-03 to LIB-06): in the folder (and below it
+    /// when searching or filtering, as for guides), matching the search in their titles, of the owner, last updated in
+    /// the date range, in the view's order. Pages have no tags, app, status or favourites, so a view filtered by those
+    /// lists none.
+    /// </summary>
+    public async Task<IReadOnlyList<PageListItem>> ListAsync(Guid workspaceId, Guid userId, WorkspaceRole role, LibraryQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (query.FavouritesOnly || query.TagId is not null || !string.IsNullOrEmpty(query.Domain) || query.Status is not (StatusFilter.Active or StatusFilter.All))
+        {
+            return [];
+        }
+
+        var pages = permissions.VisiblePages(workspaceId, userId, role);
+        if (query.FolderId is { } folderId)
+        {
+            if (query.IsFiltered)
+            {
+                var path = await db.Folders.AsNoTracking().Where(f => f.Id == folderId).Select(f => f.Path).SingleOrDefaultAsync(cancellationToken) ?? "-";
+                pages = pages.Where(p => db.Folders.Any(f => f.Id == p.FolderId && f.Path.StartsWith(path)));
+            }
+            else
+            {
+                pages = pages.Where(p => p.FolderId == folderId);
+            }
+        }
+
+        foreach (var word in (query.Search ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Take(10))
+        {
+            pages = pages.Where(p => p.Title.Contains(word));
+        }
+
+        if (query.OwnerId is { } ownerId)
+        {
+            pages = pages.Where(p => p.OwnerId == ownerId);
+        }
+
+        if (query.UpdatedFromUtc is { } from)
+        {
+            pages = pages.Where(p => p.UpdatedUtc >= from);
+        }
+
+        if (query.UpdatedBeforeUtc is { } before)
+        {
+            pages = pages.Where(p => p.UpdatedUtc < before);
+        }
+
+        var rows = from p in pages
+                   join u in db.Users on p.OwnerId equals u.Id
+                   select new { Page = p, Owner = u.DisplayName };
+        rows = query.Sort switch
+        {
+            LibrarySort.Oldest => rows.OrderBy(r => r.Page.UpdatedUtc).ThenBy(r => r.Page.Id),
+            LibrarySort.Name => rows.OrderBy(r => r.Page.Title).ThenBy(r => r.Page.Id),
+            LibrarySort.NameDescending => rows.OrderByDescending(r => r.Page.Title).ThenBy(r => r.Page.Id),
+            LibrarySort.Created => rows.OrderByDescending(r => r.Page.CreatedUtc).ThenBy(r => r.Page.Id),
+            LibrarySort.CreatedOldest => rows.OrderBy(r => r.Page.CreatedUtc).ThenBy(r => r.Page.Id),
+            _ => rows.OrderByDescending(r => r.Page.UpdatedUtc).ThenBy(r => r.Page.Id),
+        };
+
+        return await rows.Take(ListLimit)
+            .Select(r => new PageListItem(r.Page.Id, r.Page.Title, r.Page.FolderId, r.Page.OwnerId, r.Owner, r.Page.CreatedUtc, r.Page.UpdatedUtc))
+            .ToListAsync(cancellationToken);
+    }
+
+    /// <summary>The page's blocks, in order.</summary>
+    public async Task<IReadOnlyList<PageBlock>> BlocksAsync(Guid pageId, CancellationToken cancellationToken) =>
+        await db.PageBlocks.AsNoTracking()
+            .Where(b => b.PageId == pageId)
+            .OrderBy(b => b.SortOrder).ThenBy(b => b.CreatedUtc)
+            .ToListAsync(cancellationToken);
+
+    public async Task<PageResult> RenameAsync(PageAccess access, string? title, byte[] rowVersion, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(access);
+        if (!access.CanEdit)
+        {
+            return PageResult.Invalid(l["You cannot edit this page."]);
+        }
+
+        if (CleanTitle(title) is not { } clean)
+        {
+            return PageResult.Invalid(l["Enter a title of up to {0} characters.", Page.TitleMaxLength]);
+        }
+
+        var page = access.Page;
+        page.Title = clean;
+        page.UpdatedUtc = Now;
+        db.Entry(page).Property(p => p.RowVersion).OriginalValue = rowVersion;
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            db.ChangeTracker.Clear();
+            return PageResult.Conflict(l["Someone else changed this page in the meantime."]);
+        }
+
+        return new PageResult(StepOutcome.Saved, PageRowVersion: page.RowVersion);
+    }
+
+    public async Task<PageResult> AddBlockAsync(PageAccess access, NewBlock request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(access);
+        ArgumentNullException.ThrowIfNull(request);
+        if (!access.CanEdit)
+        {
+            return PageResult.Invalid(l["You cannot edit this page."]);
+        }
+
+        if (!Enum.IsDefined(request.Kind))
+        {
+            return PageResult.Invalid(l["Unknown kind of block."]);
+        }
+
+        var pageId = access.Page.Id;
+        var blocks = await db.PageBlocks.Where(b => b.PageId == pageId).OrderBy(b => b.SortOrder).ThenBy(b => b.CreatedUtc).ToListAsync(cancellationToken);
+        if (blocks.Count >= Page.MaxBlocks)
+        {
+            return PageResult.Invalid(l["A page has at most {0} blocks.", Page.MaxBlocks]);
+        }
+
+        var index = 0;
+        if (request.AfterBlockId is { } after)
+        {
+            var at = blocks.FindIndex(b => b.Id == after);
+            if (at < 0)
+            {
+                return PageResult.NotFound;
+            }
+
+            index = at + 1;
+        }
+
+        var now = Now;
+        var block = new PageBlock { PageId = pageId, Kind = request.Kind, CreatedUtc = now, UpdatedUtc = now };
+        if (request.Kind == PageBlockKind.Heading)
+        {
+            block.Level = 2;
+            block.Text = l["Heading"];
+        }
+
+        if (await ApplyAsync(access, block, new BlockChanges(request.Html, request.Text, request.Level, request.GuideId, request.VideoUrl), isNew: true, cancellationToken) is { } error)
+        {
+            return PageResult.Invalid(error);
+        }
+
+        blocks.Insert(index, block);
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            blocks[i].SortOrder = i;
+        }
+
+        db.PageBlocks.Add(block);
+        return await SaveAsync(pageId, block, cancellationToken);
+    }
+
+    public async Task<PageResult> UpdateBlockAsync(PageAccess access, Guid blockId, byte[] rowVersion, BlockChanges changes, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(access);
+        ArgumentNullException.ThrowIfNull(changes);
+        if (!access.CanEdit)
+        {
+            return PageResult.Invalid(l["You cannot edit this page."]);
+        }
+
+        var block = await db.PageBlocks.SingleOrDefaultAsync(b => b.Id == blockId && b.PageId == access.Page.Id, cancellationToken);
+        if (block is null)
+        {
+            return PageResult.NotFound;
+        }
+
+        db.Entry(block).Property(b => b.RowVersion).OriginalValue = rowVersion;
+        if (await ApplyAsync(access, block, changes, isNew: false, cancellationToken) is { } error)
+        {
+            db.ChangeTracker.Clear();
+            return PageResult.Invalid(error);
+        }
+
+        block.UpdatedUtc = Now;
+        return await SaveAsync(access.Page.Id, block, cancellationToken);
+    }
+
+    public async Task<PageResult> DeleteBlockAsync(PageAccess access, Guid blockId, byte[] rowVersion, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(access);
+        if (!access.CanEdit)
+        {
+            return PageResult.Invalid(l["You cannot edit this page."]);
+        }
+
+        var block = await db.PageBlocks.SingleOrDefaultAsync(b => b.Id == blockId && b.PageId == access.Page.Id, cancellationToken);
+        if (block is null)
+        {
+            return PageResult.NotFound;
+        }
+
+        // A file the block showed stays until the storage clean-up finds nothing shows it (ADR 0027).
+        db.Entry(block).Property(b => b.RowVersion).OriginalValue = rowVersion;
+        db.PageBlocks.Remove(block);
+        return await SaveAsync(access.Page.Id, null, cancellationToken);
+    }
+
+    /// <summary>Puts the blocks in the order of <paramref name="blockIds"/>, which must list every block once.</summary>
+    public async Task<PageResult> ReorderAsync(PageAccess access, IReadOnlyList<Guid> blockIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(access);
+        ArgumentNullException.ThrowIfNull(blockIds);
+        if (!access.CanEdit)
+        {
+            return PageResult.Invalid(l["You cannot edit this page."]);
+        }
+
+        var blocks = await db.PageBlocks.Where(b => b.PageId == access.Page.Id).ToListAsync(cancellationToken);
+        if (blockIds.Count != blocks.Count || blockIds.Distinct().Count() != blocks.Count || blocks.Any(b => !blockIds.Contains(b.Id)))
+        {
+            return PageResult.Conflict(l["The page's blocks changed in the meantime. Reload to see them."]);
+        }
+
+        for (var i = 0; i < blockIds.Count; i++)
+        {
+            blocks.Single(b => b.Id == blockIds[i]).SortOrder = i;
+        }
+
+        return await SaveAsync(access.Page.Id, null, cancellationToken);
+    }
+
+    /// <summary>
+    /// PAG-02: the file of an image, file or video block. Images are decoded and encoded again (no metadata, no
+    /// surprises); videos must be MP4; any other file is kept as it is and only ever offered for download.
+    /// </summary>
+    public async Task<PageResult> UploadAsync(PageAccess access, Guid blockId, byte[] rowVersion, Stream data, long length, string? fileName, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(access);
+        ArgumentNullException.ThrowIfNull(data);
+        if (!access.CanEdit)
+        {
+            return PageResult.Invalid(l["You cannot edit this page."]);
+        }
+
+        var block = await db.PageBlocks.SingleOrDefaultAsync(b => b.Id == blockId && b.PageId == access.Page.Id, cancellationToken);
+        if (block is null)
+        {
+            return PageResult.NotFound;
+        }
+
+        var limits = options.Value;
+        var name = CleanFileName(fileName);
+        switch (block.Kind)
+        {
+            case PageBlockKind.Image:
+            {
+                ProcessedImage image;
+                try
+                {
+                    image = await images.ProcessAsync(data, new ImageProcessingOptions { Quality = 90 }, cancellationToken);
+                }
+                catch (InvalidImageException)
+                {
+                    return PageResult.Invalid(l["The file is not an image Nabu can read (PNG, JPEG or WebP)."]);
+                }
+
+                block.FileKey = await content.StoreAsync(image.Data, "webp", cancellationToken);
+                block.ContentType = "image/webp";
+                block.FileSize = image.Data.Length;
+                (block.Width, block.Height) = (image.Width, image.Height);
+                break;
+            }
+
+            case PageBlockKind.Video:
+            {
+                if (length > limits.MaxVideoBytes)
+                {
+                    return PageResult.Invalid(l["A video can be at most {0} MB.", limits.MaxVideoMegabytes]);
+                }
+
+                var bytes = await ReadAsync(data, limits.MaxVideoBytes, cancellationToken);
+                if (bytes is null || !IsMp4(bytes))
+                {
+                    return PageResult.Invalid(bytes is null ? l["A video can be at most {0} MB.", limits.MaxVideoMegabytes] : l["Upload the video as an MP4 file."]);
+                }
+
+                block.FileKey = await content.StoreAsync(bytes, "mp4", cancellationToken);
+                block.ContentType = "video/mp4";
+                block.FileSize = bytes.Length;
+                block.VideoProvider = VideoProvider.Upload;
+                block.VideoId = null;
+                break;
+            }
+
+            case PageBlockKind.File:
+            {
+                if (length > limits.MaxFileBytes)
+                {
+                    return PageResult.Invalid(l["A file can be at most {0} MB.", limits.MaxFileMegabytes]);
+                }
+
+                var bytes = await ReadAsync(data, limits.MaxFileBytes, cancellationToken);
+                if (bytes is null)
+                {
+                    return PageResult.Invalid(l["A file can be at most {0} MB.", limits.MaxFileMegabytes]);
+                }
+
+                block.FileKey = await content.StoreAsync(bytes, "bin", cancellationToken);
+                block.ContentType = "application/octet-stream";
+                block.FileSize = bytes.Length;
+                block.FileName = name;
+                break;
+            }
+
+            default:
+                return PageResult.Invalid(l["Only image, file and video blocks take a file."]);
+        }
+
+        db.Entry(block).Property(b => b.RowVersion).OriginalValue = rowVersion;
+        block.UpdatedUtc = Now;
+        return await SaveAsync(access.Page.Id, block, cancellationToken);
+    }
+
+    /// <summary>Checks and applies <paramref name="changes"/> for the block's kind; an error message when they are not allowed.</summary>
+    private async Task<string?> ApplyAsync(PageAccess access, PageBlock block, BlockChanges changes, bool isNew, CancellationToken cancellationToken)
+    {
+        switch (block.Kind)
+        {
+            case PageBlockKind.Heading:
+                if (changes.Text is not null || isNew)
+                {
+                    var title = string.Join(' ', (changes.Text ?? block.Text).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+                    if (title.Length == 0 || title.Length > PageBlock.HeadingMaxLength || title.Any(char.IsControl))
+                    {
+                        return l["Enter a heading of up to {0} characters.", PageBlock.HeadingMaxLength];
+                    }
+
+                    block.Text = title;
+                }
+
+                if (changes.Level is { } level)
+                {
+                    if (level is not (2 or 3))
+                    {
+                        return l["A heading is of level 2 or 3."];
+                    }
+
+                    block.Level = level;
+                }
+
+                break;
+
+            case PageBlockKind.Text:
+                if (changes.Html is not null || isNew)
+                {
+                    var html = changes.Html ?? string.Empty;
+                    if (html.Length > PageBlock.TextMaxLength * 2)
+                    {
+                        return l["The text is too long."];
+                    }
+
+                    var text = sanitizer.Sanitize(html);
+                    if (text.Text.Length > PageBlock.TextMaxLength)
+                    {
+                        return l["The text is too long."];
+                    }
+
+                    (block.Html, block.Text) = (text.Html, text.Text);
+                }
+
+                break;
+
+            case PageBlockKind.Guide:
+                if (changes.GuideId is { } guideId)
+                {
+                    var guide = await db.Guides.AsNoTracking().Where(g => g.Id == guideId && g.WorkspaceId == access.Page.WorkspaceId && g.DeletedUtc == null).Select(g => g.Id).SingleOrDefaultAsync(cancellationToken);
+                    if (guide == Guid.Empty || await permissions.GetLevelAsync(access.UserId, ItemRef.Guide(guideId), cancellationToken) < AccessLevel.View)
+                    {
+                        return l["Choose a guide of this workspace that you can see."];
+                    }
+
+                    block.GuideId = guideId;
+                }
+                else if (isNew)
+                {
+                    return l["Choose a guide of this workspace that you can see."];
+                }
+
+                break;
+
+            case PageBlockKind.Video:
+                if (changes.VideoUrl is { Length: > 0 } address)
+                {
+                    if (!VideoLinks.TryParse(address, out var provider, out var videoId))
+                    {
+                        return l["Paste the address of a YouTube or Vimeo video, or upload an MP4 file."];
+                    }
+
+                    (block.VideoProvider, block.VideoId, block.FileKey, block.ContentType, block.FileSize) = (provider, videoId, null, null, null);
+                }
+
+                break;
+        }
+
+        // A caption (videos and files) or the alternative text (images), on one line.
+        if (block.Kind is PageBlockKind.Video or PageBlockKind.Image or PageBlockKind.File && changes.Text is { } caption)
+        {
+            var line = string.Join(' ', caption.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            if (line.Length > PageBlock.CaptionMaxLength)
+            {
+                return l["A caption can be at most {0} characters.", PageBlock.CaptionMaxLength];
+            }
+
+            block.Text = line;
+        }
+
+        return null;
+    }
+
+    /// <summary>Saves the tracked changes and touches the page, so the library lists it as changed.</summary>
+    private async Task<PageResult> SaveAsync(Guid pageId, PageBlock? block, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.InTransactionAsync(
+                async ct => await db.Pages.Where(p => p.Id == pageId).ExecuteUpdateAsync(set => set.SetProperty(p => p.UpdatedUtc, Now), ct),
+                cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            db.ChangeTracker.Clear();
+            return PageResult.Conflict(l["Someone else changed this block in the meantime."]);
+        }
+
+        // Every change touches the page, so the editor gets the page's new row version for its next rename.
+        var pageVersion = await db.Pages.AsNoTracking().Where(p => p.Id == pageId).Select(p => p.RowVersion).SingleAsync(cancellationToken);
+        return new PageResult(StepOutcome.Saved, Block: block, Blocks: await BlocksAsync(pageId, cancellationToken), PageRowVersion: pageVersion);
+    }
+
+    private static string? CleanTitle(string? title)
+    {
+        var line = string.Join(' ', (title ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return line.Length is 0 or > Page.TitleMaxLength || line.Any(char.IsControl) ? null : line;
+    }
+
+    /// <summary>A file name to offer for download: its last part, no control or path characters, at most 255 characters.</summary>
+    public static string CleanFileName(string? name)
+    {
+        var last = Path.GetFileName((name ?? string.Empty).Replace('\\', '/'));
+        var clean = new string([.. last.Where(c => !char.IsControl(c) && c is not ('"' or '/' or '\\' or ':' or '*' or '?' or '<' or '>' or '|'))]).Trim().Trim('.');
+        if (clean.Length == 0)
+        {
+            clean = "file";
+        }
+
+        return clean.Length <= PageBlock.FileNameMaxLength ? clean : clean[^PageBlock.FileNameMaxLength..];
+    }
+
+    /// <summary>Reads at most <paramref name="limit"/> bytes; null when there are more.</summary>
+    private static async Task<byte[]?> ReadAsync(Stream data, long limit, CancellationToken cancellationToken)
+    {
+        using var buffer = new MemoryStream();
+        var chunk = new byte[81920];
+        int read;
+        while ((read = await data.ReadAsync(chunk, cancellationToken)) > 0)
+        {
+            if (buffer.Length + read > limit)
+            {
+                return null;
+            }
+
+            buffer.Write(chunk, 0, read);
+        }
+
+        return buffer.ToArray();
+    }
+
+    /// <summary>An ISO base media file (MP4): an <c>ftyp</c> box first.</summary>
+    public static bool IsMp4(ReadOnlySpan<byte> data) =>
+        data.Length >= 12 && data[4] == (byte)'f' && data[5] == (byte)'t' && data[6] == (byte)'y' && data[7] == (byte)'p';
+}

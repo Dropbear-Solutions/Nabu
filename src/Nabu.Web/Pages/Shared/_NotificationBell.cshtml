@@ -1,0 +1,43 @@
+@using System.Globalization
+@inject Nabu.Infrastructure.Notifications.NotificationService Notifications
+@inject Microsoft.AspNetCore.Mvc.ViewFeatures.IFileVersionProvider Versions
+@*
+    COL-06 (ADR 0041): the notification bell in the navbar, outside the collapsing menu so it shows on small screens
+    too. The unread count is rendered here and kept up to date by notifications.js (pushed over /hubs/notifications,
+    polled when the hub cannot connect); the menu loads the latest notifications when it opens. Screen readers hear
+    the count as part of the button's name, and changes through the live region.
+*@
+@if (User.FindUserId() is { } userId)
+{
+    var unread = await Notifications.UnreadCountAsync(userId, Context.RequestAborted);
+    var countText = unread switch
+    {
+        0 => L["No unread notifications"].Value,
+        1 => L["1 unread notification"].Value,
+        _ => L["{0} unread notifications", unread].Value,
+    };
+    <div class="dropdown notification-bell order-md-last ms-auto ms-md-2 me-2 me-md-1" id="notification-bell" data-unread="@unread"
+         data-signalr-src="@Versions.AddFileVersionToPath(Context.Request.PathBase, "/lib/signalr/dist/browser/signalr.min.js")">
+        <button type="button" class="nav-link position-relative px-2 py-1" id="notification-bell-button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+            <i class="bi bi-bell fs-5" aria-hidden="true"></i>
+            <span class="visually-hidden">@L["Notifications"]</span>
+            <span class="visually-hidden" id="notification-count-text">@countText</span>
+            <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill text-bg-danger notification-badge" id="notification-badge" aria-hidden="true" hidden="@(unread == 0)">@(unread > 99 ? "99+" : unread.ToString(CultureInfo.CurrentCulture))</span>
+        </button>
+        @* A live region without role="status", so it is never taken for the page's own status message. *@
+        <div class="visually-hidden" aria-live="polite" aria-atomic="true" id="notification-announcer"></div>
+        <div class="dropdown-menu dropdown-menu-end notification-menu p-0 shadow" aria-labelledby="notification-bell-button">
+            <div class="d-flex align-items-center gap-2 px-3 py-2 border-bottom">
+                <h2 class="h6 mb-0 me-auto" id="notification-menu-title">@L["Notifications"]</h2>
+                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" id="notification-read-all" hidden="@(unread == 0)">@L["Mark all as read"]</button>
+            </div>
+            <p class="small text-body-secondary px-3 py-3 mb-0" id="notification-loading" role="status">@L["Loading…"]</p>
+            <p class="small text-body-secondary px-3 py-3 mb-0" id="notification-empty" hidden>@L["You have no notifications."]</p>
+            <p class="small text-danger px-3 py-3 mb-0" id="notification-error" hidden>@L["Your notifications could not be loaded. Try again."]</p>
+            <ul class="list-unstyled mb-0 notification-list" id="notification-list" aria-labelledby="notification-menu-title"></ul>
+            <div class="border-top px-3 py-2 text-center">
+                <a class="small" asp-page="/Account/Notifications" id="notification-see-all">@L["See all notifications and email settings"]</a>
+            </div>
+        </div>
+    </div>
+}

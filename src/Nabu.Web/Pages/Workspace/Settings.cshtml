@@ -1,0 +1,342 @@
+﻿@page
+@model Nabu.Web.Pages.Workspace.SettingsModel
+@using Nabu.Infrastructure.Configuration
+@inject EntraCredentials Credentials
+@inject IPublicUrls Urls
+@{
+    ViewData["Title"] = L["Workspace settings"];
+}
+<div class="container py-4">
+    <h1 class="h3 mb-4">@L["Workspace settings"]</h1>
+    <partial name="_StatusMessage" />
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <form method="post" asp-page-handler="Save" class="card card-body mb-4">
+                <h2 class="h5">@L["General"]</h2>
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+                <div class="mb-3">
+                    <label asp-for="Input.Name" class="form-label"></label>
+                    <input asp-for="Input.Name" class="form-control" />
+                    <span asp-validation-for="Input.Name" class="text-danger small"></span>
+                </div>
+                @* USR-11 (ADR 0034): the slug is given once, from the name, and does not change with it. *@
+                <div class="mb-3">
+                    <label for="workspace-address" class="form-label">@L["Address"]</label>
+                    <input type="text" readonly class="form-control-plaintext" id="workspace-address" value="@Urls.Absolute(Url.Page("/Index")!)" aria-describedby="workspace-address-help" />
+                    <div class="form-text" id="workspace-address-help">@L["The address of the workspace's guides. It stays the same when the name changes, so links and bookmarks keep working."]</div>
+                </div>
+                <fieldset class="mb-3">
+                    <legend class="form-label fs-6">@L["Default access for new share links"]</legend>
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" asp-for="Input.DefaultLinkAccess" value="@LinkAccess.Workspace" id="access-workspace" />
+                        <label class="form-check-label" for="access-workspace">@L["Workspace members (people must sign in)"]</label>
+                    </div>
+                    @if (Model.AllowPublicLinks)
+                    {
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" asp-for="Input.DefaultLinkAccess" value="@LinkAccess.Anyone" id="access-anyone" />
+                            <label class="form-check-label" for="access-anyone">@L["Anyone with the link"]</label>
+                        </div>
+                    }
+                    <div class="form-text">@L["People sharing a guide can still choose; this is only the starting choice."]</div>
+                </fieldset>
+                <fieldset class="mb-3">
+                    <legend class="form-label fs-6">@L["New guides"]</legend>
+                    <div class="form-check form-switch">
+                        <input asp-for="Input.AutoZoom" class="form-check-input" role="switch" aria-describedby="auto-zoom-help" />
+                        <label asp-for="Input.AutoZoom" class="form-check-label"></label>
+                    </div>
+                    <div class="form-text" id="auto-zoom-help">@L["Each screenshot of a newly recorded guide starts cropped to the area around what was clicked. The whole screenshot is kept, and editors can change or remove the crop."]</div>
+                </fieldset>
+                <div>
+                    <button type="submit" class="btn btn-primary">@L["Save settings"]</button>
+                </div>
+            </form>
+
+            <section class="card card-body" aria-labelledby="email-heading" id="email-panel">
+                <h2 class="h5" id="email-heading">@L["Email"]</h2>
+                <p class="text-body-secondary small">@L.Html("Email is configured by the server administrator in <code>appsettings.json</code> or environment variables. It cannot be changed here.")</p>
+                <dl class="row mb-3">
+                    <dt class="col-sm-4">@L["Provider"]</dt>
+                    <dd class="col-sm-8">@Model.Email.Provider</dd>
+                    <dt class="col-sm-4">@L["From"]</dt>
+                    <dd class="col-sm-8">@Model.Email.FromName &lt;@Model.Email.FromAddress&gt;</dd>
+                    @foreach (var (label, value) in Model.Email.Details)
+                    {
+                        <dt class="col-sm-4">@label</dt>
+                        <dd class="col-sm-8 text-break">@(string.IsNullOrEmpty(value) ? L["(not set)"] : value)</dd>
+                    }
+                </dl>
+                <form method="post" asp-page-handler="TestEmail" id="test-email-form">
+                    <button type="submit" class="btn btn-outline-primary"><i class="bi bi-send me-1" aria-hidden="true"></i>@L["Send test email"]</button>
+                    <span class="ms-2 small" id="test-email-status" role="status" aria-live="polite"></span>
+                </form>
+            </section>
+            @if (Model.MicrosoftConfigured)
+            {
+                <section class="card card-body mt-4" aria-labelledby="microsoft-heading" id="microsoft-panel">
+                    <h2 class="h5" id="microsoft-heading">@L["Microsoft sign-in"]</h2>
+                    @if (Model.BoundTenantId is { } bound)
+                    {
+                        <p>
+                            @if (Model.MicrosoftOptions.AutoProvisionUsers)
+                            {
+                                @L.Html("People from the Microsoft organisation <code>{0}</code> join this workspace automatically as <strong>{1}</strong> the first time they sign in with Microsoft.", bound, Model.DefaultRoleName)
+                            }
+                            else
+                            {
+                                @L.Html("People from the Microsoft organisation <code>{0}</code> are linked to this workspace, but this server is set not to add people automatically, so they still need an invitation.", bound)
+                            }
+                        </p>
+                        @if (Model.IsOwner)
+                        {
+                            <form method="post" asp-page-handler="UnbindTenant" data-confirm="@L["Stop people from your Microsoft organisation joining without an invitation? People who already joined keep their access."]">
+                                <button type="submit" class="btn btn-outline-danger">@L["Stop automatic joining"]</button>
+                            </form>
+                        }
+                    }
+                    else
+                    {
+                        <p class="mb-3">@L["People need an invitation to join this workspace."]</p>
+                        @if (!Model.IsOwner)
+                        {
+                            <p class="text-body-secondary small mb-0">@L["An owner can let people from their Microsoft organisation join without an invitation."]</p>
+                        }
+                        else if (Model.OwnTenantId is { } own)
+                        {
+                            <form method="post" asp-page-handler="BindTenant">
+                                <p class="text-body-secondary small">
+                                    @(Model.MicrosoftOptions.AutoProvisionUsers
+                                        ? L.Html("Anyone in your Microsoft organisation (<code>{0}</code>) who signs in with Microsoft will join as {1}.", own, Model.DefaultRoleName)
+                                        : L.Html("Anyone in your Microsoft organisation (<code>{0}</code>) who signs in with Microsoft will still need an invitation, because this server doesn't add people automatically.", own))
+                                </p>
+                                <button type="submit" class="btn btn-outline-primary">@L["Let people from my organisation join"]</button>
+                            </form>
+                        }
+                        else
+                        {
+                            <p class="text-body-secondary small mb-0">@L["To let people from your Microsoft organisation join without an invitation, first link your work or school Microsoft account on your profile."] <a asp-page="/Account/Profile">@L["Go to your profile"]</a></p>
+                        }
+                    }
+                </section>
+            }
+            @* SEC-19 and ADM-11: which credential the Entra app registration uses, and when it expires. *@
+            @if (Credentials.Status() is { } credential)
+            {
+                <section class="card card-body mt-4" aria-labelledby="credential-heading" id="credential-panel">
+                    <h2 class="h5" id="credential-heading">@L["Microsoft app registration"]</h2>
+                    <p class="text-body-secondary small">@L["Microsoft sign-in and Graph email use this credential. The server administrator sets it; it cannot be changed here."]</p>
+                    <dl class="row mb-0">
+                        <dt class="col-sm-4">@L["Credential"]</dt>
+                        <dd class="col-sm-8">
+                            @(credential.Kind == EntraCredentialKind.Certificate ? L["Certificate"] : L["Client secret"])
+                            @if (credential.Thumbprint is { } thumbprint)
+                            {
+                                <span class="d-block small text-body-secondary">@L["Thumbprint"] <code class="text-break">@thumbprint</code></span>
+                            }
+                        </dd>
+                        <dt class="col-sm-4">@L["Expires"]</dt>
+                        <dd class="col-sm-8" id="credential-expires">@(credential.ExpiresOn is { } expiresOn ? Dates.Medium(User.ToUserTime(expiresOn.UtcDateTime)) : L["Not known"])</dd>
+                    </dl>
+                    @if (credential.ExpiresOn is null && credential.Kind == EntraCredentialKind.ClientSecret)
+                    {
+                        <p class="small mt-2 mb-0">@L.Html("Set <code>Authentication:Microsoft:ClientSecretExpiresOn</code> to the day the secret expires, and admins are warned before it does.")</p>
+                    }
+                </section>
+            }
+        </div>
+        <div class="col-lg-5">
+            @* ADM-02, and BRD-02 (ADR 0061): the logo, colour and footer text of exports. *@
+            <section class="card card-body" aria-labelledby="branding-heading" id="branding">
+                <h2 class="h5" id="branding-heading">@L["Branding"]</h2>
+                <p class="small text-body-secondary">@L["The logo and colour appear across the workspace's pages and its shared guides, made dark or light enough to read. PDF, Word and HTML exports start with the logo, use the colour for the line under the title and the step numbers, and end every page with the footer text."]</p>
+                <h3 class="h6">@L["Logo"]</h3>
+                <div class="mb-3">
+                    @if (Model.LogoUrl is not null)
+                    {
+                        <img src="@Model.LogoUrl" alt="@L["Workspace logo"]" class="workspace-logo" />
+                    }
+                    else
+                    {
+                        <p class="text-body-secondary mb-0">@L["No logo yet."]</p>
+                    }
+                </div>
+                <form method="post" asp-page-handler="Logo" enctype="multipart/form-data" class="mb-2">
+                    <label class="form-label" for="logo">@L["Upload a PNG, JPEG or WebP image (up to 2 MB)"]</label>
+                    <div class="input-group">
+                        <input type="file" class="form-control" id="logo" name="logo" accept="image/png,image/jpeg,image/webp" required />
+                        <button type="submit" class="btn btn-outline-primary">@L["Upload"]</button>
+                    </div>
+                </form>
+                @if (Model.LogoUrl is not null)
+                {
+                    <form method="post" asp-page-handler="RemoveLogo" data-confirm="@L["Remove the workspace logo?"]">
+                        <button type="submit" class="btn btn-link px-0">@L["Remove logo"]</button>
+                    </form>
+                }
+                <form method="post" asp-page-handler="Branding" id="branding-form" class="border-top mt-3 pt-3">
+                    <div class="mb-3">
+                        <label class="form-label" for="brand-colour">@L["Colour"]</label>
+                        <div class="input-group">
+                            <input type="color" class="form-control form-control-color" id="brand-colour-picker" value="@(Model.BrandColour ?? Nabu.Core.Workspaces.Branding.DefaultColour)" aria-label="@L["Pick the colour"]" />
+                            <input type="text" class="form-control font-monospace" id="brand-colour" name="BrandColour" value="@Model.BrandColour" translate="no"
+                                   placeholder="@Nabu.Core.Workspaces.Branding.DefaultColour" maxlength="@Nabu.Core.Workspaces.Branding.ColourMaxLength" pattern="#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})"
+                                   spellcheck="false" autocomplete="off" aria-describedby="brand-colour-help" />
+                        </div>
+                        <div class="form-text" id="brand-colour-help">@L["Write it as # and six hexadecimal digits, or pick it. Leave it empty for Nabu's blue. Step numbers take white or black digits, whichever reads better on it."]</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="export-footer">@L["Footer text"]</label>
+                        <input type="text" class="form-control" id="export-footer" name="ExportFooter" value="@Model.ExportFooter"
+                               maxlength="@Nabu.Core.Workspaces.Branding.FooterMaxLength" aria-describedby="export-footer-help" />
+                        <div class="form-text" id="export-footer-help">@L["One line, such as your organisation's name or “For internal use only”; up to {0} characters.", Nabu.Core.Workspaces.Branding.FooterMaxLength]</div>
+                    </div>
+                    <div class="form-check mb-3">
+                        <input type="checkbox" class="form-check-input" id="show-nabu-credit" name="ShowNabuCredit" value="true" checked="@Model.ShowNabuCredit" aria-describedby="show-nabu-credit-help" />
+                        <input type="hidden" name="ShowNabuCredit" value="false" />
+                        <label class="form-check-label" for="show-nabu-credit">@L["Say “Made with Nabu” on shared guides"]</label>
+                        <div class="form-text" id="show-nabu-credit-help">@L["Under guides opened through a share link or embedded in another site. The link to Nabu's source code stays either way, as its licence asks."]</div>
+                    </div>
+                    <button type="submit" class="btn btn-outline-primary">@L["Save"]</button>
+                </form>
+            </section>
+
+            @* LIB-08 (ADR 0031) *@
+            <section class="card card-body mt-4" aria-labelledby="trash-heading" id="trash">
+                <h2 class="h5" id="trash-heading">@L["Trash"]</h2>
+                <form method="post" asp-page-handler="Trash">
+                    <label class="form-label" for="trash-retention">@L["Days deleted guides and folders stay in the trash"]</label>
+                    <div class="input-group">
+                        <input type="number" class="form-control" id="trash-retention" name="TrashRetentionDays" value="@Model.TrashRetentionDays"
+                               min="@Nabu.Core.Workspaces.Workspace.MinTrashRetentionDays" max="@Nabu.Core.Workspaces.Workspace.MaxTrashRetentionDays"
+                               placeholder="@Model.DefaultTrashRetentionDays" aria-describedby="trash-retention-help" />
+                        <button type="submit" class="btn btn-outline-primary">@L["Save"]</button>
+                    </div>
+                    <div class="form-text" id="trash-retention-help">@L["Leave it empty for the server's default ({0} days). Items already in the trash longer than this are deleted forever within the hour.", Model.DefaultTrashRetentionDays]</div>
+                </form>
+            </section>
+
+            @* ANL-06 (ADR 0063): what is recorded about who reads the workspace's guides. *@
+            <section class="card card-body mt-4" aria-labelledby="analytics-heading" id="analytics">
+                <h2 class="h5" id="analytics-heading">@L["Analytics"]</h2>
+                <form method="post" asp-page-handler="Analytics" id="analytics-form">
+                    <fieldset>
+                        <legend class="form-label fs-6">@L["What is recorded when someone reads a guide"]</legend>
+                        @foreach (var (mode, id, label, help) in new[]
+                        {
+                            (Nabu.Core.Analytics.AnalyticsMode.Anonymous, "analytics-anonymous", L["Count views, without names (recommended)"].Value, L["Views and unique viewers are counted. Nobody is named, and nobody can be followed from one day to the next."].Value),
+                            (Nabu.Core.Analytics.AnalyticsMode.Named, "analytics-named", L["Count views, and name the members who read each guide"].Value, L["The people who manage a guide also see which members of the workspace read it in the last {0} days. Tell your members before you turn this on.", Model.ViewRetentionDays].Value),
+                            (Nabu.Core.Analytics.AnalyticsMode.Off, "analytics-off", L["Record nothing"].Value, L["The readings recorded so far are deleted; the number of views on each day stays."].Value),
+                        })
+                        {
+                            <div class="form-check mb-2">
+                                <input class="form-check-input" type="radio" name="AnalyticsMode" id="@id" value="@mode" checked="@(Model.AnalyticsMode == mode)" aria-describedby="@id-help" />
+                                <label class="form-check-label" for="@id">@label</label>
+                                <div class="form-text mt-0" id="@id-help">@help</div>
+                            </div>
+                        }
+                    </fieldset>
+                    <button type="submit" class="btn btn-outline-primary mt-2">@L["Save"]</button>
+                </form>
+            </section>
+
+            @* ADM-03 (ADR 0044): what may reach people outside the workspace. *@
+            <section class="card card-body mt-4" aria-labelledby="sharing-policy-heading" id="sharing-policy">
+                <h2 class="h5" id="sharing-policy-heading">@L["Sharing outside the workspace"]</h2>
+                <form method="post" asp-page-handler="Sharing" id="sharing-policy-form">
+                    <div class="form-check form-switch mb-1">
+                        <input class="form-check-input" type="checkbox" role="switch" id="allow-public-links" name="AllowPublicLinks" value="true" checked="@Model.AllowPublicLinks" aria-describedby="allow-public-links-help" />
+                        <label class="form-check-label" for="allow-public-links">@L["Allow share links that anyone can open"]</label>
+                    </div>
+                    <div class="form-text mb-3" id="allow-public-links-help">@L["Turned off, links for anyone work only for the workspace's members, and new ones cannot be made. Turned back on, those links work for anyone again."]</div>
+                    <div class="form-check form-switch mb-1">
+                        <input class="form-check-input" type="checkbox" role="switch" id="allow-guests" name="AllowGuests" value="true" checked="@Model.AllowGuests" aria-describedby="allow-guests-help" />
+                        <label class="form-check-label" for="allow-guests">@L["Allow guests"]</label>
+                    </div>
+                    <div class="form-text mb-3" id="allow-guests-help">
+                        @L["Guests are people from outside who see only what is shared with them. Turned off, nobody can be invited as a guest and the workspace's guests lose their access; turned back on, they get it back as it was."]
+                        @if (Model.Guests > 0)
+                        {
+                            <span id="guest-count">@(Model.Guests == 1 ? L["This workspace has 1 guest."] : L["This workspace has {0} guests.", Model.Guests])</span>
+                        }
+                    </div>
+                    <button type="submit" class="btn btn-outline-primary">@L["Save"]</button>
+                </form>
+            </section>
+
+            @* SHR-06 (ADR 0060): sites that may show guides in a frame. *@
+            <section class="card card-body mt-4" aria-labelledby="embedding-heading" id="embedding">
+                <h2 class="h5" id="embedding-heading">@L["Showing guides in other sites"]</h2>
+                <form method="post" asp-page-handler="Embed" id="embedding-form">
+                    <label class="form-label" for="embed-sites">@L["Sites that may show guides"]</label>
+                    <textarea class="form-control font-monospace" id="embed-sites" name="EmbedSitesText" rows="3" maxlength="@Nabu.Core.Workspaces.Workspace.EmbedOriginsMaxLength"
+                              spellcheck="false" autocomplete="off" aria-describedby="embed-sites-help">@Model.EmbedSitesText</textarea>
+                    <div class="form-text mb-3" id="embed-sites-help">
+                        @L["One address per line, such as https://intranet.example.com or https://*.example.com for every site under it; at most {0}. These sites can show any guide whose link anyone can open without a password, with the code from its share dialog. Leave it empty to allow none.", Nabu.Core.Workspaces.EmbedSites.Max]
+                    </div>
+                    <button type="submit" class="btn btn-outline-primary">@L["Save"]</button>
+                </form>
+            </section>
+
+            @* SHR-11 (ADR 0060): incident response. *@
+            <section class="card card-body mt-4" aria-labelledby="share-links-heading" id="share-links">
+                <h2 class="h5" id="share-links-heading">@L["Share links"]</h2>
+                <p class="mb-3" id="share-link-count">
+                    @(Model.ActiveLinks.All == 1 ? L["1 share link works now."] : L["{0} share links work now.", Model.ActiveLinks.All])
+                    @(Model.ActiveLinks.Anyone == 1 ? L["1 of them can be opened by anyone."] : L["{0} of them can be opened by anyone.", Model.ActiveLinks.Anyone])
+                </p>
+                <form method="post" asp-page-handler="RevokeLinks" id="revoke-links-form"
+                      data-confirm="@L["Turn off these links now? Everyone using them loses access at once. They cannot be turned back on: their guides' owners can make new ones."]">
+                    <fieldset class="mb-3">
+                        <legend class="form-label fs-6">@L["Turn off at once"]</legend>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="AnyoneOnly" id="revoke-anyone" value="true" checked />
+                            <label class="form-check-label" for="revoke-anyone">@L["Every link that anyone can open"]</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="AnyoneOnly" id="revoke-all" value="false" />
+                            <label class="form-check-label" for="revoke-all">@L["Every link, links for members too"]</label>
+                        </div>
+                    </fieldset>
+                    <button type="submit" class="btn btn-outline-danger" disabled="@(Model.ActiveLinks.All == 0)"><i class="bi bi-x-octagon me-1" aria-hidden="true"></i>@L["Turn off links"]</button>
+                    <div class="form-text">@L["For when a link has reached the wrong people. Each guide's owner can also turn off its own link in its share dialog."]</div>
+                </form>
+            </section>
+
+            @* SEC-03 (ADR 0036) *@
+            <section class="card card-body mt-4" aria-labelledby="two-factor-heading" id="two-factor">
+                <h2 class="h5" id="two-factor-heading">@L["Two-factor sign-in"]</h2>
+                @if (!Model.PasswordSignIn)
+                {
+                    <p class="mb-0 text-body-secondary">@L["Everyone signs in with Microsoft or another identity provider, whose own sign-in decides when a second factor is needed."]</p>
+                }
+                else if (Model.RequiredByServer)
+                {
+                    <p class="mb-0" id="two-factor-server">@L["This server requires two-factor sign-in of everyone who signs in with a password."]</p>
+                }
+                else
+                {
+                    <form method="post" asp-page-handler="TwoFactor" id="two-factor-form">
+                        <div class="form-check form-switch mb-2">
+                            <input class="form-check-input" type="checkbox" role="switch" id="require-two-factor" name="RequireTwoFactor" value="true" checked="@Model.RequireTwoFactor" aria-describedby="require-two-factor-help" />
+                            <label class="form-check-label" for="require-two-factor">@L["Require two-factor sign-in"]</label>
+                        </div>
+                        <div class="form-text mb-3" id="require-two-factor-help">@L["Members who sign in with a password must set up an authenticator app before they can open this workspace. People who sign in with Microsoft or another identity provider are not asked: their provider's own sign-in protects them."]</div>
+                        <button type="submit" class="btn btn-outline-primary">@L["Save"]</button>
+                    </form>
+                }
+                @if (Model.MembersWithoutTwoFactor > 0)
+                {
+                    <p class="small mt-3 mb-0" id="members-without-two-factor">
+                        @(Model.MembersWithoutTwoFactor == 1
+                            ? L["1 member who signs in with a password has not set it up yet."]
+                            : L["{0} members who sign in with a password have not set it up yet.", Model.MembersWithoutTwoFactor])
+                    </p>
+                }
+            </section>
+        </div>
+    </div>
+</div>
+@section Scripts {
+    <script src="~/js/pages/workspace-settings.js" asp-append-version="true"></script>
+}

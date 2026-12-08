@@ -1,0 +1,187 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe as group, expect, it } from 'vitest';
+import type { Auth } from '../../src/background/auth';
+import { CaptureQueue, type CaptureTarget } from '../../src/background/capture';
+import { RecordingStore } from '../../src/background/db';
+import type { FrameLevel } from '../../src/background/frames';
+import { NO_RULES, type RecordingRules } from '../../src/background/policy';
+import { Recorder, type BrowserPort, type TabInfo } from '../../src/background/recorder';
+import { Settings } from '../../src/background/settings';
+import { DEFAULT_DETECTION } from '../../src/shared/detectors';
+import type { CapturedEvent, CapturedMessage } from '../../src/shared/protocol';
+import { MemoryStore } from '../helpers';
+
+/**
+ * ADR 0046 and 0047 in the recorder: the site lists decide where it records (CAP-16), events from frames are placed in
+ * the top page (CAP-14), strict mode masks what steps say before they are kept (PRV-04), and every screenshot is asked
+ * for with the recording's rules, which the capture uses to blur.
+ */
+const ORIGIN = 'https://nabu.example.com';
+const START = Date.parse('2026-12-07T10:00:00Z');
+let name = 0;
+
+async function setup(rules: RecordingRules) {
+  const store = await RecordingStore.open(indexedDB, `recorder-rules-${++name}`);
+  const settings = new Settings(new MemoryStore());
+  await settings.addServer(ORIGIN);
+  await settings.setWorkspace(ORIGIN, 'w1');
+  const now = START;
+  let ids = 0;
+  const tabs = new Map<number, TabInfo>([
+    [1, { id: 1, windowId: 10, url: 'https://app.example.com/expenses', title: 'Expenses', status: 'complete' }],
+    [2, { id: 2, windowId: 10, url: 'https://online.bank.example/accounts', title: 'Bank', status: 'complete' }],
+  ]);
+  const injected: [number, RecordingRules | undefined][] = [];
+  const injectedFrames: [number, number][] = [];
+  const detached: number[] = [];
+  const reconfigured: [number, RecordingRules][] = [];
+  const indicated: number[] = [];
+  const targets: CaptureTarget[] = [];
+  const levels = new Map<number, FrameLevel[] | 'blocked'>();
+  let current = rules;
+  const browser: BrowserPort = {
+    getTab: async (id) => tabs.get(id),
+    activeTab: async () => tabs.get(1),
+    inject: async (id, r) => void injected.push([id, r]),
+    injectFrame: async (tabId, frameId) => void injectedFrames.push([tabId, frameId]),
+    locateFrame: async (_tabId, frameId) => levels.get(frameId),
+    reconfigure: async (id, r) => void reconfigured.push([id, r]),
+    detach: async (id) => void detached.push(id),
+    indicate: async (id) => void indicated.push(id),
+    refreshBadge: async () => undefined,
+    toBlob: async (dataUrl) => new Blob([dataUrl], { type: 'image/png' }),
+  };
+  const captures = new CaptureQueue(async (target) => (targets.push(target), `shot-${targets.length}`), () => now, async () => undefined);
+  const auth = { isSignedIn: async () => true } as unknown as Auth;
+  const refreshes: boolean[] = [];
+  const recorder = new Recorder(store, captures, browser, auth, settings, {
+    now: () => now,
+    newId: () => `id-${++ids}`,
+    later: () => undefined,
+    rules: async (_origin, _workspace, { refresh }) => (refreshes.push(refresh), current),
+  });
+  const click = (extra: Partial<CapturedEvent> = {}): CapturedMessage => ({
+    kind: 'nabu/captured',
+    screenshot: true,
+    event: { type: 'click', timestamp: new Date(now).toISOString(), url: 'https://pay.example/form', title: 'Pay', viewport: { width: 400, height: 300 }, devicePixelRatio: 1, target: { tag: 'button', label: 'Pay', selector: '#pay', boundingBox: { x: 10, y: 20, width: 80, height: 30 } }, ...extra },
+  });
+  return {
+    store, recorder, tabs, injected, injectedFrames, detached, reconfigured, indicated, targets, levels, refreshes, click,
+    setRules: (r: RecordingRules) => (current = r),
+    events: async () => store.events((await store.active())!.id),
+  };
+}
+
+let t: Awaited<ReturnType<typeof setup>>;
+const blocked: RecordingRules = { ...NO_RULES, sites: { blocked: ['*.bank.example'], allowed: [] } };
+
+afterEach(() => t.store.close());
+
+group('site lists (CAP-16)', () => {
+  beforeEach(async () => {
+    t = await setup(blocked);
+  });
+
+  it('fetches the rules when recording starts, keeps them with the recording and injects with them', async () => {
+    await t.recorder.start(1);
+    expect(t.refreshes).toEqual([true]);
+    expect((await t.store.active())!.rules).toEqual(blocked);
+    expect(t.injected).toEqual([[1, blocked]]);
+    expect(t.targets[0]!.rules).toEqual(blocked);
+  });
+
+  it('refuses to start on a blocked site, and says why', async () => {
+    await expect(t.recorder.start(2)).rejects.toThrow(/does not record on this site/);
+    expect(await t.store.active()).toBeUndefined();
+    expect(t.injected).toEqual([]);
+  });
+
+  it('does not follow the person to a blocked site, and takes no screenshot there', async () => {
+    await t.recorder.start(1);
+    await t.recorder.onTabActivated(2);
+    expect(t.injected.map(([id]) => id)).toEqual([1]);
+    expect((await t.events()).map((e) => e.event.type)).toEqual(['navigate']);
+  });
+
+  it('leaves a tab that goes on to a blocked site', async () => {
+    await t.recorder.start(1);
+    await t.recorder.onTabUpdated(1, { url: 'https://online.bank.example/login', status: 'loading' }, { windowId: 10, url: 'https://online.bank.example/login', status: 'loading' });
+    expect(t.detached).toEqual([1]);
+  });
+
+  it('follows the person’s new rules at once, in the pages already recorded too', async () => {
+    await t.recorder.start(1);
+    const stricter: RecordingRules = { ...blocked, sites: { blocked: ['*.bank.example', 'app.example.com'], allowed: [] }, selectors: ['#salary'] };
+    t.setRules(stricter);
+    t.indicated.length = 0;
+    await t.recorder.refreshRules();
+    expect((await t.store.active())!.rules!.sites.blocked).toContain('app.example.com');
+    expect(t.refreshes).toEqual([true, false]);
+    expect(t.reconfigured).toEqual([[1, stricter]]);
+    expect(t.indicated).toEqual([1]);
+  });
+
+  it('records nothing more from a page whose site was blocked while recording', async () => {
+    await t.recorder.start(1);
+    await t.recorder.onCaptured(t.click({ url: 'https://app.example.com/expenses' }), 1, 10);
+    t.setRules({ ...blocked, sites: { blocked: ['*.bank.example', 'app.example.com'], allowed: [] } });
+    await t.recorder.refreshRules();
+    await t.recorder.onCaptured(t.click({ url: 'https://app.example.com/expenses' }), 1, 10);
+    expect((await t.events()).map((e) => e.event.type)).toEqual(['navigate', 'click']);
+  });
+});
+
+group('frames (CAP-14)', () => {
+  beforeEach(async () => {
+    t = await setup(NO_RULES);
+    await t.recorder.start(1);
+  });
+
+  it('places an event from a frame in the top page', async () => {
+    t.levels.set(7, [{ box: { x: 100, y: 200, width: 400, height: 300 }, parentViewport: { width: 1280, height: 800 }, selector: '#checkout' }]);
+    await t.recorder.onCaptured(t.click(), 1, 10, 7);
+    const event = (await t.events()).at(-1)!.event;
+    expect(event).toMatchObject({ url: 'https://app.example.com/expenses', title: 'Expenses', viewport: { width: 1280, height: 800 } });
+    expect(event.target).toMatchObject({ selector: '#checkout >>> #pay', boundingBox: { x: 110, y: 220, width: 80, height: 30 } });
+  });
+
+  it('keeps a step from a frame it cannot place, without a box or a selector', async () => {
+    await t.recorder.onCaptured(t.click(), 1, 10, 8);
+    const target = (await t.events()).at(-1)!.event.target!;
+    expect(target).not.toHaveProperty('boundingBox');
+    expect(target).not.toHaveProperty('selector');
+    expect(target.label).toBe('Pay');
+  });
+
+  it('records nothing from a frame the rules do not allow', async () => {
+    t.levels.set(9, 'blocked');
+    await t.recorder.onCaptured(t.click(), 1, 10, 9);
+    expect((await t.events()).map((e) => e.event.type)).toEqual(['navigate']);
+  });
+
+  it('runs the recorder in a frame that loads later, while recording', async () => {
+    await t.recorder.onFrameLoaded(1, 7);
+    await t.recorder.onFrameLoaded(1, 0);
+    await t.recorder.onFrameLoaded(3, 7);
+    expect(t.injectedFrames).toEqual([[1, 7]]);
+  });
+});
+
+group('strict mode (PRV-04)', () => {
+  it('masks sensitive text in what a step says before it is kept', async () => {
+    t = await setup({ ...NO_RULES, strict: true, detection: DEFAULT_DETECTION });
+    await t.recorder.start(1);
+    await t.recorder.onCaptured(t.click({ type: 'input', value: 'anna@example.com', url: 'https://app.example.com/expenses', title: 'Expenses', target: { tag: 'input', label: 'Card 4111 1111 1111 1111' } }), 1, 10);
+    const event = (await t.events()).at(-1)!.event;
+    expect(event.value).toBe('••••••');
+    expect(event.target!.label).toBe('Card ••••••');
+    expect(JSON.stringify(await t.events())).not.toContain('anna@example.com');
+  });
+
+  it('keeps what a step says outside strict mode, for the server to mask', async () => {
+    t = await setup(NO_RULES);
+    await t.recorder.start(1);
+    await t.recorder.onCaptured(t.click({ type: 'input', value: 'anna@example.com', url: 'https://app.example.com/expenses' }), 1, 10);
+    expect((await t.events()).at(-1)!.event.value).toBe('anna@example.com');
+  });
+});

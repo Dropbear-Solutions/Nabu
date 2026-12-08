@@ -1,0 +1,135 @@
+@model Nabu.Web.Pages.Guides.GuideContent
+@using System.Globalization
+@*
+    SHR-03: the read-only guide. Instructions and the description are stored sanitised (SEC-14), so they are written
+    as HTML. Images load lazily from addresses that always lead to the flattened image (PRV-02), at the smallest size
+    that is sharp on the reader's screen (srcset, NFR-04); width and height reserve their space so the page does not
+    jump while they load. GEN-06: section headings are h2 under the guide's h1, each followed by its own list of
+    steps, which carries on the numbering (start). EDT-07: callouts sit between the lists, as notes.
+*@
+@using Nabu.Core.Guides
+@using Nabu.Infrastructure.Guides
+@{
+    var updated = User.ToUserTime(Model.UpdatedUtc);
+    var steps = Model.Steps;
+
+    // PAG-03: a guide shown on a page sits under the page's title: its headings go one level down, and its element IDs
+    // carry a prefix, so several guides on one page never share one.
+    var embedded = ViewData["GuideEmbedded"] is true;
+    var prefix = ViewData["GuideIdPrefix"] as string ?? string.Empty;
+
+    // SHR-07 (ADR 0060): set by the pages that offer viewer modes (the viewer, share links and embeds).
+    var mode = ViewData["GuideMode"] as Nabu.Web.Pages.Guides.GuideMode?;
+    var showImages = mode != Nabu.Web.Pages.Guides.GuideMode.Text;
+
+    // EDT-07: the Bootstrap colour of each callout style (alerts keep text contrast at WCAG AA in both colour modes).
+    static string CalloutVariant(CalloutStyle style) => style switch
+    {
+        CalloutStyle.Tip => "success",
+        CalloutStyle.Warning => "warning",
+        CalloutStyle.Danger => "danger",
+        _ => "primary",
+    };
+}
+<article class="guide" aria-labelledby="@(prefix)guide-title" data-guide-mode="@(mode is { } m ? Nabu.Web.Pages.Guides.GuideModes.Value(m) : null)">
+    <header class="mb-4">
+        @if (embedded)
+        {
+            <h2 id="@(prefix)guide-title" class="h3 text-break">@Model.Title</h2>
+        }
+        else
+        {
+            <h1 id="guide-title" class="h2 text-break">@Model.Title</h1>
+        }
+        <p class="small text-body-secondary mb-3 d-flex flex-wrap column-gap-3 row-gap-1">
+            <span><i class="bi bi-person me-1" aria-hidden="true"></i>@Model.OwnerName</span>
+            <span><i class="bi bi-clock me-1" aria-hidden="true"></i><time datetime="@Model.UpdatedUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)">@L["Updated {0}", Dates.MediumWithTime(updated)]</time></span>
+            <span><i class="bi bi-list-ol me-1" aria-hidden="true"></i>@(steps.Count == 1 ? L["1 step"] : L["{0} steps", steps.Count.ToString("N0", CultureInfo.CurrentCulture)])</span>
+            @if (!string.IsNullOrEmpty(Model.SourceDomain))
+            {
+                <span><i class="bi bi-globe me-1" aria-hidden="true"></i>@Model.SourceDomain</span>
+            }
+        </p>
+        @if (!string.IsNullOrWhiteSpace(Model.DescriptionHtml))
+        {
+            <div class="guide-description">@Html.Raw(Model.DescriptionHtml)</div>
+        }
+        @if (mode is { } current)
+        {
+            @* SHR-07 and SHR-10 (ADR 0060): how to show the guide, as links that work without scripts, and printing it. *@
+            <div class="guide-toolbar d-flex flex-wrap align-items-center gap-2 mt-3 d-print-none">
+                <nav class="btn-group btn-group-sm guide-modes" aria-label="@L["Show the guide"]">
+                    @foreach (var (value, icon, label) in new[] { (Nabu.Web.Pages.Guides.GuideMode.Scroll, "bi-list-ul", L["All steps"]), (Nabu.Web.Pages.Guides.GuideMode.Steps, "bi-collection-play", L["Step by step"]), (Nabu.Web.Pages.Guides.GuideMode.Text, "bi-text-left", L["Text only"]) })
+                    {
+                        <a href="?mode=@Nabu.Web.Pages.Guides.GuideModes.Value(value)" class="btn btn-outline-secondary@(value == current ? " active" : null)" aria-current="@(value == current ? "true" : null)" data-guide-mode-link="@Nabu.Web.Pages.Guides.GuideModes.Value(value)"><i class="bi @icon me-1" aria-hidden="true"></i>@label</a>
+                    }
+                </nav>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-print-guide><i class="bi bi-printer me-1" aria-hidden="true"></i>@L["Print"]</button>
+            </div>
+        }
+    </header>
+    @if (mode == Nabu.Web.Pages.Guides.GuideMode.Steps && steps.Count > 0)
+    {
+        @* SHR-07: guide-viewer.js shows one step (or callout) at a time; without scripts every step shows. *@
+        <div class="guide-slideshow mb-4 d-print-none" data-position="@L["{0} of {1}"]" hidden>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <button type="button" class="btn btn-outline-secondary" data-slide="previous" aria-keyshortcuts="ArrowLeft"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>@L["Previous"]</button>
+                <span class="guide-slideshow-position text-body-secondary" role="status" aria-live="polite"></span>
+                <button type="button" class="btn btn-primary" data-slide="next" aria-keyshortcuts="ArrowRight">@L["Next"]<i class="bi bi-arrow-right ms-1" aria-hidden="true"></i></button>
+            </div>
+        </div>
+    }
+    @if (steps.Count == 0)
+    {
+        <p class="text-body-secondary">@L["This guide has no steps yet."]</p>
+    }
+    @foreach (var group in Model.Groups)
+    {
+        @if (group.Section is { } heading)
+        {
+            @if (embedded)
+            {
+                <h3 class="guide-section h5 text-break" id="@(prefix)section-@heading.Number" data-section-id="@heading.Id">@heading.Title</h3>
+            }
+            else
+            {
+                <h2 class="guide-section h4 text-break" id="section-@heading.Number" data-section-id="@heading.Id">@heading.Title</h2>
+            }
+        }
+        @foreach (var block in group.Blocks)
+        {
+            @if (block is GuideContentCallout callout)
+            {
+                @* EDT-07: a note readers should not miss; its label says what it is, so colour is never the only cue. *@
+                <div class="guide-callout alert alert-@CalloutVariant(callout.Style) d-flex gap-2 align-items-start" role="note" data-step-id="@callout.Id">
+                    <i class="bi @Callouts.Icon(callout.Style) flex-shrink-0" aria-hidden="true"></i>
+                    <div class="flex-grow-1 min-w-0 text-break">
+                        <strong class="guide-callout-label d-block">@Callouts.Label(callout.Style, L)</strong>
+                        <div class="guide-callout-text">@Html.Raw(callout.InstructionHtml)</div>
+                    </div>
+                </div>
+            }
+            else if (block is GuideContentStepList list)
+            {
+                var start = list.Steps[0].Number;
+                <ol class="guide-steps list-unstyled mb-0" start="@(start > 1 ? start : (int?)null)">
+                    @foreach (var step in list.Steps)
+                    {
+                        <li class="guide-step" id="@(prefix)step-@step.Number" data-step-id="@step.Id">
+                            <div class="d-flex gap-3 align-items-start mb-3">
+                                <span class="step-number badge rounded-pill text-bg-primary">@step.Number</span>
+                                <div class="step-text flex-grow-1 text-break">@Html.Raw(step.InstructionHtml)</div>
+                            </div>
+                            @if (step.ImageUrl is not null && showImages)
+                            {
+                                <a href="@step.ImageUrl" target="_blank" rel="noopener" class="d-block step-image-link" aria-label="@L["Open the screenshot of step {0} full size", step.Number]">
+                                    <img src="@step.ImageUrl" srcset="@step.SrcSet" sizes="@step.Sizes" class="step-image img-fluid@(step.Zoomed ? " is-zoomed" : "")" alt="@ScreenshotText.Alt(L, step.Number, step.InstructionText)" loading="lazy" decoding="async" width="@step.ImageWidth" height="@step.ImageHeight" />
+                                </a>
+                            }
+                        </li>
+                    }
+                </ol>
+            }
+        }
+    }
+</article>

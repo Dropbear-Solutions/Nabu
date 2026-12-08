@@ -1,0 +1,61 @@
+@page
+@model Nabu.Web.Pages.Account.RegisterModel
+@{
+    ViewData["Title"] = L["Create an account"].Value;
+}
+<div class="container py-5">
+    <div class="auth-card mx-auto">
+        <h1 class="h3 mb-3">@L["Create an account"]</h1>
+        @if (Model.Sent)
+        {
+            <div class="alert alert-success" role="status">
+                @L.Html("Check your email. We sent a link to <strong>{0}</strong> to confirm your address.", Model.Input.Email)
+            </div>
+        }
+        else if (!Model.RegistrationOpen)
+        {
+            <p>@L["New accounts on this server are by invitation only. Ask an owner or admin of your workspace to invite you."]</p>
+            <a asp-page="/Account/Login">@L["Sign in"]</a>
+        }
+        else
+        {
+            <form method="post">
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+                <div class="mb-3">
+                    <label asp-for="Input.DisplayName" class="form-label"></label>
+                    <input asp-for="Input.DisplayName" class="form-control" autocomplete="name" />
+                    <span asp-validation-for="Input.DisplayName" class="text-danger small"></span>
+                </div>
+                <div class="mb-3">
+                    <label asp-for="Input.Email" class="form-label"></label>
+                    <input asp-for="Input.Email" class="form-control" autocomplete="username" />
+                    <span asp-validation-for="Input.Email" class="text-danger small"></span>
+                </div>
+                <div class="mb-3">
+                    <label asp-for="Input.WorkspaceName" class="form-label"></label>
+                    <input asp-for="Input.WorkspaceName" class="form-control" autocomplete="organization" />
+                    <div class="form-text">@L["You will own this new workspace and can invite colleagues to it."]</div>
+                    <span asp-validation-for="Input.WorkspaceName" class="text-danger small"></span>
+                </div>
+                <div class="mb-3">
+                    <label asp-for="Input.Password" class="form-label"></label>
+                    <input asp-for="Input.Password" class="form-control" autocomplete="new-password" data-password-input aria-describedby="password-rules-help" />
+                    <div class="invalid-feedback">@L["Your password doesn't meet the rules below."]</div>
+                    <span asp-validation-for="Input.Password" class="text-danger small"></span>
+                    <partial name="_PasswordRules" model="Model.PasswordRules" />
+                </div>
+                <div class="mb-4">
+                    <label asp-for="Input.ConfirmPassword" class="form-label"></label>
+                    <input asp-for="Input.ConfirmPassword" class="form-control" autocomplete="new-password" data-password-confirm />
+                    <div class="invalid-feedback">@L["The passwords don't match."]</div>
+                    <span asp-validation-for="Input.ConfirmPassword" class="text-danger small"></span>
+                </div>
+                <button type="submit" class="btn btn-primary w-100">@L["Create account"]</button>
+            </form>
+            <p class="mt-3 small">@L.Html("Already have an account? <a href=\"{0}\">Sign in</a>", Url.Page("/Account/Login"))</p>
+        }
+    </div>
+</div>
+@section Scripts {
+    <script src="~/js/password-rules.js" asp-append-version="true"></script>
+}

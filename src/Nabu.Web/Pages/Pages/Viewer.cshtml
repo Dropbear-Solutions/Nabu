@@ -1,0 +1,127 @@
+@page "/pages/{pageId:guid}"
+@model Nabu.Web.Pages.Pages.ViewerModel
+@using System.Globalization
+@using Nabu.Core.Pages
+@using Nabu.Web.Pages.Pages
+@{
+    ViewData["Title"] = Model.Document.Title;
+    var updated = User.ToUserTime(Model.Document.UpdatedUtc);
+}
+<div class="container page-viewer py-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 d-print-none">
+        <nav aria-label="@L["Back"]">
+            <a asp-page="/Index" asp-route-folder="@Model.Access.Page.FolderId" class="link-secondary text-decoration-none"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>@L["All guides"]</a>
+        </nav>
+        <div class="d-flex flex-wrap gap-2">
+            @if (Model.Access.CanManage)
+            {
+                <form method="post" asp-page-handler="Trash" asp-route-pageId="@Model.Access.Page.Id" class="d-inline"
+                      data-confirm="@L["Move “{0}” to the trash? It can be restored from the trash until it is deleted forever.", Model.Access.Page.Title]">
+                    <button type="submit" class="btn btn-sm btn-outline-danger" id="trash-page"><i class="bi bi-trash me-1" aria-hidden="true"></i>@L["Move to trash"]</button>
+                </form>
+            }
+            @if (Model.Access.CanEdit)
+            {
+                <a asp-page="/Pages/Editor" asp-route-pageId="@Model.Access.Page.Id" class="btn btn-sm btn-outline-primary" id="edit-page"><i class="bi bi-pencil me-1" aria-hidden="true"></i>@L["Edit"]</a>
+            }
+        </div>
+    </div>
+
+    <div class="row g-4">
+        @if (Model.Document.Contents.Count > 1)
+        {
+            @* PAG-04: the table of contents, from the page's headings and the guides on it. *@
+            <nav class="col-lg-3 order-lg-last page-contents d-print-none" aria-labelledby="page-contents-title">
+                <div class="sticky-lg-top pt-lg-2">
+                    <h2 class="h6 text-uppercase text-body-secondary" id="page-contents-title">@L["Contents"]</h2>
+                    <ol class="list-unstyled small mb-0">
+                        @foreach (var entry in Model.Document.Contents)
+                        {
+                            <li class="@(entry.Level == 3 ? "ps-3" : null) mb-1"><a href="#@entry.Anchor" class="link-body-emphasis text-decoration-none">@entry.Text</a></li>
+                        }
+                    </ol>
+                </div>
+            </nav>
+        }
+        <article class="col page-content" aria-labelledby="page-title">
+            <header class="mb-4">
+                <h1 id="page-title" class="text-break">@Model.Document.Title</h1>
+                <p class="small text-body-secondary mb-0 d-flex flex-wrap column-gap-3">
+                    <span><i class="bi bi-person me-1" aria-hidden="true"></i>@Model.Document.OwnerName</span>
+                    <span><i class="bi bi-clock me-1" aria-hidden="true"></i><time datetime="@Model.Document.UpdatedUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)">@L["Updated {0}", Dates.MediumWithTime(updated)]</time></span>
+                </p>
+            </header>
+            @if (Model.Document.Blocks.Count == 0)
+            {
+                <p class="text-body-secondary">@L["This page is empty."]</p>
+            }
+            @foreach (var block in Model.Document.Blocks)
+            {
+                switch (block)
+                {
+                    case PageHeading heading when heading.Level == 3:
+                        <h3 id="@heading.Anchor" class="page-heading text-break">@heading.Text</h3>
+                        break;
+                    case PageHeading heading:
+                        <h2 id="@heading.Anchor" class="page-heading text-break">@heading.Text</h2>
+                        break;
+                    case PageText text:
+                        <div class="page-text text-break">@Html.Raw(text.Html)</div>
+                        break;
+                    case PageGuide { Guide: { } guide } embed:
+                        @* PAG-03: the guide as this reader reads it now. *@
+                        <section class="page-guide card card-body my-4" data-block-id="@embed.Id">
+                            <partial name="/Pages/Guides/_GuideContent.cshtml" model="guide" view-data="@(new ViewDataDictionary(ViewData) { ["GuideEmbedded"] = true, ["GuideIdPrefix"] = embed.Anchor })" />
+                        </section>
+                        break;
+                    case PageGuide embed:
+                        <div class="page-guide-unavailable alert alert-secondary my-4" role="note" data-block-id="@embed.Id">@embed.Unavailable</div>
+                        break;
+                    case PageVideo { PlayerUrl: { } player } video:
+                        @* PAG-02 (ADR 0059): nothing loads from YouTube or Vimeo until the reader asks for the video. *@
+                        <figure class="page-video my-4" data-block-id="@video.Id">
+                            <div class="ratio ratio-16x9 page-video-frame rounded border bg-body-tertiary" data-player="@player">
+                                <div class="d-flex flex-column align-items-center justify-content-center gap-2 p-3 text-center">
+                                    <button type="button" class="btn btn-primary page-video-load"><i class="bi bi-play-fill me-1" aria-hidden="true"></i>@(video.Provider == VideoProvider.YouTube ? L["Play the video from YouTube"] : L["Play the video from Vimeo"])</button>
+                                    <p class="small text-body-secondary mb-0">@(video.Provider == VideoProvider.YouTube ? L["The video is loaded from YouTube only when you play it."] : L["The video is loaded from Vimeo only when you play it."]) <a href="@video.WatchUrl" target="_blank" rel="noopener noreferrer">@L["Watch it there instead"]</a></p>
+                                </div>
+                            </div>
+                            @if (!string.IsNullOrEmpty(video.Caption))
+                            {
+                                <figcaption class="figure-caption mt-1">@video.Caption</figcaption>
+                            }
+                        </figure>
+                        break;
+                    case PageVideo { FileUrl: { } file } video:
+                        <figure class="page-video my-4" data-block-id="@video.Id">
+                            <video class="w-100 rounded border" controls preload="metadata" src="@file"></video>
+                            @if (!string.IsNullOrEmpty(video.Caption))
+                            {
+                                <figcaption class="figure-caption mt-1">@video.Caption</figcaption>
+                            }
+                        </figure>
+                        break;
+                    case PageImage { Url: { } url } image:
+                        <figure class="page-image my-4" data-block-id="@image.Id">
+                            <img src="@url" alt="@image.Alt" width="@image.Width" height="@image.Height" class="img-fluid rounded" loading="lazy" decoding="async" />
+                        </figure>
+                        break;
+                    case PageFile { Url: { } url } file:
+                        <p class="page-file my-3" data-block-id="@file.Id">
+                            <a href="@url" class="btn btn-outline-secondary btn-sm" download><i class="bi bi-file-earmark-arrow-down me-1" aria-hidden="true"></i>@file.FileName</a>
+                            <span class="small text-body-secondary ms-2">@FileSizes.Format(file.Size ?? 0, L)</span>
+                            @if (!string.IsNullOrEmpty(file.Caption))
+                            {
+                                <span class="d-block small mt-1">@file.Caption</span>
+                            }
+                        </p>
+                        break;
+                }
+            }
+        </article>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/pages/page-viewer.js" asp-append-version="true"></script>
+}

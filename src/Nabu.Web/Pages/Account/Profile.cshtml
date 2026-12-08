@@ -1,0 +1,179 @@
+@page
+@model Nabu.Web.Pages.Account.ProfileModel
+@inject Microsoft.Extensions.Options.IOptions<Nabu.Infrastructure.Identity.LocalAccountOptions> LocalAccounts
+@{
+    ViewData["Title"] = L["Profile"].Value;
+}
+<div class="container py-4">
+    <h1 class="h3 mb-4">@L["Profile"]</h1>
+    <partial name="_StatusMessage" />
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <form method="post" class="card card-body" id="profile-form">
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+                <div class="mb-3">
+                    <label class="form-label" for="email">@L["Email"]</label>
+                    <input id="email" class="form-control" value="@Model.Email" readonly />
+                </div>
+                <div class="mb-3">
+                    <label asp-for="Input.DisplayName" class="form-label"></label>
+                    <input asp-for="Input.DisplayName" class="form-control" autocomplete="name" />
+                    <span asp-validation-for="Input.DisplayName" class="text-danger small"></span>
+                </div>
+                <div class="mb-3">
+                    <label asp-for="Input.TimeZone" class="form-label"></label>
+                    <select asp-for="Input.TimeZone" class="form-select">
+                        @foreach (var zone in TimeZones.All)
+                        {
+                            <option value="@zone.Id">@zone.Name</option>
+                        }
+                    </select>
+                    <span asp-validation-for="Input.TimeZone" class="text-danger small"></span>
+                </div>
+                <div class="mb-3">
+                    <label asp-for="Input.Culture" class="form-label"></label>
+                    <select asp-for="Input.Culture" class="form-select" aria-describedby="culture-help">
+                        @foreach (var culture in Cultures.Supported)
+                        {
+                            <option value="@culture.Name">@culture.DisplayName</option>
+                        }
+                    </select>
+                    <div class="form-text" id="culture-help">@L["Sets how dates and numbers are shown. Nabu's screens are in English for now."]</div>
+                    <span asp-validation-for="Input.Culture" class="text-danger small"></span>
+                </div>
+                <div>
+                    <button type="submit" class="btn btn-primary">@L["Save profile"]</button>
+                </div>
+            </form>
+        </div>
+        <div class="col-lg-5">
+            <div class="card card-body">
+                <h2 class="h5">@L["Picture"]</h2>
+                <div class="d-flex align-items-center gap-3 mb-3">
+                    @if (Model.AvatarUrl is not null)
+                    {
+                        <img src="@Model.AvatarUrl" alt="@L["Your picture"]" class="avatar avatar-lg" />
+                    }
+                    else
+                    {
+                        <i class="bi bi-person-circle display-4 text-body-secondary" aria-hidden="true"></i>
+                    }
+                </div>
+                <form method="post" asp-page-handler="Avatar" enctype="multipart/form-data" class="mb-2">
+                    <label class="form-label" for="avatar">@L["Upload a PNG, JPEG or WebP image (up to 5 MB)"]</label>
+                    <div class="input-group">
+                        <input type="file" class="form-control" id="avatar" name="avatar" accept="image/png,image/jpeg,image/webp" required />
+                        <button type="submit" class="btn btn-outline-primary">@L["Upload"]</button>
+                    </div>
+                </form>
+                @if (Model.AvatarUrl is not null)
+                {
+                    <form method="post" asp-page-handler="RemoveAvatar">
+                        <button type="submit" class="btn btn-link px-0">@L["Remove picture"]</button>
+                    </form>
+                }
+            </div>
+            <div class="card card-body mt-4">
+                <h2 class="h5">@L["Sign-in"]</h2>
+                @if (!LocalAccounts.Value.Enabled)
+                {
+                    @* SEC-18: password sign-in is turned off on this server. *@
+                    <p class="mb-0" id="password-sign-in-off">@L["Email and password sign-in is turned off on this server."]</p>
+                }
+                else if (Model.HasPassword)
+                {
+                    <a asp-page="/Account/ChangePassword">@L["Change your password"]</a>
+                    @* SEC-03: two-factor sign-in protects password sign-in. *@
+                    <p class="mt-2 mb-0" id="two-factor-status">
+                        @(Model.TwoFactorEnabled ? L["Two-factor sign-in is on."] : L["Two-factor sign-in is off."])
+                        <a asp-page="/Account/TwoFactor">@(Model.TwoFactorEnabled ? L["Manage two-factor sign-in"] : L["Turn on two-factor sign-in"])</a>
+                    </p>
+                }
+                else
+                {
+                    <p class="mb-0">@L.Html("Your account has no password. <a href=\"{0}\">Set a password</a>", Url.Page("/Account/ChangePassword"))</p>
+                }
+                @if (Model.MicrosoftConfigured || Model.MicrosoftLinked)
+                {
+                    <hr />
+                    <h3 class="h6 d-flex align-items-center gap-2">
+                        <img src="~/images/microsoft-logo.svg" alt="" width="16" height="16" /> @L["Microsoft account"]
+                    </h3>
+                    <div id="microsoft-link">
+                        @if (Model.MicrosoftLinked)
+                        {
+                            <p class="mb-2">@L["Linked. You can sign in with Microsoft."]</p>
+                            <form method="post" asp-page-handler="UnlinkMicrosoft" data-confirm="@L["Unlink your Microsoft account? You'll no longer be able to sign in with Microsoft."]">
+                                <button type="submit" class="btn btn-outline-danger btn-sm">@L["Unlink"]</button>
+                            </form>
+                        }
+                        else
+                        {
+                            <p class="mb-2 text-body-secondary">@L["Not linked."]</p>
+                            <form method="post" asp-page-handler="LinkMicrosoft">
+                                <button type="submit" class="btn btn-outline-secondary btn-sm">@L["Link Microsoft account"]</button>
+                            </form>
+                        }
+                    </div>
+                }
+                @* SEC-04: other OpenID Connect providers. *@
+                @foreach (var provider in Model.Providers)
+                {
+                    var linked = Model.LinkedProviders.Contains(provider.Id);
+                    <hr />
+                    <h3 class="h6 d-flex align-items-center gap-2"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>@L["{0} account", provider.DisplayName]</h3>
+                    <div class="provider-link" data-provider="@provider.Id">
+                        @if (linked)
+                        {
+                            <p class="mb-2">@L["Linked. You can sign in with {0}.", provider.DisplayName]</p>
+                            <form method="post" asp-page-handler="UnlinkProvider" asp-route-provider="@provider.Id" data-confirm="@L["Unlink your {0} account? You'll no longer be able to sign in with {0}.", provider.DisplayName]">
+                                <button type="submit" class="btn btn-outline-danger btn-sm">@L["Unlink"]</button>
+                            </form>
+                        }
+                        else
+                        {
+                            <p class="mb-2 text-body-secondary">@L["Not linked."]</p>
+                            <form method="post" asp-page-handler="LinkProvider" asp-route-provider="@provider.Id">
+                                <button type="submit" class="btn btn-outline-secondary btn-sm">@L["Link {0} account", provider.DisplayName]</button>
+                            </form>
+                        }
+                    </div>
+                }
+            </div>
+
+            @* ADM-09 (ADR 0044): a person's own data. *@
+            <section class="card card-body mt-4" aria-labelledby="your-data-heading" id="your-data">
+                <h2 class="h5" id="your-data-heading">@L["Your data"]</h2>
+                <p>@L["Download everything Nabu holds about you as one file: your profile, workspaces, the guides you own, your comments, notifications, signed-in devices, tokens and what you did."]</p>
+                <p><a class="btn btn-outline-secondary" asp-page-handler="DownloadData" id="download-data"><i class="bi bi-download me-1" aria-hidden="true"></i>@L["Download your data"]</a></p>
+                <hr />
+                <h3 class="h6">@L["Delete your account"]</h3>
+                <p class="mb-2">@L["Your name, email and everything that is only yours are deleted, and you can no longer sign in. Guides and comments others rely on stay: your comments are cleared, and guides must first be given to someone else. This cannot be undone."]</p>
+                @if (Model.ErasureBlockers.Count > 0)
+                {
+                    <div class="alert alert-warning" role="alert" id="erasure-blockers">
+                        <p class="mb-1">@L["Your account cannot be deleted yet:"]</p>
+                        <ul class="mb-0">
+                            @foreach (var blocker in Model.ErasureBlockers)
+                            {
+                                <li>@blocker</li>
+                            }
+                        </ul>
+                    </div>
+                }
+                else
+                {
+                    <form method="post" asp-page-handler="DeleteAccount" id="delete-account-form" class="row g-2 align-items-end">
+                        <div class="col-sm-8">
+                            <label class="form-label" for="confirm-email">@L["Type your email address to confirm"]</label>
+                            <input type="email" class="form-control" id="confirm-email" name="confirmEmail" autocomplete="off" required />
+                        </div>
+                        <div class="col-sm-4">
+                            <button type="submit" class="btn btn-danger w-100">@L["Delete my account"]</button>
+                        </div>
+                    </form>
+                }
+            </section>
+        </div>
+    </div>
+</div>

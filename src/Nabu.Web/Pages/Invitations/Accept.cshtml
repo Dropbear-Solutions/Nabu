@@ -1,0 +1,106 @@
+@page
+@using Nabu.Infrastructure.Workspaces
+@model Nabu.Web.Pages.Invitations.AcceptModel
+@{
+    ViewData["Title"] = L["Invitation"].Value;
+    var invitation = Model.Invitation;
+}
+<div class="container py-5">
+    <div class="auth-card mx-auto">
+        @if (invitation is null || invitation.State != InvitationState.Pending)
+        {
+            <h1 class="h3">@L["This invitation is no longer valid"]</h1>
+            <p class="text-body-secondary">
+                @(invitation?.State switch
+                {
+                    InvitationState.Accepted => L["It has already been accepted."],
+                    InvitationState.Expired => L["It has expired. Invitations last seven days."],
+                    InvitationState.Revoked => L["It was withdrawn, or a newer invitation replaced it."],
+                    _ => L["The link is incomplete or has been replaced."],
+                })
+                @L["Ask the person who invited you to send a new one."]
+            </p>
+            <a asp-page="/Index">@L["Go to Nabu"]</a>
+        }
+        else
+        {
+            <h1 class="h3 mb-3">@L["Join {0}", invitation.WorkspaceName]</h1>
+            <p>
+                @(invitation.Role switch
+                {
+                    WorkspaceRole.Owner => L.Html("{0} invited <strong>{1}</strong> to join <strong>{2}</strong> as an Owner.", invitation.InvitedBy, invitation.Email, invitation.WorkspaceName),
+                    WorkspaceRole.Admin => L.Html("{0} invited <strong>{1}</strong> to join <strong>{2}</strong> as an Admin.", invitation.InvitedBy, invitation.Email, invitation.WorkspaceName),
+                    WorkspaceRole.Editor => L.Html("{0} invited <strong>{1}</strong> to join <strong>{2}</strong> as an Editor.", invitation.InvitedBy, invitation.Email, invitation.WorkspaceName),
+                    WorkspaceRole.Viewer => L.Html("{0} invited <strong>{1}</strong> to join <strong>{2}</strong> as a Viewer.", invitation.InvitedBy, invitation.Email, invitation.WorkspaceName),
+                    _ => L.Html("{0} invited <strong>{1}</strong> to join <strong>{2}</strong> as a Guest.", invitation.InvitedBy, invitation.Email, invitation.WorkspaceName),
+                })
+            </p>
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+            @if (Model.SignedInUser is not null)
+            {
+                @if (Model.EmailMatches)
+                {
+                    <form method="post" asp-page-handler="Accept">
+                        <input type="hidden" asp-for="Token" />
+                        <button type="submit" class="btn btn-primary">@L["Accept invitation"]</button>
+                    </form>
+                }
+                else
+                {
+                    <div class="alert alert-warning" role="alert">
+                        @L.Html("You're signed in as <strong>{0}</strong>, but this invitation was sent to <strong>{1}</strong>.", Model.SignedInUser.Email, invitation.Email)
+                        @L["Sign out, then open the link again."]
+                    </div>
+                    <form method="post" asp-page="/Account/Logout">
+                        <button type="submit" class="btn btn-outline-primary">@L["Sign out"]</button>
+                    </form>
+                }
+            }
+            else if (Model.AccountExists)
+            {
+                <p>@L["You already have a Nabu account. Sign in to accept."]</p>
+                <a class="btn btn-primary" asp-page="/Account/Login" asp-route-returnUrl="@Model.ReturnUrl">@L["Sign in to accept"]</a>
+            }
+            else if (Model.LocalAccountsEnabled)
+            {
+                <p class="text-body-secondary">@L["Create your account to accept."]</p>
+                <form method="post" asp-page-handler="Register">
+                    <input type="hidden" asp-for="Token" />
+                    <div class="mb-3">
+                        <label class="form-label" for="invited-email">@L["Email"]</label>
+                        <input id="invited-email" class="form-control" value="@invitation.Email" autocomplete="username" readonly />
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="Input.DisplayName" class="form-label"></label>
+                        <input asp-for="Input.DisplayName" class="form-control" autocomplete="name" />
+                        <span asp-validation-for="Input.DisplayName" class="text-danger small"></span>
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="Input.Password" class="form-label"></label>
+                        <input asp-for="Input.Password" class="form-control" autocomplete="new-password" data-password-input aria-describedby="password-rules-help" />
+                        <div class="invalid-feedback">@L["Your password doesn't meet the rules below."]</div>
+                        <span asp-validation-for="Input.Password" class="text-danger small"></span>
+                        <partial name="_PasswordRules" model="Model.PasswordRules" />
+                    </div>
+                    <div class="mb-4">
+                        <label asp-for="Input.ConfirmPassword" class="form-label"></label>
+                        <input asp-for="Input.ConfirmPassword" class="form-control" autocomplete="new-password" data-password-confirm />
+                        <div class="invalid-feedback">@L["The passwords don't match."]</div>
+                        <span asp-validation-for="Input.ConfirmPassword" class="text-danger small"></span>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">@L["Create account and join"]</button>
+                </form>
+                <p class="text-body-secondary small mt-4 mb-2">@L.Html("Or sign in with your account for <strong>{0}</strong> at:", invitation.Email)</p>
+                <partial name="_ExternalSignInButtons" model="@("/")" />
+            }
+            else
+            {
+                <p>@L.Html("Sign in with your account for <strong>{0}</strong> to accept.", invitation.Email)</p>
+                <partial name="_ExternalSignInButtons" model="@("/")" />
+            }
+        }
+    </div>
+</div>
+@section Scripts {
+    <script src="~/js/password-rules.js" asp-append-version="true"></script>
+}

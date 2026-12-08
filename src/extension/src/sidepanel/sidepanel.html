@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="sidePanelTitle">Nabu guides</title>
+  <link rel="stylesheet" href="./sidepanel.css">
+  <script type="module" src="../shared/theme.ts"></script>
+</head>
+<body class="nabu-panel p-3">
+  <header class="d-flex align-items-center gap-2 mb-3">
+    <img src="/icons/icon-32.png" width="24" height="24" alt="">
+    <h1 class="h6 mb-0" data-i18n="sidePanelTitle">Nabu guides</h1>
+  </header>
+
+  <div id="message" class="alert alert-danger py-2 small d-none" role="alert"></div>
+
+  <section id="signed-out" class="d-none">
+    <p class="small" data-i18n="sidePanelSignIn">Sign in to your Nabu server in the extension's settings to see its guides.</p>
+    <button type="button" id="open-settings" class="btn btn-primary btn-sm" data-i18n="openSettings">Open settings</button>
+  </section>
+
+  <main id="content" class="d-none">
+    <form id="search-form" role="search" class="mb-3">
+      <label for="search" class="form-label small fw-semibold" data-i18n="searchLabel">Search the library</label>
+      <div class="input-group input-group-sm">
+        <input id="search" type="search" class="form-control" maxlength="200" autocomplete="off" data-i18n-placeholder="searchPlaceholder" placeholder="Search guides">
+        <button type="submit" class="btn btn-primary" data-i18n="searchButton">Search</button>
+      </div>
+    </form>
+
+    <section id="results-section" class="mb-3 d-none" aria-labelledby="results-heading">
+      <div class="d-flex align-items-baseline justify-content-between gap-2">
+        <h2 class="h6 mb-1" id="results-heading" data-i18n="searchResultsHeading">Search results</h2>
+        <button type="button" id="clear-search" class="btn btn-link btn-sm p-0" data-i18n="clearSearch">Clear</button>
+      </div>
+      <p id="results-status" class="small text-body-secondary mb-2" role="status" aria-live="polite"></p>
+      <ul id="results" class="list-group"></ul>
+    </section>
+
+    <section id="site-section" aria-labelledby="site-heading">
+      <h2 class="h6 mb-1" id="site-heading" data-i18n="forThisSiteHeading">For this site</h2>
+      <p id="site-status" class="small text-body-secondary mb-2" role="status" aria-live="polite"></p>
+      <ul id="site-guides" class="list-group"></ul>
+    </section>
+  </main>
+
+  <script type="module" src="./sidepanel.ts"></script>
+</body>
+</html>

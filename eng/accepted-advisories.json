@@ -1,0 +1,18 @@
+{
+  "_comment": "NFR-12 (ADR 0072): advisories checked and found not to affect Nabu. Each says why and when to look again; eng/dependencies.py check fails once the review date has passed, and when an advisory here no longer applies (remove it then).",
+  "GHSA-v3m3-f69x-jf25": {
+    "package": "quill 2.0.3 (wwwroot/lib)",
+    "reason": "XSS in getSemanticHTML. Nabu sends that HTML only to the server, which sanitises it (RichTextSanitizer, SEC-14) before it is stored or shown; the editor reads HTML back through Quill's clipboard, which parses without running anything; and the Content Security Policy allows no inline script. 2.0.3 is Quill's newest release.",
+    "review": "2027-03-01"
+  },
+  "GHSA-hfvx-25r5-qc3w": {
+    "package": "fabric 6.9.1 (wwwroot/lib)",
+    "reason": "XSS through toSVG() of objects made by loadFromJSON(). Nabu calls neither: the image editor builds its objects from Nabu's own view model, and readers and exports get images drawn on the server. Fixed in fabric 7.2.0, a major version whose upgrade is planned with the image editor's tests.",
+    "review": "2027-03-01"
+  },
+  "GHSA-w22m-hvvm-xmwx": {
+    "package": "fabric 6.9.1 (wwwroot/lib)",
+    "reason": "XSS through gradient colour stops in toSVG(). Nabu never calls toSVG() and uses no gradients. Fixed in fabric 7.4.0 (see GHSA-hfvx-25r5-qc3w).",
+    "review": "2027-03-01"
+  }
+}

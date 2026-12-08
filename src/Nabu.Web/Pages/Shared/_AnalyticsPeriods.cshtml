@@ -1,0 +1,11 @@
+@model int
+@* ANL-01 (ADR 0063): the period a report covers, as links so the address says what is shown. *@
+<nav class="mb-3" aria-label="@L["Period"]" id="analytics-periods">
+    <div class="btn-group btn-group-sm" role="group">
+        @foreach (var days in Nabu.Infrastructure.Analytics.AnalyticsReports.Periods)
+        {
+            var current = days == Model;
+            <a class="btn @(current ? "btn-secondary" : "btn-outline-secondary")" href="?days=@days" aria-current="@(current ? "page" : null)">@L["Last {0} days", days]</a>
+        }
+    </div>
+</nav>

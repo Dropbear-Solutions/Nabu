@@ -1,0 +1,1290 @@
+/* Nabu site styles. Bootstrap 5.3 does the heavy lifting; keep this file small. */
+
+/* ADR 0055: the font of annotation labels and badges (Inter, SIL Open Font License, wwwroot/fonts/inter/OFL.txt),
+   the same file the server draws them with. */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("../fonts/inter/Inter-Bold.woff2") format("woff2");
+}
+:root {
+  --nabu-highlight: #f5a524;
+}
+
+.navbar-brand .bi {
+  color: var(--bs-primary);
+}
+
+.password-rules li.met {
+  color: var(--bs-success);
+}
+
+.password-rules li.met::marker {
+  content: "\2713  ";
+}
+
+.validation-summary-valid,
+.field-validation-valid {
+  display: none;
+}
+
+.auth-card {
+  max-width: 28rem;
+}
+
+.avatar {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.avatar-lg {
+  width: 6rem;
+  height: 6rem;
+}
+
+/* BRD-02: the colour picker beside the colour's text field keeps a swatch's width. */
+.input-group > .form-control-color {
+  flex: 0 0 3.5rem;
+  width: 3.5rem;
+}
+
+.workspace-logo {
+  max-height: 4rem;
+  max-width: 16rem;
+}
+
+/* LIB-01: library cards. Thumbnails keep one shape whatever was captured. */
+.guide-thumb {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  object-position: top left;
+  background-color: var(--bs-tertiary-bg);
+}
+
+.guide-thumb-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2.5rem;
+  color: var(--bs-secondary-color);
+}
+
+.guide-card:focus-within {
+  outline: 2px solid var(--bs-primary);
+  outline-offset: 2px;
+}
+
+#library-results[aria-busy="true"] {
+  opacity: 0.6;
+}
+
+/* SHR-03: the read-only viewer. */
+.guide-viewer {
+  max-width: 60rem;
+}
+
+.guide-description p:last-child,
+.step-text p:last-child {
+  margin-bottom: 0;
+}
+
+.guide-step {
+  margin-bottom: 2.5rem;
+}
+
+/* GEN-06: a section heading starts a group of steps. */
+.guide-section {
+  margin-bottom: 1.5rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--bs-border-color);
+}
+
+.step-number {
+  min-width: 2rem;
+  font-size: 1rem;
+  line-height: 1.25;
+}
+
+.step-text {
+  font-size: 1.0625rem;
+}
+
+.step-image {
+  height: auto;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+  background-color: var(--bs-tertiary-bg);
+}
+
+/* IMG-02: a cropped screenshot is a zoom, shown at the full width of the guide. */
+.step-image.is-zoomed {
+  width: 100%;
+}
+
+/* Toasts stay under an open dialog, so one can never cover the dialog's buttons. */
+body.modal-open .toast-container {
+  z-index: 1040;
+}
+
+/* EDT-01 to EDT-05: the editor. */
+.guide-editor {
+  max-width: 60rem;
+}
+
+.guide-title-input {
+  font-weight: 600;
+}
+
+.save-status {
+  white-space: nowrap;
+}
+
+.save-status[data-state="dirty"] i {
+  font-size: 0.5rem;
+  vertical-align: middle;
+  color: var(--bs-warning);
+}
+
+.save-status[data-state="saving"] i {
+  display: inline-block;
+  animation: nabu-spin 1s linear infinite;
+}
+
+.save-status[data-state="retrying"],
+.save-status[data-state="error"],
+.save-status[data-state="blocked"] {
+  color: var(--bs-danger-text-emphasis) !important;
+}
+
+@keyframes nabu-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .save-status[data-state="saving"] i {
+    animation: none;
+  }
+}
+
+/* Quill: the toolbar floats above the text while it is being edited, so a long guide stays compact. */
+.rich-text-editor {
+  position: relative;
+}
+
+.rich-text-editor > .ql-toolbar.ql-snow {
+  display: none;
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  z-index: 5;
+  background-color: var(--bs-body-bg);
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius) var(--bs-border-radius) 0 0;
+  box-shadow: var(--bs-box-shadow-sm);
+}
+
+.rich-text-editor:focus-within > .ql-toolbar.ql-snow {
+  display: block;
+}
+
+.rich-text-editor > .ql-container.ql-snow {
+  font-family: inherit;
+  font-size: 1rem;
+  border: 1px solid transparent;
+  border-radius: var(--bs-border-radius);
+}
+
+.rich-text-editor:hover > .ql-container.ql-snow {
+  border-color: var(--bs-border-color);
+}
+
+.rich-text-editor:focus-within > .ql-container.ql-snow {
+  border-color: var(--bs-primary-border-subtle);
+  box-shadow: 0 0 0 0.25rem var(--bs-focus-ring-color);
+}
+
+.rich-text-editor .ql-editor {
+  min-height: 2.5rem;
+  padding: 0.375rem 0.75rem;
+}
+
+.guide-description-editor .ql-editor {
+  min-height: 4rem;
+}
+
+.step-card .step-number {
+  margin-top: 0.5rem;
+}
+
+.step-handle {
+  cursor: grab;
+  padding: 0.375rem 0;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.step-card.sortable-chosen {
+  box-shadow: var(--bs-box-shadow);
+}
+
+.step-card.sortable-ghost {
+  opacity: 0.4;
+}
+
+/* GEN-06: a section heading in the editor, its title edited in place like step text. */
+.section-card {
+  margin-top: 1.5rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--bs-border-color);
+}
+
+.section-card .section-title {
+  font-size: 1.25rem;
+  font-weight: 600;
+  background-color: transparent;
+  border-color: transparent;
+}
+
+.section-card .section-title:hover {
+  border-color: var(--bs-border-color);
+}
+
+.section-card .section-title:focus {
+  border-color: var(--bs-primary-border-subtle);
+  box-shadow: 0 0 0 0.25rem var(--bs-focus-ring-color);
+}
+
+.section-card .section-title.is-invalid {
+  border-color: var(--bs-form-invalid-border-color);
+}
+
+.step-media {
+  border-radius: var(--bs-border-radius);
+}
+
+.step-media.is-dragover {
+  outline: 2px dashed var(--bs-primary);
+  outline-offset: 4px;
+}
+
+/* The original screenshot with its layers drawn over it (IMG-08): crop by moving the image inside the frame. */
+.step-frame {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+  background-color: var(--bs-tertiary-bg);
+  cursor: zoom-in;
+}
+
+.step-frame:focus-visible {
+  outline: 2px solid var(--bs-primary);
+  outline-offset: 2px;
+}
+
+.step-original {
+  position: absolute;
+  display: block;
+  max-width: none;
+  height: auto;
+  user-select: none;
+}
+
+.step-layer {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+}
+
+/* EDT-07: a callout card in the editor has the colour of its style, as readers will see it. */
+.callout-card {
+  border-left: 4px solid var(--bs-primary);
+  background-color: var(--bs-primary-bg-subtle);
+}
+
+.callout-card[data-callout-style="Tip"] {
+  border-left-color: var(--bs-success);
+  background-color: var(--bs-success-bg-subtle);
+}
+
+.callout-card[data-callout-style="Warning"] {
+  border-left-color: var(--bs-warning);
+  background-color: var(--bs-warning-bg-subtle);
+}
+
+.callout-card[data-callout-style="Danger"] {
+  border-left-color: var(--bs-danger);
+  background-color: var(--bs-danger-bg-subtle);
+}
+
+.guide-callout-text > :last-child {
+  margin-bottom: 0;
+}
+
+/* EDT-13 (ADR 0056): the image editor's canvas takes the focus, for the arrow keys. */
+#image-editor .upper-canvas:focus-visible {
+  outline: 2px solid var(--bs-primary);
+  outline-offset: 2px;
+}
+
+.shortcuts-table td:last-child {
+  white-space: nowrap;
+}
+
+/* IMG-04 to IMG-07 (ADR 0055): a canvas the size of the whole screenshot, placed like the image. */
+.step-layer-annotations {
+  height: auto;
+  max-width: none;
+}
+
+.step-layer-highlight {
+  border: 3px solid #f97316;
+  border-radius: 4px;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.7);
+}
+
+.step-layer-blur {
+  background-color: rgba(108, 117, 125, 0.35);
+  outline: 1px dashed rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(6px);
+}
+
+/* PRV-03 (ADR 0043): areas the detectors found; dashed while they wait for review, solid once kept. */
+.step-layer-redaction {
+  outline: 2px dashed #ffc107;
+  background-color: rgba(255, 193, 7, 0.14);
+}
+
+.step-layer-redaction-kept {
+  outline: 2px solid #198754;
+  background-color: rgba(25, 135, 84, 0.1);
+}
+
+.ie-redaction-list {
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
+.ie-redaction.active-redaction {
+  background-color: var(--bs-primary-bg-subtle);
+}
+
+.step-dropzone {
+  padding: 1.25rem;
+  text-align: center;
+  color: var(--bs-secondary-color);
+  border: 2px dashed var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+}
+
+.step-dropzone:focus-visible {
+  outline: 2px solid var(--bs-primary);
+  outline-offset: 2px;
+}
+
+/* IMG-07 and A11Y-04: the colour swatches of annotations; the chosen one is ringed. */
+.ie-colour {
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  background-color: var(--ie-colour);
+  border: 1px solid var(--bs-border-color);
+}
+
+.ie-colour[aria-checked="true"] {
+  outline: 2px solid var(--bs-primary);
+  outline-offset: 2px;
+  z-index: 1;
+}
+
+.ie-colour[data-high-contrast="true"] {
+  box-shadow: inset 0 0 0 3px var(--bs-body-bg);
+}
+
+.ie-text {
+  width: 14rem;
+}
+
+.ie-number {
+  width: 5.5rem;
+}
+
+.image-editor-stage {
+  display: flex;
+  justify-content: center;
+  overflow: auto;
+  background-color: var(--bs-tertiary-bg);
+  border-radius: var(--bs-border-radius);
+}
+
+.min-w-0 {
+  min-width: 0;
+}
+
+@media print {
+  body > header,
+  body > footer,
+  .d-print-none {
+    display: none !important;
+  }
+
+  .guide-step {
+    break-inside: avoid;
+  }
+
+  .guide-section {
+    break-after: avoid;
+  }
+}
+
+/* SHR-01: member suggestions under the share dialog's search box. */
+.share-suggestions {
+  position: absolute;
+  left: calc(var(--bs-gutter-x) * .5);
+  right: calc(var(--bs-gutter-x) * .5);
+  z-index: 10;
+  max-height: 16rem;
+  overflow-y: auto;
+}
+
+/* EXP-01, EXP-02, EXP-09: export progress on the viewer. */
+.export-progress {
+    height: .375rem;
+}
+
+/* L10N-01: Quill's link tooltip writes its words with CSS; editor.js sets them in the page's language. */
+#guide-editor .ql-snow .ql-tooltip::before {
+  content: var(--nabu-ql-visit, "Visit URL:");
+}
+
+#guide-editor .ql-snow .ql-tooltip[data-mode=link]::before {
+  content: var(--nabu-ql-enter-link, "Enter link:");
+}
+
+#guide-editor .ql-snow .ql-tooltip a.ql-action::after {
+  content: var(--nabu-ql-edit, "Edit");
+}
+
+#guide-editor .ql-snow .ql-tooltip.ql-editing a.ql-action::after {
+  content: var(--nabu-ql-save, "Save");
+}
+
+#guide-editor .ql-snow .ql-tooltip a.ql-remove::before {
+  content: var(--nabu-ql-remove, "Remove");
+}
+
+/* BRD-06 (ADR 0030): Quill's snow theme is light only; in dark mode it takes Bootstrap's colours. */
+[data-bs-theme=dark] .ql-snow .ql-stroke {
+  stroke: var(--bs-body-color);
+}
+
+[data-bs-theme=dark] .ql-snow .ql-fill,
+[data-bs-theme=dark] .ql-snow .ql-stroke.ql-fill {
+  fill: var(--bs-body-color);
+}
+
+[data-bs-theme=dark] .ql-snow .ql-picker,
+[data-bs-theme=dark] .ql-snow .ql-picker-options {
+  color: var(--bs-body-color);
+  background-color: var(--bs-body-bg);
+}
+
+[data-bs-theme=dark] .ql-toolbar.ql-snow,
+[data-bs-theme=dark] .ql-container.ql-snow {
+  border-color: var(--bs-border-color);
+}
+
+[data-bs-theme=dark] .ql-snow .ql-tooltip {
+  color: var(--bs-body-color);
+  background-color: var(--bs-body-bg);
+  border-color: var(--bs-border-color);
+  box-shadow: var(--bs-box-shadow-sm);
+}
+
+[data-bs-theme=dark] .ql-snow .ql-tooltip input[type=text] {
+  color: var(--bs-body-color);
+  background-color: var(--bs-tertiary-bg);
+  border-color: var(--bs-border-color);
+}
+
+[data-bs-theme=dark] .ql-editor.ql-blank::before {
+  color: var(--bs-secondary-color);
+}
+
+[data-bs-theme=dark] .ql-snow button:hover .ql-stroke,
+[data-bs-theme=dark] .ql-snow button.ql-active .ql-stroke {
+  stroke: var(--bs-link-color);
+}
+
+[data-bs-theme=dark] .ql-snow button:hover .ql-fill,
+[data-bs-theme=dark] .ql-snow button.ql-active .ql-fill {
+  fill: var(--bs-link-color);
+}
+
+/* LIB-04: tags in the editor and on guide cards. */
+.tag-chip .btn-close {
+  width: .5em;
+  height: .5em;
+  padding: .2em;
+}
+
+/* LIB-03 to LIB-09: the library. Card tools sit above the card's stretched link. */
+.guide-card {
+  position: relative;
+}
+
+.guide-card-tools {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: .5rem;
+  pointer-events: none;
+}
+
+.guide-card-tools > * {
+  pointer-events: auto;
+}
+
+.guide-card-tools .guide-select {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: .25rem;
+  box-shadow: 0 0 0 2px var(--bs-body-bg);
+}
+
+.guide-card-tools .guide-favourite {
+  --bs-btn-padding-y: .1rem;
+  --bs-btn-padding-x: .35rem;
+  color: var(--bs-warning-text-emphasis);
+  background-color: var(--bs-body-bg);
+  border-radius: 50rem;
+}
+
+.guide-card-tags {
+  position: relative;
+  z-index: 2;
+}
+
+.folder-card:hover,
+.folder-card:focus-visible {
+  background-color: var(--bs-tertiary-bg);
+}
+
+/* jsTree in the page's colours, light and dark, with Bootstrap Icons for the open and closed arrows. */
+#folder-tree.jstree-default .jstree-anchor {
+  color: var(--bs-body-color);
+}
+
+#folder-tree.jstree-default .jstree-hovered,
+#folder-tree .jstree-wholerow-hovered {
+  background: var(--bs-tertiary-bg);
+  box-shadow: none;
+}
+
+#folder-tree.jstree-default .jstree-clicked,
+#folder-tree .jstree-wholerow-clicked {
+  background: var(--bs-primary-bg-subtle);
+  box-shadow: none;
+}
+
+#folder-tree.jstree-default .jstree-ocl {
+  background: none;
+  color: var(--bs-secondary-color);
+  text-align: center;
+}
+
+#folder-tree.jstree-default .jstree-closed > .jstree-ocl::before,
+#folder-tree.jstree-default .jstree-open > .jstree-ocl::before {
+  font-family: "bootstrap-icons";
+  font-size: .75rem;
+  content: "\f285";
+}
+
+#folder-tree.jstree-default .jstree-open > .jstree-ocl::before {
+  content: "\f282";
+}
+
+#folder-tree .folder-drop-target {
+  outline: 2px dashed var(--bs-primary);
+  outline-offset: 1px;
+}
+
+.folder-tree:not(.jstree) ul {
+  padding-left: 1rem;
+  list-style: none;
+}
+
+/* LIB-04: tag colours, as Bootstrap pairs its subtle backgrounds with emphasis text (contrast checked in both modes). */
+.tag-colour-grey {
+  --nabu-tag-bg: #e2e3e5;
+  --nabu-tag-fg: #2b2f32;
+}
+
+.tag-colour-blue {
+  --nabu-tag-bg: #cfe2ff;
+  --nabu-tag-fg: #052c65;
+}
+
+.tag-colour-indigo {
+  --nabu-tag-bg: #e0cffc;
+  --nabu-tag-fg: #290661;
+}
+
+.tag-colour-purple {
+  --nabu-tag-bg: #e2d9f3;
+  --nabu-tag-fg: #2c1a4d;
+}
+
+.tag-colour-pink {
+  --nabu-tag-bg: #f7d6e6;
+  --nabu-tag-fg: #561435;
+}
+
+.tag-colour-red {
+  --nabu-tag-bg: #f8d7da;
+  --nabu-tag-fg: #58151c;
+}
+
+.tag-colour-orange {
+  --nabu-tag-bg: #ffe5d0;
+  --nabu-tag-fg: #653208;
+}
+
+.tag-colour-yellow {
+  --nabu-tag-bg: #fff3cd;
+  --nabu-tag-fg: #664d03;
+}
+
+.tag-colour-green {
+  --nabu-tag-bg: #d1e7dd;
+  --nabu-tag-fg: #0a3622;
+}
+
+.tag-colour-teal {
+  --nabu-tag-bg: #d2f4ea;
+  --nabu-tag-fg: #0d503c;
+}
+
+.tag-colour-cyan {
+  --nabu-tag-bg: #cff4fc;
+  --nabu-tag-fg: #055160;
+}
+
+[data-bs-theme="dark"] .tag-colour-grey {
+  --nabu-tag-bg: #161719;
+  --nabu-tag-fg: #a7acb1;
+}
+
+[data-bs-theme="dark"] .tag-colour-blue {
+  --nabu-tag-bg: #031633;
+  --nabu-tag-fg: #6ea8fe;
+}
+
+[data-bs-theme="dark"] .tag-colour-indigo {
+  --nabu-tag-bg: #140330;
+  --nabu-tag-fg: #a370f7;
+}
+
+[data-bs-theme="dark"] .tag-colour-purple {
+  --nabu-tag-bg: #160d27;
+  --nabu-tag-fg: #a98eda;
+}
+
+[data-bs-theme="dark"] .tag-colour-pink {
+  --nabu-tag-bg: #2b0a1a;
+  --nabu-tag-fg: #e685b5;
+}
+
+[data-bs-theme="dark"] .tag-colour-red {
+  --nabu-tag-bg: #2c0b0e;
+  --nabu-tag-fg: #ea868f;
+}
+
+[data-bs-theme="dark"] .tag-colour-orange {
+  --nabu-tag-bg: #331904;
+  --nabu-tag-fg: #feb272;
+}
+
+[data-bs-theme="dark"] .tag-colour-yellow {
+  --nabu-tag-bg: #332701;
+  --nabu-tag-fg: #ffda6a;
+}
+
+[data-bs-theme="dark"] .tag-colour-green {
+  --nabu-tag-bg: #051b11;
+  --nabu-tag-fg: #75b798;
+}
+
+[data-bs-theme="dark"] .tag-colour-teal {
+  --nabu-tag-bg: #06281e;
+  --nabu-tag-fg: #79dfc1;
+}
+
+[data-bs-theme="dark"] .tag-colour-cyan {
+  --nabu-tag-bg: #032830;
+  --nabu-tag-fg: #6edff6;
+}
+
+.tag-chip[class*="tag-colour-"] {
+  color: var(--nabu-tag-fg) !important;
+  background-color: var(--nabu-tag-bg) !important;
+}
+
+/* SEC-03: the authenticator QR code, crisp at any size and always dark on white so every camera reads it. */
+.authenticator-qr svg {
+    display: block;
+    width: 13rem;
+    height: 13rem;
+    shape-rendering: crispEdges;
+}
+
+/* PRV-05: the redaction tester's sample as it was typed, line breaks kept, with what would be masked marked. */
+.redaction-sample {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.redaction-match {
+  padding: 0;
+  border-bottom: 2px solid var(--bs-warning);
+}
+
+/* COL-01 to COL-03 (ADR 0040): the comments panel. */
+.comments-panel {
+  --bs-offcanvas-width: min(32rem, 100vw);
+}
+
+/* EDT-12 (ADR 0057): the version history and comparisons. Added and removed words differ by more than colour: removed
+   ones are struck through, added ones underlined (WCAG 1.4.1). */
+.history-panel {
+  --bs-offcanvas-width: min(28rem, 100vw);
+}
+
+/* COL-04 (ADR 0058): the review panel. */
+.review-panel {
+  --bs-offcanvas-width: min(30rem, 100vw);
+}
+
+.reviewer-options {
+  max-height: 14rem;
+  overflow-y: auto;
+}
+
+.version-text {
+  min-width: 0;
+}
+
+.diff-added {
+  background-color: var(--bs-success-bg-subtle);
+  color: var(--bs-success-text-emphasis);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+}
+
+.diff-removed {
+  background-color: var(--bs-danger-bg-subtle);
+  color: var(--bs-danger-text-emphasis);
+  text-decoration: line-through;
+}
+
+/* A word replaced by another: a little room between the two, so they do not read as one. */
+.diff-removed + .diff-added {
+  margin-left: 0.2em;
+}
+
+.version-diff-row[data-change="Added"] {
+  border-left: 4px solid var(--bs-success);
+}
+
+.version-diff-row[data-change="Removed"] {
+  border-left: 4px solid var(--bs-danger);
+}
+
+.version-diff-row[data-change="Changed"],
+.version-diff-row[data-change="Moved"] {
+  border-left: 4px solid var(--bs-warning);
+}
+
+.diff-badge-added {
+  background-color: var(--bs-success-bg-subtle);
+  color: var(--bs-success-text-emphasis);
+}
+
+.diff-badge-removed {
+  background-color: var(--bs-danger-bg-subtle);
+  color: var(--bs-danger-text-emphasis);
+}
+
+.diff-badge-changed,
+.diff-badge-moved {
+  background-color: var(--bs-warning-bg-subtle);
+  color: var(--bs-warning-text-emphasis);
+}
+
+.diff-badge-same {
+  background-color: var(--bs-secondary-bg-subtle);
+  color: var(--bs-secondary-text-emphasis);
+}
+
+.version-diff-image img {
+  max-height: 22rem;
+  object-fit: contain;
+}
+
+.comment-thread.is-resolved {
+  opacity: 0.85;
+}
+
+.comment-reply {
+  border-left: 3px solid var(--bs-border-color);
+  padding-left: 0.75rem;
+  margin-left: 0.25rem;
+}
+
+.comment.is-target {
+  outline: 2px solid var(--bs-primary);
+  outline-offset: 4px;
+  border-radius: var(--bs-border-radius-sm);
+}
+
+.comment-body p:last-child,
+.comment-body ul:last-child,
+.comment-body ol:last-child {
+  margin-bottom: 0;
+}
+
+.comment-body .mention {
+  color: var(--bs-primary-text-emphasis);
+  background-color: var(--bs-primary-bg-subtle);
+  border-radius: var(--bs-border-radius-sm);
+  padding: 0 0.2em;
+  font-weight: 600;
+}
+
+.mention-menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  z-index: 1080;
+  max-height: 14rem;
+  overflow-y: auto;
+}
+
+.mention-menu .list-group-item {
+  cursor: pointer;
+}
+
+.step-comments-button {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+/* COL-06: the notification bell and the notifications page. Unread notifications have a dot and bold text. */
+.notification-bell .nav-link {
+  border: 0;
+  background: none;
+}
+
+.notification-menu {
+  width: min(24rem, calc(100vw - 1rem));
+}
+
+.notification-list {
+  max-height: min(28rem, 70vh);
+  overflow-y: auto;
+}
+
+.notification-list .notification-item + .notification-item {
+  border-top: 1px solid var(--bs-border-color-translucent);
+}
+
+.notification-list .notification-link:hover,
+.notification-list .notification-link:focus-visible {
+  background-color: var(--bs-tertiary-bg);
+}
+
+.notification-dot {
+  flex: 0 0 auto;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+}
+
+.notification-item.is-unread .notification-dot {
+  background-color: var(--bs-primary);
+}
+
+.notification-item.is-unread .notification-text {
+  font-weight: 600;
+}
+
+/* ADM-01 (ADR 0044): the dashboard's breakdowns, a label and its number on each line. */
+.dashboard-breakdown {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 1rem;
+  color: var(--bs-secondary-color);
+}
+
+.dashboard-breakdown dt {
+  font-weight: normal;
+}
+
+.dashboard-breakdown dd {
+  margin: 0;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+/* SHR-07 (ADR 0060): one step at a time. */
+.guide.is-slideshow .slide-hidden {
+  display: none !important;
+}
+
+.guide-slideshow-position {
+  min-width: 4rem;
+  text-align: center;
+}
+
+/* SHR-10 (ADR 0060): printing a guide: no navigation, no break inside a step, screenshots that fit on the page. */
+@media print {
+  body > header,
+  body > footer,
+  .toast-container {
+    display: none !important;
+  }
+
+  .guide-viewer {
+    max-width: none;
+  }
+
+  .guide-step,
+  .guide-callout,
+  .page-guide .guide-step {
+    break-inside: avoid;
+  }
+
+  .guide-section {
+    break-after: avoid;
+  }
+
+  .step-image {
+    max-height: 85vh;
+    width: auto;
+    max-width: 100%;
+  }
+}
+
+/* SHR-04 (ADR 0060): the password form of a share link. */
+.share-link-password .card {
+  max-width: 28rem;
+}
+
+/* PAG-01 to PAG-04 (ADR 0059): pages. Text keeps a readable width; guides, images and videos take the column. */
+.page-content {
+  max-width: 60rem;
+}
+
+.page-text p:last-child {
+  margin-bottom: 0;
+}
+
+.page-heading {
+  margin-top: 2rem;
+  scroll-margin-top: 1rem;
+}
+
+.page-contents a:hover,
+.page-contents a:focus-visible {
+  text-decoration: underline !important;
+}
+
+.page-guide [id] {
+  scroll-margin-top: 1rem;
+}
+
+/* PAG-02: a YouTube or Vimeo video waits behind its button; nothing loads from the site until then. */
+.page-video-frame > div {
+  display: flex;
+}
+
+.page-video-frame iframe {
+  border: 0;
+}
+
+/* The page editor: blocks are cards like steps, dragged by their handle. */
+.page-editor {
+  max-width: 60rem;
+}
+
+.block-handle {
+  cursor: grab;
+  padding: 0.125rem 0;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.page-block.sortable-chosen {
+  box-shadow: var(--bs-box-shadow);
+}
+
+.page-block.sortable-ghost {
+  opacity: 0.4;
+}
+
+.page-block.is-uploading .block-preview {
+  opacity: 0.5;
+}
+
+.block-image {
+  max-height: 20rem;
+  width: auto;
+}
+
+.block-text-editor .ql-editor {
+  min-height: 4rem;
+}
+
+/* ANL-01 to ANL-03 (ADR 0063): reports. The chart keeps a fixed height; stat values are large, numbers in columns align. */
+.views-chart-canvas {
+  position: relative;
+  height: 16rem;
+}
+
+.font-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-tile .stat-value {
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+/* EXT-01 (ADR 0064): Swagger UI has light colours only, so the reference keeps a light panel in dark mode. */
+.api-reference-panel {
+  color-scheme: light;
+  background-color: #fff;
+}
+
+/* EXT-03 (ADR 0065): a webhook message in the log, kept to a readable size. */
+.webhook-payload {
+  max-width: 40rem;
+  max-height: 20rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* A11Y-01 (ADR 0067): in dark mode Bootstrap keeps its outline buttons and coloured links and text in their light-mode
+   colours, several of which fall below 4.5:1 on the dark page (#0d6efd is 3.4:1, #6c757d 3.3:1, #dc3545 3.9:1). Dark mode
+   uses the colours' text-emphasis shades instead, which Bootstrap made for dark backgrounds. Filled hover and active
+   states keep Bootstrap's colours, which read already. A workspace's brand colour (below) overrides these for primary. */
+[data-bs-theme=dark] .btn-outline-primary {
+  --bs-btn-color: var(--bs-primary-text-emphasis);
+  --bs-btn-border-color: var(--bs-primary-text-emphasis);
+  --bs-btn-disabled-color: var(--bs-primary-text-emphasis);
+  --bs-btn-disabled-border-color: var(--bs-primary-text-emphasis);
+}
+
+[data-bs-theme=dark] .btn-outline-secondary {
+  --bs-btn-color: var(--bs-secondary-text-emphasis);
+  --bs-btn-border-color: var(--bs-secondary-text-emphasis);
+  --bs-btn-disabled-color: var(--bs-secondary-text-emphasis);
+  --bs-btn-disabled-border-color: var(--bs-secondary-text-emphasis);
+}
+
+[data-bs-theme=dark] .btn-outline-success {
+  --bs-btn-color: var(--bs-success-text-emphasis);
+  --bs-btn-border-color: var(--bs-success-text-emphasis);
+  --bs-btn-disabled-color: var(--bs-success-text-emphasis);
+  --bs-btn-disabled-border-color: var(--bs-success-text-emphasis);
+}
+
+[data-bs-theme=dark] .btn-outline-danger {
+  --bs-btn-color: var(--bs-danger-text-emphasis);
+  --bs-btn-border-color: var(--bs-danger-text-emphasis);
+  --bs-btn-disabled-color: var(--bs-danger-text-emphasis);
+  --bs-btn-disabled-border-color: var(--bs-danger-text-emphasis);
+}
+
+[data-bs-theme=dark] .btn-outline-info {
+  --bs-btn-color: var(--bs-info-text-emphasis);
+  --bs-btn-border-color: var(--bs-info-text-emphasis);
+}
+
+[data-bs-theme=dark] .btn-outline-dark {
+  --bs-btn-color: var(--bs-emphasis-color);
+  --bs-btn-border-color: var(--bs-emphasis-color);
+}
+
+[data-bs-theme=dark] .link-primary,
+[data-bs-theme=dark] .text-primary {
+  color: var(--bs-primary-text-emphasis) !important;
+}
+
+[data-bs-theme=dark] .link-secondary,
+[data-bs-theme=dark] .text-secondary {
+  color: var(--bs-secondary-text-emphasis) !important;
+}
+
+[data-bs-theme=dark] .link-success,
+[data-bs-theme=dark] .text-success {
+  color: var(--bs-success-text-emphasis) !important;
+}
+
+[data-bs-theme=dark] .link-danger,
+[data-bs-theme=dark] .text-danger {
+  color: var(--bs-danger-text-emphasis) !important;
+}
+
+[data-bs-theme=dark] .link-info,
+[data-bs-theme=dark] .text-info {
+  color: var(--bs-info-text-emphasis) !important;
+}
+
+[data-bs-theme=dark] .link-primary:hover,
+[data-bs-theme=dark] .link-primary:focus,
+[data-bs-theme=dark] .link-secondary:hover,
+[data-bs-theme=dark] .link-secondary:focus {
+  color: var(--bs-emphasis-color) !important;
+}
+
+html.branded[data-bs-theme=dark] .link-primary,
+html.branded[data-bs-theme=dark] .text-primary {
+  color: var(--nabu-brand-link) !important;
+}
+
+/* BRD-01 (ADR 0066): a workspace's colour in place of Bootstrap's blue. The values come from /brand/{colour}.css, made
+   readable: white text on buttons, links and controls at 4.5:1 on the page, lighter links in dark mode. */
+html.branded {
+  --bs-primary: var(--nabu-brand);
+  --bs-primary-rgb: var(--nabu-brand-rgb);
+  --bs-link-color: var(--nabu-brand-link);
+  --bs-link-color-rgb: var(--nabu-brand-link-rgb);
+  --bs-link-hover-color: var(--nabu-brand-link-hover);
+  --bs-link-hover-color-rgb: var(--nabu-brand-link-hover-rgb);
+  --bs-focus-ring-color: rgba(var(--nabu-brand-rgb), .4);
+}
+
+html.branded .btn-primary {
+  --bs-btn-color: var(--nabu-brand-text);
+  --bs-btn-bg: var(--nabu-brand);
+  --bs-btn-border-color: var(--nabu-brand);
+  --bs-btn-hover-color: var(--nabu-brand-text);
+  --bs-btn-hover-bg: var(--nabu-brand-hover);
+  --bs-btn-hover-border-color: var(--nabu-brand-hover);
+  --bs-btn-focus-shadow-rgb: var(--nabu-brand-rgb);
+  --bs-btn-active-color: var(--nabu-brand-text);
+  --bs-btn-active-bg: var(--nabu-brand-hover);
+  --bs-btn-active-border-color: var(--nabu-brand-hover);
+  --bs-btn-disabled-color: var(--nabu-brand-text);
+  --bs-btn-disabled-bg: var(--nabu-brand);
+  --bs-btn-disabled-border-color: var(--nabu-brand);
+}
+
+html.branded .btn-outline-primary {
+  --bs-btn-color: var(--nabu-brand-link);
+  --bs-btn-border-color: var(--nabu-brand-link);
+  --bs-btn-hover-color: var(--nabu-brand-text);
+  --bs-btn-hover-bg: var(--nabu-brand);
+  --bs-btn-hover-border-color: var(--nabu-brand);
+  --bs-btn-focus-shadow-rgb: var(--nabu-brand-rgb);
+  --bs-btn-active-color: var(--nabu-brand-text);
+  --bs-btn-active-bg: var(--nabu-brand);
+  --bs-btn-active-border-color: var(--nabu-brand);
+  --bs-btn-disabled-color: var(--nabu-brand-link);
+  --bs-btn-disabled-border-color: var(--nabu-brand-link);
+}
+
+html.branded .btn-link {
+  --bs-btn-color: var(--nabu-brand-link);
+  --bs-btn-hover-color: var(--nabu-brand-link-hover);
+  --bs-btn-active-color: var(--nabu-brand-link-hover);
+}
+
+html.branded .form-check-input:checked {
+  background-color: var(--nabu-brand);
+  border-color: var(--nabu-brand);
+}
+
+html.branded .form-check-input:focus,
+html.branded .form-control:focus,
+html.branded .form-select:focus {
+  border-color: var(--nabu-brand-link);
+  box-shadow: 0 0 0 .25rem rgba(var(--nabu-brand-rgb), .25);
+}
+
+html.branded .nav-pills {
+  --bs-nav-pills-link-active-bg: var(--nabu-brand);
+  --bs-nav-pills-link-active-color: var(--nabu-brand-text);
+}
+
+html.branded .nav-link {
+  --bs-nav-link-color: var(--nabu-brand-link);
+  --bs-nav-link-hover-color: var(--nabu-brand-link-hover);
+}
+
+html.branded .navbar .nav-link {
+  --bs-nav-link-color: var(--bs-navbar-color);
+  --bs-nav-link-hover-color: var(--bs-navbar-hover-color);
+}
+
+html.branded .dropdown-menu {
+  --bs-dropdown-link-active-bg: var(--nabu-brand);
+  --bs-dropdown-link-active-color: var(--nabu-brand-text);
+}
+
+html.branded .pagination {
+  --bs-pagination-color: var(--nabu-brand-link);
+  --bs-pagination-hover-color: var(--nabu-brand-link-hover);
+  --bs-pagination-focus-color: var(--nabu-brand-link-hover);
+  --bs-pagination-active-bg: var(--nabu-brand);
+  --bs-pagination-active-border-color: var(--nabu-brand);
+  --bs-pagination-active-color: var(--nabu-brand-text);
+}
+
+html.branded .list-group {
+  --bs-list-group-active-bg: var(--nabu-brand);
+  --bs-list-group-active-border-color: var(--nabu-brand);
+  --bs-list-group-active-color: var(--nabu-brand-text);
+}
+
+html.branded .progress,
+html.branded .progress-stacked {
+  --bs-progress-bar-bg: var(--nabu-brand);
+}
+
+/* BRD-01 (ADR 0066): the workspace's logo in the navigation bar, at the height of its text. */
+.navbar-logo {
+  display: block;
+  max-height: 2rem;
+  max-width: 12rem;
+  object-fit: contain;
+}
+
+/* BRD-04 (ADR 0066): the credit and the source code link under an embedded guide. */
+.embed-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem 1rem;
+  justify-content: flex-end;
+  padding: .5rem 1rem;
+}

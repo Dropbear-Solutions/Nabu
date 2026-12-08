@@ -1,0 +1,426 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using AngleSharp.Html.Parser;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Nabu.Core.Pages;
+using Nabu.Core.Storage;
+using Nabu.Infrastructure.Library;
+using Nabu.IntegrationTests.Guides;
+using Nabu.IntegrationTests.Infrastructure;
+using Nabu.IntegrationTests.Library;
+
+namespace Nabu.IntegrationTests.Pages;
+
+/// <summary>
+/// PAG-01 to PAG-05 (ADR 0059): pages put guides between rich text, headings, videos, images and files, with a table of
+/// contents; the guides on them are read as each reader may read them now; templates start them; they live in folders
+/// like guides, go to the trash like guides, and serve their files only from their own addresses.
+/// </summary>
+public sealed class PageTests(PageFixture app) : IClassFixture<PageFixture>
+{
+    private static readonly HtmlParser Parser = new();
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private TestBrowser Ed => app.Browser(GuideFixture.Ed);
+
+    private TestBrowser Vic => app.Browser(GuideFixture.Vic);
+
+    private TestBrowser Nia => app.Browser(GuideFixture.Nia);
+
+    private TestBrowser Olive => app.Browser(GuideFixture.Olive);
+
+    [Fact]
+    public async Task A_page_puts_guides_between_text_and_its_table_of_contents_lists_its_headings_and_guides()
+    {
+        var page = await Ed.CreatePageAsync("Claiming expenses", app.Handbook.Id);
+        var id = page.Id();
+        page.GetProperty("permission").GetString().Should().Be("Manage");
+        var intro = await Ed.AddBlockAsync(id, "Heading", new { text = "  Before   you <b>start</b> " });
+        (intro.GetProperty("text").GetString(), intro.GetProperty("level").GetInt32()).Should().Be(("Before you <b>start</b>", 2));
+        var text = await Ed.AddBlockAsync(id, "Text", new { html = "<p>Read this <strong>first</strong>.</p><script>alert(1)</script><p><img src=x onerror=alert(2)></p>" });
+        text.GetProperty("html").GetString().Should().Contain("<strong>first</strong>").And.NotContain("script").And.NotContain("onerror");
+        await Ed.AddBlockAsync(id, "Guide", new { guideId = app.Guide.Id });
+        var after = await Ed.AddBlockAsync(id, "Heading", new { text = "Afterwards", level = 3 });
+        await Ed.AddBlockAsync(id, "Text", new { html = "<p>Who this is for.</p>" }, atEnd: false);
+        (await Ed.GetPageAsync(id)).Kinds().Should().Equal("Text", "Heading", "Text", "Guide", "Heading");
+
+        // Readers of the folder read it: its headings and guides in the table of contents, in order, each leading to its place.
+        var html = await Vic.HtmlAsync($"/pages/{id}");
+        var document = Parser.ParseDocument(html);
+        var entries = document.QuerySelectorAll(".page-contents a").Select(a => (Text: a.TextContent.Trim(), Target: a.GetAttribute("href")!)).ToList();
+        entries.Select(e => e.Text).Should().Equal("Before you <b>start</b>", "How to file an expense", "Afterwards");
+        foreach (var entry in entries)
+        {
+            entry.Target.Should().StartWith("#");
+            document.GetElementById(entry.Target[1..]).Should().NotBeNull(entry.Text);
+        }
+
+        document.GetElementById($"h-{after.Id():N}")!.LocalName.Should().Be("h3");
+        document.QuerySelector("h1")!.TextContent.Should().Be("Claiming expenses");
+        html.Should().Contain("Click <strong>New expense</strong>", "the guide is on the page")
+            .And.Contain("Wait for the receipt to upload.")
+            .And.NotContain("alert(").And.NotContain("<b>start</b>");
+        document.QuerySelector("#edit-page").Should().BeNull("Vic can only read the page");
+        document.QuerySelector("#trash-page").Should().BeNull();
+
+        // Its owner edits it, and moves it to the trash.
+        var own = await Ed.OpenAsync($"/pages/{id}");
+        own.QuerySelector("#edit-page")!.GetAttribute("href").Should().Be($"/pages/{id}/edit");
+        own.QuerySelector("#trash-page").Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task Each_reader_sees_the_guides_on_a_page_as_they_may_read_them_now()
+    {
+        var acme = await app.Factory.WorkspaceIdAsync(GuideFixture.Acme);
+        var olive = await app.Factory.UserIdAsync(GuideFixture.Olive);
+        var travel = await app.Factory.CreateFolderAsync(acme, olive, "Travel");
+        var guide = await app.Factory.CreateGuideAsync(GuideFixture.Ed, "Book a trip", travel.Id, uniqueImage: true);
+        var id = (await Ed.CreatePageAsync("Travel", travel.Id)).Id();
+        await Ed.AddBlockAsync(id, "Guide", new { guideId = guide.Id });
+        await Ed.AddBlockAsync(id, "Guide", new { guideId = app.PayrollGuide.Id });
+
+        // Vic reads the trip guide; of the payroll guide, which he may not see, nothing shows but a note.
+        (await Vic.HtmlAsync($"/pages/{id}")).Should().Contain("Book a trip").And.Contain("Click <strong>New expense</strong>")
+            .And.Contain("The guide shown here is not available to you.").And.NotContain("Run the payroll");
+        (await Ed.HtmlAsync($"/pages/{id}")).Should().Contain("Run the payroll").And.NotContain("not available to you");
+
+        // The page shows the guide as it is now: a change reaches the page at once.
+        await EditStepAsync(guide.Id, guide.ImageStepId, "<p>Click <strong>New trip</strong></p>");
+        (await Vic.HtmlAsync($"/pages/{id}")).Should().Contain("Click <strong>New trip</strong>").And.NotContain("New expense");
+
+        // C11 and COL-04: once the folder requires approvals, readers read the published version; editors the guide as it is.
+        await GuideData.ExecuteAsync(app.Factory, db => db.Guides.Where(g => g.Id == guide.Id).ExecuteUpdateAsync(set => set.SetProperty(g => g.Status, Core.Guides.GuideStatus.Published), Ct));
+        (await Olive.SendJsonAsync(HttpMethod.Put, $"/api/v1/folders/{travel.Id}/approvals", new { requiredApprovals = 1 })).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        await app.Factory.RunJobsAsync();
+        await EditStepAsync(guide.Id, guide.ImageStepId, "<p>Click <strong>New journey</strong></p>");
+        (await Vic.HtmlAsync($"/pages/{id}")).Should().Contain("New trip").And.NotContain("New journey");
+        (await Ed.HtmlAsync($"/pages/{id}")).Should().Contain("New journey");
+
+        // A guide never published is not shown to readers; nor is one in the trash, to anyone.
+        var draft = await app.Factory.CreateGuideAsync(GuideFixture.Ed, "Claim mileage", travel.Id, uniqueImage: true);
+        await Ed.AddBlockAsync(id, "Guide", new { guideId = draft.Id });
+        (await Vic.HtmlAsync($"/pages/{id}")).Should().Contain("The guide shown here is waiting for approval.").And.NotContain("Claim mileage");
+        (await Ed.SendJsonAsync(HttpMethod.Delete, $"/api/v1/guides/{guide.Id}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        foreach (var reader in new[] { Vic, Ed })
+        {
+            (await reader.HtmlAsync($"/pages/{id}")).Should().Contain("The guide shown here is not available to you.").And.NotContain("Book a trip");
+        }
+
+        // Only a guide of this workspace the person can see goes on a page.
+        var notes = (await Nia.CreatePageAsync("Nia's notes")).Id();
+        var globex = await app.Factory.CreateGuideAsync(GuideFixture.Mallory, "Globex secrets");
+        foreach (var guideId in new Guid?[] { app.PayrollGuide.Id, globex.Id, Guid.NewGuid(), null })
+        {
+            (await Nia.SendJsonAsync(HttpMethod.Post, $"/api/v1/pages/{notes}/blocks", new { kind = "Guide", guideId }).RefusedAsync())
+                .Should().Contain("Choose a guide of this workspace that you can see.");
+        }
+    }
+
+    [Fact]
+    public async Task Videos_come_from_YouTube_Vimeo_or_an_upload_and_nothing_loads_from_a_video_site_until_asked()
+    {
+        var id = (await Ed.CreatePageAsync("Videos", app.Handbook.Id)).Id();
+        var youtube = await Ed.AddBlockAsync(id, "Video", new { videoUrl = "https://youtu.be/dQw4w9WgXcQ?t=42", text = "The form, start to end" });
+        (youtube.GetProperty("videoProvider").GetString(), youtube.GetProperty("videoId").GetString(), youtube.GetProperty("videoUrl").GetString())
+            .Should().Be(("YouTube", "dQw4w9WgXcQ", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"));
+        var vimeo = await Ed.AddBlockAsync(id, "Video", new { videoUrl = "https://player.vimeo.com/video/76979871" });
+        (vimeo.GetProperty("videoProvider").GetString(), vimeo.GetProperty("videoId").GetString()).Should().Be(("Vimeo", "76979871"));
+        foreach (var address in new[] { "https://www.youtube.com.evil.example/watch?v=dQw4w9WgXcQ", "javascript:alert(1)", "https://vimeo.com/abc", "https://example.com/video.mp4" })
+        {
+            (await Ed.UpdateBlockAsync(id, vimeo, new { videoUrl = address }).RefusedAsync()).Should().Contain("Paste the address of a YouTube or Vimeo video, or upload an MP4 file.");
+        }
+
+        // Readers get a button for each: no frame until they press it, and only this page may frame the two players.
+        var response = await Vic.GetAsync($"/pages/{id}");
+        var html = await response.Content.ReadAsStringAsync(Ct);
+        html.Should().Contain("data-player=\"https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ\"")
+            .And.Contain("data-player=\"https://player.vimeo.com/video/76979871?dnt=1\"")
+            .And.Contain("The form, start to end")
+            .And.NotContain("<iframe");
+        Csp(response).Should().Contain("frame-src 'self' https://www.youtube-nocookie.com https://player.vimeo.com;");
+        var plain = (await Ed.CreatePageAsync("No videos", app.Handbook.Id)).Id();
+        Csp(await Vic.GetAsync($"/pages/{plain}")).Should().Contain("frame-src 'self';").And.NotContain("youtube");
+
+        // An uploaded MP4 plays from the page's own address, in pieces for seeking; nothing else passes for a video.
+        var upload = await Ed.AddBlockAsync(id, "Video");
+        (await Ed.UploadAsync(id, upload, GuideData.Screenshot(), "video.mp4", "video/mp4").RefusedAsync()).Should().Contain("Upload the video as an MP4 file.");
+        var tooLarge = new byte[(1024 * 1024) + 1];
+        PageApi.Mp4.CopyTo(tooLarge, 0);
+        (await Ed.UploadAsync(id, upload, tooLarge, "long.mp4", "video/mp4").RefusedAsync()).Should().Contain("A video can be at most 1 MB.");
+        upload = await Ed.UploadedAsync(id, upload, PageApi.Mp4, "intro.mp4", "video/mp4");
+        upload.GetProperty("videoProvider").GetString().Should().Be("Upload");
+        var video = await Vic.GetAsync(upload.GetProperty("fileUrl").GetString()!);
+        video.StatusCode.Should().Be(HttpStatusCode.OK);
+        video.Content.Headers.ContentType!.MediaType.Should().Be("video/mp4");
+        Csp(video).Should().Be("default-src 'none'; sandbox");
+        (await video.Content.ReadAsByteArrayAsync(Ct)).Should().Equal(PageApi.Mp4);
+        using var range = new HttpRequestMessage(HttpMethod.Get, new Uri(upload.GetProperty("fileUrl").GetString()!, UriKind.Relative));
+        range.Headers.Range = new RangeHeaderValue(4, 7);
+        var part = await Vic.Client.SendAsync(range, Ct);
+        part.StatusCode.Should().Be(HttpStatusCode.PartialContent);
+        (await part.Content.ReadAsStringAsync(Ct)).Should().Be("ftyp");
+        (await Vic.HtmlAsync($"/pages/{id}")).Should().Contain($"src=\"{upload.GetProperty("fileUrl").GetString()!.Replace("&", "&amp;", StringComparison.Ordinal)}\"");
+    }
+
+    [Fact]
+    public async Task Images_are_encoded_again_and_files_only_ever_download()
+    {
+        var id = (await Ed.CreatePageAsync("Forms", app.Handbook.Id)).Id();
+        var image = await Ed.AddBlockAsync(id, "Image", new { text = "The expenses form" });
+        (await Ed.UploadAsync(id, image, "<svg onload=alert(1)></svg>"u8.ToArray(), "form.svg", "image/svg+xml").RefusedAsync())
+            .Should().Contain("The file is not an image Nabu can read (PNG, JPEG or WebP).");
+        image = await Ed.UploadedAsync(id, image, GuideData.Screenshot(), "form.png", "image/png");
+        (image.GetProperty("width").GetInt32(), image.GetProperty("height").GetInt32()).Should().Be((GuideData.ImageWidth, GuideData.ImageHeight));
+        var picture = await Vic.GetAsync(image.GetProperty("fileUrl").GetString()!);
+        picture.Content.Headers.ContentType!.MediaType.Should().Be("image/webp");
+        System.Text.Encoding.ASCII.GetString((await picture.Content.ReadAsByteArrayAsync(Ct))[8..12]).Should().Be("WEBP");
+        Parser.ParseDocument(await Vic.HtmlAsync($"/pages/{id}")).QuerySelector(".page-image img")!.GetAttribute("alt").Should().Be("The expenses form");
+
+        var file = await Ed.AddBlockAsync(id, "File", new { text = "Keep a copy" });
+        (await Ed.UploadAsync(id, file, new byte[(1024 * 1024) + 1], "big.bin", "application/octet-stream").RefusedAsync()).Should().Contain("A file can be at most 1 MB.");
+        file = await Ed.UploadedAsync(id, file, "<html><script>alert(1)</script></html>"u8.ToArray(), "../../notes<1>.html", "text/html");
+        file.GetProperty("fileName").GetString().Should().Be("notes1.html");
+        var download = await Vic.GetAsync(file.GetProperty("fileUrl").GetString()!);
+        download.StatusCode.Should().Be(HttpStatusCode.OK);
+        download.Content.Headers.ContentType!.MediaType.Should().Be("application/octet-stream");
+        download.Content.Headers.ContentDisposition!.DispositionType.Should().Be("attachment");
+        (download.Content.Headers.ContentDisposition.FileNameStar ?? download.Content.Headers.ContentDisposition.FileName).Should().Be("notes1.html");
+        download.Headers.GetValues("X-Content-Type-Options").Should().Equal("nosniff");
+        Csp(download).Should().Be("default-src 'none'; sandbox");
+        (await Vic.HtmlAsync($"/pages/{id}")).Should().Contain("notes1.html").And.Contain("Keep a copy");
+
+        // Headings and text take no file; a block's file is served only as its kind, and only from its own page.
+        var heading = await Ed.AddBlockAsync(id, "Heading", new { text = "Forms" });
+        (await Ed.UploadAsync(id, heading, GuideData.Screenshot(), "form.png", "image/png").RefusedAsync()).Should().Contain("Only image, file and video blocks take a file.");
+        var other = (await Ed.CreatePageAsync("Other", app.Handbook.Id)).Id();
+        (await Vic.GetAsync($"/pages/{other}/blocks/{image.Id()}/image")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await Vic.GetAsync($"/pages/{id}/blocks/{image.Id()}/file")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await Vic.GetAsync($"/pages/{id}/blocks/{file.Id()}/image")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Templates_start_a_page_with_headings_and_text_to_replace()
+    {
+        var templates = await Ed.SendJsonAsync(HttpMethod.Get, "/api/v1/pages/templates", antiforgery: false);
+        templates.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await templates.Content.ReadFromJsonAsync<JsonElement>(Ct)).EnumerateArray().Select(t => t.GetProperty("key").GetString())
+            .Should().Equal("blank", "sop", "onboarding", "training", "runbook", "ticket-response");
+
+        var sop = await Ed.CreatePageAsync(null, app.Handbook.Id, "sop");
+        sop.GetProperty("title").GetString().Should().Be("Standard operating procedure");
+        sop.Kinds().Should().Equal(Enumerable.Repeat(new[] { "Heading", "Text" }, 5).SelectMany(k => k));
+        sop.GetProperty("blocks").EnumerateArray().Where(b => b.GetProperty("kind").GetString() == "Heading").Select(b => b.GetProperty("text").GetString())
+            .Should().Equal("Purpose", "Scope", "Roles and responsibilities", "Procedure", "Records and review");
+        foreach (var (key, title) in new[] { ("onboarding", "Onboarding checklist"), ("training", "Training manual"), ("runbook", "Runbook"), ("ticket-response", "IT ticket response") })
+        {
+            var made = await Ed.CreatePageAsync(null, app.Handbook.Id, key);
+            made.GetProperty("title").GetString().Should().Be(title);
+            made.GetProperty("blocks").GetArrayLength().Should().BeGreaterThanOrEqualTo(6);
+        }
+
+        // Blank by default, in the person's own space when no folder is named.
+        var blank = await Ed.CreatePageAsync(null);
+        (blank.GetProperty("title").GetString(), blank.GetProperty("blocks").GetArrayLength()).Should().Be(("Untitled page", 0));
+        var edId = await app.Factory.UserIdAsync(GuideFixture.Ed);
+        var personal = await app.Factory.PersonalSpaceAsync(await app.Factory.WorkspaceIdAsync(GuideFixture.Acme), edId);
+        blank.GetProperty("folderId").GetGuid().Should().Be(personal!.Id);
+
+        (await Ed.SendJsonAsync(HttpMethod.Post, "/api/v1/pages", new { template = "evil" }).RefusedAsync()).Should().Contain("Choose one of the page templates.");
+        (await Ed.SendJsonAsync(HttpMethod.Post, "/api/v1/pages", new { title = new string('x', 201) }).RefusedAsync()).Should().Contain("Enter a title of up to 200 characters.");
+        (await Ed.SendJsonAsync(HttpMethod.Post, "/api/v1/pages", new { title = "Payroll notes", folderId = app.Payroll.Id }).RefusedAsync()).Should().Contain("You cannot add pages to this folder.");
+        (await Vic.SendJsonAsync(HttpMethod.Post, "/api/v1/pages", new { title = "Mine" })).StatusCode.Should().Be(HttpStatusCode.Forbidden, "Viewers make no pages");
+    }
+
+    [Fact]
+    public async Task Readers_of_the_folder_read_a_page_and_only_people_who_can_edit_it_change_it()
+    {
+        var page = await Ed.CreatePageAsync("Read me", app.Handbook.Id);
+        var id = page.Id();
+        var text = await Ed.AddBlockAsync(id, "Text", new { html = "<p>Hello</p>" });
+
+        foreach (var reader in new[] { Vic, Nia })
+        {
+            (await reader.GetPageAsync(id)).GetProperty("permission").GetString().Should().Be("View");
+            (await reader.UpdateBlockAsync(id, text, new { html = "<p>pwned</p>" })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+            (await reader.SendJsonAsync(HttpMethod.Patch, $"/api/v1/pages/{id}", new { rowVersion = page.GetProperty("rowVersion").GetString(), title = "pwned" })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+            (await reader.SendJsonAsync(HttpMethod.Post, $"/api/v1/pages/{id}/blocks", new { kind = "Text", html = "<p>pwned</p>" })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+            (await reader.SendJsonAsync(HttpMethod.Delete, $"/api/v1/pages/{id}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+            (await reader.GetAsync($"/pages/{id}/edit")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        }
+
+        (await Ed.GetPageAsync(id)).GetProperty("blocks")[0].GetProperty("html").GetString().Should().Be("<p>Hello</p>");
+
+        // A person's own space is theirs: a page there is for them and the admins only.
+        (await Vic.SendJsonAsync(HttpMethod.Get, $"/api/v1/pages/{app.Page.Id}", antiforgery: false)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await app.Browser(GuideFixture.Ada).GetPageAsync(app.Page.Id)).GetProperty("permission").GetString().Should().Be("Manage");
+
+        // The editor carries the page and the titles of the guides on it that its editor can see.
+        var gone = await app.Factory.CreateGuideAsync(GuideFixture.Ed, "Soon in the trash", app.Handbook.Id);
+        var mine = (await Ed.CreatePageAsync("Guides", app.Handbook.Id)).Id();
+        await Ed.AddBlockAsync(mine, "Guide", new { guideId = app.Guide.Id });
+        await Ed.AddBlockAsync(mine, "Guide", new { guideId = gone.Id });
+        (await Ed.SendJsonAsync(HttpMethod.Delete, $"/api/v1/guides/{gone.Id}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        var editor = await Ed.OpenAsync($"/pages/{mine}/edit");
+        var data = JsonDocument.Parse(editor.GetElementById("editor-data")!.TextContent).RootElement;
+        data.GetProperty("blocks").GetArrayLength().Should().Be(2);
+        data.GetProperty("guides").EnumerateObject().Select(p => (p.Name, p.Value.GetString())).Should().Equal((app.Guide.Id.ToString(), "How to file an expense"));
+        editor.QuerySelectorAll("#add-blocks [data-add]").Select(b => b.GetAttribute("data-add")).Should().Equal("Heading", "Text", "Guide", "Video", "Image", "File");
+    }
+
+    [Fact]
+    public async Task A_stale_change_is_refused_and_a_page_holds_at_most_200_blocks()
+    {
+        var page = await Ed.CreatePageAsync("Busy page", app.Handbook.Id);
+        var id = page.Id();
+        var heading = await Ed.AddBlockAsync(id, "Heading", new { text = "One" });
+        var renamed = await Ed.UpdatedBlockAsync(id, heading, new { text = "Two" });
+        (await Ed.UpdateBlockAsync(id, heading, new { text = "Three" }).RefusedAsync(HttpStatusCode.Conflict)).Should().Contain("Someone else changed this block in the meantime.");
+        (await Ed.UpdateBlockAsync(id, renamed, new { level = 4 }).RefusedAsync()).Should().Contain("A heading is of level 2 or 3.");
+        (await Ed.UpdateBlockAsync(id, renamed, new { text = "   " }).RefusedAsync()).Should().Contain("Enter a heading of up to 200 characters.");
+
+        // Every change to a block gives the page a new row version, which the answer carries for the next rename.
+        (await Ed.SendJsonAsync(HttpMethod.Patch, $"/api/v1/pages/{id}", new { rowVersion = page.GetProperty("rowVersion").GetString(), title = "Renamed" }).RefusedAsync(HttpStatusCode.Conflict))
+            .Should().Contain("Someone else changed this page in the meantime.");
+        var added = await Ed.SendJsonAsync(HttpMethod.Post, $"/api/v1/pages/{id}/blocks", new { kind = "Text", html = "<p>Two</p>", afterBlockId = heading.Id() });
+        var answer = await added.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        var saved = await Ed.SendJsonAsync(HttpMethod.Patch, $"/api/v1/pages/{id}", new { rowVersion = answer.GetProperty("pageRowVersion").GetString(), title = "  Renamed   page " });
+        saved.StatusCode.Should().Be(HttpStatusCode.OK, await saved.Content.ReadAsStringAsync(Ct));
+        (await Ed.GetPageAsync(id)).GetProperty("title").GetString().Should().Be("Renamed page");
+
+        // A new order names every block once.
+        var second = answer.GetProperty("block").Id();
+        (await Ed.SendJsonAsync(HttpMethod.Put, $"/api/v1/pages/{id}/blocks/order", new { blockIds = new[] { second } }).RefusedAsync(HttpStatusCode.Conflict))
+            .Should().Contain("The page's blocks changed in the meantime.");
+        (await Ed.SendJsonAsync(HttpMethod.Put, $"/api/v1/pages/{id}/blocks/order", new { blockIds = new[] { second, second } }).RefusedAsync(HttpStatusCode.Conflict))
+            .Should().Contain("The page's blocks changed in the meantime.");
+        (await Ed.SendJsonAsync(HttpMethod.Put, $"/api/v1/pages/{id}/blocks/order", new { blockIds = new[] { second, heading.Id() } })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Ed.GetPageAsync(id)).Kinds().Should().Equal("Text", "Heading");
+
+        // At most 200 blocks.
+        await GuideData.ExecuteAsync(app.Factory, db =>
+        {
+            for (var i = 2; i < Page.MaxBlocks; i++)
+            {
+                db.PageBlocks.Add(new PageBlock { PageId = id, SortOrder = i, Kind = PageBlockKind.Text, Html = "<p>More</p>", Text = "More", CreatedUtc = DateTime.UtcNow, UpdatedUtc = DateTime.UtcNow });
+            }
+
+            return Task.CompletedTask;
+        });
+        (await Ed.SendJsonAsync(HttpMethod.Post, $"/api/v1/pages/{id}/blocks", new { kind = "Heading", text = "One too many" }).RefusedAsync())
+            .Should().Contain("A page has at most 200 blocks.");
+    }
+
+    [Fact]
+    public async Task A_page_in_the_trash_is_gone_until_restored_and_deleting_it_forever_removes_its_blocks_and_files()
+    {
+        var id = (await Ed.CreatePageAsync("Old policy", app.Handbook.Id)).Id();
+        await Ed.AddBlockAsync(id, "Heading", new { text = "Old" });
+        var image = await Ed.UploadedAsync(id, await Ed.AddBlockAsync(id, "Image"), GuideData.Screenshot(unique: true), "old.png", "image/png");
+        var imageUrl = image.GetProperty("fileUrl").GetString()!;
+        var key = await GuideData.QueryAsync(app.Factory, db => db.PageBlocks.Where(b => b.Id == image.Id()).Select(b => b.FileKey!).SingleAsync(Ct));
+
+        // "Move to trash" on the page asks first, then goes back to the library.
+        var viewer = await Ed.OpenAsync($"/pages/{id}");
+        viewer.QuerySelector("form[action*='handler=Trash']")!.GetAttribute("data-confirm").Should().Contain("Old policy");
+        TestBrowser.Location(await Ed.SubmitAsync("form[action*='handler=Trash']")).Should().StartWith("/w/acme");
+        foreach (var url in new[] { $"/pages/{id}", $"/pages/{id}/edit", $"/api/v1/pages/{id}", imageUrl })
+        {
+            (await Ed.GetAsync(url)).StatusCode.Should().Be(HttpStatusCode.NotFound, url);
+        }
+
+        (await PageIdsAsync(Vic, app.Handbook.Id)).Should().NotContain(id);
+
+        // The trash lists it as a page; restoring it brings it back whole.
+        var trash = await Ed.OpenAsync("/trash");
+        trash.QuerySelectorAll("tr[data-trash-entry] th").Select(th => th.TextContent.Trim()).Should().Contain("Page: Old policy");
+        await Ed.SubmitAsync(Ed.FormNear("form[action*='handler=Restore']", "Old policy"));
+        (await Ed.GetPageAsync(id)).Kinds().Should().Equal("Heading", "Image");
+        (await Vic.GetAsync(imageUrl)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await PageIdsAsync(Vic, app.Handbook.Id)).Should().Contain(id);
+
+        // Deleted forever, its blocks go with it, and the storage clean-up then removes its files.
+        (await Ed.SendJsonAsync(HttpMethod.Delete, $"/api/v1/pages/{id}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        await Ed.OpenAsync("/trash");
+        await Ed.SubmitAsync(Ed.FormNear("form[action*='handler=DeleteForever']", "Old policy"));
+        (await GuideData.QueryAsync(app.Factory, db => db.Pages.AnyAsync(p => p.Id == id, Ct))).Should().BeFalse();
+        (await GuideData.QueryAsync(app.Factory, db => db.PageBlocks.AnyAsync(b => b.PageId == id, Ct))).Should().BeFalse();
+        var blobs = app.Factory.Services.GetRequiredService<IBlobStore>();
+        (await blobs.ExistsAsync(key, Ct)).Should().BeTrue("the clean-up waits before it deletes");
+        await app.Factory.SweepImagesAsync(DateTime.UtcNow);
+        await app.Factory.SweepImagesAsync(DateTime.UtcNow.AddDays(2));
+        (await blobs.ExistsAsync(key, Ct)).Should().BeFalse();
+        (await blobs.ExistsAsync(await FileKeyAsync(app.Page.ImageId), Ct)).Should().BeTrue("the files of other pages stay");
+
+        await app.Factory.RunJobsAsync();
+        (await app.Factory.EventsAsync("page.deleted")).Count(e => e.Contains(id.ToString(), StringComparison.Ordinal)).Should().Be(2);
+        (await app.Factory.EventsAsync("page.restored")).Count(e => e.Contains(id.ToString(), StringComparison.Ordinal)).Should().Be(1);
+        (await app.Factory.EventsAsync("page.purged")).Should().ContainSingle(e => e.Contains(id.ToString(), StringComparison.Ordinal)).Which.Should().Contain("\"reason\":\"manual\"");
+    }
+
+    [Fact]
+    public async Task Deleting_a_folder_takes_its_pages_and_restoring_it_brings_them_back()
+    {
+        var acme = await app.Factory.WorkspaceIdAsync(GuideFixture.Acme);
+        var olive = await app.Factory.UserIdAsync(GuideFixture.Olive);
+        var archive = await app.Factory.CreateFolderAsync(acme, olive, "Archive");
+        var id = (await Ed.CreatePageAsync("Archived notes", archive.Id)).Id();
+
+        var entry = await app.Factory.TrashFolderAsync(archive.Id, olive);
+        (await Ed.SendJsonAsync(HttpMethod.Get, $"/api/v1/pages/{id}", antiforgery: false)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await app.Factory.WithTrashAsync(t => t.RestoreAsync(olive, entry, Ct))).Outcome.Should().Be(LibraryOutcome.Done);
+        (await Ed.GetPageAsync(id)).GetProperty("title").GetString().Should().Be("Archived notes");
+    }
+
+    [Fact]
+    public async Task The_library_lists_the_pages_of_a_folder_and_makes_new_ones_from_a_template()
+    {
+        var id = (await Ed.CreatePageAsync("Expense policy overview", app.Handbook.Id)).Id();
+        var library = await Vic.OpenAsync($"/w/acme?folder={app.Handbook.Id}");
+        library.QuerySelectorAll("#page-list a").Select(a => (a.TextContent.Trim(), a.GetAttribute("href"))).Should().Contain(("Expense policy overview", $"/pages/{id}"));
+        library.QuerySelector("#new-page").Should().BeNull("Viewers make no pages");
+
+        // Search finds pages by the words of their titles; filters that pages do not have leave them out.
+        (await Vic.OpenAsync("/w/acme?q=policy+overview")).QuerySelectorAll("#page-list a").Select(a => a.TextContent.Trim()).Should().Equal("Expense policy overview");
+        (await Vic.OpenAsync("/w/acme?q=zzzz")).QuerySelector("#page-list").Should().BeNull();
+        (await Vic.OpenAsync("/w/acme?status=draft")).QuerySelector("#page-list").Should().BeNull();
+        (await PageIdsAsync(Vic, app.Handbook.Id)).Should().Contain(id);
+        (await PageIdsAsync(app.Browser(GuideFixture.Mallory), null)).Should().NotContain(id);
+
+        // "New page" makes one from a template, in the open folder, and opens the editor.
+        var open = await Ed.OpenAsync($"/w/acme?folder={app.Handbook.Id}");
+        open.QuerySelectorAll("#page-templates input[name=template]").Select(i => i.GetAttribute("value"))
+            .Should().Equal("blank", "sop", "onboarding", "training", "runbook", "ticket-response");
+        var created = await Ed.SubmitAsync("#new-page-dialog form", new Dictionary<string, string?> { ["title"] = "Onboarding for Sam", ["template"] = "onboarding" });
+        var location = TestBrowser.Location(created);
+        location.Should().MatchRegex("^/pages/[0-9a-f-]{36}/edit$");
+        var made = await Ed.GetPageAsync(Guid.Parse(location.Split('/')[2]));
+        (made.GetProperty("title").GetString(), made.GetProperty("folderId").GetGuid()).Should().Be(("Onboarding for Sam", app.Handbook.Id));
+        made.Kinds().Should().HaveCount(8);
+        (await Ed.HtmlAsync(location)).Should().Contain("editor-data");
+    }
+
+    private static string Csp(HttpResponseMessage response) => string.Join(' ', response.Headers.GetValues("Content-Security-Policy"));
+
+    private static async Task<List<Guid>> PageIdsAsync(TestBrowser browser, Guid? folderId)
+    {
+        var response = await browser.SendJsonAsync(HttpMethod.Get, folderId is { } id ? $"/api/v1/pages?folder={id}" : "/api/v1/pages", antiforgery: false);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        return [.. (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).EnumerateArray().Select(p => p.GetProperty("id").GetGuid())];
+    }
+
+    private Task<string> FileKeyAsync(Guid blockId) =>
+        GuideData.QueryAsync(app.Factory, db => db.PageBlocks.Where(b => b.Id == blockId).Select(b => b.FileKey!).SingleAsync(Ct));
+
+    private async Task EditStepAsync(Guid guideId, Guid stepId, string html)
+    {
+        var guide = await Ed.SendJsonAsync(HttpMethod.Get, $"/api/v1/guides/{guideId}", antiforgery: false);
+        var rowVersion = (await guide.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("steps").EnumerateArray()
+            .Single(s => s.GetProperty("id").GetGuid() == stepId).GetProperty("rowVersion").GetString();
+        (await Ed.SendJsonAsync(HttpMethod.Patch, $"/api/v1/guides/{guideId}/steps/{stepId}", new { rowVersion, instructionHtml = html })).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+}

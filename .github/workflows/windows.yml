@@ -1,0 +1,128 @@
+# DEP-02 (ADR 0052): the Windows Server install, run for real on a Windows runner: SQL Server Express with Full-Text
+# Search, the ASP.NET Core Hosting Bundle, then deploy/windows/Install-Nabu.ps1 in Windows PowerShell, the first account
+# made through /Setup, and the script run again over the install, as an upgrade is.
+name: Windows Server install
+
+on:
+  pull_request:
+    paths:
+      - "deploy/windows/**"
+      - "src/Nabu.Web/web.config"
+      - "src/Nabu.Web/Program.cs"
+      - "src/Nabu.Web/Nabu.Web.csproj"
+      - "src/Nabu.Infrastructure/Data/DatabaseProvisioner.cs"
+      - "Directory.Packages.props"
+      - "global.json"
+      - ".github/workflows/windows.yml"
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  iis:
+    name: Install on Windows Server with IIS (DEP-02)
+    runs-on: windows-2022
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Check the install script (parser and PSScriptAnalyzer)
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\deploy\windows\Install-Nabu.ps1", [ref] $null, [ref] $errors) | Out-Null
+          if ($errors) { $errors | Format-List; exit 1 }
+          if (-not (Get-Module -ListAvailable -Name PSScriptAnalyzer)) { Install-Module -Name PSScriptAnalyzer -Force -Scope CurrentUser }
+          $findings = Invoke-ScriptAnalyzer -Path deploy\windows -Recurse -Severity Error, Warning -ExcludeRule PSAvoidUsingWriteHost
+          $findings | Format-Table -AutoSize -Wrap
+          if ($findings) { exit 1 }
+
+      - name: Publish the Windows package
+        shell: pwsh
+        run: |
+          dotnet publish src/Nabu.Web -c Release -r win-x64 --self-contained false -p:PlaywrightPlatform=win -o "$env:RUNNER_TEMP\nabu"
+          Compress-Archive -Path "$env:RUNNER_TEMP\nabu\*" -DestinationPath "$env:RUNNER_TEMP\nabu-win-x64.zip"
+
+      - name: Install SQL Server 2022 Express with Full-Text Search
+        shell: pwsh
+        run: |
+          $media = "$env:RUNNER_TEMP\sql"
+          Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/p/?linkid=2216019' -OutFile "$env:RUNNER_TEMP\sql-express.exe"
+          Start-Process -FilePath "$env:RUNNER_TEMP\sql-express.exe" -ArgumentList '/ACTION=Download', "/MEDIAPATH=$media", '/MEDIATYPE=Advanced', '/QUIET' -Wait
+          $package = Get-ChildItem -Path $media -Filter 'SQLEXPRADV*.exe' -Recurse | Select-Object -First 1
+          if (-not $package) { Get-ChildItem $media -Recurse; throw 'The Express with Advanced Services media was not downloaded.' }
+          Start-Process -FilePath $package.FullName -ArgumentList '/q', "/x:$media\setup" -Wait
+          $setup = Start-Process -FilePath "$media\setup\SETUP.EXE" -Wait -PassThru -ArgumentList '/Q', '/ACTION=Install', '/FEATURES=SQLENGINE,FULLTEXT', '/INSTANCENAME=SQLEXPRESS', '/SQLSYSADMINACCOUNTS=BUILTIN\Administrators', '/IACCEPTSQLSERVERLICENSETERMS', '/UPDATEENABLED=False'
+          if ($setup.ExitCode -ne 0) {
+            Get-ChildItem "$env:ProgramFiles\Microsoft SQL Server" -Recurse -Filter Summary.txt -ErrorAction SilentlyContinue | Get-Content
+            throw "SQL Server setup failed with exit code $($setup.ExitCode)."
+          }
+
+      - name: Download the ASP.NET Core 10 Hosting Bundle
+        shell: pwsh
+        run: |
+          $releases = Invoke-RestMethod -Uri 'https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json'
+          $bundle = $releases.releases[0].'aspnetcore-runtime'.files | Where-Object name -eq 'dotnet-hosting-win.exe'
+          Invoke-WebRequest -Uri $bundle.url -OutFile "$env:RUNNER_TEMP\dotnet-hosting-win.exe"
+
+      - name: A certificate and a host name for the test
+        shell: powershell
+        run: |
+          $cert = New-SelfSignedCertificate -DnsName 'nabu.test' -CertStoreLocation 'Cert:\LocalMachine\My' -NotAfter (Get-Date).AddDays(7)
+          $root = New-Object System.Security.Cryptography.X509Certificates.X509Store 'Root', 'LocalMachine'
+          $root.Open('ReadWrite'); $root.Add($cert); $root.Close()
+          Add-Content -Path "$env:windir\System32\drivers\etc\hosts" -Value "`r`n127.0.0.1 nabu.test"
+          "NABU_CERT=$($cert.Thumbprint)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Install Nabu (Windows PowerShell, as on a server)
+        shell: powershell
+        run: .\deploy\windows\Install-Nabu.ps1 -PackagePath "$env:RUNNER_TEMP\nabu-win-x64.zip" -HostName nabu.test -CertificateThumbprint $env:NABU_CERT -SqlServer 'localhost\SQLEXPRESS' -HostingBundlePath "$env:RUNNER_TEMP\dotnet-hosting-win.exe" -EncryptFiles
+
+      - name: Create the first account through /Setup
+        shell: powershell
+        run: |
+          $code = $null
+          foreach ($entry in @(Get-WinEvent -FilterHashtable @{ LogName = 'Application' } -MaxEvents 500)) {
+            if ($entry.Message -match 'one-time setup code: ([0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4})') { $code = $Matches[1]; break }
+          }
+          if (-not $code) { throw 'Nabu did not log a setup code in the Application event log.' }
+          $page = Invoke-WebRequest -Uri 'https://nabu.test/Setup' -UseBasicParsing -SessionVariable web
+          $token = [regex]::Match($page.Content, 'name="__RequestVerificationToken"[^>]*value="([^"]+)"').Groups[1].Value
+          $form = @{
+            '__RequestVerificationToken' = $token
+            'Input.SetupCode'            = $code
+            'Input.WorkspaceName'        = 'Acme'
+            'Input.DisplayName'          = 'Olive Owner'
+            'Input.Email'                = 'owner@example.com'
+            'Input.Password'             = 'Correct-Horse-42'
+            'Input.ConfirmPassword'      = 'Correct-Horse-42'
+          }
+          $library = Invoke-WebRequest -Uri 'https://nabu.test/Setup' -Method Post -Body $form -WebSession $web -UseBasicParsing
+          if ($library.Content -notmatch 'Acme') { $library.Content; throw 'The first account was not created.' }
+
+      - name: Back up, and export the workspace (Invoke-NabuCommand.ps1)
+        shell: powershell
+        run: |
+          .\deploy\windows\Invoke-NabuCommand.ps1 backup
+          if ($LASTEXITCODE -ne 0) { throw "The backup failed." }
+          if (-not (Get-ChildItem 'C:\Nabu\data\backups' -Directory -Filter 'nabu-*')) { throw 'No backup was written.' }
+          .\deploy\windows\Invoke-NabuCommand.ps1 workspace export acme C:\Nabu\data\backups\acme.nabu-workspace.zip
+          if ($LASTEXITCODE -ne 0) { throw "The workspace export failed." }
+
+      - name: Run the script again, as an upgrade
+        shell: powershell
+        run: .\deploy\windows\Install-Nabu.ps1 -PackagePath "$env:RUNNER_TEMP\nabu-win-x64.zip" -HostName nabu.test -CertificateThumbprint $env:NABU_CERT -SqlServer 'localhost\SQLEXPRESS'
+
+      - name: What Windows logged
+        if: failure()
+        shell: powershell
+        run: |
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application' } -MaxEvents 80 -ErrorAction SilentlyContinue |
+            Where-Object { $_.ProviderName -match 'AspNetCore|\.NET|IIS|W3SVC|WAS|MSSQL' } |
+            Format-List TimeCreated, ProviderName, LevelDisplayName, Message

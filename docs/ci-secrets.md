@@ -1,0 +1,98 @@
+# Repository secrets for CI
+
+Most of Nabu builds and tests with nothing but the repository: the server, the browser extension, the Docker image and
+every test run on GitHub's own runners with no secrets. A few later jobs need accounts or certificates that only the
+maintainer has. This page lists them, says where to get each value, and what happens while it is missing.
+
+Every job that needs a secret checks for it first and **skips itself** (with a notice in the job summary) when it is
+not set. Forks never receive the repository's secrets, so pull requests from forks build and test everything else.
+
+## How to add a secret
+
+1. On GitHub, open the repository, then **Settings** > **Secrets and variables** > **Actions**.
+2. **Secrets** tab > **New repository secret** for anything confidential. **Variables** tab > **New repository
+   variable** for values that are not secret (marked "variable" below).
+3. Paste the value exactly, with no quotes or trailing newline.
+
+Never put these values in a file in the repository: `eng/check-config-secrets.py` fails the build if a secret value
+appears in a configuration file, and a value committed once stays in the history.
+
+## Windows desktop recorder (DSK-14, milestone M22)
+
+The recorder (`desktop/Nabu.Recorder.sln`) uses DevExpress v26.1 WPF, a commercial product. Building it needs the
+maintainer's DevExpress licence; running the finished app does not (end users need nothing).
+
+| Name | Kind | Where to get it |
+|---|---|---|
+| `DEVEXPRESS_NUGET_FEED` | Secret | Your personal DevExpress NuGet feed URL. Sign in at [nuget.devexpress.com](https://nuget.devexpress.com) and copy the feed URL it shows for your account. The URL contains your feed key: treat it like a password. |
+| `DEVEXPRESS_LICENSE` | Secret | Your DevExpress licence key. Recent DevExpress versions need a licence key at build time; it is in your DevExpress account (the Download Manager or "Licence keys" page). Check DevExpress's current documentation for the exact steps for v26.1. |
+
+The workflow (`.github/workflows/desktop.yml`, added in M22) runs on `windows-latest`, adds the feed for that run only,
+and passes the licence key to the build as an environment variable. Neither is written to a file in the repository
+or to the build output. Without them, the desktop workflow builds and tests only the parts of the recorder that do not
+use DevExpress.
+
+## Signing the desktop recorder (DSK-10, milestone M22)
+
+Windows only installs an MSIX package whose signature it trusts, and the certificate's subject must match the
+package's `Publisher`. There are two ways to sign. **Choose one and tell the developer which.**
+
+### Option A: a certificate file (PFX)
+
+Suits an organisation that deploys the recorder only to its own computers, with a code-signing certificate from its
+own certificate authority (which those computers already trust, for example through Group Policy or Intune).
+
+| Name | Kind | Value |
+|---|---|---|
+| `WINDOWS_SIGNING_PFX_BASE64` | Secret | The PFX file, base64-encoded. PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("nabu-signing.pfx"))`. Linux or macOS: `base64 -w0 nabu-signing.pfx` (macOS: `base64 -i nabu-signing.pfx`). |
+| `WINDOWS_SIGNING_PFX_PASSWORD` | Secret | The PFX password. |
+| `WINDOWS_SIGNING_PUBLISHER` | Variable | The certificate's subject exactly as Windows shows it, for example `CN=Contoso Ltd, O=Contoso Ltd, L=Sydney, S=NSW, C=AU`. It becomes the MSIX `Publisher`. |
+
+Certificates from public certificate authorities cannot be used this way any more: since June 2023 their private
+keys must stay in hardware and cannot be exported to a PFX file. For public distribution, use option B.
+
+### Option B: a cloud signing service
+
+Suits public distribution. Microsoft's Azure signing service (sold as Trusted Signing, or Artifact Signing in newer
+material) and the cloud key services of public certificate authorities let a CI job sign without the key ever leaving
+the provider. Each has its own sign-up, identity checks and monthly fee. This sends the package's hash to the
+provider, so it is only added once you choose a provider; the developer then lists the exact secrets it needs here.
+
+### Automatic updates
+
+The MSIX updates itself from an `.appinstaller` file at a fixed HTTPS address.
+
+| Name | Kind | Value |
+|---|---|---|
+| `DESKTOP_UPDATE_BASE_URL` | Variable | The HTTPS folder where the release workflow's `Nabu.Recorder.appinstaller` and `.msix` files will be published, for example a folder on your own web server or file share served over HTTPS. Organisations that deploy with Intune can leave it empty and let Intune handle updates. |
+
+## Browser extension stores (OSS-08, milestone M23)
+
+CI builds a store-ready package for each store in every release. Submitting them is a manual step for now (see the
+release checklist); each store needs a developer account in the maintainer's name:
+
+| Store | Account | Cost |
+|---|---|---|
+| Chrome Web Store | [Chrome Web Store developer dashboard](https://chrome.google.com/webstore/devconsole) | A one-time registration fee |
+| Microsoft Edge Add-ons | [Microsoft Partner Center](https://partner.microsoft.com/dashboard/microsoftedge) | Free |
+| Firefox Add-ons | [addons.mozilla.org Developer Hub](https://addons.mozilla.org/developers/) | Free |
+
+Firefox only runs extensions that Mozilla has signed, even when an organisation installs its own copy. To let CI sign
+a copy for self-distribution (not listed in the store):
+
+| Name | Kind | Where to get it |
+|---|---|---|
+| `AMO_JWT_ISSUER` | Secret | addons.mozilla.org > Developer Hub > **Manage API Keys**: the "JWT issuer". |
+| `AMO_JWT_SECRET` | Secret | The same page: the "JWT secret". |
+
+Uploading to the Chrome and Edge stores from CI is possible with each store's publishing API. It is not set up; if you
+want it, ask, and the extra secrets will be listed here.
+
+## What each secret unlocks
+
+| Secret or variable | Job | Without it |
+|---|---|---|
+| `DEVEXPRESS_NUGET_FEED`, `DEVEXPRESS_LICENSE` | Desktop recorder build and UI Automation tests | Only the recorder's core library (no DevExpress) is built and tested |
+| `WINDOWS_SIGNING_*` (or the option B secrets) | Signed MSIX in the release | An unsigned MSIX, which Windows installs only in developer mode |
+| `DESKTOP_UPDATE_BASE_URL` | `.appinstaller` file in the release | No automatic updates; Intune or a manual install updates the app |
+| `AMO_JWT_ISSUER`, `AMO_JWT_SECRET` | Signed Firefox package for self-distribution | An unsigned Firefox package, which only Firefox Developer Edition and Nightly install |

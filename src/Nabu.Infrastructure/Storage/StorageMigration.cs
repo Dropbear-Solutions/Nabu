@@ -1,0 +1,116 @@
+using System.Security.Cryptography;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Nabu.Core.Storage;
+
+namespace Nabu.Infrastructure.Storage;
+
+/// <summary>DEP-06: what <see cref="StorageMigration.CopyAsync"/> did.</summary>
+public sealed record StorageMigrationResult(int Copied, int AlreadyThere, int Failed);
+
+/// <summary>
+/// DEP-06 (ADR 0050): copies every blob from the configured store to the other one (local disk to Azure Blob, or
+/// back), byte for byte: blobs encrypted at rest (SEC-10) stay sealed, as the same key opens them wherever they are.
+/// Each copy is read back and compared before it counts. A blob the target already has is left alone, so the command
+/// can run again after an interruption, or once more after the server is stopped to pick up the last new blobs.
+/// Nothing is deleted from the source: the operator does that once the server runs on the new store.
+/// </summary>
+public sealed partial class StorageMigration(
+    IOptions<StorageOptions> options,
+    LocalDiskBlobStore disk,
+    AzureBlobStore azure,
+    ILogger<StorageMigration> logger)
+{
+    /// <summary>Copies everything to <paramref name="target"/> (<c>LocalDisk</c> or <c>AzureBlob</c>), which must not be the configured store.</summary>
+    public async Task<StorageMigrationResult> CopyAsync(string target, IProgress<int>? progress, CancellationToken cancellationToken)
+    {
+        var storage = options.Value;
+        var toAzure = string.Equals(target, StorageOptions.AzureBlobProvider, StringComparison.OrdinalIgnoreCase);
+        var toDisk = string.Equals(target, StorageOptions.LocalDisk, StringComparison.OrdinalIgnoreCase);
+        if (!toAzure && !toDisk)
+        {
+            throw new ArgumentException($"Copy to {StorageOptions.LocalDisk} or {StorageOptions.AzureBlobProvider}.", nameof(target));
+        }
+
+        if ((toAzure && storage.IsAzureBlob) || (toDisk && storage.IsLocalDisk))
+        {
+            throw new InvalidOperationException($"The server already stores its files in {target}: copy to the other store.");
+        }
+
+        if (toAzure && !storage.AzureBlob.IsConfigured)
+        {
+            throw new InvalidOperationException("Set Storage:AzureBlob:ServiceUri or Storage:AzureBlob:ConnectionString first.");
+        }
+
+        IBlobStore source = toAzure ? disk : azure;
+        IBlobStore destination = toAzure ? azure : disk;
+        var items = toAzure ? disk.ListEverythingAsync() : azure.ListEverythingAsync(cancellationToken);
+        int copied = 0, there = 0, failed = 0;
+        await foreach (var item in items.WithCancellation(cancellationToken))
+        {
+            try
+            {
+                if (await destination.ExistsAsync(item.Key, cancellationToken))
+                {
+                    there++;
+                }
+                else if (await CopyOneAsync(source, destination, item.Key, cancellationToken))
+                {
+                    copied++;
+                }
+                else
+                {
+                    failed++;
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogFailed(ex, item.Key);
+                failed++;
+            }
+
+            progress?.Report(copied + there + failed);
+        }
+
+        return new StorageMigrationResult(copied, there, failed);
+    }
+
+    private async Task<bool> CopyOneAsync(IBlobStore source, IBlobStore destination, string key, CancellationToken cancellationToken)
+    {
+        byte[] data;
+        await using (var read = await source.OpenReadAsync(key, cancellationToken))
+        {
+            if (read is null)
+            {
+                return true; // Deleted since it was listed (the clean-up, say): nothing to copy.
+            }
+
+            using var buffer = new MemoryStream();
+            await read.CopyToAsync(buffer, cancellationToken);
+            data = buffer.ToArray();
+        }
+
+        using (var write = new MemoryStream(data, writable: false))
+        {
+            await destination.PutAsync(key, write, cancellationToken);
+        }
+
+        // Read back and compare: the source is the only other copy.
+        await using var check = await destination.OpenReadAsync(key, cancellationToken);
+        var expected = SHA256.HashData(data);
+        var actual = check is null ? null : await SHA256.HashDataAsync(check, cancellationToken);
+        if (actual is null || !expected.AsSpan().SequenceEqual(actual))
+        {
+            LogMismatch(key);
+            return false;
+        }
+
+        return true;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Copying blob {Key} failed; run the command again to retry it.")]
+    private partial void LogFailed(Exception exception, string key);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The copy of blob {Key} reads back differently; run the command again to retry it.")]
+    private partial void LogMismatch(string key);
+}
