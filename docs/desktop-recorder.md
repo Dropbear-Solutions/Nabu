@@ -10,7 +10,8 @@ finish in the web editor. It works like the [browser extension](extension.md), f
 
 Design: [ADR 0068](adr/0068-desktop-recorder-architecture.md) (how it records),
 [ADR 0069](adr/0069-desktop-installer-msix-and-enterprise-policy.md) (installer and policy) and
-[ADR 0082](adr/0082-desktop-region-capture-update-feed-and-unlocked-managed-server.md) (region capture and updates).
+[ADR 0082](adr/0082-desktop-region-capture-update-feed-and-unlocked-managed-server.md) (region capture and the update
+feed).
 
 ## For people who record
 
@@ -94,14 +95,24 @@ recording policy and redaction rules (control-name rules are made for the deskto
 
 ### Deploy
 
-The release is an MSIX package (and an `.appinstaller` file when your build publishes one):
+Each GitHub release of Nabu has the recorder as a signed MSIX package, `Nabu.Recorder_1.0.0.0_x64.msix`, and an App
+Installer file, `Nabu.Recorder.appinstaller` (when the release was built with a signing certificate; see
+[ci-secrets.md](ci-secrets.md)):
 
 - **Intune**: Apps > Windows > Add > **Line-of-business app**, select the `.msix`. Assign it to users or devices.
 - **Configuration Manager**: create an application of type **Windows app package (.msix)**.
-- **By hand or script**: `Add-AppxPackage Nabu.Recorder_1.0.0.42_x64.msix`, or for every new user of a computer
-  `Add-AppxProvisionedPackage -Online -PackagePath Nabu.Recorder_1.0.0.42_x64.msix -SkipLicense`.
-- **App Installer**: people open `https://…/Nabu.Recorder.appinstaller`; Windows then checks it daily and updates the
-  recorder in the background.
+- **By hand or script**: `Add-AppxPackage Nabu.Recorder_1.0.0.0_x64.msix`, or for every new user of a computer
+  `Add-AppxProvisionedPackage -Online -PackagePath Nabu.Recorder_1.0.0.0_x64.msix -SkipLicense`.
+- **App Installer, with automatic updates**: people download `Nabu.Recorder.appinstaller` and open it. Windows
+  installs the recorder, then checks for a newer version once a day and when the recorder starts, and updates it in the
+  background without asking.
+
+The `.appinstaller` file points Windows at a fixed address. By default it is the latest GitHub release
+(`https://github.com/<owner>/<repo>/releases/latest/download/Nabu.Recorder.appinstaller`), and each version's package
+stays at its own release. Builds made with `DESKTOP_UPDATE_BASE_URL` point at that HTTPS folder instead: copy the two
+files from each release there. A release without a desktop package (built without the signing certificate) stops
+updates until the next release that has one. Organisations that deploy with Intune can ignore the file and push each
+new package themselves.
 
 The package must be signed with a certificate the computers trust (docs/ci-secrets.md). The recorder talks only to
 your Nabu server (and the sign-in page opens in the person's browser); no other host is contacted.
@@ -196,3 +207,8 @@ Never commit a licence key or a private feed address. Package it with:
 dotnet publish desktop/src/Nabu.Recorder.App -c Release -o out/publish
 ./desktop/packaging/build-msix.ps1 -PublishDir out/publish -OutputDir out/msix -Version 1.0.0.1
 ```
+
+`-UpdateBaseUrl` (where the `.appinstaller` file is published) also writes the `.appinstaller`; `-PackageBaseUrl` is
+where the `.msix` is published, when not in the same folder. The "Desktop recorder" workflow packs an MSIX on every
+build, as an artifact. The Release workflow packs the release's: version `1.2.3.0` for tag `v1.2.3`, signed, with the
+`.appinstaller` pointing at the latest release, and attaches both to the GitHub release (DSK-10, ADR 0082).

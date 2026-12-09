@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  DSK-10 (ADR 0069): template of the App Installer file. build-msix.ps1 fills in the version, the publisher and the
-  address the files are published at (the DESKTOP_UPDATE_BASE_URL variable). Windows checks it once a day and in the
-  background, and installs a newer package without asking.
+  DSK-10 (ADR 0069, ADR 0082): template of the App Installer file. build-msix.ps1 fills in the version, the publisher,
+  the address this file is published at (UpdateBaseUrl: the DESKTOP_UPDATE_BASE_URL variable, or the latest GitHub
+  release) and the address of this version's package (PackageBaseUrl: the same folder, or this version's release).
+  Windows checks it once a day and in the background, and installs a newer package without asking.
 -->
 <AppInstaller xmlns="http://schemas.microsoft.com/appx/appinstaller/2021"
               Version="$(Version)"
@@ -11,7 +12,7 @@
                Publisher="$(Publisher)"
                Version="$(Version)"
                ProcessorArchitecture="x64"
-               Uri="$(UpdateBaseUrl)Nabu.Recorder_$(Version)_x64.msix" />
+               Uri="$(PackageBaseUrl)Nabu.Recorder_$(Version)_x64.msix" />
   <UpdateSettings>
     <OnLaunch HoursBetweenUpdateChecks="24" ShowPrompt="false" UpdateBlocksActivation="false" />
     <AutomaticBackgroundTask />

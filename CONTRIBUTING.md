@@ -165,6 +165,8 @@ one). Releases are tags named `vMAJOR.MINOR.PATCH` on `main`.
 
 The tag starts two workflows. **Release** checks the version numbers, builds the Chrome, Edge and Firefox packages
 (lints Firefox's and prints each package's SHA-256), stops if a dependency has an unchecked advisory, and creates the
-GitHub release with the same notes and CycloneDX SBOMs of the server, the extension and the web libraries. **Docker image** publishes `ghcr.io/benringrose/nabu` as `0.2.0`,
+GitHub release with the same notes and CycloneDX SBOMs of the server, the extension and the web libraries. When the
+DevExpress licence and the signing certificate are set (docs/ci-secrets.md), it then attaches the signed desktop
+recorder, `Nabu.Recorder_<version>.0_x64.msix` and `Nabu.Recorder.appinstaller`. **Docker image** publishes `ghcr.io/benringrose/nabu` as `0.2.0`,
 `0.2` and `latest`.
 

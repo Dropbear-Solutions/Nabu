@@ -61,11 +61,13 @@ provider, so it is only added once you choose a provider; the developer then lis
 
 ### Automatic updates
 
-The MSIX updates itself from an `.appinstaller` file at a fixed HTTPS address.
+The MSIX updates itself from an `.appinstaller` file at a fixed HTTPS address. When the DevExpress licence and the
+signing secrets above are set, the release workflow attaches the signed `.msix` and `Nabu.Recorder.appinstaller` to
+each GitHub release (DSK-10, ADR 0082). Without them the release has no desktop package, and the workflow says so.
 
 | Name | Kind | Value |
 |---|---|---|
-| `DESKTOP_UPDATE_BASE_URL` | Variable | The HTTPS folder where the release workflow's `Nabu.Recorder.appinstaller` and `.msix` files will be published, for example a folder on your own web server or file share served over HTTPS. Organisations that deploy with Intune can leave it empty and let Intune handle updates. |
+| `DESKTOP_UPDATE_BASE_URL` | Variable, optional | Leave it empty to use the GitHub release: Windows then checks `https://github.com/<owner>/<repo>/releases/latest/download/Nabu.Recorder.appinstaller`, and each version's package stays at its own release. Set it to an HTTPS folder (your own web server, or a file share served over HTTPS) to check there instead; after each release, copy the two files from the release into that folder. Organisations that deploy with Intune can ignore the `.appinstaller` and let Intune handle updates. |
 
 ## Browser extension stores (OSS-08, milestone M23)
 
@@ -94,6 +96,6 @@ want it, ask, and the extra secrets will be listed here.
 | Secret or variable | Job | Without it |
 |---|---|---|
 | `DEVEXPRESS_NUGET_FEED`, `DEVEXPRESS_LICENSE` | Desktop recorder build and UI Automation tests | Only the recorder's core library (no DevExpress) is built and tested |
-| `WINDOWS_SIGNING_*` (or the option B secrets) | Signed MSIX in the release | An unsigned MSIX, which Windows installs only in developer mode |
-| `DESKTOP_UPDATE_BASE_URL` | `.appinstaller` file in the release | No automatic updates; Intune or a manual install updates the app |
+| `WINDOWS_SIGNING_*` (or the option B secrets), with `DEVEXPRESS_LICENSE` | Signed MSIX and `.appinstaller` in the GitHub release | No desktop package in the release; the "Desktop recorder" workflow still builds an unsigned MSIX as an artifact, which Windows installs only in developer mode |
+| `DESKTOP_UPDATE_BASE_URL` | Where the release's `.appinstaller` tells Windows to look for updates | The latest GitHub release |
 | `AMO_JWT_ISSUER`, `AMO_JWT_SECRET` | Signed Firefox package for self-distribution | An unsigned Firefox package, which only Firefox Developer Edition and Nightly install |

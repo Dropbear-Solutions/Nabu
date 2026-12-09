@@ -2,10 +2,10 @@
 
 - Status: Accepted
 - Date: 2026-12-09
-- Requirement: DSK-03, DSK-04, CAP-13, ADM-08
+- Requirement: DSK-03, DSK-04, CAP-13, DSK-10, ADM-08
 - Builds on: ADR 0068 (desktop recorder architecture), ADR 0069 (desktop installer and enterprise policy), ADR 0047
   (the extension's managed configuration)
-- Amends: ADR 0047 (the managed server can be only suggested)
+- Amends: ADR 0069 (where the update feed is), ADR 0047 (the managed server can be only suggested)
 
 ## Region capture (DSK-03)
 
@@ -40,6 +40,29 @@ region. A shortcut or a switch of window takes the region when the focused contr
 again next time. It is not a setting or a policy: organisations can set region mode (`CaptureMode`), not a region,
 because the right region depends on each person's screens.
 
+## The update feed in each release (DSK-10)
+
+### Context
+
+ADR 0069 writes `Nabu.Recorder.appinstaller` when `DESKTOP_UPDATE_BASE_URL` is set, but only the "Desktop recorder"
+workflow built the package, as a CI artifact; no release carried it, so nothing was ever at the address Windows checks.
+An `.appinstaller` file names its own address (where Windows looks for a newer one) and the package's address, and both
+must stay valid for as long as installed copies check them.
+
+### Decision
+
+**The Release workflow attaches the recorder.** A second job, after the GitHub release is made, publishes the app
+with the tag's version, packs it as version `MAJOR.MINOR.PATCH.0`, signs it and attaches the `.msix` and the
+`.appinstaller` to the release. It runs only when the DevExpress licence, the signing certificate, its password and
+its subject (`WINDOWS_SIGNING_PUBLISHER`) are all set; otherwise it says so in the run's summary and succeeds, so a fork
+or a release without them is not blocked. An unsigned package is never attached to a release.
+
+**The addresses.** By default, the `.appinstaller` says it lives at the repository's
+`releases/latest/download/Nabu.Recorder.appinstaller`, which GitHub redirects to the latest release, and that the
+package is at `releases/download/<tag>/`, which never changes. With `DESKTOP_UPDATE_BASE_URL` set, both addresses are
+in that folder, as before, and the maintainer copies the files there. `build-msix.ps1` has a `-PackageBaseUrl` for the
+package's address; it defaults to `-UpdateBaseUrl`.
+
 ## A managed server people may change (ADM-08)
 
 ### Context
@@ -65,6 +88,11 @@ only add strictness.
 - The recorder window is not hidden while the picker shows; it is excluded from capture like the picker.
 - The UI tests drive the picker with synthetic input (a drag, Enter, Esc) and check that it is not in a screenshot;
   the coordinate maths is unit-tested at 100 %, 125 %, 150 %, 175 % and 200 %.
+- Installed copies update from GitHub without a server of the maintainer's. A release without a desktop package makes
+  `latest/download` answer "not found", and copies wait for the next release that has one. GitHub serves the files as
+  downloads, so people open the downloaded `.appinstaller`; a link that installs from the browser
+  (`ms-appinstaller:`) needs a web server that serves it as `application/appinstaller`, with
+  `DESKTOP_UPDATE_BASE_URL`.
 - The extension and the desktop recorder lock the organisation's server the same way, with the same default.
 
 ## Alternatives considered
@@ -75,5 +103,9 @@ only add strictness.
 - **Capturing the monitor for a click outside the region.** It shows what the person chose not to record.
 - **A region across monitors.** Monitors can have different scales; one screenshot with one scale could not place
   highlights exactly on both.
+- **Uploading the CI artifact from the "Desktop recorder" workflow to the release.** That workflow runs for every
+  push, with a run-numbered version; the release would depend on a run of another workflow finishing first.
+- **The `.appinstaller` pointing at the release's own tag.** Windows would keep checking an address that never changes,
+  and never find a newer version.
 - **`lockServerUrl` true by default only in new policies.** A missing value cannot tell an old policy from a new one;
   locked when not set keeps what administrators already deployed.

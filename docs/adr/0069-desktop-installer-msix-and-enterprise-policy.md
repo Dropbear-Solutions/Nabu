@@ -29,7 +29,9 @@ cloud signing service as the alternative for public distribution.
 
 **Updates.** When `DESKTOP_UPDATE_BASE_URL` (https) is set, the build also writes `Nabu.Recorder.appinstaller`.
 Windows checks it at launch once a day and in the background, and installs a newer package without prompting.
-Organisations that deploy with Intune can ignore it and push new packages themselves.
+Organisations that deploy with Intune can ignore it and push new packages themselves. *Amended by ADR 0082 (DSK-10):
+the Release workflow attaches the signed package and the `.appinstaller` to each GitHub release; without
+`DESKTOP_UPDATE_BASE_URL`, the file points at the latest release.*
 
 **Policy (DSK-11).** The recorder reads `Software\Policies\Nabu\Recorder` under `HKEY_LOCAL_MACHINE` (the computer) and
 `HKEY_CURRENT_USER` (the person). Standard users cannot write to either. The values:
