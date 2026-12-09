@@ -8,18 +8,21 @@
 FROM mcr.microsoft.com/mssql/server:2025-latest
 
 USER root
+# apt_update tries again when Ubuntu's mirrors are part-way through a sync ("File has unexpected size ... Mirror sync
+# in progress?"), which fails a build now and then and clears within minutes.
 RUN --mount=type=secret,id=extra_ca,required=false \
     set -eux; \
+    apt_update() { for wait in 15 30 60 0; do apt-get update && return 0; [ "$wait" -gt 0 ] || return 1; sleep "$wait"; done; }; \
     if [ -s /run/secrets/extra_ca ]; then \
         cp /run/secrets/extra_ca /usr/local/share/ca-certificates/extra-ca.crt && update-ca-certificates; \
     fi; \
-    apt-get update; \
+    apt_update; \
     apt-get install -y --no-install-recommends curl ca-certificates gnupg; \
     curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | gpg --batch --yes --dearmor -o /usr/share/keyrings/microsoft-prod.gpg; \
     . /etc/os-release; \
     echo "deb [arch=amd64 signed-by=/usr/share/keyrings/microsoft-prod.gpg] https://packages.microsoft.com/ubuntu/${VERSION_ID}/mssql-server-2025 ${VERSION_CODENAME} main" \
         > /etc/apt/sources.list.d/mssql-server-2025.list; \
-    apt-get update; \
+    apt_update; \
     apt-get install -y --no-install-recommends mssql-server-fts; \
     apt-get purge -y --auto-remove gnupg; \
     rm -f /usr/local/share/ca-certificates/extra-ca.crt; update-ca-certificates --fresh >/dev/null; \
