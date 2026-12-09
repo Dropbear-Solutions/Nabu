@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# SQL Server 2022 with Full-Text Search (LIB-02).
+# SQL Server 2025 with Full-Text Search (LIB-02).
 # Microsoft's mssql/server image does not include the mssql-server-fts package, so this image adds it.
 # It is built locally by docker compose; Nabu does not redistribute SQL Server binaries.
 #
@@ -15,10 +15,10 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     fi; \
     apt-get update; \
     apt-get install -y --no-install-recommends curl ca-certificates gnupg; \
-    curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor -o /usr/share/keyrings/microsoft-prod.gpg; \
+    curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | gpg --batch --yes --dearmor -o /usr/share/keyrings/microsoft-prod.gpg; \
     . /etc/os-release; \
-    echo "deb [arch=amd64 signed-by=/usr/share/keyrings/microsoft-prod.gpg] https://packages.microsoft.com/ubuntu/${VERSION_ID}/mssql-server-2022 ${VERSION_CODENAME} main" \
-        > /etc/apt/sources.list.d/mssql-server-2022.list; \
+    echo "deb [arch=amd64 signed-by=/usr/share/keyrings/microsoft-prod.gpg] https://packages.microsoft.com/ubuntu/${VERSION_ID}/mssql-server-2025 ${VERSION_CODENAME} main" \
+        > /etc/apt/sources.list.d/mssql-server-2025.list; \
     apt-get update; \
     apt-get install -y --no-install-recommends mssql-server-fts; \
     apt-get purge -y --auto-remove gnupg; \

@@ -1,6 +1,7 @@
 # 4. SQL Server image with Full-Text Search; Express edition
 
-- Status: Accepted
+- Status: Accepted; amended 2026-12-09: the image is now built on SQL Server 2025 and tagged `nabu-sqlserver-fts:2025`
+  (the base image moved on `main`; its databases are upgraded once, see [upgrading.md](../upgrading.md))
 - Date: 2026-12-06
 - Requirement: LIB-02, DEP-01
 

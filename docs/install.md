@@ -313,7 +313,7 @@ addresses otherwise).
 1. On a computer with internet access, get the images and save them to a file:
 
    ```bash
-   docker compose build && docker save -o nabu-images.tar ghcr.io/benringrose/nabu:latest nabu-sqlserver-fts:2022
+   docker compose build && docker save -o nabu-images.tar ghcr.io/benringrose/nabu:latest nabu-sqlserver-fts:2025
    ```
 
 2. Copy `nabu-images.tar` and the `Nabu` folder to the server, then load the images there:

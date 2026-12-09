@@ -41,10 +41,12 @@ COPY --from=build /app ./
 # EXP-01: PDFs are printed by Chromium's headless shell. The Playwright driver published with the app installs the
 # build that matches it, with the system libraries and fonts it needs. The app's user must be able to run both the
 # driver (its node binary is published as rwxr--r--) and the browser. Servers that do without PDF export can set
-# Export__PdfEnabled=false; the other exports need no browser.
+# Export__PdfEnabled=false; the other exports need no browser. The driver's node binary needs libatomic, which the
+# aspnet image does not have.
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright
 RUN --mount=type=secret,id=extra_ca,required=false \
     if [ -s /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi \
+    && apt-get update && apt-get install -y --no-install-recommends libatomic1 \
     && /app/.playwright/node/linux-*/node /app/.playwright/package/cli.js install --with-deps --only-shell chromium \
     && rm -rf /var/lib/apt/lists/* /tmp/* \
     && chmod -R a+rX /opt/playwright /app/.playwright

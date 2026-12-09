@@ -14,7 +14,7 @@ To make a baseline again (only needed if its generator changes), check out the r
 the `Upgrade` folder, `Infrastructure/SqlServerFixture.cs` and the test project file into it, then run:
 
 ```bash
-NABU_GENERATE_BASELINE=v0.1 NABU_TEST_SQL_IMAGE=nabu-sqlserver-fts:2022 dotnet test tests/Nabu.IntegrationTests --filter Category=UpgradeBaseline
+NABU_GENERATE_BASELINE=v0.1 NABU_TEST_SQL_IMAGE=nabu-sqlserver-fts:2025 dotnet test tests/Nabu.IntegrationTests --filter Category=UpgradeBaseline
 ```
 
 and copy the new folder back.

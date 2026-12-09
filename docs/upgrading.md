@@ -563,6 +563,15 @@ New settings, all off or unchanged unless you set them: `Telemetry:OtlpEndpoint`
   unless `Identity__Password__BreachedPasswordCheck__Enabled=true`. Microsoft sign-in also reads
   `Authentication__Microsoft__ClientCertificate__...` and `ClientSecretExpiresUtc` ([microsoft-setup.md](microsoft-setup.md)).
 
+**SQL Server 2025 in the Docker install.** The `sqlserver` service is now built on SQL Server 2025 (with Full-Text
+Search, as before), and its image is tagged `nabu-sqlserver-fts:2025`. `docker compose up -d --build` builds it, and
+the first time it starts on your `nabu_sqldata` volume SQL Server upgrades both databases to its own format. This
+cannot be undone: SQL Server 2022 cannot open them afterwards, and backups made from then on restore only on 2025 or
+later. So take the backup in step 2 before you upgrade; to go back to the previous Nabu, you need that backup and the
+previous version's `deploy/sqlserver`. Nothing else changes, and the Express edition still applies when
+`MSSQL_PID=Express`. Once the new image runs, `docker image rm nabu-sqlserver-fts:2022` frees the old one. Installs
+on Windows Server, or with a database you run yourself, are not affected: SQL Server 2019 or later still works.
+
 ## How upgrades are tested
 
 Each release's own code made a test install with representative data (people, invitations, recorded and edited

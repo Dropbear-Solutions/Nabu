@@ -15,7 +15,7 @@ services:
   sqlserver:
     build:
       context: ./sqlserver
-    image: nabu-sqlserver-fts:2022
+    image: nabu-sqlserver-fts:2025
     restart: unless-stopped
     environment:
       ACCEPT_EULA: ${MSSQL_ACCEPT_EULA:?Set MSSQL_ACCEPT_EULA=Y in .env to accept the SQL Server licence terms}

@@ -24,7 +24,7 @@ public sealed class SqlServerFixture : IAsyncLifetime
         {
             var built = new ImageFromDockerfileBuilder()
                 .WithDockerfileDirectory(CommonDirectoryPath.GetSolutionDirectory(), "deploy/sqlserver")
-                .WithName("nabu-sqlserver-fts:2022")
+                .WithName("nabu-sqlserver-fts:2025")
                 .WithCleanUp(false)
                 .WithDeleteIfExists(false)
                 .Build();

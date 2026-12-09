@@ -20,8 +20,8 @@ requirements for the full list.
 
 ```bash
 # SQL Server with Full-Text Search, for local development (port 1433 on localhost only)
-docker build -t nabu-sqlserver-fts:2022 deploy/sqlserver
-docker run -d --name nabu-sql -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD='Dev_Passw0rd!' -p 127.0.0.1:1433:1433 nabu-sqlserver-fts:2022
+docker build -t nabu-sqlserver-fts:2025 deploy/sqlserver
+docker run -d --name nabu-sql -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD='Dev_Passw0rd!' -p 127.0.0.1:1433:1433 nabu-sqlserver-fts:2025
 
 cd src/Nabu.Web
 dotnet user-secrets set "ConnectionStrings:Admin" "Server=localhost,1433;User Id=sa;Password=Dev_Passw0rd!;TrustServerCertificate=True"
@@ -38,7 +38,7 @@ Run the tests:
 
 ```bash
 dotnet test --project tests/Nabu.UnitTests
-NABU_TEST_SQL_IMAGE=nabu-sqlserver-fts:2022 dotnet test --project tests/Nabu.IntegrationTests   # needs Docker
+NABU_TEST_SQL_IMAGE=nabu-sqlserver-fts:2025 dotnet test --project tests/Nabu.IntegrationTests   # needs Docker
 ```
 
 The browser extension lives in `src/extension` ([docs/extension.md](docs/extension.md)):
@@ -59,7 +59,7 @@ loaded. Build the test variant of the extension and install the browser once:
 (cd src/extension && npm run build:e2e)
 dotnet build tests/Nabu.E2ETests
 pwsh tests/Nabu.E2ETests/bin/Debug/net10.0/playwright.ps1 install chromium
-NABU_TEST_SQL_IMAGE=nabu-sqlserver-fts:2022 dotnet test --project tests/Nabu.E2ETests   # NABU_E2E_HEADED=1 to watch
+NABU_TEST_SQL_IMAGE=nabu-sqlserver-fts:2025 dotnet test --project tests/Nabu.E2ETests   # NABU_E2E_HEADED=1 to watch
 ```
 
 The strict mode test reads the uploaded screenshots with Tesseract, so `tesseract` must be on the `PATH`
