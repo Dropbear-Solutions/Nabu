@@ -828,6 +828,9 @@
   <data name="Choose a version of the guide that you can see." xml:space="preserve">
     <value>Choose a version of the guide that you can see.</value>
   </data>
+  <data name="Choose an MP4 file of up to {0} MB" xml:space="preserve">
+    <value>Choose an MP4 file of up to {0} MB</value>
+  </data>
   <data name="Choose an active editor, admin or owner of this workspace to receive their guides and personal space." xml:space="preserve">
     <value>Choose an active editor, admin or owner of this workspace to receive their guides and personal space.</value>
   </data>
@@ -4425,6 +4428,9 @@
   <data name="This server requires two-factor sign-in, so it can't be turned off. You can move it to another app or phone." xml:space="preserve">
     <value>This server requires two-factor sign-in, so it can't be turned off. You can move it to another app or phone.</value>
   </data>
+  <data name="This server shows only uploaded videos. Upload an MP4 file." xml:space="preserve">
+    <value>This server shows only uploaded videos. Upload an MP4 file.</value>
+  </data>
   <data name="This sign-in is already linked to another account." xml:space="preserve">
     <value>This sign-in is already linked to another account.</value>
   </data>
@@ -4436,6 +4442,9 @@
   </data>
   <data name="This token does not have the {0} scope this needs." xml:space="preserve">
     <value>This token does not have the {0} scope this needs.</value>
+  </data>
+  <data name="This video is on a site this server does not show." xml:space="preserve">
+    <value>This video is on a site this server does not show.</value>
   </data>
   <data name="This workspace does not allow guests. An owner or admin can allow them in the workspace settings." xml:space="preserve">
     <value>This workspace does not allow guests. An owner or admin can allow them in the workspace settings.</value>

@@ -89,6 +89,10 @@
                     case PageGuide embed:
                         <div class="page-guide-unavailable alert alert-secondary my-4" role="note" data-block-id="@embed.Id">@embed.Unavailable</div>
                         break;
+                    case PageVideo { Blocked: true } video:
+                        @* PAG-02 (ADR 0074): this server loads nothing from video sites. *@
+                        <p class="page-video-blocked small text-body-secondary border rounded p-3 my-4" data-block-id="@video.Id"><i class="bi bi-camera-video-off me-1" aria-hidden="true"></i>@L["This video is on a site this server does not show."]</p>
+                        break;
                     case PageVideo { PlayerUrl: { } player } video:
                         @* PAG-02 (ADR 0059): nothing loads from YouTube or Vimeo until the reader asks for the video. *@
                         <figure class="page-video my-4" data-block-id="@video.Id">

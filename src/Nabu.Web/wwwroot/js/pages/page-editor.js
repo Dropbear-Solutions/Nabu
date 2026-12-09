@@ -624,7 +624,8 @@
         block.setVideo();
       }
     });
-    block.focus = function () { $url.trigger('focus'); };
+    // PAG-02 (ADR 0074): a server that shows uploaded videos only has no address field.
+    block.focus = function () { ($url.length ? $url : block.$card.find('[data-action="choose-file"]')).trigger('focus'); };
   };
 
   kinds[IMAGE] = function (block) {

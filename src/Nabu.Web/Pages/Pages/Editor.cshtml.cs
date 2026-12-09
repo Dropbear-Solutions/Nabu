@@ -59,7 +59,8 @@ public sealed class EditorModel(PageService pages, IPermissionService permission
             titles,
             Nabu.Core.Pages.Page.MaxBlocks,
             options.Value.MaxFileMegabytes,
-            options.Value.MaxVideoMegabytes);
+            options.Value.MaxVideoMegabytes,
+            options.Value.AllowExternalVideos);
 
         // Escapes <, > and &, so no text on the page can close the script element the JSON sits in (SEC-14).
         DataJson = HtmlJson.Serialize(data, jsonOptions.Value.SerializerOptions);
@@ -76,5 +77,6 @@ public sealed class EditorModel(PageService pages, IPermissionService permission
         IReadOnlyDictionary<Guid, string> Guides,
         int MaxBlocks,
         int MaxFileMegabytes,
-        int MaxVideoMegabytes);
+        int MaxVideoMegabytes,
+        bool AllowExternalVideos);
 }

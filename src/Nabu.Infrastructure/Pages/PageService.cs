@@ -28,6 +28,13 @@ public sealed class PageOptions
 
     public int MaxVideoMegabytes { get; set; } = 90;
 
+    /// <summary>
+    /// PAG-02 and DEP-12 (ADR 0074): whether video blocks may show YouTube and Vimeo videos. A server on a network with
+    /// no route out sets it to false: only uploaded videos are offered, addresses of those sites are refused, and the
+    /// videos of that kind that pages already hold are not shown.
+    /// </summary>
+    public bool AllowExternalVideos { get; set; } = true;
+
     public long MaxFileBytes => MaxFileMegabytes * 1024L * 1024L;
 
     public long MaxVideoBytes => MaxVideoMegabytes * 1024L * 1024L;
@@ -570,6 +577,12 @@ public sealed class PageService(
             case PageBlockKind.Video:
                 if (changes.VideoUrl is { Length: > 0 } address)
                 {
+                    // PAG-02 (ADR 0074): an air-gapped server offers uploaded videos only.
+                    if (!options.Value.AllowExternalVideos)
+                    {
+                        return l["This server shows only uploaded videos. Upload an MP4 file."];
+                    }
+
                     if (!VideoLinks.TryParse(address, out var provider, out var videoId))
                     {
                         return l["Paste the address of a YouTube or Vimeo video, or upload an MP4 file."];

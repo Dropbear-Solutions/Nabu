@@ -131,14 +131,25 @@
 
 <template id="body-Video" data-label="@Label(PageBlockKind.Video)" data-icon="@Icon(PageBlockKind.Video)">
     <div class="block-preview mb-2"></div>
-    <div class="input-group input-group-sm">
-        <input type="url" class="form-control block-video-url" autocomplete="off" placeholder="@L["Paste the address of a YouTube or Vimeo video"]" aria-label="@L["Video address"]" />
-        <button type="button" class="btn btn-outline-secondary" data-action="set-video">@L["Use this video"]</button>
-    </div>
-    <div class="invalid-feedback block-video-feedback"></div>
-    <div class="small mt-1 mb-2">
-        @L["or"] <button type="button" class="btn btn-link btn-sm p-0 align-baseline" data-action="choose-file">@L["upload an MP4 file of up to {0} MB", Model.Limits.MaxVideoMegabytes]</button>
-    </div>
+    @if (Model.Limits.AllowExternalVideos)
+    {
+        <div class="input-group input-group-sm">
+            <input type="url" class="form-control block-video-url" autocomplete="off" placeholder="@L["Paste the address of a YouTube or Vimeo video"]" aria-label="@L["Video address"]" />
+            <button type="button" class="btn btn-outline-secondary" data-action="set-video">@L["Use this video"]</button>
+        </div>
+        <div class="invalid-feedback block-video-feedback"></div>
+        <div class="small mt-1 mb-2">
+            @L["or"] <button type="button" class="btn btn-link btn-sm p-0 align-baseline" data-action="choose-file">@L["upload an MP4 file of up to {0} MB", Model.Limits.MaxVideoMegabytes]</button>
+        </div>
+    }
+    else
+    {
+        @* PAG-02 (ADR 0074): an air-gapped server offers uploaded videos only. *@
+        <button type="button" class="btn btn-sm btn-outline-secondary mb-2" data-action="choose-file">
+            <i class="bi bi-upload me-1" aria-hidden="true"></i>@L["Choose an MP4 file of up to {0} MB", Model.Limits.MaxVideoMegabytes]
+        </button>
+        <div class="invalid-feedback block-video-feedback"></div>
+    }
     <input type="file" class="block-file" accept="video/mp4" hidden />
     <input type="text" class="form-control form-control-sm block-caption" maxlength="@PageBlock.CaptionMaxLength" autocomplete="off" placeholder="@L["Caption (optional)"]" aria-label="@L["Caption"]" />
 </template>

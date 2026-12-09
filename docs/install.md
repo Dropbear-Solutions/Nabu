@@ -310,6 +310,11 @@ isolated network, use local accounts or your own OpenID Connect provider ([sign-
 server. Webhooks to your own systems need their hosts in `Webhooks__AllowedPrivateHosts` (webhooks only reach public
 addresses otherwise).
 
+Pages can show YouTube and Vimeo videos, which readers' browsers load from those sites when they press play. On an
+isolated network, set `Pages__AllowExternalVideos=false` in `deploy/web.env`: the page editor then offers uploaded MP4
+videos only, Nabu refuses YouTube and Vimeo addresses, and videos of those sites that pages already hold are not shown
+(readers see a note instead).
+
 1. On a computer with internet access, get the images and save them to a file:
 
    ```bash
@@ -361,6 +366,8 @@ example:
 | `Webhooks__AllowHttp` | `false` | Allow `http://` webhook addresses (messages and signatures would cross the network readable) |
 | `Webhooks__DeliveryRetentionDays` | `30` | Days the webhooks' logs are kept |
 | `Webhooks__Workers` | `2` | Workers per server that send webhooks and nothing else, so a slow receiver holds up no other work |
+| `Pages__AllowExternalVideos` | `true` | Let pages show YouTube and Vimeo videos; `false` on servers with no route out, where only uploaded MP4 videos are offered (PAG-02) |
+| `Pages__MaxVideoMegabytes` | `90` | The largest video that can be uploaded to a page |
 | `Export__PdfEnabled` | `true` | Offer PDF export (needs the Chromium that the image includes; it stays running after the first PDF). Word, HTML and Markdown exports need nothing else. |
 | `Redaction__Ocr__Enabled` | `true` | Read screenshots on the server to find personal data to blur (Tesseract, included in the image; nothing leaves the server). `false` masks step text only ([redaction.md](redaction.md)) |
 | `Redaction__Ocr__Languages` | `eng` | Tesseract languages, joined with `+` (such as `eng+deu`); each needs its language data installed in the image |

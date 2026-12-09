@@ -2,7 +2,6 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Localization;
-using Nabu.Core.Pages;
 using Nabu.Infrastructure.Library;
 using Nabu.Infrastructure.Pages;
 using Nabu.Web.Guides;
@@ -26,7 +25,8 @@ public sealed class ViewerModel(PageContentBuilder builder, TrashService trash, 
     {
         Access = HttpContext.GetPageAccess();
         Document = await builder.BuildAsync(Access, cancellationToken);
-        if (Document.Blocks.OfType<PageVideo>().Any(v => v.Provider is VideoProvider.YouTube or VideoProvider.Vimeo))
+        // PAG-02: only a page that shows a player allows it (never on a server that shows uploaded videos only).
+        if (Document.Blocks.OfType<PageVideo>().Any(v => v.PlayerUrl is not null))
         {
             SecurityHeaders.AllowVideoPlayers(HttpContext);
         }

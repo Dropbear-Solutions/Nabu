@@ -41,14 +41,24 @@ public sealed record PageGuide(Guid Id, string Anchor, GuideContent? Guide, stri
 /// PAG-02: a video. YouTube and Vimeo are shown behind a button: nothing loads from them until the reader asks.
 /// An uploaded video plays from the page's own address.
 /// </summary>
-public sealed record PageVideo(Guid Id, VideoProvider? Provider, string? PlayerUrl, string? WatchUrl, string? FileUrl, string Caption) : PageContentBlock(Id);
+public sealed record PageVideo(Guid Id, VideoProvider? Provider, string? PlayerUrl, string? WatchUrl, string? FileUrl, string Caption) : PageContentBlock(Id)
+{
+    /// <summary>PAG-02 (ADR 0074): a YouTube or Vimeo video on a server that shows uploaded videos only.</summary>
+    public bool Blocked { get; init; }
+}
 
 public sealed record PageImage(Guid Id, string? Url, int? Width, int? Height, string Alt) : PageContentBlock(Id);
 
 public sealed record PageFile(Guid Id, string? Url, string? FileName, long? Size, string Caption) : PageContentBlock(Id);
 
 /// <summary>Builds <see cref="PageContent"/> for one reader.</summary>
-public sealed class PageContentBuilder(NabuDbContext db, PageService pages, IPermissionService permissions, GuideReaders readers, IStringLocalizer<SharedResource> l)
+public sealed class PageContentBuilder(
+    NabuDbContext db,
+    PageService pages,
+    IPermissionService permissions,
+    GuideReaders readers,
+    Microsoft.Extensions.Options.IOptions<PageOptions> options,
+    IStringLocalizer<SharedResource> l)
 {
     public async Task<PageContent> BuildAsync(PageAccess access, CancellationToken cancellationToken)
     {
@@ -95,6 +105,11 @@ public sealed class PageContentBuilder(NabuDbContext db, PageService pages, IPer
 
                     break;
                 }
+
+                // PAG-02 (ADR 0074): a server that offers uploaded videos only shows none from YouTube or Vimeo.
+                case PageBlockKind.Video when block.VideoProvider is VideoProvider.YouTube or VideoProvider.Vimeo && !options.Value.AllowExternalVideos:
+                    content.Add(new PageVideo(block.Id, block.VideoProvider, null, null, null, block.Text) { Blocked = true });
+                    break;
 
                 case PageBlockKind.Video:
                     content.Add(block.VideoProvider is VideoProvider.YouTube or VideoProvider.Vimeo && block.VideoId is { } videoId

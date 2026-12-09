@@ -34,6 +34,11 @@ an air-gapped server refuses, and templates that admins save from their own page
   version are served from the page's own address (`/pages/{id}/blocks/{blockId}/rows/{rowId}/image`), which checks
   the page and the guide on every request and never serves a screenshot blurs were flattened into since (PRV-07). The
   workspace file carries guides without their versions, so a pinned block is imported live.
+- **Uploaded videos only, on servers with no route out (PAG-02, DEP-12).** Air-gapped operation has no switch of its
+  own (ADR 0054): a server is air-gapped because of its network, and each feature that would reach out has its own
+  setting. Video blocks get one: `Pages:AllowExternalVideos` (true by default). Set to false, the page editor offers
+  uploaded MP4 files only, the API refuses YouTube and Vimeo addresses, and a page that already holds such a video (made
+  before, or imported) shows a note in its place and does not allow the two players in its `frame-src`.
 
 ## Consequences
 
