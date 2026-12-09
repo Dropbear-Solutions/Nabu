@@ -73,7 +73,7 @@
             break;
         case PageVideo { FileUrl: { } file } video:
             <figure class="page-video my-4" data-block-id="@video.Id">
-                <video class="w-100 rounded border" controls preload="metadata" src="@file"></video>
+                <video class="w-100 rounded border" controls preload="metadata" src="@file" data-page-file="@file"></video>
                 @if (!string.IsNullOrEmpty(video.Caption))
                 {
                     <figcaption class="figure-caption mt-1">@video.Caption</figcaption>

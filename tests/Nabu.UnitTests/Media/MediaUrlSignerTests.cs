@@ -72,6 +72,7 @@ public sealed class MediaUrlSignerTests
         signer.IsValid(key, expires, alice, MediaContext.ForGuide(Guid.NewGuid()), signature).Should().BeFalse("nor the guide swapped for another that shows the same image");
         signer.IsValid(key, expires, MediaAudience.ForUser(Guid.NewGuid()), guide, signature).Should().BeFalse("nor the audience swapped for another person");
         signer.IsValid(key, expires, MediaAudience.ForLink(alice.Id), guide, signature).Should().BeFalse("nor turned into a link audience");
+        signer.IsValid(key, expires, alice, MediaContext.ForPage(guide.Id), signature).Should().BeFalse("nor the guide turned into a page with the same ID (PAG-02, ADR 0080)");
 
         var (_, plainExpires, plainSignature) = Parse(signer.CreateUrl(ContentKey));
         signer.IsValid(key, plainExpires, alice, guide, plainSignature).Should().BeFalse("nor added to a URL issued without them");
@@ -84,7 +85,12 @@ public sealed class MediaUrlSignerTests
 
         MediaContext.TryParse("g" + id.ToString("N"), out var guide).Should().BeTrue();
         guide.Should().Be(MediaContext.ForGuide(id));
-        foreach (var bad in new[] { null, "", "p" + id.ToString("N"), "g" + id.ToString("D"), "g" + id.ToString("N") + "0", "G" + id.ToString("N") })
+
+        // PAG-02 (ADR 0080): a page's files name the page.
+        MediaContext.TryParse("p" + id.ToString("N"), out var page).Should().BeTrue();
+        page.Should().Be(MediaContext.ForPage(id));
+        MediaContext.ForPage(id).ToString().Should().Be("p" + id.ToString("N"));
+        foreach (var bad in new[] { null, "", "x" + id.ToString("N"), "g" + id.ToString("D"), "g" + id.ToString("N") + "0", "G" + id.ToString("N"), "P" + id.ToString("N"), "p" + id.ToString("D") })
         {
             MediaContext.TryParse(bad, out _).Should().BeFalse(bad);
         }

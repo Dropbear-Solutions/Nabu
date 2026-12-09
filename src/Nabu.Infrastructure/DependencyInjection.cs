@@ -165,6 +165,8 @@ public static class DependencyInjection
         services.AddScoped<Pages.PageTemplateService>();
         services.AddScoped<Pages.PageVersionService>();
         services.AddScoped<Pages.PageReaders>();
+        services.AddScoped<Pages.PageMediaAuthorizer>();
+        services.AddJobHandler<Pages.RenderPageImagesJob, Pages.RenderPageImagesJobHandler>();
         services.AddScoped<SharingService>();
         services.AddSingleton<ShareLinkPasswordAttempts>();
 

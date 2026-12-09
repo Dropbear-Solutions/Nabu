@@ -18,7 +18,7 @@ namespace Nabu.Infrastructure.Guides;
 /// regions unblurred) are served only to the Owners and Admins of the guide's workspace, never through a share link;
 /// editors get a rendition with every blur and redaction baked in.
 /// </summary>
-public sealed class GuideMediaAuthorizer(NabuDbContext db, IPermissionService permissions, IStepImageRenderer renderer, ApprovalPolicy approvals)
+public sealed class GuideMediaAuthorizer(NabuDbContext db, IPermissionService permissions, IStepImageRenderer renderer, ApprovalPolicy approvals, TimeProvider time)
 {
     private enum BlobRole
     {
@@ -70,9 +70,10 @@ public sealed class GuideMediaAuthorizer(NabuDbContext db, IPermissionService pe
                           join g in db.Guides on l.GuideId equals g.Id
                           join w in db.Workspaces on g.WorkspaceId equals w.Id
                           where l.Id == audience.Id && l.GuideId == guideId
-                          select new { l.Access, l.RevokedUtc, g.DeletedUtc, g.WorkspaceId, w.AllowPublicLinks }).SingleOrDefaultAsync(cancellationToken);
-        if (link is null)
+                          select new { l.Access, l.RevokedUtc, l.ExpiresUtc, g.DeletedUtc, g.WorkspaceId, w.AllowPublicLinks }).SingleOrDefaultAsync(cancellationToken);
+        if (link is null || link.ExpiresUtc <= time.GetUtcNow().UtcDateTime)
         {
+            // SHR-05: an expired link stops its images at once, as a revoked one does.
             return false;
         }
 
@@ -93,6 +94,8 @@ public sealed class GuideMediaAuthorizer(NabuDbContext db, IPermissionService pe
     /// <summary>
     /// COL-04 (ADR 0058): in a folder that requires approvals, readers (people who cannot edit the guide, and share
     /// links) get only the renditions of the version published for them, never those of the guide as it is now.
+    /// PAG-03 (ADR 0080): or of an earlier version that was published to readers, which a page may pin
+    /// (<see cref="GuideReaders.VersionAsync"/> lets readers read those, and nothing else).
     /// </summary>
     private async Task<bool> ReadersMaySeeAsync(Guid guideId, string key, CancellationToken cancellationToken)
     {
@@ -103,12 +106,15 @@ public sealed class GuideMediaAuthorizer(NabuDbContext db, IPermissionService pe
         }
 
         var version = renderer.Version;
-        return guide.PublishedVersionNumber is { } number && await (from r in db.ImageRenditions.AsNoTracking()
-                                                                   join i in db.GuideVersionImages.AsNoTracking() on r.SourceHash equals i.SourceHash
-                                                                   join v in db.GuideVersions.AsNoTracking() on i.VersionId equals v.Id
-                                                                   where r.BlobKey == key && r.RendererVersion == version
-                                                                       && v.GuideId == guideId && v.Number == number && !i.Redacted
-                                                                   select r.BlobKey).AnyAsync(cancellationToken);
+        var published = guide.PublishedVersionNumber;
+        return await (from r in db.ImageRenditions.AsNoTracking()
+                      join i in db.GuideVersionImages.AsNoTracking() on r.SourceHash equals i.SourceHash
+                      join v in db.GuideVersions.AsNoTracking() on i.VersionId equals v.Id
+                      where r.BlobKey == key && r.RendererVersion == version && v.GuideId == guideId && !i.Redacted
+                          && (v.Number == published
+                              || v.Kind == GuideVersionKind.Published
+                              || db.GuideReviews.Any(w => w.ItemId == guideId && w.State == GuideReviewState.Approved && w.VersionNumber == v.Number))
+                      select r.BlobKey).AnyAsync(cancellationToken);
     }
 
     /// <summary>PRV-07: whether the person is an Owner or Admin of the guide's workspace (an active member).</summary>

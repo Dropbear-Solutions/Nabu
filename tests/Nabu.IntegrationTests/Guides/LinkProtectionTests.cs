@@ -112,6 +112,10 @@ public sealed class LinkProtectionTests(GuideFixture app) : IClassFixture<GuideF
         var token = TokenOf(link);
         using var visitor = new TestBrowser(app.Factory);
         (await visitor.GetAsync($"/s/{token}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        var image = await visitor.GetAsync($"/s/{token}/steps/{guide.ImageStepId}/image");
+        image.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var signed = TestBrowser.Location(image);
+        (await visitor.GetAsync(signed)).StatusCode.Should().Be(HttpStatusCode.OK);
 
         // An expiry in the past, or with no end at the same time, is refused.
         (await (await Ed.SendJsonAsync(HttpMethod.Put, $"/api/v1/guides/{guide.Id}/link", new { expiresUtc = DateTime.UtcNow.AddMinutes(-1) })).Content.ReadAsStringAsync(Ct))
@@ -123,6 +127,7 @@ public sealed class LinkProtectionTests(GuideFixture app) : IClassFixture<GuideF
         await GuideData.ExecuteAsync(app.Factory, db => db.ShareLinks.Where(l => l.GuideId == guide.Id).ExecuteUpdateAsync(set => set.SetProperty(l => l.ExpiresUtc, DateTime.UtcNow.AddSeconds(-1)), Ct));
         (await visitor.GetAsync($"/s/{token}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await visitor.GetAsync($"/s/{token}/steps/{guide.ImageStepId}/image")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await visitor.GetAsync(signed)).StatusCode.Should().Be(HttpStatusCode.NotFound, "SHR-05 (ADR 0080): an image URL issued before stops too, as for a revoked link");
         var state = await (await Ed.SendJsonAsync(HttpMethod.Get, $"/api/v1/guides/{guide.Id}/link")).Content.ReadFromJsonAsync<JsonElement>(Ct);
         state.GetProperty("link").GetProperty("isExpired").GetBoolean().Should().BeTrue();
 

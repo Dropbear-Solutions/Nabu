@@ -6,6 +6,9 @@ public enum MediaContextKind
 {
     /// <summary>An image of a guide (a step's original or one of its renditions).</summary>
     Guide,
+
+    /// <summary>PAG-02 (ADR 0080): the file of a page's image, video or file block, or a rendition of its image.</summary>
+    Page,
 }
 
 /// <summary>
@@ -17,18 +20,30 @@ public readonly record struct MediaContext(MediaContextKind Kind, Guid Id)
 {
     public static MediaContext ForGuide(Guid guideId) => new(MediaContextKind.Guide, guideId);
 
-    /// <summary>The query-string form: <c>g</c> followed by the 32-digit ID.</summary>
-    public override string ToString() => "g" + Id.ToString("N");
+    /// <summary>PAG-02 (ADR 0080): a file shown on a page.</summary>
+    public static MediaContext ForPage(Guid pageId) => new(MediaContextKind.Page, pageId);
+
+    /// <summary>The query-string form: <c>g</c> (a guide) or <c>p</c> (a page) followed by the 32-digit ID.</summary>
+    public override string ToString() => (Kind == MediaContextKind.Page ? "p" : "g") + Id.ToString("N");
 
     public static bool TryParse([NotNullWhen(true)] string? value, out MediaContext context)
     {
         context = default;
-        if (value is not { Length: 33 } || value[0] != 'g' || !Guid.TryParseExact(value.AsSpan(1), "N", out var id))
+        if (value is not { Length: 33 } || !Guid.TryParseExact(value.AsSpan(1), "N", out var id))
         {
             return false;
         }
 
-        context = ForGuide(id);
-        return true;
+        switch (value[0])
+        {
+            case 'g':
+                context = ForGuide(id);
+                return true;
+            case 'p':
+                context = ForPage(id);
+                return true;
+            default:
+                return false;
+        }
     }
 }

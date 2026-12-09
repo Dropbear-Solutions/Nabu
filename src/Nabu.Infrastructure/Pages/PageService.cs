@@ -107,7 +107,8 @@ public sealed class PageService(
     ApprovalPolicy approvals,
     PageVersionService versions,
     Microsoft.Extensions.DependencyInjection.IServiceScopeFactory scopes,
-    FullTextSearch fullText)
+    FullTextSearch fullText,
+    Nabu.Core.Jobs.IJobQueue jobs)
 {
     private DateTime Now => time.GetUtcNow().UtcDateTime;
 
@@ -741,6 +742,9 @@ public sealed class PageService(
                 block.ContentType = "image/webp";
                 block.FileSize = image.Data.Length;
                 (block.Width, block.Height) = (image.Width, image.Height);
+
+                // GEN-07 and PAG-02 (ADR 0080): its smaller copies are made in the background, saved with the block.
+                jobs.Enqueue(new RenderPageImagesJob(access.Page.Id));
                 break;
             }
 

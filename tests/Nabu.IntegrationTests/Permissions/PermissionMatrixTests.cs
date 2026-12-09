@@ -403,23 +403,24 @@ public sealed class PermissionMatrixTests(PermissionMatrixFixture app) : IClassF
             var browser = app.People[c.Subject];
             var api = await browser.SendJsonAsync(HttpMethod.Get, $"/api/v1/pages/{c.PageId}");
             var viewer = await browser.GetAsync($"/pages/{c.PageId}");
-            var image = await browser.GetAsync($"/pages/{c.PageId}/blocks/{c.ImageBlockId}/image");
-            var rendition = await browser.GetAsync($"/pages/{c.PageId}/blocks/{c.ImageBlockId}/image?w=400");
             if (c.PageExpected == AccessLevel.None)
             {
                 api.StatusCode.Should().Be(HttpStatusCode.NotFound, c.Name);
                 viewer.StatusCode.Should().Be(HttpStatusCode.NotFound, c.Name);
-                image.StatusCode.Should().Be(HttpStatusCode.NotFound, c.Name);
-                rendition.StatusCode.Should().Be(HttpStatusCode.NotFound, c.Name);
+                (await browser.GetAsync($"/pages/{c.PageId}/blocks/{c.ImageBlockId}/image")).StatusCode.Should().Be(HttpStatusCode.NotFound, c.Name);
+                (await browser.GetAsync($"/pages/{c.PageId}/blocks/{c.ImageBlockId}/image?w=400")).StatusCode.Should().Be(HttpStatusCode.NotFound, c.Name);
                 continue;
             }
 
             api.StatusCode.Should().Be(HttpStatusCode.OK, c.Name);
             (await api.Content.ReadFromJsonAsync<JsonElement>(Token)).GetProperty("permission").GetString().Should().Be(c.PageExpected.ToString(), c.Name);
             viewer.StatusCode.Should().Be(HttpStatusCode.OK, c.Name);
+
+            // PAG-02 (ADR 0080): through a signed URL, which checks the page permission again.
+            var image = await browser.FileAsync($"/pages/{c.PageId}/blocks/{c.ImageBlockId}/image");
             image.StatusCode.Should().Be(HttpStatusCode.OK, c.Name);
             image.Content.Headers.ContentType!.MediaType.Should().Be("image/webp", c.Name);
-            rendition.StatusCode.Should().Be(HttpStatusCode.OK, c.Name);
+            (await browser.FileAsync($"/pages/{c.PageId}/blocks/{c.ImageBlockId}/image?w=400")).StatusCode.Should().Be(HttpStatusCode.OK, c.Name);
         }
     }
 
