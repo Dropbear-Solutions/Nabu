@@ -1,0 +1,32 @@
+# L10N-01 (ADR 0029): where Crowdin finds Nabu's English texts and where it puts the translations. See
+# docs/translating.md. The project ID and token come from the environment (or the GitHub integration), never from here.
+project_id_env: CROWDIN_PROJECT_ID
+api_token_env: CROWDIN_PERSONAL_TOKEN
+preserve_hierarchy: true
+
+files:
+  # The server: pages, emails, messages and the step text Nabu writes. A translation is built into the app with no code
+  # change; .NET names languages de, fr, pt-BR, zh-Hans.
+  - source: /src/Nabu.Web/Resources/SharedResource.resx
+    translation: /src/Nabu.Web/Resources/SharedResource.%two_letters_code%.resx
+    languages_mapping:
+      two_letters_code:
+        pt-BR: pt-BR
+        zh-CN: zh-Hans
+        zh-TW: zh-Hant
+  # Text that the pages' scripts show.
+  - source: /src/Nabu.Web/Resources/ClientResource.resx
+    translation: /src/Nabu.Web/Resources/ClientResource.%two_letters_code%.resx
+    languages_mapping:
+      two_letters_code:
+        pt-BR: pt-BR
+        zh-CN: zh-Hans
+        zh-TW: zh-Hant
+  # The browser extension; browsers name languages de, fr, pt_BR, zh_CN.
+  - source: /src/extension/public/_locales/en/messages.json
+    translation: /src/extension/public/_locales/%two_letters_code%/messages.json
+    languages_mapping:
+      two_letters_code:
+        pt-BR: pt_BR
+        zh-CN: zh_CN
+        zh-TW: zh_TW

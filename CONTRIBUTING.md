@@ -118,7 +118,8 @@ dotnet test --project tests/Nabu.UnitTests --filter "FullyQualifiedName~Localiza
 
 `PseudoLocaleTests` (integration) loads every page in a test-only pseudo-language and lists any text that did not
 go through the localiser. To add a language, add `Resources/SharedResource.{culture}.resx` and
-`Resources/ClientResource.{culture}.resx` with the same keys; it is offered automatically.
+`Resources/ClientResource.{culture}.resx` with the same keys; it is offered automatically. Translators, with Crowdin
+(`crowdin.yml`), Weblate or by hand, start at [docs/translating.md](docs/translating.md).
 
 Pages work in light and dark mode (BRD-06, [ADR 0030](docs/adr/0030-colour-modes.md)): use Bootstrap's colour
 variables and classes (`bg-body-tertiary`, `text-body`, `var(--bs-border-color)`), not fixed colours.
