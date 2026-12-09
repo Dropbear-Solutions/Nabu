@@ -129,7 +129,8 @@ public sealed class StorageCleanupTests(SqlServerFixture sql)
     [Fact]
     public async Task With_storage_encryption_on_the_key_ring_is_encrypted_and_only_the_same_key_opens_it()
     {
-        var connection = sql.NewDatabaseConnectionString();
+        // Started three times on the same database: a name of its own, which no factory drops.
+        var connection = sql.ConnectionStringFor(SqlServerFixture.NewDatabaseName());
         var key = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
         byte[] protectedValue;
         List<string> ring;

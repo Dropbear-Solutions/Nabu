@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Configurations;
 using Microsoft.Data.SqlClient;
@@ -11,7 +12,7 @@ namespace Nabu.IntegrationTests.Infrastructure;
 /// One SQL Server container (with Full-Text Search, built from deploy/sqlserver/Dockerfile) for the whole test run.
 /// Each test class gets its own database. Set NABU_TEST_SQL_IMAGE to use an image that is already built, or
 /// NABU_TEST_SQL_SERVER to the connection string of a server that is already running (with Full-Text Search), which
-/// keeps its databases after the run: the performance tests can then reuse what they seeded.
+/// keeps the databases the run does not drop: the performance tests can then reuse what they seeded.
 /// </summary>
 public sealed class SqlServerFixture : IAsyncLifetime
 {
@@ -41,10 +42,36 @@ public sealed class SqlServerFixture : IAsyncLifetime
 
         _container = new MsSqlBuilder(image).Build();
         await _container.StartAsync();
+
+        // A full run makes hundreds of databases. They copy model, whose files grow 64 MB at a time, so each test
+        // database would take about 80 MB for a few MB of data; with 8 MB steps and no log kept for point-in-time
+        // restores it takes about 24 MB. Only the test container is changed, never a server given in NABU_TEST_SQL_SERVER.
+        await using var master = new SqlConnection(ConnectionStringFor("master"));
+        await master.OpenAsync();
+        await using var model = master.CreateCommand();
+        model.CommandText = """
+            ALTER DATABASE model MODIFY FILE (NAME = modeldev, FILEGROWTH = 8MB);
+            ALTER DATABASE model MODIFY FILE (NAME = modellog, FILEGROWTH = 8MB);
+            ALTER DATABASE model SET RECOVERY SIMPLE;
+            """;
+        await model.ExecuteNonQueryAsync();
     }
 
-    /// <summary>A connection string for a new, empty database on the shared server.</summary>
-    public string NewDatabaseConnectionString() => ConnectionStringFor(NewDatabaseName());
+    /// <summary>
+    /// A connection string for a new, empty database on the shared server. The database (and its audit database) is
+    /// dropped when the last <see cref="NabuAppFactory"/> on it is disposed, so a run does not fill the disk with
+    /// hundreds of them. A test that starts the app again on the same database after disposing it uses
+    /// <see cref="NewDatabaseName"/> with <see cref="ConnectionStringFor"/> instead, which is kept.
+    /// </summary>
+    public string NewDatabaseConnectionString()
+    {
+        var database = NewDatabaseName();
+        Disposable.TryAdd(database, 0);
+        return ConnectionStringFor(database);
+    }
+
+    /// <summary>The databases <see cref="NewDatabaseConnectionString"/> made, dropped with their last app.</summary>
+    internal static ConcurrentDictionary<string, byte> Disposable { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>A unique name for a database on the shared server.</summary>
     public static string NewDatabaseName() => "nabu_" + Guid.NewGuid().ToString("N")[..12];
