@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Nabu.Core.Events;
 using Nabu.Infrastructure.Data;
 using Nabu.Infrastructure.Events;
@@ -9,14 +10,15 @@ namespace Nabu.Infrastructure.Audit;
 
 /// <summary>
 /// ADM-04: writes audited events (<see cref="IAuditedEvent"/>) to the audit log. It is the only writer, and it only
-/// ever inserts. Both writes are idempotent, so an event delivered again after a failure is recorded once.
+/// ever inserts. Both writes are idempotent, so an event delivered again after a failure is recorded once. With the
+/// audit log switched off (<see cref="AuditOptions.Enabled"/>, testing only) it writes nothing.
 /// </summary>
-internal sealed class AuditSubscriber(AuditDbContext audit, NabuDbContext db, TimeProvider time) : IOutboxSubscriber
+internal sealed class AuditSubscriber(AuditDbContext audit, NabuDbContext db, IOptions<AuditOptions> options, TimeProvider time) : IOutboxSubscriber
 {
     public async Task HandleAsync(DeliveredEvent delivered, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(delivered);
-        if (delivered.Event is not IAuditedEvent audited)
+        if (!options.Value.Enabled || delivered.Event is not IAuditedEvent audited)
         {
             return;
         }

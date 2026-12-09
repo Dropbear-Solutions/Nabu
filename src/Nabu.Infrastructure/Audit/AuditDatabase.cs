@@ -1,20 +1,36 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Nabu.Infrastructure.Audit;
 
 /// <summary>
 /// ADR 0023: checks at start-up that the audit database is ready and that the application cannot change it. The
-/// server refuses to start otherwise, so a misconfigured install never runs with an audit log it could rewrite.
+/// server refuses to start otherwise, so a misconfigured install never runs with an audit log it could rewrite. A
+/// testing environment may switch the log off (<see cref="AuditOptions.Enabled"/>); Production may not.
 /// </summary>
-public sealed class AuditDatabase(IServiceScopeFactory scopes, ILogger<AuditDatabase> logger)
+public sealed class AuditDatabase(IServiceScopeFactory scopes, IOptions<AuditOptions> options, IHostEnvironment environment, ILogger<AuditDatabase> logger)
 {
     public const string ProvisionHint = "Run \"dotnet Nabu.Web.dll db provision\" with ConnectionStrings:Admin set (Docker Compose runs it for you), see docs/upgrading.md.";
 
     public async Task VerifyAsync(CancellationToken cancellationToken)
     {
+        if (!options.Value.Enabled)
+        {
+            if (environment.IsProduction())
+            {
+                throw new InvalidOperationException(
+                    "Audit:Enabled is false, which switches off the audit log (ADM-04). Only a testing environment may do that: "
+                    + "set Audit__Enabled to true, or run with ASPNETCORE_ENVIRONMENT set to Testing.");
+            }
+
+            logger.LogWarning("The audit log is switched off (Audit:Enabled is false) in the {Environment} environment: nothing is being audited.", environment.EnvironmentName);
+            return;
+        }
+
         await using var scope = scopes.CreateAsyncScope();
         var audit = scope.ServiceProvider.GetRequiredService<AuditDbContext>();
 

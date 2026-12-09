@@ -2,6 +2,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
+using Microsoft.Extensions.Options;
 using Nabu.Infrastructure.Data;
 
 namespace Nabu.Infrastructure.Audit;
@@ -61,9 +62,10 @@ public sealed record AuditLogPage(IReadOnlyList<AuditLogEntry> Entries, long? Ol
 /// ADM-04 (ADR 0044): a workspace's audit log, for its Owners and Admins. It holds what happened in the workspace, and
 /// the account events (signing in, failed sign-ins, password and two-factor changes) of the people who are or were its
 /// members. Entries are read from the audit database, which the application can only append to (ADR 0023), and are
-/// paged by ID, newest first.
+/// paged by ID, newest first. With the audit log switched off (<see cref="AuditOptions.Enabled"/>, testing only) the
+/// log is empty.
 /// </summary>
-public sealed class AuditLogService(AuditDbContext audit, NabuDbContext db, IStringLocalizer l)
+public sealed class AuditLogService(AuditDbContext audit, NabuDbContext db, IOptions<AuditOptions> options, IStringLocalizer l)
 {
     public const int DefaultPageSize = 50;
     public const int MaxPageSize = 200;
@@ -87,6 +89,11 @@ public sealed class AuditLogService(AuditDbContext audit, NabuDbContext db, IStr
     public async Task<AuditLogPage> ListAsync(AuditFilter filter, long? before, int pageSize, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(filter);
+        if (!options.Value.Enabled)
+        {
+            return new AuditLogPage([], null);
+        }
+
         pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
         var query = await FilteredAsync(filter, cancellationToken);
         if (before is { } older)
@@ -103,6 +110,11 @@ public sealed class AuditLogService(AuditDbContext audit, NabuDbContext db, IStr
     public async IAsyncEnumerable<AuditLogEntry> AllAsync(AuditFilter filter, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(filter);
+        if (!options.Value.Enabled)
+        {
+            yield break;
+        }
+
         var query = await FilteredAsync(filter, cancellationToken);
         long? before = null;
         while (true)

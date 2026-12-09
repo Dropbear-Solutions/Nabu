@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Nabu.Core.Comments;
 using Nabu.Core.Common;
 using Nabu.Core.Events;
@@ -29,6 +30,7 @@ public sealed record ErasureCheck(IReadOnlyList<string> Blockers)
 public sealed partial class PersonalDataService(
     NabuDbContext db,
     AuditDbContext audit,
+    IOptions<AuditOptions> auditOptions,
     IOpenIddictAuthorizationManager authorizations,
     IOpenIddictTokenManager tokens,
     IDomainEvents events,
@@ -237,10 +239,11 @@ public sealed partial class PersonalDataService(
             }
         });
 
-        // The audit entries in which the person acted, with the personal data kept apart from them (ADR 0023).
+        // The audit entries in which the person acted, with the personal data kept apart from them (ADR 0023); none
+        // while the audit log is switched off.
         json.WriteStartArray("auditEntries");
         long? before = null;
-        while (true)
+        while (auditOptions.Value.Enabled)
         {
             var page = await audit.AuditEntries.AsNoTracking()
                 .Where(e => e.ActorUserId == userId && (before == null || e.Id < before))
@@ -364,10 +367,12 @@ public sealed partial class PersonalDataService(
         }
 
         // The audit entries the person acted in or is the subject of, whose personal data (kept apart) is cleared.
-        var messages = await audit.AuditEntries.AsNoTracking()
-            .Where(e => e.ActorUserId == userId || (e.TargetType == "User" && e.TargetId == userId))
-            .Select(e => e.OutboxMessageId)
-            .ToListAsync(cancellationToken);
+        List<Guid> messages = auditOptions.Value.Enabled
+            ? await audit.AuditEntries.AsNoTracking()
+                .Where(e => e.ActorUserId == userId || (e.TargetType == "User" && e.TargetId == userId))
+                .Select(e => e.OutboxMessageId)
+                .ToListAsync(cancellationToken)
+            : [];
         var now = Now;
         var subject = userId.ToString();
         var name = ErasedName(userId);
