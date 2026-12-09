@@ -61,7 +61,7 @@ Add a new numbered file for each decision; supersede rather than edit accepted r
 | [0054](0054-air-gapped-operation.md) | Air-gapped operation, and a CI test on networks with no route out | Accepted |
 | [0055](0055-annotations.md) | Annotations: layers drawn the same way in the editor and on the server, in a font Nabu ships | Accepted |
 | [0056](0056-editor-undo-redo-and-shortcuts.md) | The editor's undo and redo (actions replayed through the API), and its keyboard shortcuts | Accepted |
-| [0057](0057-guide-versions.md) | Versions of a guide: kept after quiet editing, by name and around restores; compared row by row and word by word; restored with blurs drawn in kept so | Accepted |
+| [0057](0057-guide-versions.md) | Versions of a guide: kept after quiet editing, by name, on publishing and around restores; compared row by row and word by word; restored with blurs drawn in kept so | Accepted |
 | [0058](0058-approvals-and-published-versions.md) | Approvals: folders require them; readers get the version approved last, with its blurs drawn in; the last approval publishes | Accepted |
 | [0059](0059-pages.md) | Pages: blocks, live guides, templates and video | Accepted |
 | [0060](0060-share-link-passwords-expiry-embeds-and-viewer-modes.md) | Share-link passwords, expiry, embeds and viewer modes | Accepted |

@@ -303,8 +303,10 @@ screenshots is drawn into the copies (ADR 0043).
 **Version history (EDT-12, ADR 0057).** The migration `GuideVersions` adds three tables (`GuideVersions`,
 `GuideVersionImages` and `GuideSnapshotSchedules`); no existing row changes, and no version is made during the upgrade.
 A guide gets its first version, of how it was, just before its first change after the upgrade; then one after ten
-minutes without changes, one whenever an editor saves a version with a name, and two around a restore. The hourly
-maintenance thins out the automatic ones as they get older; named versions are kept. Screenshots are shared with the guide, not copied, so versions add little
+minutes without changes, one whenever an editor saves a version with a name, one of kind `Published` whenever the
+guide is published (in any folder, with what is blurred drawn in; in a folder that requires approvals, the approval
+keeps it), and two around a restore. The hourly maintenance thins out the automatic ones as they get older; named
+and published versions are kept. Screenshots are shared with the guide, not copied, so versions add little
 storage; a screenshot that only a version shows is kept while it does, and the storage clean-up counts it as used.
 Editors find **History** in the editor's toolbar.
 

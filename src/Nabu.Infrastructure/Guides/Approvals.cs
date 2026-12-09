@@ -520,6 +520,19 @@ public sealed class ReviewService(
     }
 
     /// <summary>
+    /// EDT-12 (ADR 0057): publishing a guide in a folder without approvals keeps a version of it as it is published,
+    /// with what is blurred drawn in, as an approval does, so its history shows what was published and when. Its
+    /// readers still read the guide as it is: only a folder that requires approvals pins a version for them (ADR 0058).
+    /// </summary>
+    public async Task<GuideVersion?> KeepPublishedAsync(Guid guideId, Guid? publisherId, CancellationToken cancellationToken)
+    {
+        var snapshot = await BakedSnapshotAsync(guideId, cancellationToken);
+        return snapshot is null
+            ? null
+            : await versions.CreateAsync(guideId, GuideVersionKind.Published, null, publisherId, null, snapshot, cancellationToken);
+    }
+
+    /// <summary>
     /// The guide as it is, with what is blurred drawn into its screenshots as files of their own (PRV-07), so what is
     /// approved and published never depends on a review of blurs still going on, nor on originals kept for Admins.
     /// </summary>
