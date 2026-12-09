@@ -133,9 +133,12 @@
     $('#share-link-embed').prop('hidden', !link.embedUrl);
     if (link.embedUrl) {
       $('#share-link-embed-code').val('<iframe src="' + attribute(link.embedUrl) + '" title="' + attribute($dialog.attr('data-guide-title')) + '" width="100%" height="640" loading="lazy"></iframe>');
-      $('#share-link-embed-help').text(embedSites > 0
-        ? t('Only the sites your workspace lists can show it.')
-        : t('No site may show this workspace\'s guides yet: an admin lists them in the workspace settings.'));
+      // SHR-06 (ADR 0075): the link's own sites, with the workspace's.
+      const ownSites = link.embedSites || [];
+      $('#share-link-embed-sites').val(ownSites.join('\n'));
+      $('#share-link-embed-help').text(embedSites > 0 || ownSites.length > 0
+        ? t('Only the sites listed below or by your workspace can show it.')
+        : t('No site may show this guide yet: list one below, or an admin lists them for every guide in the workspace settings.'));
     }
   }
 
@@ -193,6 +196,21 @@
     if (this.value) {
       protect({ expiresOn: this.value }, t('Expiry saved.'));
     }
+  });
+
+  $('#share-link-embed-sites-form').on('submit', function (e) {
+    e.preventDefault();
+    const sites = String($('#share-link-embed-sites').val() || '').split(/[\s,;]+/).filter(Boolean);
+    clearError();
+    const $form = $(this).find('textarea, button').prop('disabled', true);
+    window.nabu.api('PUT', base + '/link', { embedSites: sites })
+      .done(function (saved) {
+        link = saved;
+        renderLink();
+        notify(sites.length > 0 ? t('Sites saved.') : t('Only the sites your workspace lists can show it now.'));
+      })
+      .fail(showError)
+      .always(function () { $form.prop('disabled', false); });
   });
 
   $('#share-link-expiry-remove').on('click', function () {

@@ -53,3 +53,17 @@ any time zone can add), so a link made under the rules is never counted.
 when they do, they take the same rules from the same class. The API refuses a link that breaks them with the same
 messages as the dialog, and `GET /api/v1/guides/{id}/link` returns `requirePublicLinkPassword` and `maxExpiryDays`
 so clients can ask for a password or offer the right days first. Both settings travel in the workspace file.
+
+### Sites of a link's own (SHR-06)
+
+ADR 0060 let admins list the sites that may frame any of the workspace's guides. A guide shown on one partner's site
+needed that site on the list for every guide.
+
+- **A link can list sites of its own**, in its share dialog or with `embedSites` on `PUT /api/v1/guides/{id}/link`:
+  up to 20, written and checked like the workspace's (`EmbedSites`). The embed page's `frame-ancestors` is the
+  workspace's sites and the link's, and nothing else; other guides' embeds and every other page are unchanged.
+- **Whoever can manage the guide sets them**, as they set its password and expiry. They widen nothing the link does
+  not already give: only a link anyone can open without a password shows its guide in a frame, and that guide is
+  already open to anyone who has the link. The workspace's switch for links anyone can open still turns them all off.
+- The sites go with the link: a new link starts without any, and revoking the link ends them. Changes are audited
+  (`link.embed_sites_changed`).

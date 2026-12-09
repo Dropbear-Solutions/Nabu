@@ -117,6 +117,14 @@
                                 <button type="button" class="btn btn-outline-secondary" id="share-link-embed-copy"><i class="bi bi-clipboard me-1" aria-hidden="true"></i>@L["Copy code"]</button>
                             </div>
                             <div class="form-text" id="share-link-embed-help"></div>
+                            @* SHR-06 (ADR 0075): sites for this link only, in addition to the workspace's. *@
+                            <form id="share-link-embed-sites-form" class="mt-2" autocomplete="off" novalidate>
+                                <label for="share-link-embed-sites" class="form-label small mb-1">@L["Other sites that may show this guide"]</label>
+                                <textarea class="form-control form-control-sm font-monospace" id="share-link-embed-sites" rows="2" spellcheck="false"
+                                          aria-describedby="share-link-embed-sites-help"></textarea>
+                                <div class="form-text" id="share-link-embed-sites-help">@L["One address per line, such as https://partner.example.com, at most {0}. They can show this guide only, as well as the sites your workspace lists for every guide.", Nabu.Core.Workspaces.EmbedSites.Max]</div>
+                                <button type="submit" class="btn btn-sm btn-outline-secondary mt-1" id="share-link-embed-sites-save">@L["Save sites"]</button>
+                            </form>
                         </div>
                         <div class="d-flex flex-wrap align-items-center gap-2">
                             <span class="small text-body-secondary flex-grow-1" id="share-link-meta"></span>

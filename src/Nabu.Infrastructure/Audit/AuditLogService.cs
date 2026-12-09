@@ -172,6 +172,7 @@ public sealed class AuditLogService(AuditDbContext audit, NabuDbContext db, IOpt
         "link.changed" => l["Share link changed"],
         "link.revoked" => l["Share link turned off"],
         "link.protection_changed" => l["Share link password or expiry changed"],
+        "link.embed_sites_changed" => l["Sites that may show a share link changed"],
         "link.revoked_all" => l["Every share link turned off at once"],
         "member.deactivated" => l["Member deactivated"],
         "member.invited" => l["Member invited"],

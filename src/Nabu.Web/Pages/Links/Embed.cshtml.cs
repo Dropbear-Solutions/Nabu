@@ -14,9 +14,9 @@ namespace Nabu.Web.Pages.Links;
 
 /// <summary>
 /// SHR-06 (ADR 0060): a guide shown inside another site, through its share link. Only the sites the workspace's admins
-/// list may frame it (<c>frame-ancestors</c>), and only a link anyone can open without a password shows the guide:
-/// sign-in and password cookies do not reach a page inside another site, so for any other link the frame says so and
-/// opens the link in a new tab. Nothing about the visitor is used: the page is the same for everyone. A reading is
+/// list, and those listed for the link itself (ADR 0075), may frame it (<c>frame-ancestors</c>), and only a link anyone
+/// can open without a password shows the guide: sign-in and password cookies do not reach a page inside another site,
+/// so for any other link the frame says so and opens the link in a new tab. Nothing about the visitor is used: the page is the same for everyone. A reading is
 /// counted anonymously (ANL-01, ADR 0063).
 /// </summary>
 [AllowAnonymous]
@@ -44,8 +44,10 @@ public sealed class EmbedModel(GuideSharingService sharing, NabuDbContext db, Gu
         }
 
         brand.UseShared(link.WorkspaceId); // BRD-01 and BRD-04 (ADR 0066)
+        // SHR-06 (ADR 0060 and 0075): the workspace's sites and the link's own may frame it, and no other.
         var sites = await db.Workspaces.AsNoTracking().Where(w => w.Id == link.WorkspaceId).Select(w => w.EmbedOrigins).SingleOrDefaultAsync(cancellationToken);
-        SecurityHeaders.AllowFraming(HttpContext, EmbedSites.Parse(sites) ?? []);
+        var linkSites = await db.ShareLinks.AsNoTracking().Where(l => l.Id == link.LinkId).Select(l => l.EmbedOrigins).SingleOrDefaultAsync(cancellationToken);
+        SecurityHeaders.AllowFraming(HttpContext, [.. (EmbedSites.Parse(sites) ?? []).Union(EmbedSites.Parse(linkSites) ?? [], StringComparer.Ordinal)]);
         LinkUrl = GuideSharingService.LinkPath(token);
         if (link is not { Status: ShareLinkStatus.Open, Access: LinkAccess.Anyone, Guide: { } guide })
         {

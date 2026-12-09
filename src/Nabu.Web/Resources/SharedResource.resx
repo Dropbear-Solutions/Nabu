@@ -2583,8 +2583,11 @@
   <data name="Once a review ends, nobody can see what was blurred: the original is deleted." xml:space="preserve">
     <value>Once a review ends, nobody can see what was blurred: the original is deleted.</value>
   </data>
-  <data name="One address per line, such as https://intranet.example.com or https://*.example.com for every site under it; at most {0}. These sites can show any guide whose link anyone can open without a password, with the code from its share dialog. Leave it empty to allow none." xml:space="preserve">
-    <value>One address per line, such as https://intranet.example.com or https://*.example.com for every site under it; at most {0}. These sites can show any guide whose link anyone can open without a password, with the code from its share dialog. Leave it empty to allow none.</value>
+  <data name="One address per line, such as https://intranet.example.com or https://*.example.com for every site under it; at most {0}. These sites can show any guide whose link anyone can open without a password, with the code from its share dialog; a link can also list sites of its own there. Leave it empty to allow none." xml:space="preserve">
+    <value>One address per line, such as https://intranet.example.com or https://*.example.com for every site under it; at most {0}. These sites can show any guide whose link anyone can open without a password, with the code from its share dialog; a link can also list sites of its own there. Leave it empty to allow none.</value>
+  </data>
+  <data name="One address per line, such as https://partner.example.com, at most {0}. They can show this guide only, as well as the sites your workspace lists for every guide." xml:space="preserve">
+    <value>One address per line, such as https://partner.example.com, at most {0}. They can show this guide only, as well as the sites your workspace lists for every guide.</value>
   </data>
   <data name="One line, such as your organisation's name or “For internal use only”; up to {0} characters." xml:space="preserve">
     <value>One line, such as your organisation's name or “For internal use only”; up to {0} characters.</value>
@@ -2732,6 +2735,9 @@
   </data>
   <data name="Original screenshots" xml:space="preserve">
     <value>Original screenshots</value>
+  </data>
+  <data name="Other sites that may show this guide" xml:space="preserve">
+    <value>Other sites that may show this guide</value>
   </data>
   <data name="Owner" xml:space="preserve">
     <value>Owner</value>
@@ -3252,6 +3258,9 @@
   <data name="Save settings" xml:space="preserve">
     <value>Save settings</value>
   </data>
+  <data name="Save sites" xml:space="preserve">
+    <value>Save sites</value>
+  </data>
   <data name="Save the rule {0}" xml:space="preserve">
     <value>Save the rule {0}</value>
   </data>
@@ -3650,6 +3659,9 @@
   </data>
   <data name="Signing key" xml:space="preserve">
     <value>Signing key</value>
+  </data>
+  <data name="Sites that may show a share link changed" xml:space="preserve">
+    <value>Sites that may show a share link changed</value>
   </data>
   <data name="Sites that may show guides" xml:space="preserve">
     <value>Sites that may show guides</value>

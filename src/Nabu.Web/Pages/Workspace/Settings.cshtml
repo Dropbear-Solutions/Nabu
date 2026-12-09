@@ -305,7 +305,7 @@
                     <textarea class="form-control font-monospace" id="embed-sites" name="EmbedSitesText" rows="3" maxlength="@Nabu.Core.Workspaces.Workspace.EmbedOriginsMaxLength"
                               spellcheck="false" autocomplete="off" aria-describedby="embed-sites-help">@Model.EmbedSitesText</textarea>
                     <div class="form-text mb-3" id="embed-sites-help">
-                        @L["One address per line, such as https://intranet.example.com or https://*.example.com for every site under it; at most {0}. These sites can show any guide whose link anyone can open without a password, with the code from its share dialog. Leave it empty to allow none.", Nabu.Core.Workspaces.EmbedSites.Max]
+                        @L["One address per line, such as https://intranet.example.com or https://*.example.com for every site under it; at most {0}. These sites can show any guide whose link anyone can open without a password, with the code from its share dialog; a link can also list sites of its own there. Leave it empty to allow none.", Nabu.Core.Workspaces.EmbedSites.Max]
                     </div>
                     <button type="submit" class="btn btn-outline-primary">@L["Save"]</button>
                 </form>

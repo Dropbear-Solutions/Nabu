@@ -119,6 +119,7 @@ internal sealed class ShareLinkConfiguration : IEntityTypeConfiguration<ShareLin
         builder.Property(l => l.TokenHash).HasMaxLength(32).IsFixedLength().IsRequired();
         builder.Property(l => l.TokenProtected).HasMaxLength(1024).IsRequired();
         builder.Property(l => l.PasswordHash).HasMaxLength(ShareLink.PasswordHashMaxLength);
+        builder.Property(l => l.EmbedOrigins).HasMaxLength(ShareLink.EmbedOriginsMaxLength).IsUnicode(false);
         builder.HasIndex(l => l.TokenHash).IsUnique();
         builder.HasIndex(l => l.GuideId);
 

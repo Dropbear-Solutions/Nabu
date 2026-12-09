@@ -747,6 +747,11 @@ namespace Nabu.Infrastructure.Data.Migrations
                     b.Property<DateTime>("CreatedUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("EmbedOrigins")
+                        .HasMaxLength(2000)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(2000)");
+
                     b.Property<DateTime?>("ExpiresUtc")
                         .HasColumnType("datetime2");
 

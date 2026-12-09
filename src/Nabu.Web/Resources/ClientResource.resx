@@ -639,8 +639,8 @@
   <data name="No other guide matches." xml:space="preserve">
     <value>No other guide matches.</value>
   </data>
-  <data name="No site may show this workspace's guides yet: an admin lists them in the workspace settings." xml:space="preserve">
-    <value>No site may show this workspace's guides yet: an admin lists them in the workspace settings.</value>
+  <data name="No site may show this guide yet: list one below, or an admin lists them for every guide in the workspace settings." xml:space="preserve">
+    <value>No site may show this guide yet: list one below, or an admin lists them for every guide in the workspace settings.</value>
   </data>
   <data name="No unread notifications" xml:space="preserve">
     <value>No unread notifications</value>
@@ -690,8 +690,11 @@
   <data name="Only a step followed by another step can be merged with it." xml:space="preserve">
     <value>Only a step followed by another step can be merged with it.</value>
   </data>
-  <data name="Only the sites your workspace lists can show it." xml:space="preserve">
-    <value>Only the sites your workspace lists can show it.</value>
+  <data name="Only the sites listed below or by your workspace can show it." xml:space="preserve">
+    <value>Only the sites listed below or by your workspace can show it.</value>
+  </data>
+  <data name="Only the sites your workspace lists can show it now." xml:space="preserve">
+    <value>Only the sites your workspace lists can show it now.</value>
   </data>
   <data name="Only workspace members can now open the link." xml:space="preserve">
     <value>Only workspace members can now open the link.</value>
@@ -884,6 +887,9 @@
   </data>
   <data name="Sharing stopped." xml:space="preserve">
     <value>Sharing stopped.</value>
+  </data>
+  <data name="Sites saved." xml:space="preserve">
+    <value>Sites saved.</value>
   </data>
   <data name="Someone else added or deleted steps in this guide. Reload to see their changes." xml:space="preserve">
     <value>Someone else added or deleted steps in this guide. Reload to see their changes.</value>
