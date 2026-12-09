@@ -15,18 +15,21 @@
       5. creates Nabu's databases and gives the site's own Windows identity (IIS APPPOOL\<SiteName>) its login, with
          no password anywhere (ADR 0023: the site may only add to the audit log, never change it);
       6. creates the application pool and the HTTPS site, with Nabu's settings as the pool's environment variables;
-      7. starts the site and waits until /health/ready answers.
+         IIS answers Nabu's name only on -BindingAddress, this computer (127.0.0.1) unless you give another;
+      7. applies the database changes (--migrate-only), then starts the site and waits until /health/ready answers.
 
+    People reach Nabu through cloudflared on this computer or through a reverse proxy, as with Docker (-ProxyMode).
     Your data (screenshots, backups) is kept in -DataPath, which an upgrade never touches. Nothing is downloaded: the
     package and the Hosting Bundle installer are files you give it, so it works on a server without internet access
     (DEP-12). See docs/install-windows.md.
 
 .EXAMPLE
-    .\Install-Nabu.ps1 -PackagePath .\nabu-0.5.0-win-x64.zip -HostName nabu.example.com -CertificateThumbprint 3F2A...
+    .\Install-Nabu.ps1 -PackagePath .\nabu-0.5.0-win-x64.zip -HostName nabu.example.com -CertificateThumbprint 3F2A... -ProxyMode Cloudflare
 
 .EXAMPLE
     .\Install-Nabu.ps1 -PackagePath .\nabu-0.5.0-win-x64.zip -HostName nabu.example.com -CertificateThumbprint 3F2A... `
-        -SqlServer 'localhost\SQLEXPRESS' -HostingBundlePath .\dotnet-hosting-10.0.0-win.exe -EncryptFiles
+        -SqlServer 'localhost\SQLEXPRESS' -HostingBundlePath .\dotnet-hosting-10.0.0-win.exe -EncryptFiles `
+        -BindingAddress 10.0.0.5 -ProxyMode Nginx -ProxyNetworks 10.0.0.10/32
 #>
 [CmdletBinding()]
 param(
@@ -46,6 +49,22 @@ param(
 
     [ValidateRange(1, 65535)]
     [int] $Port = 443,
+
+    # DEP-02: the IPv4 address IIS answers Nabu's name on. 127.0.0.1 (this computer only) for cloudflared on this
+    # computer; an internal address of this computer for a reverse proxy on another one; * for every address. An
+    # upgrade keeps the address the site has unless you give this.
+    [ValidatePattern('^(\*|((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9]))$')]
+    [string] $BindingAddress = '127.0.0.1',
+
+    # DEP-02: what people come through: Cloudflare (cloudflared, which sends CF-Connecting-IP), Nginx (any reverse
+    # proxy that sends X-Forwarded-For) or None. Nabu takes the client's address from that header, and only from
+    # -ProxyNetworks. An upgrade keeps the setting the site has unless you give this.
+    [ValidateSet('None', 'Cloudflare', 'Nginx')]
+    [string] $ProxyMode,
+
+    # The networks the proxy connects from, in CIDR notation: this computer by default, as for cloudflared here.
+    [ValidatePattern('^[0-9A-Fa-f:.]+/[0-9]{1,3}$')]
+    [string[]] $ProxyNetworks = @('127.0.0.1/32', '::1/128'),
 
     [ValidatePattern('^[A-Za-z0-9 _.-]{1,60}$')]
     [string] $SiteName = 'Nabu',
@@ -84,7 +103,8 @@ param(
     # Tesseract, to find sensitive text in screenshots (PRV-10); found in its usual folder when not given.
     [string] $TesseractPath = '',
 
-    # A Chromium-based browser for PDF export (EXP-01); Microsoft Edge is used when it is installed.
+    # A Chromium-based browser for PDF export (EXP-01); Microsoft Edge is used when it is installed. Nothing is
+    # downloaded, so the script does not install Playwright's Chromium (DEP-12, ADR 0052).
     [string] $ChromiumPath = '',
 
     # How long to wait for the site to answer /health/ready after it starts.
@@ -330,20 +350,40 @@ if (-not $ChromiumPath) {
     }
 }
 if ($ChromiumPath) { $settings['Export__ChromiumExecutablePath'] = $ChromiumPath }
+if ($PSBoundParameters.ContainsKey('ProxyMode')) {
+    # DEP-02 (DEP-18): the client's address is taken from the proxy's header only when the proxy's own networks send
+    # it; never from every network of this computer, which is what Proxy:AutoDetectNetworks (made for Docker) does.
+    foreach ($existing in @($pool.GetCollection('environmentVariables'))) {
+        $existingName = [string] $existing['name']
+        if ($existingName -like 'Proxy__KnownNetworks__*') { Remove-PoolVariable $pool $existingName }
+    }
+    $settings['Proxy__Mode'] = $ProxyMode
+    $settings['Proxy__AutoDetectNetworks'] = 'false'
+    if ($ProxyMode -ne 'None') {
+        for ($i = 0; $i -lt $ProxyNetworks.Count; $i++) { $settings["Proxy__KnownNetworks__$i"] = $ProxyNetworks[$i] }
+    }
+}
 foreach ($name in $settings.Keys) { Save-PoolVariable $pool $name $settings[$name] }
 # v1 renamed Storage:RootPath; an upgraded server keeps its files where they are under the new name.
 Remove-PoolVariable $pool 'Storage__RootPath'
 
 Write-Step 'Creating the HTTPS site'
-$binding = "*:${Port}:$HostName"
 $site = $manager.Sites[$SiteName]
+$https = $null
+if ($null -ne $site) { $https = $site.Bindings | Where-Object { $_.Protocol -eq 'https' } | Select-Object -First 1 }
+# DEP-02: IIS answers Nabu's name only on this address. An upgrade keeps the address the site has, so it never cuts
+# people off, unless -BindingAddress is given.
+$address = $BindingAddress
+if ($null -ne $https -and -not $PSBoundParameters.ContainsKey('BindingAddress') -and $https.BindingInformation -match '^(\*|\[[^\]]+\]|[^:]+):') {
+    $address = $Matches[1]
+}
+$binding = "${address}:${Port}:$HostName"
 if ($null -eq $site) {
     $site = $manager.Sites.Add($SiteName, $binding, $AppPath, $siteCertificate.GetCertHash(), 'My', [Microsoft.Web.Administration.SslFlags]::Sni)
     $site.ServerAutoStart = $false
 }
 else {
     $site.Applications['/'].VirtualDirectories['/'].PhysicalPath = $AppPath
-    $https = $site.Bindings | Where-Object { $_.Protocol -eq 'https' } | Select-Object -First 1
     if ($null -eq $https) {
         [void] $site.Bindings.Add($binding, $siteCertificate.GetCertHash(), 'My', [Microsoft.Web.Administration.SslFlags]::Sni)
     }
@@ -392,6 +432,22 @@ finally {
     foreach ($name in $provision.Keys) { [Environment]::SetEnvironmentVariable($name, $null, 'Process') }
 }
 
+Write-Step 'Applying the database changes (--migrate-only)'
+# DEP-02, DEP-05: with the site's own settings, as you. A long upgrade then shows its progress and any error here,
+# rather than holding up the site's first start; the site finds nothing left to do when it starts.
+$siteSettings = @{}
+foreach ($variable in @($pool.GetCollection('environmentVariables'))) { $siteSettings[[string] $variable['name']] = [string] $variable['value'] }
+foreach ($name in $siteSettings.Keys) { [Environment]::SetEnvironmentVariable($name, $siteSettings[$name], 'Process') }
+Push-Location $AppPath
+try {
+    & $dotnet (Join-Path $AppPath 'Nabu.Web.dll') --migrate-only
+    if ($LASTEXITCODE -ne 0) { throw "Applying the database changes failed (exit code $LASTEXITCODE); its messages are above. The site was not started." }
+}
+finally {
+    Pop-Location
+    foreach ($name in $siteSettings.Keys) { [Environment]::SetEnvironmentVariable($name, $null, 'Process') }
+}
+
 Write-Step 'Starting the site'
 $started = Get-Date
 $manager = New-Object Microsoft.Web.Administration.ServerManager
@@ -405,27 +461,40 @@ $manager.CommitChanges()
 if ($pool.State -ne [Microsoft.Web.Administration.ObjectState]::Started) { [void] $pool.Start() }
 if ($site.State -ne [Microsoft.Web.Administration.ObjectState]::Started) { [void] $site.Start() }
 
-# The first start applies the database changes (DEP-05), which can take a while after an upgrade.
+# DEP-02: Nabu is asked by its name on the address IIS answers on, so this works before cloudflared or the proxy is
+# set up, wherever the name leads, and with a certificate only cloudflared or the proxy trusts (such as a Cloudflare
+# origin certificate): this checks that Nabu answers on this computer, not who signed its certificate, which was
+# checked above. curl.exe comes with Windows Server 2019 and later; without it, the name is used.
 $ready = "$publicUrl/health/ready"
+$probeAddress = if ($address -eq '*') { '127.0.0.1' } else { $address -replace '^\[|\]$', '' }
+$curl = Join-Path $env:windir 'System32\curl.exe'
+$hasCurl = Test-Path $curl -PathType Leaf
 $deadline = (Get-Date).AddSeconds($ReadyTimeoutSeconds)
-$answer = $null
-while ((Get-Date) -lt $deadline) {
-    try {
-        $answer = Invoke-WebRequest -Uri $ready -UseBasicParsing -TimeoutSec 15
-        if ($answer.StatusCode -eq 200) { break }
+$isReady = $false
+while (-not $isReady -and (Get-Date) -lt $deadline) {
+    if ($hasCurl) {
+        $status = & $curl --silent --insecure --max-time 15 --output NUL --write-out '%{http_code}' --resolve "${HostName}:${Port}:$probeAddress" $ready
+        $isReady = $LASTEXITCODE -eq 0 -and "$status" -eq '200'
     }
-    catch {
-        $answer = $null
-        Start-Sleep -Seconds 3
+    else {
+        try { $isReady = (Invoke-WebRequest -Uri $ready -UseBasicParsing -TimeoutSec 15).StatusCode -eq 200 }
+        catch { $isReady = $false }
     }
+    if (-not $isReady) { Start-Sleep -Seconds 3 }
 }
-if ($null -eq $answer -or $answer.StatusCode -ne 200) {
-    Write-Warning "Nabu did not answer $ready within $ReadyTimeoutSeconds seconds. If $HostName does not lead to this computer yet, or this computer does not trust the certificate, check it from a browser. Otherwise look in the Application event log (source 'IIS AspNetCore Module V2' and '.NET Runtime')."
+if (-not $isReady) {
+    Write-Warning "Nabu did not answer $ready on $probeAddress within $ReadyTimeoutSeconds seconds. Look in the Application event log (source 'IIS AspNetCore Module V2' and '.NET Runtime'), and see docs/install-windows.md, 'When it does not start'."
     exit 1
 }
 
 Write-Host ''
-Write-Host "Nabu is running at $publicUrl" -ForegroundColor Green
+Write-Host "Nabu is running at $publicUrl, and IIS answers it on $address." -ForegroundColor Green
+if ($address -eq '*') {
+    Write-Warning "IIS answers Nabu on every address of this computer. To let people in only through cloudflared or a reverse proxy, run this script again with -BindingAddress 127.0.0.1 or an internal address (docs/install-windows.md)."
+}
+elseif (-not (Get-PoolVariable $pool 'Proxy__Mode')) {
+    Write-Host "People reach it through cloudflared on this computer or a reverse proxy: set that up, and run this script again with -ProxyMode so that Nabu sees their addresses (docs/install-windows.md)."
+}
 $code = Get-SetupCode $started
 if ($code) {
     Write-Host "To create the first account (the workspace owner), open $publicUrl/Setup and enter the one-time setup code $code"

@@ -11,11 +11,15 @@ The script does everything that needs doing on the server, and runs again to upg
 4. it copies the application into place;
 5. it creates Nabu's database and its separate audit database, and gives the site its own database login, with no
    password anywhere: the site signs in to SQL Server as its own Windows identity, `IIS APPPOOL\Nabu`;
-6. it creates the IIS site with your HTTPS certificate, with Nabu's settings as the application pool's environment
-   variables;
-7. it starts the site and waits until Nabu answers.
+6. it creates the application pool (No Managed Code) and the IIS site with your HTTPS certificate, with Nabu's settings
+   as the application pool's environment variables. IIS answers Nabu's address only on this computer (`127.0.0.1`),
+   or on an internal address you give;
+7. it applies the database changes (`--migrate-only`), starts the site, and waits until Nabu answers.
 
-Nothing is downloaded while it runs, so it works on a server without internet access.
+People reach Nabu through Cloudflare Tunnel, with `cloudflared` running as a Windows service on the same computer, or
+through your reverse proxy ([section 3](#3-how-people-reach-nabu)): the same rule as the Docker install, where Nabu is
+never open to the network itself. Nothing is downloaded while the script runs, so it works on a server without
+internet access.
 
 ## 1. What you need
 
@@ -24,8 +28,8 @@ Nothing is downloaded while it runs, so it works on a server without internet ac
 | Server | Windows Server 2019, 2022 or 2025 (Desktop Experience or Server Core), 2 CPU cores, 4 GB RAM, 20 GB disk plus room for screenshots |
 | SQL Server | SQL Server 2019 or later with **Full-Text Search**, on this server or another one. The free Express edition is enough: download "Express with Advanced Services", which has Full-Text Search, and choose the "Full-Text and Semantic Extractions for Search" feature. You need to be a SQL Server administrator (sysadmin) to install Nabu. |
 | .NET | The ASP.NET Core 10 Hosting Bundle (`dotnet-hosting-10.x.x-win.exe`) from <https://dotnet.microsoft.com/download/dotnet/10.0>, installed or downloaded for the script to install |
-| Address | A domain name for Nabu, for example `nabu.example.com`, that leads to this server |
-| Certificate | A TLS certificate for that name, with its private key, in the computer's Personal store (`Cert:\LocalMachine\My`). Note its thumbprint. |
+| Address | A domain name for Nabu, for example `nabu.example.com`. People reach it through Cloudflare Tunnel or your reverse proxy ([section 3](#3-how-people-reach-nabu)). |
+| Certificate | A TLS certificate for that name, with its private key, in the computer's Personal store (`Cert:\LocalMachine\My`). Note its thumbprint. Only Cloudflare or your proxy sees it, so a [Cloudflare origin certificate](https://developers.cloudflare.com/ssl/origin-configuration/origin-ca/) or one from your own certificate authority is enough. |
 | Nabu | `nabu-<version>-win-x64.zip`, `Install-Nabu.ps1` and `Invoke-NabuCommand.ps1` from the [release](https://github.com/benringrose/Nabu/releases) |
 
 Optional:
@@ -33,8 +37,9 @@ Optional:
 - **OCR.** To find sensitive text in screenshots (PRV-10), install Tesseract (for example the UB Mannheim build) in
   `C:\Program Files\Tesseract-OCR`, or give its path with `-TesseractPath`.
 - **PDF export.** Nabu prints PDFs with a Chromium browser. The script uses Microsoft Edge when it is installed, or a
-  browser you give with `-ChromiumPath`. Without one, PDF export says it is not available; Markdown and the guide file
-  still work.
+  browser you give with `-ChromiumPath`. It does not download Playwright's own Chromium, as nothing is downloaded
+  while it runs (ADR 0052), and the Windows package carries only Playwright's driver. Without a browser, PDF export
+  says it is not available; Word, HTML, Markdown and the guide file still work.
 
 ## 2. Install
 
@@ -45,8 +50,16 @@ folder:
 Unblock-File .\Install-Nabu.ps1
 ```
 
+For Cloudflare Tunnel, with `cloudflared` on this computer:
+
 ```powershell
-.\Install-Nabu.ps1 -PackagePath .\nabu-0.5.0-win-x64.zip -HostName nabu.example.com -CertificateThumbprint 3F2A9C... -SqlServer 'localhost\SQLEXPRESS' -HostingBundlePath .\dotnet-hosting-10.0.0-win.exe -EncryptFiles
+.\Install-Nabu.ps1 -PackagePath .\nabu-1.0.0-win-x64.zip -HostName nabu.example.com -CertificateThumbprint 3F2A9C... -SqlServer 'localhost\SQLEXPRESS' -HostingBundlePath .\dotnet-hosting-10.0.0-win.exe -EncryptFiles -ProxyMode Cloudflare
+```
+
+For a reverse proxy on another computer (here at `10.0.0.10`), with this server at `10.0.0.5`:
+
+```powershell
+.\Install-Nabu.ps1 -PackagePath .\nabu-1.0.0-win-x64.zip -HostName nabu.example.com -CertificateThumbprint 3F2A9C... -SqlServer 'localhost\SQLEXPRESS' -EncryptFiles -BindingAddress 10.0.0.5 -ProxyMode Nginx -ProxyNetworks 10.0.0.10/32
 ```
 
 | Parameter | Default | |
@@ -55,6 +68,9 @@ Unblock-File .\Install-Nabu.ps1
 | `-HostName` | (required) | The name people type, without `https://`. |
 | `-CertificateThumbprint` | (required) | The site's certificate in `Cert:\LocalMachine\My`. |
 | `-Port` | `443` | The HTTPS port. |
+| `-BindingAddress` | `127.0.0.1` | The IPv4 address IIS answers Nabu's name on: `127.0.0.1` (this computer only) for `cloudflared` here, an internal address of this computer for a reverse proxy elsewhere, or `*` for every address (not recommended). An upgrade keeps the site's address unless you give this. |
+| `-ProxyMode` | (unchanged) | `Cloudflare` (`cloudflared`, which sends the visitor's address in `CF-Connecting-IP`), `Nginx` (any reverse proxy that sends `X-Forwarded-For`) or `None`. Nabu uses that address for rate limits, the audit log and sign-in records. An upgrade keeps the setting unless you give this. |
+| `-ProxyNetworks` | `127.0.0.1/32`, `::1/128` | The addresses the proxy connects from, in CIDR notation. Nabu takes the visitor's address from the proxy's header only from these. The default, this computer, is right for `cloudflared` here. |
 | `-SiteName` | `Nabu` | The IIS site and application pool. The site signs in to SQL Server as `IIS APPPOOL\<SiteName>`. |
 | `-AppPath` | `C:\Nabu\app` | The application. Replaced on every upgrade: keep nothing of yours in it. |
 | `-DataPath` | `C:\Nabu\data` | Screenshots (`blobs`) and backups. Never touched by an upgrade. |
@@ -68,34 +84,117 @@ Unblock-File .\Install-Nabu.ps1
 | `-TesseractPath`, `-ChromiumPath` | found when installed | OCR and PDF export, above. |
 | `-ReadyTimeoutSeconds` | `300` | How long to wait for Nabu to answer after it starts. |
 
+The script applies the database changes itself before it starts the site, so any problem with them shows in its
+window. It then asks Nabu's `/health/ready` on the address IIS answers on, by its name, so this works before Cloudflare
+or your proxy is set up.
+
 At the end the script prints Nabu's address and, on a new install, the one-time setup code. Open
 `https://nabu.example.com/Setup` and enter the code to create the first account, which owns the first workspace. The
 code is also in the Application event log (Event Viewer), and a new one is made each time Nabu starts until the first
 account exists.
 
-## 3. Settings
+## 3. How people reach Nabu
+
+IIS answers Nabu's address only on `-BindingAddress`. A request for it on any other address of the server gets an
+error page from IIS, never Nabu. Choose one of these two ways in.
+
+### Option A: Cloudflare Tunnel, with `cloudflared` as a Windows service
+
+`cloudflared` runs on this server as a Windows service. It connects out to Cloudflare, so no port has to be open to the
+internet, and passes people's requests to IIS on `127.0.0.1`.
+
+1. Install Nabu with the default `-BindingAddress` and `-ProxyMode Cloudflare`, as above.
+2. In the [Cloudflare dashboard](https://one.dash.cloudflare.com/), open **Zero Trust > Networks > Tunnels** and choose
+   **Create a tunnel**. Pick **Cloudflared**, give it a name such as `nabu`, and choose **Windows** as the environment.
+3. Download and install `cloudflared` for Windows (the `cloudflared-windows-amd64.msi` from
+   [its releases](https://github.com/cloudflare/cloudflared/releases)). Then, in a **command prompt as Administrator**,
+   run the command Cloudflare shows, with your token:
+
+   ```bat
+   cloudflared.exe service install eyJh...
+   ```
+
+   This installs the **Cloudflared agent** service, which starts with Windows. `Get-Service cloudflared` shows it
+   running, and the tunnel shows as healthy in the dashboard.
+4. Add a **public hostname** to the tunnel: your subdomain and domain (for example `nabu` and `example.com`), service
+   type **HTTPS**, URL **`127.0.0.1:443`** (or `127.0.0.1:<Port>`). Use the address, not `localhost`, which Windows
+   may turn into the IPv6 address `::1`, where IIS does not answer Nabu.
+5. Under **Additional application settings > TLS**, set **Origin Server Name** to Nabu's name (`nabu.example.com`).
+   IIS has a certificate only for that name, so `cloudflared` must ask for it by name. If your certificate is
+   self-signed, turn on **No TLS Verify** as well; the connection never leaves this computer. Save.
+
+Cloudflare creates the DNS record and the certificate people see. WebSockets, which show export progress, are on by
+default. A Cloudflare origin certificate is the simplest certificate for IIS here: create one under **SSL/TLS > Origin
+Server** in the dashboard, import it into `Cert:\LocalMachine\My` with its key, and give its thumbprint to the script.
+
+### Option B: your reverse proxy
+
+The proxy (Nginx, Nginx Proxy Manager, HAProxy, a load balancer) holds the certificate people see and passes their
+requests to IIS on this server's internal address.
+
+1. Install Nabu with `-BindingAddress` set to this server's internal address, `-ProxyMode Nginx`, and
+   `-ProxyNetworks` set to the proxy's address, as in the second example above. Nabu takes the visitor's address from
+   `X-Forwarded-For` only when it comes from those addresses.
+2. Point the proxy at `https://<the internal address>:443`. It must ask for Nabu's name in TLS (SNI) and keep the
+   `Host` header, pass the visitor's address in `X-Forwarded-For`, allow WebSockets, and take uploads of up to 100 MB.
+   For Nginx:
+
+   ```nginx
+   location / {
+       proxy_pass https://10.0.0.5;
+       proxy_ssl_server_name on;
+       proxy_ssl_name nabu.example.com;
+       proxy_http_version 1.1;
+       proxy_set_header Host $host;
+       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+       proxy_set_header X-Forwarded-Proto $scheme;
+       proxy_set_header Upgrade $http_upgrade;
+       proxy_set_header Connection $connection_upgrade;
+   }
+   ```
+
+   with `client_max_body_size 100m;` in the `server` block and the `map` from [install.md](install.md#option-b-your-nginx-proxy)
+   in the `http` block.
+3. In Windows Firewall, let only the proxy reach port 443 of this server. IIS turns on a rule for HTTPS from anywhere
+   when it is installed; if no other site on this server needs it, turn it off:
+
+   ```powershell
+   New-NetFirewallRule -DisplayName 'Nabu from the reverse proxy' -Direction Inbound -Protocol TCP -LocalPort 443 -RemoteAddress 10.0.0.10 -Action Allow
+   Disable-NetFirewallRule -DisplayName 'World Wide Web Services (HTTPS Traffic-In)'
+   ```
+
+### Upgrading from an earlier install
+
+Installs made before this version answered on every address of the server (`*`). The script keeps that on an
+upgrade, so nobody is cut off, and prints a warning. Once Cloudflare Tunnel or your proxy is set up, run the script
+again with `-BindingAddress` and `-ProxyMode`.
+
+## 4. Settings
 
 Nabu's settings are environment variables of its application pool, as in the Docker install's `.env` file: IIS
 Manager, **Application Pools**, **Nabu**, **Advanced Settings**, **Environment Variables**. The script sets the
-connection strings, `PublicBaseUrl`, the storage folder and the encryption key; add the others there (email, for
-example `Email__Provider` and `Email__Smtp__Host`, see [install.md](install.md#3-fill-in-env)), then recycle the
-application pool. Running the script again keeps what you added.
+connection strings, `PublicBaseUrl`, the storage folder, the encryption key, and the proxy settings (`Proxy__Mode`,
+`Proxy__KnownNetworks__0`, ...); add the others there (email, for example `Email__Provider` and `Email__Smtp__Host`,
+see [install.md](install.md#3-fill-in-env)), then recycle the application pool. Running the script again keeps what
+you added.
 
 The application pool's settings are stored in `C:\Windows\System32\inetsrv\config\applicationHost.config`, which only
-administrators can read. Never put a secret in `web.config` or `appsettings.json` in the application folder: an
-upgrade replaces them, and they are not where Nabu's secrets belong (the CI check refuses committed ones).
+administrators can read. The script does not write an `appsettings.Production.json` (ADR 0052): an upgrade replaces
+the application folder, and a file of settings there would sit next to the code. Never put a secret in `web.config` or
+`appsettings.json` in the application folder: an upgrade replaces them, and they are not where Nabu's secrets belong
+(the CI check refuses committed ones).
 
 If you turned on `-EncryptFiles`, **keep a copy of `Storage__Encryption__Key`** somewhere safe, apart from your
 backups: nothing can open the files without it.
 
-## 4. Upgrade
+## 5. Upgrade
 
 Download the new release and run the same command with the new zip. The script stops the site, replaces the
-application, updates the databases' permissions, starts the site again (which applies the database changes), and
-waits until Nabu answers. Your data and the settings you added are kept. Read [upgrading.md](upgrading.md) first, and
-back up.
+application, updates the databases' permissions, applies the database changes, starts the site again, and waits until
+Nabu answers. Your data, the settings you added, the address IIS answers on and the proxy settings are kept. Read
+[upgrading.md](upgrading.md) first, and back up.
 
-## 5. Back up, and Nabu's other commands
+## 6. Back up, and Nabu's other commands
 
 `Invoke-NabuCommand.ps1`, next to the install script, runs Nabu's operator commands with the site's own settings. Run
 it in Windows PowerShell as Administrator, as a SQL Server administrator:
@@ -104,24 +203,35 @@ it in Windows PowerShell as Administrator, as a SQL Server administrator:
 .\Invoke-NabuCommand.ps1 backup
 ```
 
-The backup (both databases and every stored file, [backup.md](backup.md)) goes in `C:\Nabu\data\backups`; the install
-script gave SQL Server's service account access to that folder, as SQL Server writes its part itself. Schedule the
-command with Task Scheduler, and copy the folder off the server. To restore, which stops the site and starts it again:
+The backup (both databases and every stored file, with a checksum of each, [backup.md](backup.md)) goes in
+`C:\Nabu\data\backups`; the install script gave SQL Server's service account access to that folder, as SQL Server
+writes its part itself. To back up every night with a scheduled task, and copy the backups off the server, follow
+[backup.md](backup.md#windows-server-iis). To restore, which checks the backup first, then stops the site and starts it
+again:
 
 ```powershell
 .\Invoke-NabuCommand.ps1 restore nabu-20261207-120000 --yes
 ```
 
 The other commands work the same way, for example `.\Invoke-NabuCommand.ps1 workspace export acme
-C:\Nabu\data\backups\acme.nabu-workspace.zip` ([workspace-export.md](workspace-export.md)) or
+C:\Nabu\data\backups\acme.nabu-workspace.zip` ([workspace-export.md](workspace-export.md)),
+`.\Invoke-NabuCommand.ps1 storage migrate --from LocalDisk --to AzureBlob` ([storage.md](storage.md)) or
 `.\Invoke-NabuCommand.ps1 user reset-2fa someone@example.com` ([sign-in.md](sign-in.md)).
 
-## 6. When it does not start
+## 7. When it does not start
 
+- **"Applying the database changes failed"**: the messages above it say why. Nothing was started; fix the cause (often
+  SQL Server's disk space, or a backup restored over the database meanwhile) and run the script again.
 - **"HTTP Error 500.30" or "500.19"** in the browser: the Application event log (source "IIS AspNetCore Module V2" and
   ".NET Runtime") says why. To see Nabu's own output, set `stdoutLogEnabled="true"` in `C:\Nabu\app\web.config`,
   give `IIS APPPOOL\Nabu` write access to `C:\Nabu\app\logs`, recycle the pool, and read the newest file there.
   Turn it off again afterwards; an upgrade does so anyway.
+- **Cloudflare shows error 502**: `cloudflared` cannot reach IIS. Check that the public hostname's URL is
+  `127.0.0.1:443` with type HTTPS, and that **Origin Server Name** is Nabu's name.
+- **"Bad Request - Invalid Hostname" or a 404 from IIS**: the request reached IIS on an address other than
+  `-BindingAddress`, or with another name. Point the proxy at that address, and keep the `Host` header.
+- **Everyone shares one rate limit, or the audit log shows `127.0.0.1` for everyone**: `-ProxyMode` is not set. Run
+  the script again with it.
 - **"Cannot open database" or "Login failed for user IIS APPPOOL\Nabu"**: run the script again; it gives the login its
   permissions every time.
 - **The script cannot reach SQL Server**: run it as a Windows account that is a SQL Server administrator, and check

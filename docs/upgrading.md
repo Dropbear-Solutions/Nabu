@@ -248,6 +248,11 @@ log refer to it.
 - Nabu installs on Windows Server with IIS from one script, which also upgrades it ([install-windows.md](install-windows.md),
   ADR 0052). The release gains `nabu-<version>-win-x64.zip`, `Install-Nabu.ps1` and `Invoke-NabuCommand.ps1`. A
   workspace can no longer get the address `/w/bin` (IIS never serves it); an existing one keeps it.
+- On Windows, IIS now answers Nabu only on `127.0.0.1` or an internal address (`-BindingAddress`), and people come in
+  through `cloudflared` as a Windows service or a reverse proxy, with `-ProxyMode` so that Nabu sees their addresses.
+  A site installed with an earlier script keeps answering on every address, with a warning, until you run the script
+  with `-BindingAddress` ([install-windows.md](install-windows.md#3-how-people-reach-nabu)). The script also applies
+  the database changes itself (`--migrate-only`) before it starts the site.
 - On a server without internet access, load the images from a file ([install.md](install.md#servers-without-internet-access-dep-12),
   ADR 0054); nothing else changes.
 
