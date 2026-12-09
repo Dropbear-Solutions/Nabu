@@ -137,13 +137,12 @@ public sealed partial class RecorderHost : IAsyncDisposable
         return outcome;
     }
 
-    public void SignOut()
-    {
-        if (Settings.ServerUrl is { } server)
-        {
-            _signIn.SignOut(server);
-        }
-    }
+    /// <summary>
+    /// Signs out of the server: the tokens are forgotten and the session ends on the server. False when the server could
+    /// not be reached to end the session (see <see cref="OidcSignIn.SignOutAsync"/>).
+    /// </summary>
+    public Task<bool> SignOutAsync(CancellationToken cancellationToken = default) =>
+        Settings.ServerUrl is { } server ? _signIn.SignOutAsync(server, cancellationToken) : Task.FromResult(true);
 
     public async Task<StartOutcome> StartAsync(CancellationToken cancellationToken = default)
     {

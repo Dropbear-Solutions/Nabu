@@ -1,3 +1,5 @@
+using Duende.IdentityModel;
+using Duende.IdentityModel.Client;
 using Duende.IdentityModel.OidcClient;
 using Duende.IdentityModel.OidcClient.Browser;
 using Microsoft.Extensions.Logging;
@@ -69,12 +71,20 @@ public sealed class OidcSignIn(TokenStore store, ILoggerFactory loggers) : IAcce
         return SignInOutcome.SignedIn;
     }
 
-    /// <summary>Forgets the tokens for <paramref name="server"/>. The session also ends on the server's Sessions page.</summary>
-    public void SignOut(Uri server)
+    /// <summary>
+    /// DSK-06, NFR-09 (ASVS 7.4.1): forgets the tokens for <paramref name="server"/>, then revokes the refresh token at
+    /// the server's revocation endpoint (RFC 7009), which ends the session there, as the browser extension does. False
+    /// when the server could not be told (offline): the tokens are forgotten all the same, the access token expires
+    /// within 15 minutes, and the session can be ended on the server's Sessions page.
+    /// </summary>
+    public async Task<bool> SignOutAsync(Uri server, CancellationToken cancellationToken)
     {
-        _gate.Wait();
+        ArgumentNullException.ThrowIfNull(server);
+        string? refreshToken;
+        await _gate.WaitAsync(cancellationToken);
         try
         {
+            refreshToken = store.Load(server);
             _access.Remove(server);
             store.Delete(server);
         }
@@ -82,6 +92,8 @@ public sealed class OidcSignIn(TokenStore store, ILoggerFactory loggers) : IAcce
         {
             _gate.Release();
         }
+
+        return refreshToken is null || await RevokeAsync(server, refreshToken, cancellationToken);
     }
 
     public async Task<string?> GetAccessTokenAsync(Uri server, bool forceRefresh, CancellationToken cancellationToken)
@@ -132,6 +144,45 @@ public sealed class OidcSignIn(TokenStore store, ILoggerFactory loggers) : IAcce
 
     public void Dispose() => _gate.Dispose();
 
+    /// <summary>The server's revocation endpoint, from its discovery document, told to revoke the refresh token.</summary>
+    private static async Task<bool> RevokeAsync(Uri server, string refreshToken, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+            var discovery = await http.GetDiscoveryDocumentAsync(
+                new DiscoveryDocumentRequest { Address = server.AbsoluteUri, Policy = Discovery(server) }, cancellationToken);
+            if (discovery.IsError || string.IsNullOrEmpty(discovery.RevocationEndpoint))
+            {
+                return false;
+            }
+
+            var result = await http.RevokeTokenAsync(
+                new TokenRevocationRequest
+                {
+                    Address = discovery.RevocationEndpoint,
+                    ClientId = SignInSettings.ClientId,
+                    ClientCredentialStyle = ClientCredentialStyle.PostBody,
+                    Token = refreshToken,
+                    TokenTypeHint = OidcConstants.TokenTypes.RefreshToken,
+                },
+                cancellationToken);
+            return !result.IsError;
+        }
+        catch (HttpRequestException)
+        {
+            return false;
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // The 30 seconds ran out.
+            return false;
+        }
+    }
+
+    /// <summary>HTTP only for a server on this computer (testing), as SettingsMerge.ServerUri allows.</summary>
+    private static DiscoveryPolicy Discovery(Uri server) => new() { RequireHttps = !server.IsLoopback };
+
     private OidcClientOptions Options(Uri server, string redirectUri, IBrowser? browser) => new()
     {
         Authority = server.AbsoluteUri,
@@ -142,11 +193,7 @@ public sealed class OidcSignIn(TokenStore store, ILoggerFactory loggers) : IAcce
         LoadProfile = false,
         DisablePushedAuthorization = true,
         LoggerFactory = loggers,
-        Policy = new Duende.IdentityModel.OidcClient.Policy
-        {
-            // HTTP only for a server on this computer (testing), as SettingsMerge.ServerUri allows.
-            Discovery = new Duende.IdentityModel.Client.DiscoveryPolicy { RequireHttps = !server.IsLoopback },
-        },
+        Policy = new Duende.IdentityModel.OidcClient.Policy { Discovery = Discovery(server) },
     };
 
     /// <summary>Opens the sign-in page in the default browser and waits for the answer on the loopback port.</summary>

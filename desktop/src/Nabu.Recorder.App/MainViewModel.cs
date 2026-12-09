@@ -37,11 +37,7 @@ public sealed class MainViewModel : ViewModelBase
         PauseCommand = new DelegateCommand(PauseResume, () => _host.State != RecorderState.Idle);
         ScreenshotCommand = new DelegateCommand(_host.TakeScreenshot, () => _host.State == RecorderState.Recording);
         SignInCommand = new AsyncCommand(SignInAsync);
-        SignOutCommand = new DelegateCommand(() =>
-        {
-            _host.SignOut();
-            Refresh();
-        });
+        SignOutCommand = new AsyncCommand(SignOutAsync);
         SettingsCommand = new DelegateCommand(OpenSettings);
         DeleteStepCommand = new AsyncCommand<StepItem>(DeleteStepAsync);
         ShowCommand = new DelegateCommand(() => System.Windows.Application.Current.MainWindow?.Show());
@@ -101,7 +97,7 @@ public sealed class MainViewModel : ViewModelBase
 
     public AsyncCommand SignInCommand { get; }
 
-    public DelegateCommand SignOutCommand { get; }
+    public AsyncCommand SignOutCommand { get; }
 
     public DelegateCommand SettingsCommand { get; }
 
@@ -153,6 +149,14 @@ public sealed class MainViewModel : ViewModelBase
             SignInOutcome.Cancelled => "Sign-in was cancelled.",
             _ => "Sign-in failed. Check the server address and try again.",
         };
+        Refresh();
+    }
+
+    private async Task SignOutAsync()
+    {
+        Status = await _host.SignOutAsync()
+            ? "Signed out."
+            : "Signed out on this computer. Nabu could not be reached to end the session: it ends on its own, or on your Sessions page.";
         Refresh();
     }
 
