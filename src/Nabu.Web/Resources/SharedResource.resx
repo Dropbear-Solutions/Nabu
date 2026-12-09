@@ -3930,6 +3930,9 @@
   <data name="Send again" xml:space="preserve">
     <value>Send again</value>
   </data>
+  <data name="Send again: the {0} message of {1}" xml:space="preserve">
+    <value>Send again: the {0} message of {1}</value>
+  </data>
   <data name="Send eventCount or stepIds, not both." xml:space="preserve">
     <value>Send eventCount or stepIds, not both.</value>
   </data>
@@ -3995,9 +3998,6 @@
   </data>
   <data name="Send the step with the size of its screenshot before the screenshot." xml:space="preserve">
     <value>Send the step with the size of its screenshot before the screenshot.</value>
-  </data>
-  <data name="Send the {0} message of {1} again" xml:space="preserve">
-    <value>Send the {0} message of {1} again</value>
   </data>
   <data name="Sender mailbox" xml:space="preserve">
     <value>Sender mailbox</value>

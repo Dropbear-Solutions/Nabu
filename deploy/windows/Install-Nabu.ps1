@@ -14,14 +14,17 @@
       4. copies the application from the package into -AppPath, with the site stopped;
       5. creates Nabu's databases and gives the site's own Windows identity (IIS APPPOOL\<SiteName>) its login, with
          no password anywhere (ADR 0023: the site may only add to the audit log, never change it);
-      6. creates the application pool and the HTTPS site, with Nabu's settings as the pool's environment variables;
-         IIS answers Nabu's name only on -BindingAddress, this computer (127.0.0.1) unless you give another;
-      7. applies the database changes (--migrate-only), then starts the site and waits until /health/ready answers.
+      6. creates the application pool and the HTTPS site, writes Nabu's settings to appsettings.Production.json in
+         -AppPath and keeps the secrets (the SMTP password, the encryption key) only as the pool's environment
+         variables; IIS answers Nabu's name only on -BindingAddress, this computer (127.0.0.1) unless you give another;
+      7. installs Playwright's Chromium for PDF export when the server has no Microsoft Edge and no -ChromiumPath is
+         given (or with -InstallChromium), from the Playwright driver in the package, into -BrowsersPath;
+      8. applies the database changes (--migrate-only), then starts the site and waits until /health/ready answers.
 
     People reach Nabu through cloudflared on this computer or through a reverse proxy, as with Docker (-ProxyMode).
-    Your data (screenshots, backups) is kept in -DataPath, which an upgrade never touches. Nothing is downloaded: the
-    package and the Hosting Bundle installer are files you give it, so it works on a server without internet access
-    (DEP-12). See docs/install-windows.md.
+    Your data (screenshots, backups) is kept in -DataPath, which an upgrade never touches. The package and the Hosting
+    Bundle installer are files you give it; the only download is Playwright's Chromium (step 7), so on a server without
+    internet access (DEP-12) install Edge or give -ChromiumPath. See docs/install-windows.md.
 
 .EXAMPLE
     .\Install-Nabu.ps1 -PackagePath .\nabu-0.5.0-win-x64.zip -HostName nabu.example.com -CertificateThumbprint 3F2A... -ProxyMode Cloudflare `
@@ -118,9 +121,15 @@ param(
     # Tesseract, to find sensitive text in screenshots (PRV-10); found in its usual folder when not given.
     [string] $TesseractPath = '',
 
-    # A Chromium-based browser for PDF export (EXP-01); Microsoft Edge is used when it is installed. Nothing is
-    # downloaded, so the script does not install Playwright's Chromium (DEP-12, ADR 0052).
+    # A Chromium-based browser for PDF export (EXP-01). Without it, Microsoft Edge is used when it is installed, and
+    # Playwright's Chromium is installed when it is not (DEP-02, ADR 0052).
     [string] $ChromiumPath = '',
+
+    # Install Playwright's Chromium for PDF export even when Microsoft Edge is installed. An install that has it keeps it.
+    [switch] $InstallChromium,
+
+    # Where Playwright's Chromium goes: a folder beside -AppPath (C:\Nabu\playwright by default), which an upgrade keeps.
+    [string] $BrowsersPath = '',
 
     # How long to wait for the site to answer /health/ready after it starts.
     [ValidateRange(10, 3600)]
@@ -203,6 +212,113 @@ function Get-PoolVariable($Pool, [string] $Name) {
         if ($existing['name'] -eq $Name) { return [string] $existing['value'] }
     }
     return $null
+}
+
+# DEP-02 (ADR 0052, amended): the settings this script manages. Those that are not secret go to
+# appsettings.Production.json; earlier versions of the script kept them as the pool's environment variables, from where
+# an upgrade moves them. Variables you added to the pool yourself stay there.
+$script:ManagedSettings = @(
+    'ConnectionStrings__Default', 'ConnectionStrings__Audit', 'PublicBaseUrl', 'Storage__LocalDisk__RootPath', 'Backup__Path',
+    'Authentication__Microsoft__Enabled', 'Authentication__Microsoft__TenantId', 'Authentication__Microsoft__ClientId',
+    'Authentication__Microsoft__Certificate__Thumbprint', 'Authentication__Microsoft__Certificate__StoreLocation',
+    'Email__Provider', 'Email__FromAddress', 'Email__Smtp__Host', 'Email__Smtp__Port', 'Email__Smtp__Security',
+    'Email__Smtp__Username', 'Email__Graph__SenderUserIdOrUpn', 'Storage__Encryption__Enabled', 'Redaction__Ocr__Command',
+    'Export__ChromiumExecutablePath', 'Proxy__Mode', 'Proxy__AutoDetectNetworks')
+
+function Test-ManagedSetting([string] $Name) {
+    return ($script:ManagedSettings -contains $Name) -or ($Name -like 'Proxy__KnownNetworks__*')
+}
+
+function Test-PoolOnlySetting([string] $Name, [string] $Value) {
+    # Secrets never go in the file: a setting named like one (the rule of eng/check-config-secrets.py), or a connection
+    # string with a password. Neither do the variables .NET and Playwright read from the environment itself.
+    if ($Name -match '^(ASPNETCORE|DOTNET|PLAYWRIGHT|OTEL)_') { return $true }
+    if (($Name -split '__')[-1] -match '(secret|password|passwd|pwd|token|apikey|api_key|privatekey|private_key|credential|^key$|connectionstring)') { return $true }
+    return ($Name -like 'ConnectionStrings__*' -and $Value -match '(password|pwd)\s*=\s*[^;\s]')
+}
+
+function Add-FlatSetting($Settings, [string] $Name, $Node) {
+    if ($Node -is [System.Management.Automation.PSCustomObject]) {
+        foreach ($property in $Node.PSObject.Properties) {
+            $child = if ($Name) { "${Name}__$($property.Name)" } else { $property.Name }
+            Add-FlatSetting $Settings $child $property.Value
+        }
+    }
+    elseif ($Node -is [System.Array]) {
+        for ($i = 0; $i -lt $Node.Count; $i++) { Add-FlatSetting $Settings "${Name}__$i" $Node[$i] }
+    }
+    elseif ($Node -is [bool]) { $Settings[$Name] = $Node.ToString().ToLowerInvariant() }
+    elseif ($null -ne $Node) { $Settings[$Name] = [string] $Node }
+}
+
+function Read-SettingsFile([string] $Path) {
+    # appsettings.Production.json as environment-variable names (Section__Key), in the file's order.
+    $settings = [ordered] @{}
+    if (Test-Path $Path -PathType Leaf) {
+        try { $json = [System.IO.File]::ReadAllText($Path) | ConvertFrom-Json }
+        catch { throw "$Path is not plain JSON (comments are not allowed in it): $($_.Exception.Message)" }
+        Add-FlatSetting $settings '' $json
+    }
+    return $settings
+}
+
+function Convert-ListSection($Node) {
+    # Sections whose keys are 0, 1, 2... become JSON arrays, as people write lists in appsettings files. Changed in place,
+    # and built with List.ToArray(): Windows PowerShell writes an array returned from a function as {"value", "Count"}.
+    foreach ($key in @($Node.Keys)) {
+        $child = $Node[$key]
+        if ($child -isnot [System.Collections.Specialized.OrderedDictionary]) { continue }
+        Convert-ListSection $child
+        $keys = @($child.Keys)
+        $isList = $keys.Count -gt 0
+        for ($i = 0; $i -lt $keys.Count -and $isList; $i++) { $isList = [string] $keys[$i] -eq [string] $i }
+        if ($isList) {
+            $list = New-Object 'System.Collections.Generic.List[object]'
+            foreach ($item in $keys) { $list.Add($child[$item]) }
+            $Node[$key] = $list.ToArray()
+        }
+    }
+}
+
+function ConvertTo-SettingsJson($Settings) {
+    $root = [ordered] @{}
+    foreach ($name in $Settings.Keys) {
+        $parts = $name -split '__'
+        $node = $root
+        for ($i = 0; $i -lt $parts.Count - 1; $i++) {
+            if (-not $node.Contains($parts[$i])) { $node[$parts[$i]] = [ordered] @{} }
+            $node = $node[$parts[$i]]
+            if ($node -isnot [System.Collections.Specialized.OrderedDictionary]) { throw "The setting $name cannot be written: $($parts[0..$i] -join '__') has a value of its own." }
+        }
+        $node[$parts[-1]] = $Settings[$name]
+    }
+    Convert-ListSection $root
+    return ConvertTo-Json -InputObject $root -Depth 32
+}
+
+function Install-PlaywrightChromium([string] $Application, [string] $Folder) {
+    # EXP-01: the headless Chromium that Nabu prints PDFs with, installed by the Playwright driver published with the app
+    # (the program playwright.ps1 runs; that script needs PowerShell 7). It downloads from Playwright's servers.
+    $node = Join-Path $Application '.playwright\node\win32_x64\node.exe'
+    $cli = Join-Path $Application '.playwright\package\cli.js'
+    if (-not (Test-Path $node -PathType Leaf) -or -not (Test-Path $cli -PathType Leaf)) {
+        Write-Warning "The package has no Playwright driver for Windows ($node), so Playwright's Chromium cannot be installed."
+        return $false
+    }
+    New-Item -ItemType Directory -Path $Folder -Force | Out-Null
+    $previous = $env:PLAYWRIGHT_BROWSERS_PATH
+    $env:PLAYWRIGHT_BROWSERS_PATH = $Folder
+    try {
+        & $node $cli install --only-shell chromium
+        $installed = $LASTEXITCODE -eq 0
+    }
+    finally {
+        $env:PLAYWRIGHT_BROWSERS_PATH = $previous
+    }
+    if (-not $installed) {
+        Write-Warning "Playwright's Chromium could not be installed (exit code $LASTEXITCODE; the messages are above). On a server without internet access, install Microsoft Edge or give -ChromiumPath."
+    }
+    return $installed
 }
 
 function Grant-PrivateKey([System.Security.Cryptography.X509Certificates.X509Certificate2] $Certificate, [string] $Identity) {
@@ -297,16 +413,26 @@ $manager = New-Object Microsoft.Web.Administration.ServerManager
 $pool = $manager.ApplicationPools[$SiteName]
 $upgrade = $null -ne $pool
 
+# The settings the site has: its appsettings.Production.json (read now, as copying the new version replaces the
+# folder), then what earlier versions of this script kept as the pool's environment variables, which win over the file.
+$settingsFile = Join-Path $AppPath 'appsettings.Production.json'
+$fileSettings = Read-SettingsFile $settingsFile
+$existing = [ordered] @{}
+foreach ($name in $fileSettings.Keys) { $existing[$name] = $fileSettings[$name] }
+if ($upgrade) {
+    foreach ($variable in @($pool.GetCollection('environmentVariables'))) { $existing[[string] $variable['name']] = [string] $variable['value'] }
+}
+
 # Nabu checks its email settings when it starts, and does not start without a way to send email; say so now rather
 # than after waiting for a site that cannot start. An upgrade keeps the settings the site has.
-$keepsEmail = $upgrade -and ((Get-PoolVariable $pool 'Email__Provider') -or (Get-PoolVariable $pool 'Authentication__Microsoft__ClientId'))
+$keepsEmail = $upgrade -and ($existing['Email__Provider'] -or $existing['Authentication__Microsoft__ClientId'])
 if (-not $SmtpHost -and -not $EntraClientId -and -not $keepsEmail) {
     throw 'Nabu sends email (invitations, password resets, notifications) and does not start without a way to: give your mail server (-SmtpHost, with -EmailFrom and, if it needs them, -SmtpUsername and -SmtpPassword), or sign-in with Microsoft (-EntraTenantId, -EntraClientId, -EntraCertificateThumbprint) with -EmailFrom naming the mailbox that sends through Microsoft Graph.'
 }
-if (-not $EmailFrom -and -not ($upgrade -and (Get-PoolVariable $pool 'Email__FromAddress'))) {
+if (-not $EmailFrom -and -not ($upgrade -and $existing['Email__FromAddress'])) {
     throw 'Give -EmailFrom, the address Nabu sends email from: Nabu does not start without it.'
 }
-if (-not $SmtpHost -and $EntraClientId -and -not $EmailFrom -and -not ($upgrade -and (Get-PoolVariable $pool 'Email__Graph__SenderUserIdOrUpn'))) {
+if (-not $SmtpHost -and $EntraClientId -and -not $EmailFrom -and -not ($upgrade -and $existing['Email__Graph__SenderUserIdOrUpn'])) {
     throw 'With sign-in with Microsoft and no -SmtpHost, Nabu sends email through Microsoft Graph: give -EmailFrom, the mailbox that sends (see docs/microsoft-setup.md).'
 }
 
@@ -325,7 +451,8 @@ try {
     Expand-Archive -Path $PackagePath -DestinationPath $staging
     if (-not (Test-Path (Join-Path $staging 'Nabu.Web.dll'))) { throw "$PackagePath is not a Nabu package: it has no Nabu.Web.dll." }
     New-Item -ItemType Directory -Path $AppPath -Force | Out-Null
-    & robocopy.exe $staging $AppPath /MIR /NFL /NDL /NJH /NJS /NP /R:5 /W:2 | Out-Null
+    # The settings file is not in the package; it is written again below, with what it held.
+    & robocopy.exe $staging $AppPath /MIR /XF appsettings.Production.json /NFL /NDL /NJH /NJS /NP /R:5 /W:2 | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "Copying the application failed (robocopy exit code $LASTEXITCODE). Is a file in $AppPath open?" }
 }
 finally {
@@ -393,18 +520,38 @@ if (-not $TesseractPath) {
     if (Test-Path $candidate) { $TesseractPath = $candidate }
 }
 if ($TesseractPath) { $settings['Redaction__Ocr__Command'] = $TesseractPath }
-if (-not $ChromiumPath) {
-    foreach ($candidate in (Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'), (Join-Path $env:ProgramFiles 'Microsoft\Edge\Application\msedge.exe')) {
-        if (Test-Path $candidate) { $ChromiumPath = $candidate; break }
-    }
+# v1 renamed Storage:RootPath; an upgraded server keeps its files where they are under the new name.
+$removed = @('Storage__RootPath')
+
+# EXP-01, DEP-02: PDFs are printed by a Chromium. -ChromiumPath if given; else Playwright's Chromium when asked for
+# (-InstallChromium) or installed by this script before; else Microsoft Edge; else Playwright's Chromium, downloaded now.
+if (-not $BrowsersPath) {
+    $BrowsersPath = if ($existing['PLAYWRIGHT_BROWSERS_PATH']) { $existing['PLAYWRIGHT_BROWSERS_PATH'] } else { Join-Path (Split-Path $AppPath -Parent) 'playwright' }
 }
-if ($ChromiumPath) { $settings['Export__ChromiumExecutablePath'] = $ChromiumPath }
+$edge = $null
+foreach ($candidate in (Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'), (Join-Path $env:ProgramFiles 'Microsoft\Edge\Application\msedge.exe')) {
+    if (Test-Path $candidate) { $edge = $candidate; break }
+}
+$playwrightChromium = $false
+if (-not $ChromiumPath -and ($InstallChromium -or $existing['PLAYWRIGHT_BROWSERS_PATH'] -or -not $edge)) {
+    Write-Step "Installing Playwright's Chromium for PDF export in $BrowsersPath"
+    $playwrightChromium = Install-PlaywrightChromium $AppPath $BrowsersPath
+}
+if ($playwrightChromium) {
+    $settings['PLAYWRIGHT_BROWSERS_PATH'] = $BrowsersPath
+    $removed += 'Export__ChromiumExecutablePath'
+}
+else {
+    $removed += 'PLAYWRIGHT_BROWSERS_PATH'
+    if (-not $ChromiumPath) { $ChromiumPath = $edge }
+    if ($ChromiumPath) { $settings['Export__ChromiumExecutablePath'] = $ChromiumPath }
+    else { Write-Warning 'There is no Chromium for PDF export, so PDF export will say it is not available; Word, HTML and Markdown exports work. Install Microsoft Edge or give -ChromiumPath, and run this script again.' }
+}
 if ($PSBoundParameters.ContainsKey('ProxyMode')) {
     # DEP-02 (DEP-18): the client's address is taken from the proxy's header only when the proxy's own networks send
     # it; never from every network of this computer, which is what Proxy:AutoDetectNetworks (made for Docker) does.
-    foreach ($existing in @($pool.GetCollection('environmentVariables'))) {
-        $existingName = [string] $existing['name']
-        if ($existingName -like 'Proxy__KnownNetworks__*') { Remove-PoolVariable $pool $existingName }
+    foreach ($name in @($existing.Keys)) {
+        if ($name -like 'Proxy__KnownNetworks__*') { $removed += $name }
     }
     $settings['Proxy__Mode'] = $ProxyMode
     $settings['Proxy__AutoDetectNetworks'] = 'false'
@@ -412,9 +559,40 @@ if ($PSBoundParameters.ContainsKey('ProxyMode')) {
         for ($i = 0; $i -lt $ProxyNetworks.Count; $i++) { $settings["Proxy__KnownNetworks__$i"] = $ProxyNetworks[$i] }
     }
 }
-foreach ($name in $settings.Keys) { Save-PoolVariable $pool $name $settings[$name] }
-# v1 renamed Storage:RootPath; an upgraded server keeps its files where they are under the new name.
-Remove-PoolVariable $pool 'Storage__RootPath'
+
+# DEP-02 (ADR 0052, amended): Nabu's settings go to appsettings.Production.json, beside the app, which the site's
+# identity can read; secrets, and what .NET and Playwright read from the environment, stay the pool's environment
+# variables only (applicationHost.config, which only administrators can read). Settings an earlier version of this
+# script kept in the pool move to the file; a secret found in the file moves to the pool.
+foreach ($name in $removed) {
+    $fileSettings.Remove($name)
+    Remove-PoolVariable $pool $name
+}
+foreach ($variable in @($pool.GetCollection('environmentVariables'))) {
+    $name = [string] $variable['name']
+    $value = [string] $variable['value']
+    if ((Test-ManagedSetting $name) -and -not (Test-PoolOnlySetting $name $value)) {
+        $fileSettings[$name] = $value
+        Remove-PoolVariable $pool $name
+    }
+}
+foreach ($name in @($fileSettings.Keys)) {
+    if (Test-PoolOnlySetting $name $fileSettings[$name]) {
+        Write-Warning "$name is a secret: it was moved from appsettings.Production.json to the application pool's environment variables."
+        Save-PoolVariable $pool $name $fileSettings[$name]
+        $fileSettings.Remove($name)
+    }
+}
+foreach ($name in $settings.Keys) {
+    if (Test-PoolOnlySetting $name $settings[$name]) {
+        Save-PoolVariable $pool $name $settings[$name]
+    }
+    else {
+        $fileSettings[$name] = $settings[$name]
+        Remove-PoolVariable $pool $name
+    }
+}
+[System.IO.File]::WriteAllText($settingsFile, (ConvertTo-SettingsJson $fileSettings), (New-Object System.Text.UTF8Encoding $false))
 
 Write-Step 'Creating the HTTPS site'
 $site = $manager.Sites[$SiteName]
@@ -451,6 +629,10 @@ Write-Step 'Giving the site access to its folders'
 if ($LASTEXITCODE -ne 0) { throw "icacls could not give $identity access to $AppPath." }
 & icacls.exe $DataPath /grant "${identity}:(OI)(CI)M" /Q | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "icacls could not give $identity access to $DataPath." }
+if ($playwrightChromium) {
+    & icacls.exe $BrowsersPath /grant "${identity}:(OI)(CI)RX" /Q | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "icacls could not give $identity access to $BrowsersPath." }
+}
 if ($entraCertificate) { Grant-PrivateKey $entraCertificate $identity }
 
 # DEP-09: SQL Server writes its own part of a backup, so its service needs the backup folder when it runs here.
@@ -482,8 +664,9 @@ finally {
 }
 
 Write-Step 'Applying the database changes (--migrate-only)'
-# DEP-02, DEP-05: with the site's own settings, as you. A long upgrade then shows its progress and any error here,
-# rather than holding up the site's first start; the site finds nothing left to do when it starts.
+# DEP-02, DEP-05: with the site's own settings (appsettings.Production.json, read from the application folder, and the
+# pool's variables), as you. A long upgrade then shows its progress and any error here, rather than holding up the
+# site's first start; the site finds nothing left to do when it starts.
 $siteSettings = @{}
 foreach ($variable in @($pool.GetCollection('environmentVariables'))) { $siteSettings[[string] $variable['name']] = [string] $variable['value'] }
 foreach ($name in $siteSettings.Keys) { [Environment]::SetEnvironmentVariable($name, $siteSettings[$name], 'Process') }
@@ -541,9 +724,12 @@ Write-Host "Nabu is running at $publicUrl, and IIS answers it on $address." -For
 if ($address -eq '*') {
     Write-Warning "IIS answers Nabu on every address of this computer. To let people in only through cloudflared or a reverse proxy, run this script again with -BindingAddress 127.0.0.1 or an internal address (docs/install-windows.md)."
 }
-elseif (-not (Get-PoolVariable $pool 'Proxy__Mode')) {
+elseif (-not $fileSettings['Proxy__Mode']) {
     Write-Host "People reach it through cloudflared on this computer or a reverse proxy: set that up, and run this script again with -ProxyMode so that Nabu sees their addresses (docs/install-windows.md)."
 }
+if ($playwrightChromium) { Write-Host "PDFs are printed by Playwright's Chromium in $BrowsersPath." }
+elseif ($ChromiumPath) { Write-Host "PDFs are printed by $ChromiumPath." }
+Write-Host "Nabu's settings are in $settingsFile; its secrets are the '$SiteName' application pool's environment variables."
 $code = Get-SetupCode $started
 if ($code) {
     Write-Host "To create the first account (the workspace owner), open $publicUrl/Setup and enter the one-time setup code $code"

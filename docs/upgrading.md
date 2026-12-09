@@ -35,7 +35,84 @@ backup.
 
 ## Version notes
 
-### From v0.1 to the next release (in development)
+Read the section for the version you run now: [v0.5 to v1.0](#from-v05-to-v10) or [v0.1 to v1.0](#from-v01-to-v10).
+
+### From v0.5 to v1.0
+
+v1.0 adds the editor's version history, approvals, pages, AI help, Word and HTML exports, link passwords and embeds,
+analytics, webhooks, branding in the app and security hardening. For a v0.5 install the upgrade is
+[every upgrade](#every-upgrade): back up, get the new version, start it. Everything below is also in the v0.1 notes
+further down, which give the details.
+
+**Before you start.**
+
+1. **Back up** with `docker compose --profile tools run --rm tools backup` (on Windows,
+   `.\Invoke-NabuCommand.ps1 backup`), and keep `deploy/.env` and `Storage__Encryption__Key` with it. The database
+   changes below go forward only: going back to v0.5 means restoring this backup.
+2. **Take the new Compose files and `deploy/sqlserver` with the new version** (`git checkout v1.0.0` does). If your
+   install still runs SQL Server 2022 (`docker image ls nabu-sqlserver-fts`), the new `sqlserver` image is SQL Server
+   2025: it upgrades both databases to its own format the first time it starts, which cannot be undone (see
+   **SQL Server 2025 in the Docker install** below).
+3. **Remove `Features__Approvals`, `Features__Pages` and `Features__Ai`** from `.env`, `web.env` or your settings if you
+   set them. They are gone: approvals and pages are always there, and AI is `AI__Enabled`.
+4. **Behind your own Nginx or Nginx Proxy Manager**, raise `client_max_body_size` to `100m`: pages take videos of up
+   to 90 MB. A proxy or firewall that lets only known paths or file types through must also let through `.woff2`
+   (the Inter font, which Nabu now serves itself) and `/brand/{colour}.css` (the workspace's colour sheets).
+5. **Windows Server:** run the new `Install-Nabu.ps1` over your install, as for every upgrade
+   ([install-windows.md](install-windows.md#5-upgrade)). It now keeps Nabu's ordinary settings in
+   `appsettings.Production.json` next to the app and moves them out of the application pool, where only the secrets
+   stay, and it installs Playwright's Chromium for PDFs when the server has no Edge (or with `-InstallChromium`).
+
+**The databases.** Nabu's own login and the audit database came with v0.5 (ADR 0023) and do not change: no new login,
+database or password, and `db provision` (the `provision` container) has nothing new to do. When the web server
+starts (or with `--migrate-only` first), it applies the v1.0 migrations, from `Callouts` to `StepPageHost`. Most add
+empty tables or columns. These touch existing rows, and take longer on a large install:
+
+- `GuideSearchText` fills a new column with every word of each guide (a few seconds per 10,000 guides). At the next
+  start the full-text index moves to it and SQL Server indexes every guide again in the background: for a few minutes
+  on a large library, a search may miss guides.
+- `StepPageHost` adds the host name of each step's page to `Steps` as a stored computed column, with an index: SQL
+  Server works it out for every step as the migration runs, which takes a while with millions of steps.
+- `GuideAndPageLanguage` gives every guide its owner's language (English when the owner never chose one).
+- `Analytics` starts every workspace at **Count views, without names**, and `WorkspaceCredit` turns on "Made with
+  Nabu" on shared guides for every workspace. Owners and admins change both in the workspace settings.
+
+Back up the audit database with Nabu's database, as since v0.5; `backup` does both.
+
+**Storage.** Nothing changes in where files are kept: local disk or Azure Blob storage, as in v0.5. New files (videos
+and files on pages, versions' screenshots, Word and HTML exports) go to the same store; versions share screenshots with
+their guide, so they add little. PDFs are now printed by one Chromium that stays running after the first PDF: allow
+about 150 MB of memory for it.
+
+**Settings.** Everything new is off, or behaves as v0.5 did, unless you set it
+([install.md](install.md#settings-you-may-want-to-change)):
+
+| Setting | Default | What it does |
+|---|---|---|
+| `AI__Enabled` | `false` | AI help. Off: no AI control is shown and no AI call is made. To use it, set a provider in `AI__Default__...` (the key as `AI__Default__ApiKey`), then turn it on in each workspace ([ai.md](ai.md)) |
+| `Analytics__MaxMode` | `Identified` | The most any workspace may record about who reads guides ([analytics.md](analytics.md)); `Off` turns analytics off for the server |
+| `Pages__AllowExternalVideos` | `true` | YouTube and Vimeo videos on pages; `false` on servers with no route out |
+| `Webhooks__AllowedPrivateHosts__0` and other `Webhooks__...` | none | Webhooks reach public `https://` addresses only, unless you list your own hosts ([api.md](api.md#webhooks-adr-0065)) |
+| `Identity__Password__RequiredLength` | `12` | Passwords no longer need upper case, digits or symbols; guessable ones are turned down. Your own `Identity__Password__Require...` settings still apply |
+| `Identity__Sessions__AbsoluteLifetime` | 30 days | A sign-in now ends 30 days after it began; older ones end at the upgrade |
+| `Hsts__IncludeSubDomains` | `true` | HSTS now covers subdomains for a year: set `false` first if Nabu is served from your bare domain and other sites under it are still HTTP |
+| `SecretFiles__Path` | `/run/secrets` | Secrets can now also come from files, such as Docker secrets ([install.md](install.md#secrets-in-files-docker-secrets)) |
+
+Some settings take new names: `Storage:LocalDisk:RootPath`, `Storage:AzureBlob:AccountUrl` and `Telemetry:*` (the old
+names still work, with a warning in the log), and other sign-in providers can be listed in
+`Authentication__OidcProviders__0__...`. See **Settings with new names** and **Security and administration** below.
+
+**For API clients.** Version 1 of the API only grows; `apiMinorVersion` goes from 2 to 4. The v0.1 sharing calls
+(`/api/v1/guides/{id}/shares`) are deprecated in favour of `/access` and say so in their headers; they keep working.
+Steps can be callouts, exports can be `Word` and `Html`, and there are new calls for versions, reviews, pages,
+analytics, webhooks and the workspace's members ([api.md](api.md), [api-versioning.md](api-versioning.md)). API calls
+over plain HTTP now get `400` instead of a redirect.
+
+**For people.** Everyone may have to sign in again once (cookies now carry the `__Host-` prefix, and sign-ins older
+than 30 days end). The browser extension needs no update for this server, but the updated one records in frames that
+load later, pauses on blocked sites and can capture a step for the editor (ADR 0076).
+
+### From v0.1 to v1.0
 
 **Nabu gets its own database login and an audit database (ADR 0023).** v0.1 signed in to SQL Server as `sa`. From now
 on Nabu uses its own login, `nabu_app`, which owns Nabu's database and may only add and read entries in a new, separate

@@ -2,7 +2,11 @@ using Microsoft.Playwright;
 
 namespace Nabu.E2ETests.Infrastructure;
 
-/// <summary>Chromium (Playwright) with a fresh profile, optionally with the Nabu extension loaded.</summary>
+/// <summary>
+/// Chromium (Playwright) with a fresh profile, optionally with the Nabu extension loaded. CAP-18: set
+/// <c>NABU_E2E_CHANNEL=msedge</c> to run the same tests in Microsoft Edge (installed, as on GitHub's Ubuntu runners)
+/// instead of Playwright's Chromium.
+/// </summary>
 public sealed class Browser : IAsyncDisposable
 {
     private readonly IPlaywright _playwright;
@@ -22,6 +26,10 @@ public sealed class Browser : IAsyncDisposable
 
     /// <summary>Console errors from every page, including CSP violations, and uncaught script errors.</summary>
     public List<string> ConsoleErrors { get; } = [];
+
+    /// <summary>The browser the tests run in: Playwright's Chromium, or <c>msedge</c> (Microsoft Edge) when asked for.</summary>
+    public static string Channel { get; } =
+        Environment.GetEnvironmentVariable("NABU_E2E_CHANNEL") is { Length: > 0 } channel ? channel : "chromium";
 
     public static async Task<Browser> LaunchAsync(bool withExtension)
     {
@@ -43,8 +51,8 @@ public sealed class Browser : IAsyncDisposable
 
         var context = await playwright.Chromium.LaunchPersistentContextAsync(profile, new BrowserTypeLaunchPersistentContextOptions
         {
-            // The full Chromium in its new headless mode: extensions do not load in the headless shell.
-            Channel = "chromium",
+            // The full Chromium (or Edge) in its new headless mode: extensions do not load in the headless shell.
+            Channel = Channel,
             Headless = Environment.GetEnvironmentVariable("NABU_E2E_HEADED") != "1",
             Args = args,
             ViewportSize = new ViewportSize { Width = 1280, Height = 800 },

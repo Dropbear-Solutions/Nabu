@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+
 namespace Nabu.E2ETests.Infrastructure;
 
 /// <summary>Class fixture: one server with a fresh database per test class.</summary>
@@ -8,9 +10,17 @@ public class ServerFixture(SqlServerFixture sql) : IAsyncLifetime
     /// <summary>The redirect URI the extension under test signs in with, or null for web-only tests.</summary>
     protected virtual string? ExtensionRedirectUri => null;
 
+    /// <summary>Settings of the test class's own, over the ones every test server has.</summary>
+    protected virtual IReadOnlyDictionary<string, string?>? Settings => null;
+
+    /// <summary>Services of the test class's own, registered after the application's.</summary>
+    protected virtual void ConfigureServices(IServiceCollection services)
+    {
+    }
+
     public ValueTask InitializeAsync()
     {
-        Server = new NabuServer(sql.NewDatabaseConnectionString(), ExtensionRedirectUri);
+        Server = new NabuServer(sql.NewDatabaseConnectionString(), ExtensionRedirectUri, Settings, ConfigureServices);
         return ValueTask.CompletedTask;
     }
 

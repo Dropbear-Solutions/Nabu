@@ -11,14 +11,24 @@ namespace Nabu.E2ETests.Infrastructure;
 
 /// <summary>
 /// One SQL Server container (with Full-Text Search, built from deploy/sqlserver/Dockerfile) for the whole run; each
-/// test class gets its own database. Set NABU_TEST_SQL_IMAGE to use an image that is already built.
+/// test class gets its own database. Set NABU_TEST_SQL_IMAGE to use an image that is already built, or
+/// NABU_TEST_SQL_SERVER to an administrator's connection string to a SQL Server that is already running (with Full-Text
+/// Search): then no container is started and Docker is not needed, which is how the suite runs on a network with no
+/// route to the internet (DEP-12, eng/airgap/run-e2e.sh).
 /// </summary>
 public sealed class SqlServerFixture : IAsyncLifetime
 {
     private MsSqlContainer? _container;
+    private string? _server;
 
     public async ValueTask InitializeAsync()
     {
+        _server = Environment.GetEnvironmentVariable("NABU_TEST_SQL_SERVER");
+        if (!string.IsNullOrWhiteSpace(_server))
+        {
+            return;
+        }
+
         var image = Environment.GetEnvironmentVariable("NABU_TEST_SQL_IMAGE");
         if (string.IsNullOrWhiteSpace(image))
         {
@@ -38,7 +48,7 @@ public sealed class SqlServerFixture : IAsyncLifetime
 
     public string NewDatabaseConnectionString()
     {
-        var builder = new SqlConnectionStringBuilder(_container!.GetConnectionString())
+        var builder = new SqlConnectionStringBuilder(_server is { Length: > 0 } server ? server : _container!.GetConnectionString())
         {
             InitialCatalog = "nabu_e2e_" + Guid.NewGuid().ToString("N")[..12],
             TrustServerCertificate = true,

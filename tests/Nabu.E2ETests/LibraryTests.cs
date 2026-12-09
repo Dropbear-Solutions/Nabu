@@ -61,6 +61,8 @@ public sealed partial class LibraryTests(ServerFixture fixture) : IClassFixture<
         await page.Keyboard.PressAsync("Enter");
         await Assertions.Expect(page.Locator("#library-heading")).ToHaveTextAsync("Finance");
         await Assertions.Expect(page.Locator("#guide-list")).ToContainTextAsync("Quarterly report");
+        // The tree opened the folder as a new page: its scripts must have run before the star can be clicked.
+        await page.WaitForLoadStateAsync(LoadState.Load);
         await Browser.CaptureAsync(page, "library-folder");
 
         // The star marks a favourite; the Favourites view lists it.

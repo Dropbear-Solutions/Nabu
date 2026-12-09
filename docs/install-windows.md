@@ -11,15 +11,17 @@ The script does everything that needs doing on the server, and runs again to upg
 4. it copies the application into place;
 5. it creates Nabu's database and its separate audit database, and gives the site its own database login, with no
    password anywhere: the site signs in to SQL Server as its own Windows identity, `IIS APPPOOL\Nabu`;
-6. it creates the application pool (No Managed Code) and the IIS site with your HTTPS certificate, with Nabu's settings
-   as the application pool's environment variables. IIS answers Nabu's address only on this computer (`127.0.0.1`),
-   or on an internal address you give;
-7. it applies the database changes (`--migrate-only`), starts the site, and waits until Nabu answers.
+6. it creates the application pool (No Managed Code) and the IIS site with your HTTPS certificate. It writes Nabu's
+   settings to `appsettings.Production.json` in the application folder, and keeps the secrets (the SMTP password, the
+   encryption key) only as the application pool's environment variables ([section 4](#4-settings)). IIS answers
+   Nabu's address only on this computer (`127.0.0.1`), or on an internal address you give;
+7. when the server has no Microsoft Edge, it installs Playwright's Chromium, which prints PDFs;
+8. it applies the database changes (`--migrate-only`), starts the site, and waits until Nabu answers.
 
 People reach Nabu through Cloudflare Tunnel, with `cloudflared` running as a Windows service on the same computer, or
 through your reverse proxy ([section 3](#3-how-people-reach-nabu)): the same rule as the Docker install, where Nabu is
-never open to the network itself. Nothing is downloaded while the script runs, so it works on a server without
-internet access.
+never open to the network itself. The only download is Playwright's Chromium (step 7), and only when there is no Edge,
+so the script works on a server without internet access: install Edge there, or go without PDF export.
 
 ## 1. What you need
 
@@ -37,9 +39,11 @@ Optional:
 - **OCR.** To find sensitive text in screenshots (PRV-10), install Tesseract (for example the UB Mannheim build) in
   `C:\Program Files\Tesseract-OCR`, or give its path with `-TesseractPath`.
 - **PDF export.** Nabu prints PDFs with a Chromium browser. The script uses Microsoft Edge when it is installed, or a
-  browser you give with `-ChromiumPath`. It does not download Playwright's own Chromium, as nothing is downloaded
-  while it runs (ADR 0052), and the Windows package carries only Playwright's driver. Without a browser, PDF export
-  says it is not available; Word, HTML, Markdown and the guide file still work.
+  browser you give with `-ChromiumPath`. When there is neither, or with `-InstallChromium`, it installs Playwright's
+  Chromium (about 100 MB, downloaded from Playwright's servers) in `C:\Nabu\playwright`, which an upgrade keeps and
+  brings up to date. If that download fails, as on a server without internet access, the script says so and carries
+  on: PDF export then says it is not available, and Word, HTML, Markdown and the guide file still work. Install Edge
+  and run the script again to add it.
 
 ## 2. Install
 
@@ -92,6 +96,8 @@ anything if they are missing.
 | `-SmtpSecurity` | `StartTls` | `StartTls`, `SslOnConnect` (usually port 465), `Auto` or `None` (only for a relay on this computer or your network). |
 | `-SmtpUsername`, `-SmtpPassword` | | The mail server's sign-in, if it needs one. `-SmtpPassword` is a `SecureString`: `-SmtpPassword (Read-Host -AsSecureString)` asks for it without showing it or keeping it in the command history. |
 | `-TesseractPath`, `-ChromiumPath` | found when installed | OCR and PDF export, above. |
+| `-InstallChromium` | off | Install Playwright's Chromium for PDF export even when Edge is installed. An install that has it keeps it. |
+| `-BrowsersPath` | `C:\Nabu\playwright` | Where Playwright's Chromium goes: beside `-AppPath`, which an upgrade replaces. |
 | `-ReadyTimeoutSeconds` | `300` | How long to wait for Nabu to answer after it starts. |
 
 The script applies the database changes itself before it starts the site, so any problem with them shows in its
@@ -181,18 +187,27 @@ again with `-BindingAddress` and `-ProxyMode`.
 
 ## 4. Settings
 
-Nabu's settings are environment variables of its application pool, as in the Docker install's `.env` file: IIS
-Manager, **Application Pools**, **Nabu**, **Advanced Settings**, **Environment Variables**. The script sets the
-connection strings, `PublicBaseUrl`, the storage folder, the encryption key, the proxy settings (`Proxy__Mode`,
-`Proxy__KnownNetworks__0`, ...) and email (`Email__Provider`, `Email__FromAddress`, `Email__Smtp__Host`, ...); add
-the others there (see [install.md](install.md#3-fill-in-env)), then recycle the application pool. Running the script
-again keeps what you added, and keeps the email settings unless you give the email parameters again.
+Nabu's settings are in two places (ADR 0052):
 
-The application pool's settings are stored in `C:\Windows\System32\inetsrv\config\applicationHost.config`, which only
-administrators can read. The script does not write an `appsettings.Production.json` (ADR 0052): an upgrade replaces
-the application folder, and a file of settings there would sit next to the code. Never put a secret in `web.config` or
-`appsettings.json` in the application folder: an upgrade replaces them, and they are not where Nabu's secrets belong
-(the CI check refuses committed ones).
+- **`C:\Nabu\app\appsettings.Production.json`** holds the settings that are not secret. The script writes the
+  connection strings (which have no password: the site signs in as its Windows identity), `PublicBaseUrl`, the storage
+  and backup folders, the proxy settings (`Proxy:Mode`, `Proxy:KnownNetworks`), email (`Email:Provider`,
+  `Email:FromAddress`, `Email:Smtp:Host`, ...), sign-in with Microsoft, and the OCR and PDF programs. Add others to it
+  as JSON, with the names from [install.md](install.md#3-fill-in-env) (`AI__Enabled` there is `"AI": { "Enabled":
+  true }` here), then recycle the application pool. Keep it plain JSON, without comments: the script reads it, and
+  stops before changing anything if it cannot.
+- **The application pool's environment variables** hold the secrets: the SMTP password (`Email__Smtp__Password`), the
+  encryption key (`Storage__Encryption__Key`), and any other secret you add, such as `AI__Default__ApiKey` or
+  `Authentication__OidcProviders__0__ClientSecret`. They are in IIS Manager, **Application Pools**, **Nabu**, **Advanced
+  Settings**, **Environment Variables**, and stored in `C:\Windows\System32\inetsrv\config\applicationHost.config`,
+  which only administrators can read. An environment variable wins over the same setting in the file.
+
+Running the script again keeps what you added to either, and keeps the email settings unless you give the email
+parameters again. The upgrade copies the new application around `appsettings.Production.json` and leaves it in place.
+If the script finds a secret in the file (a setting whose name ends in `Password`, `Secret`, `ApiKey`, `Key` and the
+like, or a connection string with a password), it moves it to the application pool and says so. Never put a secret in
+`web.config` or `appsettings.json` in the application folder: an upgrade replaces them, and they are not where Nabu's
+secrets belong (the CI check refuses committed ones).
 
 If you turned on `-EncryptFiles`, **keep a copy of `Storage__Encryption__Key`** somewhere safe, apart from your
 backups: nothing can open the files without it.
@@ -203,6 +218,11 @@ Download the new release and run the same command with the new zip. The script s
 application, updates the databases' permissions, applies the database changes, starts the site again, and waits until
 Nabu answers. Your data, the settings you added, the address IIS answers on and the proxy settings are kept. Read
 [upgrading.md](upgrading.md) first, and back up.
+
+Installs made with the script of v0.5 or earlier kept every setting as an application pool variable. The upgrade
+moves the ones the script manages (the connection strings, `PublicBaseUrl`, email, proxy and the others above) to
+`appsettings.Production.json`; the secrets, and the variables you added yourself, stay in the pool. It also installs
+Playwright's Chromium if the server has no Edge (`-InstallChromium` to have it anyway).
 
 ## 6. Back up, and Nabu's other commands
 

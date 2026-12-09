@@ -31,7 +31,9 @@
                 <h2 class="h6 mb-0 me-auto" id="notification-menu-title">@L["Notifications"]</h2>
                 <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" id="notification-read-all" hidden="@(unread == 0)">@L["Mark all as read"]</button>
             </div>
-            <p class="small text-body-secondary px-3 py-3 mb-0" id="notification-loading" role="status">@L["Loading…"]</p>
+            @* Polite, but not role="status" either: while a page is still loading its styles, the closed menu can be in the
+               accessibility tree for a moment, next to the page's own status message. *@
+            <p class="small text-body-secondary px-3 py-3 mb-0" id="notification-loading" aria-live="polite">@L["Loading…"]</p>
             <p class="small text-body-secondary px-3 py-3 mb-0" id="notification-empty" hidden>@L["You have no notifications."]</p>
             <p class="small text-danger px-3 py-3 mb-0" id="notification-error" hidden>@L["Your notifications could not be loaded. Try again."]</p>
             <ul class="list-unstyled mb-0 notification-list" id="notification-list" aria-labelledby="notification-menu-title"></ul>

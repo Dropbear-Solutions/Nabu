@@ -133,15 +133,35 @@ jobs:
           if-no-files-found: error
 
   e2e:
-    name: End-to-end tests (Playwright, web app and extension)
+    # DEP-12, v1.0 acceptance 15 (ADR 0054): the whole suite on a Docker network with internal: true. The test runner
+    # image holds the built tests, Chromium, Firefox, geckodriver and Tesseract; SQL Server runs next to it. Only the
+    # image builds reach the internet; the script proves the test network cannot before it runs the tests.
+    name: End-to-end tests with no route to the internet (Playwright, web app and extension)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Free disk space for SQL Server (removes preinstalled toolchains this job does not use)
+      - name: Free disk space for SQL Server and the test runner image (removes preinstalled toolchains this job does not use)
         run: |
           df -h /
           sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL /usr/share/miniconda /usr/local/julia*
           df -h /
+      - name: End-to-end tests on a network with no route out
+        run: eng/airgap/run-e2e.sh
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-test-results
+          path: TestResults/airgap-e2e/*.trx
+          if-no-files-found: ignore
+
+  e2e-edge:
+    # v0.5 acceptance 11 (CAP-18): the extension in Microsoft Edge, which GitHub's Ubuntu runner includes. Playwright
+    # starts the installed Edge (NABU_E2E_CHANNEL=msedge) instead of its own Chromium.
+    name: End-to-end tests of the extension in Microsoft Edge
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -157,25 +177,24 @@ jobs:
           npm run build:e2e
       - name: Build the tests
         run: dotnet build tests/Nabu.E2ETests -c Release
-      - name: Install Playwright Chromium
-        run: pwsh tests/Nabu.E2ETests/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
-      - name: Install Tesseract for OCR (PRV-10)
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-eng
-      - name: Firefox and geckodriver for the Firefox test (CAP-19), which GitHub's runner image includes
+      - name: Microsoft Edge, which GitHub's runner image includes, and the libraries Playwright needs
         run: |
-          firefox --version
-          "$GECKOWEBDRIVER/geckodriver" --version
+          microsoft-edge --version
+          pwsh tests/Nabu.E2ETests/bin/Release/net10.0/playwright.ps1 install-deps chromium
+      - name: Install Tesseract for OCR (the strict mode test reads the uploaded screenshots, PRV-10)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-eng
       - name: Build SQL Server image with Full-Text Search
         run: docker build -t nabu-sqlserver-fts:2025 deploy/sqlserver
-      - name: End-to-end tests
+      - name: Extension tests in Edge
         env:
           NABU_TEST_SQL_IMAGE: nabu-sqlserver-fts:2025
-        run: dotnet test --project tests/Nabu.E2ETests --no-build -c Release --report-xunit-trx --report-xunit-trx-filename e2e.trx
+          NABU_E2E_CHANNEL: msedge
+        run: dotnet test --project tests/Nabu.E2ETests --no-build -c Release --filter "FullyQualifiedName~Nabu.E2ETests.Extension" --report-xunit-trx --report-xunit-trx-filename e2e-edge.trx
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-test-results
+          name: e2e-edge-test-results
           path: "**/TestResults/*.trx"
           if-no-files-found: ignore
 

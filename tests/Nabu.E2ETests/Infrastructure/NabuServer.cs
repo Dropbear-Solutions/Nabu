@@ -17,10 +17,18 @@ public sealed partial class NabuServer : WebApplicationFactory<Program>
 {
     private readonly string _connectionString;
     private readonly X509Certificate2 _certificate = TestCertificate.Create();
+    private readonly IReadOnlyDictionary<string, string?> _settings;
+    private readonly Action<IServiceCollection>? _services;
 
-    public NabuServer(string connectionString, string? extensionRedirectUri)
+    /// <param name="connectionString">An administrator's connection string to the test class's own database.</param>
+    /// <param name="extensionRedirectUri">The redirect URI the extension under test signs in with, if any.</param>
+    /// <param name="settings">Settings of the test class's own, over the ones every server has.</param>
+    /// <param name="services">Services of the test class's own, such as a stand-in for an AI provider.</param>
+    public NabuServer(string connectionString, string? extensionRedirectUri, IReadOnlyDictionary<string, string?>? settings = null, Action<IServiceCollection>? services = null)
     {
         _connectionString = connectionString;
+        _settings = settings ?? new Dictionary<string, string?>();
+        _services = services;
         ExtensionRedirectUri = extensionRedirectUri;
         Port = FreePort();
         BaseUrl = $"https://localhost:{Port}";
@@ -76,8 +84,17 @@ public sealed partial class NabuServer : WebApplicationFactory<Program>
             builder.UseSetting("Authentication:Extension:RedirectUris:0", ExtensionRedirectUri);
         }
 
+        foreach (var (key, value) in _settings)
+        {
+            builder.UseSetting(key, value);
+        }
+
         builder.ConfigureLogging(logging => logging.AddProvider(Logs));
-        builder.ConfigureServices(services => services.AddSingleton<IStartupFilter>(Requests));
+        builder.ConfigureServices(services =>
+        {
+            services.AddSingleton<IStartupFilter>(Requests);
+            _services?.Invoke(services);
+        });
     }
 
     public override async ValueTask DisposeAsync()

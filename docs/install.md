@@ -194,6 +194,58 @@ Cloudflare creates the DNS record and the certificate. WebSockets, which show ex
 
 Nabu trusts forwarded headers only from the proxy's network, which it detects (DEP-18).
 
+### Secrets in files (Docker secrets)
+
+You can keep Nabu's own secrets out of `.env` and give them to the web container as Docker secrets. Nabu reads every
+file in `/run/secrets`, where Docker puts secrets, as a setting named after the file, with `__` for each level as in
+an environment variable: a file named `Email__Smtp__Password` holds the SMTP password. A line break at the end is
+ignored. A file wins over `.env`, `web.env` and `appsettings.json`, so the empty values `docker-compose.yml` passes for
+settings you leave out of `.env` do not hide it. Files with a dot in their name, such as a certificate, are not read as
+settings.
+
+1. Put each secret in a file of its own in `deploy/secrets` (git ignores that folder), readable by the container's
+   user only:
+
+   ```bash
+   mkdir -p secrets
+   printf '%s' 'your-smtp-password' > secrets/smtp_password
+   openssl rand -base64 32 | tr -d '\n' > secrets/encryption_key
+   sudo chown 1654 secrets/* && sudo chmod 400 secrets/*
+   ```
+
+2. Create `deploy/docker-compose.secrets.yml` that gives them to Nabu under the settings' names:
+
+   ```yaml
+   services:
+     web:
+       secrets:
+         - source: smtp_password
+           target: Email__Smtp__Password
+         - source: encryption_key
+           target: Storage__Encryption__Key
+     # Backups and restores read the files too, so they need the encryption key.
+     tools:
+       secrets:
+         - source: encryption_key
+           target: Storage__Encryption__Key
+
+   secrets:
+     smtp_password:
+       file: ./secrets/smtp_password
+     encryption_key:
+       file: ./secrets/encryption_key
+   ```
+
+3. Add it to `COMPOSE_FILE` in `.env`, for example
+   `COMPOSE_FILE=docker-compose.yml:docker-compose.cloudflare.yml:docker-compose.secrets.yml`, and leave those
+   settings empty in `.env` (`Email__Smtp__Password=`), keeping `Storage__Encryption__Enabled=true`.
+
+The same works for `Authentication__Microsoft__ClientSecret`, `Authentication__OidcProviders__0__ClientSecret`,
+`AI__Default__ApiKey` and `Storage__AzureBlob__ConnectionString`. The SQL Server passwords (`MSSQL_SA_PASSWORD` and
+`NABU_DB_PASSWORD`) stay in `.env`: Compose itself needs them to start SQL Server and to create Nabu's login. Outside
+Docker, set `SecretFiles__Path` to another folder of such files (for example one only the IIS site's identity can
+read).
+
 ## 4. Start Nabu
 
 From the `deploy` folder:
@@ -351,9 +403,21 @@ videos only, Nabu refuses YouTube and Vimeo addresses, and videos of those sites
    server, choose the Nginx option (your proxy holds the certificate), and start with `docker compose up -d`
    (without `--build`).
 
-Every pull request runs this setup in CI with no route to the internet at all (`eng/airgap/run.sh`): it creates the
-first account, records a guide whose screenshot is read on the server, exports it to PDF and sends an invitation to a
-local mail server. Upgrades work the same way: save and load the new version's images.
+Upgrades work the same way: save and load the new version's images.
+
+**How this is tested.** Every pull request runs two checks in CI on Docker networks with no route to the internet at
+all; each first proves that a connection to a public address fails:
+
+- `eng/airgap/run.sh` runs this setup, the real image with its Compose files: it creates the first account, records a
+  guide whose screenshot is read on the server, exports it to PDF and sends an invitation to a local mail server.
+- `eng/airgap/run-e2e.sh` runs the whole end-to-end test suite: the web app, the browser extension in Chromium and
+  Firefox, accessibility checks, sharing, exports, comments and the rest, in one container with the browsers, beside
+  SQL Server.
+
+What neither covers, because it needs the internet by nature: "Sign in with Microsoft", Microsoft Graph email, cloud
+AI providers (the tests use a stand-in, as an [Ollama](ai.md) server on your network would be) and playing YouTube or
+Vimeo videos. On Windows Server, the install script downloads Playwright's Chromium for PDF export when the server has
+no Microsoft Edge; without internet access, install Edge first ([install-windows.md](install-windows.md)).
 
 ## Reading screenshots (OCR)
 

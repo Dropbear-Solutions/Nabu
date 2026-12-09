@@ -557,6 +557,8 @@ a known extension ID). Never distribute them. The end-to-end tests (`tests/Nabu.
 load the Chrome build into Playwright's Chromium, sign in, record processes and check the guides and what was uploaded;
 see [CONTRIBUTING](../CONTRIBUTING.md). The Firefox test drives Firefox with Selenium WebDriver and geckodriver: set
 `NABU_FIREFOX` and `NABU_GECKODRIVER` to their paths if they are not on the `PATH`; without them the test is skipped.
+With `NABU_E2E_CHANNEL=msedge` the tests load `dist/e2e` into an installed Microsoft Edge
+instead of Playwright's Chromium; CI runs the extension tests that way too (CAP-18).
 
 ## Troubleshooting
 

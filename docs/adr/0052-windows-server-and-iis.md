@@ -1,7 +1,8 @@
 # 52. Windows Server and IIS
 
 - Status: Accepted; amended 2026-12-09 (IIS answers only on 127.0.0.1 or an internal address; `--migrate-only`; CI
-  installs SQL Server 2025 Express, which includes Full-Text Search, as Microsoft's Express download now gives 2025)
+  installs SQL Server 2025 Express, which includes Full-Text Search, as Microsoft's Express download now gives 2025),
+  and again the same day (settings in `appsettings.Production.json`, secrets only in the pool; Playwright's Chromium)
 - Date: 2026-12-07
 - Requirement: DEP-02
 - Builds on: ADR 0023 (the app's own login and the audit database), ADR 0039 (Entra certificates), ADR 0050 (stores),
@@ -103,3 +104,37 @@ Playwright's Chromium", and for IIS to bind "only to localhost or an internal ad
 - The Windows workflow installs with `-ProxyMode Cloudflare`, and after the upgrade checks that the binding is still
   `127.0.0.1:443:nabu.test`, that the proxy settings were kept, and that Nabu does not answer on the runner's other
   address.
+
+## Amendment (2026-12-09, later): settings in `appsettings.Production.json`, and Playwright's Chromium
+
+The v1.0 gap review asked again for what DEP-02 says: the script writes `appsettings.Production.json` and installs
+Playwright's Chromium. This replaces the last two points of the amendment above and the "Settings are the application
+pool's environment variables" point of the decision.
+
+- **Settings that are not secret go to `appsettings.Production.json`** in the application folder: the connection
+  strings (which have no password, as the site signs in with its Windows identity), `PublicBaseUrl`, the folders, the
+  proxy, email and Microsoft sign-in settings, the OCR program and the PDF browser. The file is not in the package: the
+  copy leaves it alone (`robocopy /MIR /XF`), and the script reads it before the copy and writes it again with what it
+  held and what the parameters change, so there is nothing to merge with the package's files, and settings the
+  operator adds to it are kept. It is plain JSON: the script stops, before changing anything, if it cannot read it.
+- **Secrets stay the application pool's environment variables only**, in `applicationHost.config`, which only
+  administrators can read: the SMTP password, the storage encryption key, a connection string with a password, and any
+  setting named like a secret (the rule `eng/check-config-secrets.py` applies to committed files). So no secret sits
+  next to the code. A secret found in the file is moved to the pool, with a warning. What .NET and Playwright read from
+  the environment themselves (`ASPNETCORE_*`, `DOTNET_*`, `PLAYWRIGHT_*`, `OTEL_*`) stays there too. Environment
+  variables override the file, so a variable the operator adds to the pool still wins.
+- **An upgrade from an earlier install** moves the settings this script manages from the pool to the file, and leaves
+  the variables the operator added to the pool where they are. `Invoke-NabuCommand.ps1` reads the connection string
+  from either.
+- **Playwright's Chromium is installed for PDF export when the server has no Microsoft Edge and no `-ChromiumPath` is
+  given**, or with `-InstallChromium`: the headless shell (`install --only-shell chromium`), by the Playwright driver in
+  the package, into `-BrowsersPath` (`C:\Nabu\playwright`, beside the application folder, so an upgrade keeps it), with
+  `PLAYWRIGHT_BROWSERS_PATH` set for the pool and read access for its identity. An install that has it keeps it, and an
+  upgrade brings it to the build the new driver needs.
+- **This is the script's one download**, from Playwright's servers. When it fails, as on a server without internet
+  access (DEP-12), the script warns and carries on: PDFs are printed by Edge or `-ChromiumPath` when there is one, and
+  otherwise PDF export says it is not available while every other export works. So an air-gapped server still installs
+  with the files the operator gives, as before.
+- The Windows workflow checks, after the upgrade, that the settings are in the file and not the pool, that the
+  encryption key is in the pool and not the file, and that the upgrade, run with `-InstallChromium`, installed
+  Playwright's Chromium and set `PLAYWRIGHT_BROWSERS_PATH`.

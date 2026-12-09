@@ -8,6 +8,9 @@ if (args.Contains("--healthcheck"))
 
 var builder = WebApplication.CreateBuilder(args);
 
+// ADR 0081: secrets can also come from files, such as Docker secrets in /run/secrets (Email__Smtp__Password and so on).
+Nabu.Web.Configuration.SecretFiles.Add(builder.Configuration);
+
 // ADR 0023: "db provision" creates the databases, Nabu's own login and the audit database's permissions, with an
 // administrator's connection (ConnectionStrings:Admin) that the running server is never given. Docker Compose runs it
 // before every start; it is safe to run again.
