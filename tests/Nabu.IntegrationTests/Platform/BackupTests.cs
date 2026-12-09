@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -13,7 +14,8 @@ namespace Nabu.IntegrationTests.Platform;
 
 /// <summary>
 /// DEP-09 (ADR 0051): <c>backup</c> writes both databases and every stored file with a manifest; <c>restore</c> puts
-/// them back as they were, guides and files alike, and Nabu's login works with the restored databases.
+/// them back as they were, guides and files alike, and Nabu's login works with the restored databases. The manifest
+/// holds the version and the SHA-256 of every file, and a restore checks them all before it changes anything.
 /// </summary>
 public sealed class BackupTests(SqlServerFixture sql) : IAsyncLifetime
 {
@@ -57,6 +59,27 @@ public sealed class BackupTests(SqlServerFixture sql) : IAsyncLifetime
         manifest.GetProperty("files").GetInt32().Should().BePositive();
         File.Exists(Path.Combine(_backups, name, "files", kept.ImageKey.Replace('/', Path.DirectorySeparatorChar))).Should().BeTrue();
 
+        // DEP-09: the version of Nabu that made it, and the SHA-256 of every file, worked out here apart from Nabu.
+        manifest.GetProperty("appVersion").GetString().Should().MatchRegex(@"^\d+\.\d+\.\d+");
+        var checksums = manifest.GetProperty("checksums");
+        checksums.GetProperty("algorithm").GetString().Should().Be("SHA-256");
+        var files = checksums.GetProperty("files").EnumerateObject().ToList();
+        files.Should().HaveCount(manifest.GetProperty("files").GetInt32());
+        foreach (var file in files)
+        {
+            var bytes = await File.ReadAllBytesAsync(Path.Combine(_backups, name, "files", file.Name.Replace('/', Path.DirectorySeparatorChar)), Ct);
+            file.Value.GetString().Should().Be(Convert.ToHexStringLower(SHA256.HashData(bytes)), file.Name);
+        }
+
+        files.Should().Contain(f => f.Name == kept.ImageKey);
+        var databases = checksums.GetProperty("databaseBackups").EnumerateObject().ToList();
+        databases.Select(d => d.Name).Should().BeEquivalentTo([manifest.GetProperty("database").GetString(), manifest.GetProperty("auditDatabase").GetString()]);
+        foreach (var database in databases)
+        {
+            var bak = await sql.ReadFromContainerAsync($"/var/opt/mssql/data/{name}-{database.Name}.bak");
+            database.Value.GetString().Should().Be(Convert.ToHexStringLower(SHA256.HashData(bak)), $"the backup of {database.Name}, as SQL Server wrote it");
+        }
+
         // Things change after the backup: a guide is added, and a stored file is lost.
         await _factory.CreateGuideAsync("owner@example.com", "After the backup");
         var blobs = _factory.Services.GetRequiredService<IBlobStore>();
@@ -74,6 +97,85 @@ public sealed class BackupTests(SqlServerFixture sql) : IAsyncLifetime
         (await BackupCommands.RestoreAsync(_factory.Services, ["restore", name], TextWriter.Null)).Should().Be(BackupCommands.Usage, "--yes is required");
         (await BackupCommands.RestoreAsync(_factory.Services, ["restore", "../escape", "--yes"], TextWriter.Null)).Should().Be(BackupCommands.Failed);
     }
+
+    [Fact]
+    public async Task A_restore_checks_every_file_first_and_refuses_a_backup_that_does_not_match()
+    {
+        // DEP-09: a file changed or missing, or a damaged database backup, and nothing is restored.
+        await _factory.CreateGuideAsync("owner@example.com", "Before the backup", uniqueImage: true);
+        await _factory.CreateGuideAsync("owner@example.com", "Also before the backup", uniqueImage: true);
+        (await BackupCommands.BackupAsync(_factory.Services, TextWriter.Null)).Should().Be(BackupCommands.Done);
+        var name = Directory.GetDirectories(_backups).Select(Path.GetFileName).Should().ContainSingle().Subject!;
+        await _factory.CreateGuideAsync("owner@example.com", "After the backup");
+        var manifestPath = Path.Combine(_backups, name, BackupManifest.FileName);
+        var manifest = JsonDocument.Parse(await File.ReadAllTextAsync(manifestPath, Ct)).RootElement;
+        var keys = manifest.GetProperty("checksums").GetProperty("files").EnumerateObject().Select(f => f.Name).ToList();
+        keys.Should().HaveCountGreaterThanOrEqualTo(2);
+        string PathOf(string key) => Path.Combine(_backups, name, "files", key.Replace('/', Path.DirectorySeparatorChar));
+        var changed = await File.ReadAllBytesAsync(PathOf(keys[0]), Ct);
+        var missing = await File.ReadAllBytesAsync(PathOf(keys[1]), Ct);
+        await File.WriteAllBytesAsync(PathOf(keys[0]), [.. changed, 0], Ct);
+        File.Delete(PathOf(keys[1]));
+
+        using var refused = new StringWriter();
+        (await BackupCommands.RestoreAsync(_factory.Services, ["restore", name, "--yes"], refused)).Should().Be(BackupCommands.Failed);
+        refused.ToString().Should().Contain($"Backup {name} does not match its manifest, so nothing was restored")
+            .And.Contain($"files/{keys[0]}: changed").And.Contain($"files/{keys[1]}: missing");
+        (await Titles()).Should().Contain("After the backup", "nothing was restored");
+
+        // The files put right, the database's backup damaged: SQL Server's copy no longer has the manifest's SHA-256.
+        await File.WriteAllBytesAsync(PathOf(keys[0]), changed, Ct);
+        await File.WriteAllBytesAsync(PathOf(keys[1]), missing, Ct);
+        var database = manifest.GetProperty("database").GetString()!;
+        var bakPath = $"/var/opt/mssql/data/{name}-{database}.bak";
+        var bak = await sql.ReadFromContainerAsync(bakPath);
+        var damaged = bak.ToArray();
+        damaged[damaged.Length / 2] ^= 0xFF;
+        await sql.CopyToContainerAsync(damaged, bakPath);
+        using var damagedOutput = new StringWriter();
+        (await BackupCommands.RestoreAsync(_factory.Services, ["restore", name, "--yes"], damagedOutput)).Should().Be(BackupCommands.Failed);
+        damagedOutput.ToString().Should().Contain($"the backup of database {database}").And.Contain("changed");
+        (await Titles()).Should().Contain("After the backup", "nothing was restored");
+
+        // All put right, it restores.
+        await sql.CopyToContainerAsync(bak, bakPath);
+        using var restored = new StringWriter();
+        (await BackupCommands.RestoreAsync(_factory.Services, ["restore", name, "--yes"], restored)).Should().Be(BackupCommands.Done, restored.ToString());
+        restored.ToString().Should().Contain("matches its manifest");
+        SqlConnection.ClearAllPools();
+        (await Titles()).Should().Contain("Before the backup").And.NotContain("After the backup");
+    }
+
+    [Fact]
+    public async Task A_backup_made_before_checksums_is_checked_by_its_files_count_and_size()
+    {
+        // DEP-09: v0.5's manifests had no checksums; their backups still restore, checked by what the manifest says.
+        await _factory.CreateGuideAsync("owner@example.com", "Before the backup", uniqueImage: true);
+        (await BackupCommands.BackupAsync(_factory.Services, TextWriter.Null)).Should().Be(BackupCommands.Done);
+        var name = Directory.GetDirectories(_backups).Select(Path.GetFileName).Should().ContainSingle().Subject!;
+        var manifestPath = Path.Combine(_backups, name, BackupManifest.FileName);
+        var manifest = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(manifestPath, Ct))!.AsObject();
+        var first = manifest["checksums"]!["files"]!.AsObject().First().Key;
+        manifest.Remove("checksums");
+        await File.WriteAllTextAsync(manifestPath, manifest.ToJsonString(), Ct);
+        await _factory.CreateGuideAsync("owner@example.com", "After the backup");
+
+        var path = Path.Combine(_backups, name, "files", first.Replace('/', Path.DirectorySeparatorChar));
+        var bytes = await File.ReadAllBytesAsync(path, Ct);
+        await File.WriteAllBytesAsync(path, [.. bytes, 0], Ct);
+        using var refused = new StringWriter();
+        (await BackupCommands.RestoreAsync(_factory.Services, ["restore", name, "--yes"], refused)).Should().Be(BackupCommands.Failed);
+        refused.ToString().Should().Contain("where the manifest says");
+
+        await File.WriteAllBytesAsync(path, bytes, Ct);
+        using var restored = new StringWriter();
+        (await BackupCommands.RestoreAsync(_factory.Services, ["restore", name, "--yes"], restored)).Should().Be(BackupCommands.Done, restored.ToString());
+        restored.ToString().Should().Contain("made before backups had checksums");
+        SqlConnection.ClearAllPools();
+        (await Titles()).Should().Contain("Before the backup").And.NotContain("After the backup");
+    }
+
+    private Task<List<string>> Titles() => GuideData.QueryAsync(_factory, db => db.Guides.Select(g => g.Title).ToListAsync(Ct));
 
     [Fact]
     public async Task A_backup_restored_onto_a_fresh_install_gives_the_same_content()

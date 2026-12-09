@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -25,7 +26,10 @@ public sealed class BackupOptions
     public string SqlServerPath { get; set; } = string.Empty;
 }
 
-/// <summary>DEP-09: what a backup holds, written next to it as <c>manifest.json</c>.</summary>
+/// <summary>
+/// DEP-09: what a backup holds, written next to it as <c>manifest.json</c>: the version of Nabu that made it, its last
+/// migration, and a checksum of every file (<see cref="Checksums"/>; none in backups made before v1.0).
+/// </summary>
 public sealed record BackupManifest(
     string Format,
     int Version,
@@ -37,11 +41,28 @@ public sealed record BackupManifest(
     string StorageProvider,
     bool FilesEncrypted,
     int Files,
-    long FileBytes)
+    long FileBytes,
+    BackupChecksums? Checksums = null)
 {
     public const string FormatName = "nabu-backup";
+
+    /// <summary>The format's version: 1, which only gains properties (older Nabu versions ignore the checksums).</summary>
     public const int CurrentVersion = 1;
+
     public const string FileName = "manifest.json";
+}
+
+/// <summary>
+/// DEP-09: the SHA-256 of every file of a backup, in lower-case hex, checked before a restore changes anything. Stored
+/// files by their key (under <c>files/</c>); SQL Server's backup files by database name, worked out by SQL Server, which
+/// is what reads them (null when it could not: the brief's checksum is then SQL Server's own, <c>WITH CHECKSUM</c>).
+/// </summary>
+public sealed record BackupChecksums(
+    string Algorithm,
+    IReadOnlyDictionary<string, string> Files,
+    IReadOnlyDictionary<string, string?> DatabaseBackups)
+{
+    public const string Sha256 = "SHA-256";
 }
 
 /// <summary>
@@ -71,6 +92,7 @@ public sealed partial class BackupService(
         var folder = System.IO.Path.Combine(Root, name);
         Directory.CreateDirectory(folder);
 
+        var databaseChecksums = new SortedDictionary<string, string?>(StringComparer.Ordinal);
         await using (var master = new SqlConnection(admin))
         {
             await master.OpenAsync(cancellationToken);
@@ -78,10 +100,12 @@ public sealed partial class BackupService(
             {
                 LogBackingUp(database);
                 await ExecuteAsync(master, $"BACKUP DATABASE {Quote(database)} TO DISK = @file WITH COPY_ONLY, INIT, FORMAT, CHECKSUM", cancellationToken, ("@file", SqlServerFile(name, database)));
+                databaseChecksums[database] = await DatabaseBackupSha256Async(master, SqlServerFile(name, database), cancellationToken);
             }
         }
 
-        var (files, bytes) = await CopyFilesOutAsync(System.IO.Path.Combine(folder, "files"), cancellationToken);
+        var fileChecksums = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        var (files, bytes) = await CopyFilesOutAsync(System.IO.Path.Combine(folder, "files"), fileChecksums, cancellationToken);
         var lastMigration = (await db.Database.GetAppliedMigrationsAsync(cancellationToken)).LastOrDefault() ?? string.Empty;
         var storage = storageOptions.Value;
         var manifest = new BackupManifest(
@@ -95,7 +119,8 @@ public sealed partial class BackupService(
             storage.IsAzureBlob ? StorageOptions.AzureBlobProvider : StorageOptions.LocalDiskProvider,
             storage.Encryption.Enabled,
             files,
-            bytes);
+            bytes,
+            new BackupChecksums(BackupChecksums.Sha256, fileChecksums, databaseChecksums));
         await File.WriteAllTextAsync(System.IO.Path.Combine(folder, BackupManifest.FileName), JsonSerializer.Serialize(manifest, Json), cancellationToken);
         LogDone(name, files);
         return (name, manifest);
@@ -103,7 +128,9 @@ public sealed partial class BackupService(
 
     /// <summary>
     /// Restores the backup <paramref name="name"/>: both databases (replaced), then provisioning, then the files. The
-    /// server must be stopped. Refuses a backup made by a newer Nabu, whose database this version does not know.
+    /// server must be stopped. Refuses a backup made by a newer Nabu, whose database this version does not know, and,
+    /// before changing anything, a backup whose files do not match its manifest's checksums (DEP-09) or whose database
+    /// backups SQL Server finds damaged (<c>RESTORE VERIFYONLY ... WITH CHECKSUM</c>).
     /// </summary>
     public async Task<BackupManifest> RestoreAsync(string name, CancellationToken cancellationToken)
     {
@@ -136,15 +163,146 @@ public sealed partial class BackupService(
         await using (var master = new SqlConnection(admin))
         {
             await master.OpenAsync(cancellationToken);
+
+            // DEP-09: everything is checked before anything is changed.
+            var problems = await VerifyFilesAsync(folder, manifest, cancellationToken);
+            foreach (var database in new[] { manifest.Database, manifest.AuditDatabase })
+            {
+                problems.AddRange(await VerifyDatabaseBackupAsync(master, database, SqlServerFile(name, database), manifest.Checksums, cancellationToken));
+            }
+
+            if (problems.Count > 0)
+            {
+                LogRefused(name, problems.Count);
+                throw new InvalidOperationException(
+                    $"Backup {name} does not match its manifest, so nothing was restored:{Environment.NewLine}" +
+                    string.Join(Environment.NewLine, problems.Take(10).Select(p => "- " + p)) +
+                    (problems.Count > 10 ? $"{Environment.NewLine}- and {problems.Count - 10} more" : string.Empty) +
+                    $"{Environment.NewLine}Restore another backup, or copy this one again from where you keep its copies.");
+            }
+
             await RestoreDatabaseAsync(master, main, SqlServerFile(name, manifest.Database), cancellationToken);
             await RestoreDatabaseAsync(master, audit, SqlServerFile(name, manifest.AuditDatabase), cancellationToken);
         }
 
         // The restored databases' users may belong to another server's login: provisioning links them again.
         await new DatabaseProvisioner(loggers.CreateLogger<DatabaseProvisioner>()).ProvisionAsync(configuration, cancellationToken);
-        await CopyFilesInAsync(System.IO.Path.Combine(folder, "files"), cancellationToken);
+        await CopyFilesInAsync(System.IO.Path.Combine(folder, "files"), manifest.Checksums?.Files.Keys, cancellationToken);
         LogRestored(name);
         return manifest;
+    }
+
+    /// <summary>
+    /// DEP-09: the backup's stored files against the manifest: each listed file is there with its SHA-256. A backup made
+    /// before checksums (v0.5) is checked by the number of files and their size, which is all its manifest says.
+    /// </summary>
+    private static async Task<List<string>> VerifyFilesAsync(string folder, BackupManifest manifest, CancellationToken cancellationToken)
+    {
+        var problems = new List<string>();
+        var root = System.IO.Path.Combine(folder, "files");
+        if (manifest.Checksums is not { } checksums)
+        {
+            var present = Directory.Exists(root) ? Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Select(f => new FileInfo(f)).ToList() : [];
+            if (present.Count != manifest.Files || present.Sum(f => f.Length) != manifest.FileBytes)
+            {
+                problems.Add(string.Create(CultureInfo.InvariantCulture, $"files/: {present.Count} files of {present.Sum(f => f.Length):N0} bytes, where the manifest says {manifest.Files} of {manifest.FileBytes:N0}"));
+            }
+
+            return problems;
+        }
+
+        if (!string.Equals(checksums.Algorithm, BackupChecksums.Sha256, StringComparison.OrdinalIgnoreCase))
+        {
+            problems.Add($"the manifest's checksums are {checksums.Algorithm}, which this version cannot check");
+            return problems;
+        }
+
+        if (checksums.Files.Count != manifest.Files)
+        {
+            problems.Add(string.Create(CultureInfo.InvariantCulture, $"the manifest lists {checksums.Files.Count} files but says it holds {manifest.Files}"));
+        }
+
+        foreach (var (key, expected) in checksums.Files)
+        {
+            var path = Nabu.Core.Storage.BlobKeys.IsValid(key) ? System.IO.Path.Combine(root, key.Replace('/', System.IO.Path.DirectorySeparatorChar)) : null;
+            if (path is null)
+            {
+                problems.Add($"files/{key}: not a name Nabu stores files under");
+            }
+            else if (!File.Exists(path))
+            {
+                problems.Add($"files/{key}: missing");
+            }
+            else
+            {
+                await using var stream = File.OpenRead(path);
+                var actual = Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, cancellationToken));
+                if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
+                {
+                    problems.Add($"files/{key}: changed (SHA-256 {actual}, the manifest says {expected})");
+                }
+            }
+        }
+
+        return problems;
+    }
+
+    /// <summary>
+    /// DEP-09: a database's backup file against the manifest's SHA-256, worked out by SQL Server, then SQL Server's own
+    /// check of the backup and its page checksums.
+    /// </summary>
+    private async Task<List<string>> VerifyDatabaseBackupAsync(SqlConnection master, string database, string file, BackupChecksums? checksums, CancellationToken cancellationToken)
+    {
+        var problems = new List<string>();
+        if (checksums?.DatabaseBackups.GetValueOrDefault(database) is { } expected)
+        {
+            var actual = await DatabaseBackupSha256Async(master, file, cancellationToken);
+            if (actual is null)
+            {
+                problems.Add($"the backup of database {database} ({file}): SQL Server cannot read it");
+                return problems;
+            }
+
+            if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
+            {
+                problems.Add($"the backup of database {database} ({file}): changed (SHA-256 {actual}, the manifest says {expected})");
+                return problems;
+            }
+        }
+
+        try
+        {
+            await ExecuteAsync(master, "RESTORE VERIFYONLY FROM DISK = @file WITH CHECKSUM", cancellationToken, ("@file", file));
+        }
+        catch (SqlException ex)
+        {
+            problems.Add($"the backup of database {database} ({file}): SQL Server finds it missing or damaged: {ex.Message}");
+        }
+
+        return problems;
+    }
+
+    /// <summary>
+    /// The SHA-256 of a database backup file, worked out by SQL Server, which writes and reads it (Nabu may not be able
+    /// to: in Docker, SQL Server's files are its own). Null when SQL Server cannot: a file over 2 GB, say. That backup
+    /// is then checked by SQL Server's own checksums only.
+    /// </summary>
+    private async Task<string?> DatabaseBackupSha256Async(SqlConnection master, string file, CancellationToken cancellationToken)
+    {
+        // OPENROWSET(BULK) takes a literal file name, not a parameter: the name is quoted as a literal.
+        var literal = "N'" + file.Replace("'", "''", StringComparison.Ordinal) + "'";
+        await using var command = new SqlCommand(
+            $"SELECT HASHBYTES('SHA2_256', [BulkColumn]) FROM OPENROWSET(BULK {literal}, SINGLE_BLOB) AS [backup]", master)
+        { CommandTimeout = 0 };
+        try
+        {
+            return await command.ExecuteScalarAsync(cancellationToken) is byte[] hash ? Convert.ToHexStringLower(hash) : null;
+        }
+        catch (SqlException ex)
+        {
+            LogNoDatabaseChecksum(file, ex.Message);
+            return null;
+        }
     }
 
     private string Root => System.IO.Path.GetFullPath(backupOptions.Value.Path);
@@ -224,11 +382,13 @@ public sealed partial class BackupService(
 
     private RawStore Raw => storageOptions.Value.IsAzureBlob ? new RawStore(azure, azure.ListEverythingAsync()) : new RawStore(disk, disk.ListEverythingAsync());
 
-    private async Task<(int Files, long Bytes)> CopyFilesOutAsync(string folder, CancellationToken cancellationToken)
+    /// <summary>Copies every stored file into <paramref name="folder"/>, with the SHA-256 of what was written (DEP-09).</summary>
+    private async Task<(int Files, long Bytes)> CopyFilesOutAsync(string folder, SortedDictionary<string, string> checksums, CancellationToken cancellationToken)
     {
         var raw = Raw;
         int files = 0;
         long bytes = 0;
+        var buffer = new byte[81920];
         await foreach (var item in raw.Items.WithCancellation(cancellationToken))
         {
             await using var source = await raw.Store.OpenReadAsync(item.Key, cancellationToken);
@@ -239,19 +399,31 @@ public sealed partial class BackupService(
 
             var path = System.IO.Path.Combine(folder, item.Key.Replace('/', System.IO.Path.DirectorySeparatorChar));
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             await using (var target = File.Create(path))
             {
-                await source.CopyToAsync(target, cancellationToken);
+                int read;
+                while ((read = await source.ReadAsync(buffer, cancellationToken)) > 0)
+                {
+                    hash.AppendData(buffer, 0, read);
+                    await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                }
+
                 bytes += target.Length;
             }
 
+            checksums[item.Key] = Convert.ToHexStringLower(hash.GetHashAndReset());
             files++;
         }
 
         return (files, bytes);
     }
 
-    private async Task CopyFilesInAsync(string folder, CancellationToken cancellationToken)
+    /// <summary>
+    /// Puts the backup's files back: those its manifest lists, once checked, or every file in a backup made before
+    /// checksums.
+    /// </summary>
+    private async Task CopyFilesInAsync(string folder, IEnumerable<string>? listed, CancellationToken cancellationToken)
     {
         if (!Directory.Exists(folder))
         {
@@ -259,15 +431,16 @@ public sealed partial class BackupService(
         }
 
         var store = Raw.Store;
-        foreach (var path in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+        var keys = listed?.ToList() ?? [.. Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+            .Select(path => System.IO.Path.GetRelativePath(folder, path).Replace(System.IO.Path.DirectorySeparatorChar, '/'))];
+        foreach (var key in keys)
         {
-            var key = System.IO.Path.GetRelativePath(folder, path).Replace(System.IO.Path.DirectorySeparatorChar, '/');
             if (!Nabu.Core.Storage.BlobKeys.IsValid(key))
             {
                 continue;
             }
 
-            await using var source = File.OpenRead(path);
+            await using var source = File.OpenRead(System.IO.Path.Combine(folder, key.Replace('/', System.IO.Path.DirectorySeparatorChar)));
             await store.PutAsync(key, source, cancellationToken);
         }
     }
@@ -299,4 +472,10 @@ public sealed partial class BackupService(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Backup {Name} restored.")]
     private partial void LogRestored(string name);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Backup {Name} does not match its manifest ({Problems} problems): nothing was restored.")]
+    private partial void LogRefused(string name, int problems);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "SQL Server could not work out the SHA-256 of {File} ({Reason}); its own checksums will check it.")]
+    private partial void LogNoDatabaseChecksum(string file, string reason);
 }
