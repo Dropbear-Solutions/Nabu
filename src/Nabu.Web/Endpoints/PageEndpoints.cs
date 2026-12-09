@@ -37,7 +37,7 @@ internal static class PageEndpoints
             .RequireAuthorization(Policies.WorkspaceMember)
             .RequireApiScope(ApiScopes.PagesRead)
             .WithName("ListPages")
-            .WithSummary("The pages of the current workspace the caller can see, a page of pageSize (at most 100, default 100) at a time: page 1 first. Only those in folder when given; those whose titles hold every word of q (then anywhere below folder); owner, tag, favourites=true, from and to (when last updated) filter, and sort orders, as for guides (LIB-03 to LIB-07). The X-Total-Count header says how many there are in all.");
+            .WithSummary("The pages of the current workspace the caller can see, a page of pageSize (at most 100, default 100) at a time: page 1 first. Only those in folder when given; those whose titles hold every word of q (then anywhere below folder); owner, tag, favourites=true, status (active, draft, inreview, published, archived or all; active leaves out archived pages), from and to (when last updated) filter, and sort orders, as for guides (LIB-03 to LIB-07, EDT-12). The X-Total-Count header says how many there are in all.");
         pages.MapGet("/templates", Templates)
             .RequireAuthorization(Policies.WorkspaceMember)
             .RequireApiScope(ApiScopes.PagesRead)
@@ -62,7 +62,7 @@ internal static class PageEndpoints
             .RequireAuthorization(Policies.PageEdit)
             .RequireApiScope(ApiScopes.PagesWrite)
             .WithName("RenamePage")
-            .WithSummary("Renames a page. Send its rowVersion; 409 means someone else saved first.");
+            .WithSummary("Renames a page (title) and changes its status (Draft, Published, InReview or Archived); either may be left out. Send its rowVersion; 409 means someone else saved first. In a folder that requires approvals, a review publishes the page: Published and InReview are refused.");
         pages.MapDelete("/{pageId:guid}", DeleteAsync)
             .RequireAuthorization(Policies.PageManage)
             .RequireApiScope(ApiScopes.PagesWrite)
@@ -118,6 +118,28 @@ internal static class PageEndpoints
             .RequireApiScope(ApiScopes.PagesWrite)
             .WithName("SavePageAsTemplate")
             .WithSummary("PAG-05: saves the page, as it is now, as a template of the workspace (admins), with a name (the page's title when empty) and a description.");
+        // EDT-12 (ADR 0074): versions, for the people who can edit the page, as for guides.
+        var versions = pages.MapGroup("/{pageId:guid}/versions").RequireAuthorization(Policies.PageEdit);
+        versions.MapGet("/", ListVersionsAsync)
+            .RequireApiScope(ApiScopes.PagesRead)
+            .WithName("ListPageVersions")
+            .WithSummary("The page's versions, newest first: automatic ones (after 10 quiet minutes of editing), named ones, those made when it was published, and those made around a restore (EDT-12).");
+        versions.MapPost("/", SaveVersionAsync)
+            .RequireApiScope(ApiScopes.PagesWrite)
+            .WithName("SavePageVersion")
+            .WithSummary("Keeps the page as it is now as a version with a name; named versions are never thinned out.");
+        versions.MapGet("/{number:int}", VersionAsync)
+            .RequireApiScope(ApiScopes.PagesRead)
+            .WithName("GetPageVersion")
+            .WithSummary("A version of the page: its title and blocks as they were.");
+        versions.MapPatch("/{number:int}", RenameVersionAsync)
+            .RequireApiScope(ApiScopes.PagesWrite)
+            .WithName("RenamePageVersion")
+            .WithSummary("Names a version, or renames it. An automatic version that gets a name is kept for good.");
+        versions.MapPost("/{number:int}/restore", RestoreVersionAsync)
+            .RequireApiScope(ApiScopes.PagesWrite)
+            .WithName("RestorePageVersion")
+            .WithSummary("Makes the page as the version was: its title and blocks, with their files. The page as it was is kept as a version first, and the restore makes a new version.");
         pages.MapPost("/{pageId:guid}/blocks/{blockId:guid}/file", UploadAsync)
             .RequireAuthorization(Policies.PageEdit)
             .RequireApiScope(ApiScopes.PagesWrite)
@@ -132,12 +154,12 @@ internal static class PageEndpoints
     public static IEndpointRouteBuilder MapPageFileEndpoints(this IEndpointRouteBuilder app)
     {
         var page = app.MapGroup("/pages/{pageId:guid}/blocks/{blockId:guid}").ExcludeFromDescription().RequireAuthorization(Policies.PageView);
-        page.MapGet("/image", (Guid blockId, HttpContext context, NabuDbContext db, IBlobStore blobs, CancellationToken cancellationToken) =>
-            ServeAsync(blockId, PageBlockKind.Image, context, db, blobs, cancellationToken));
-        page.MapGet("/video", (Guid blockId, HttpContext context, NabuDbContext db, IBlobStore blobs, CancellationToken cancellationToken) =>
-            ServeAsync(blockId, PageBlockKind.Video, context, db, blobs, cancellationToken));
-        page.MapGet("/file", (Guid blockId, HttpContext context, NabuDbContext db, IBlobStore blobs, CancellationToken cancellationToken) =>
-            ServeAsync(blockId, PageBlockKind.File, context, db, blobs, cancellationToken));
+        page.MapGet("/image", (Guid blockId, HttpContext context, PageReaders readers, IBlobStore blobs, CancellationToken cancellationToken) =>
+            ServeAsync(blockId, PageBlockKind.Image, context, readers, blobs, cancellationToken));
+        page.MapGet("/video", (Guid blockId, HttpContext context, PageReaders readers, IBlobStore blobs, CancellationToken cancellationToken) =>
+            ServeAsync(blockId, PageBlockKind.Video, context, readers, blobs, cancellationToken));
+        page.MapGet("/file", (Guid blockId, HttpContext context, PageReaders readers, IBlobStore blobs, CancellationToken cancellationToken) =>
+            ServeAsync(blockId, PageBlockKind.File, context, readers, blobs, cancellationToken));
         page.MapGet("/rows/{rowId:guid}/image", PinnedImageAsync);
         return app;
     }
@@ -162,14 +184,15 @@ internal static class PageEndpoints
         NabuDbContext db,
         IPermissionService permissions,
         GuideReaders readers,
+        PageReaders pageReaders,
         VersionService versions,
         GuideMediaService media,
         IBlobStore blobs,
         CancellationToken cancellationToken)
     {
         var access = context.GetPageAccess();
-        var block = await db.PageBlocks.AsNoTracking().SingleOrDefaultAsync(b => b.Id == blockId && b.PageId == access.Page.Id && b.Kind == PageBlockKind.Guide, cancellationToken);
-        if (block is not { GuideId: { } guideId, GuideVersionNumber: { } number })
+        var block = await pageReaders.BlockAsync(access.Page, blockId, access.CanEdit, cancellationToken);
+        if (block is not { Kind: PageBlockKind.Guide, GuideId: { } guideId, GuideVersionNumber: { } number })
         {
             return Results.NotFound();
         }
@@ -216,11 +239,12 @@ internal static class PageEndpoints
     /// Streams a block's file. Images and videos are shown inline; any other file only ever downloads (with its name),
     /// and nothing is sniffed (PAG-02). Videos answer range requests, so players can seek.
     /// </summary>
-    private static async Task<IResult> ServeAsync(Guid blockId, PageBlockKind kind, HttpContext context, NabuDbContext db, IBlobStore blobs, CancellationToken cancellationToken)
+    private static async Task<IResult> ServeAsync(Guid blockId, PageBlockKind kind, HttpContext context, PageReaders readers, IBlobStore blobs, CancellationToken cancellationToken)
     {
+        // COL-04 (ADR 0074): a reader of a page in a folder that requires approvals gets the published version's files only.
         var access = context.GetPageAccess();
-        var block = await db.PageBlocks.AsNoTracking().SingleOrDefaultAsync(b => b.Id == blockId && b.PageId == access.Page.Id && b.Kind == kind, cancellationToken);
-        if (block?.FileKey is not { } key || await blobs.OpenReadAsync(key, cancellationToken) is not { } stream)
+        var block = await readers.BlockAsync(access.Page, blockId, access.CanEdit, cancellationToken);
+        if (block is null || block.Kind != kind || block.FileKey is not { } key || await blobs.OpenReadAsync(key, cancellationToken) is not { } stream)
         {
             return Results.NotFound();
         }
@@ -242,6 +266,7 @@ internal static class PageEndpoints
         Guid? owner,
         Guid? tag,
         bool? favourites,
+        string? status,
         DateTime? from,
         DateTime? to,
         string? sort,
@@ -263,8 +288,14 @@ internal static class PageEndpoints
             return Invalid(l["Sort by newest, oldest, name, namedescending, created or createdoldest."], "sort");
         }
 
+        // EDT-12 (ADR 0074): pages have a status, filtered as guides' is.
+        if (!GuideEndpoints.TryParseStatus(status, out var statusFilter))
+        {
+            return Invalid(l["Status is active, draft, inreview, published, archived or all."], "status");
+        }
+
         var query = new LibraryQuery(
-            q, order, page ?? 1, pageSize ?? PageService.ListLimit, folder, favourites == true, owner, null, tag, StatusFilter.Active,
+            q, order, page ?? 1, pageSize ?? PageService.ListLimit, folder, favourites == true, owner, null, tag, statusFilter,
             from?.ToUniversalTime(), to?.ToUniversalTime());
         var list = await pages.ListAsync(session.WorkspaceId, session.UserId, session.Role, query, cancellationToken);
         context.Response.Headers["X-Total-Count"] = list.Total.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -273,6 +304,7 @@ internal static class PageEndpoints
         {
             Tags = [.. row.Tags.Select(TagResponse.From)],
             IsFavourite = row.IsFavourite,
+            Status = row.Status,
         })]);
     }
 
@@ -391,8 +423,15 @@ internal static class PageEndpoints
         return TypedResults.Created($"/api/v1/pages/{access.Page.Id}", await ToResponseAsync(access, pages, cancellationToken));
     }
 
-    private static async Task<Ok<PageResponse>> GetAsync(HttpContext context, PageService pages, CancellationToken cancellationToken) =>
-        TypedResults.Ok(await ToResponseAsync(context.GetPageAccess(), pages, cancellationToken));
+    private static async Task<Results<Ok<PageResponse>, NotFound>> GetAsync(HttpContext context, PageService pages, PageReaders readers, CancellationToken cancellationToken)
+    {
+        // COL-04 (ADR 0074): readers of a page in a folder that requires approvals get its published version, and 404
+        // while none was approved.
+        var access = context.GetPageAccess();
+        return await readers.ReadAsync(access.Page, access.CanEdit, cancellationToken) is { } readable
+            ? TypedResults.Ok(await ToResponseAsync(access, pages, cancellationToken, readable))
+            : TypedResults.NotFound();
+    }
 
     private static async Task<Results<Ok<PageSavedResponse>, ValidationProblem, NotFound, Conflict<ProblemDetails>>> RenameAsync(
         RenamePageRequest request,
@@ -407,15 +446,94 @@ internal static class PageEndpoints
         }
 
         var access = context.GetPageAccess();
-        var result = await pages.RenameAsync(access, request.Title, rowVersion, cancellationToken);
+        var result = await pages.UpdateAsync(access, request.Title, request.Status, rowVersion, cancellationToken);
         return result.Outcome switch
         {
-            StepOutcome.Saved => TypedResults.Ok(new PageSavedResponse(Convert.ToBase64String(result.PageRowVersion!), access.Page.Title)),
+            StepOutcome.Saved => TypedResults.Ok(new PageSavedResponse(Convert.ToBase64String(result.PageRowVersion!), access.Page.Title) { Status = access.Page.Status }),
             StepOutcome.Conflict => TypedResults.Conflict(Conflict(result.Error!, l)),
             StepOutcome.NotFound => TypedResults.NotFound(),
-            _ => Invalid(result.Error!, "title"),
+            _ => Invalid(result.Error!, request.Status is not null && request.Title is null ? "status" : "title"),
         };
     }
+
+    private static async Task<Ok<IReadOnlyList<VersionResponse>>> ListVersionsAsync(HttpContext context, PageVersionService versions, CancellationToken cancellationToken)
+    {
+        var list = await versions.ListAsync(context.GetPageAccess().Page.Id, cancellationToken);
+        return TypedResults.Ok<IReadOnlyList<VersionResponse>>([.. list.Select(ToVersionResponse)]);
+    }
+
+    private static async Task<Results<Created<VersionResponse>, ValidationProblem>> SaveVersionAsync(
+        SaveVersionRequest request,
+        HttpContext context,
+        PageVersionService versions,
+        IStringLocalizer<SharedResource> l,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.Name))
+        {
+            return Invalid(l["Name the version."], "name");
+        }
+
+        var access = context.GetPageAccess();
+        var version = await versions.SaveNamedAsync(access, request.Name, cancellationToken);
+        if (version is null)
+        {
+            return Invalid(l["The page could not be saved as a version."], "name");
+        }
+
+        var saved = (await versions.ListAsync(access.Page.Id, cancellationToken)).First(v => v.Number == version.Number);
+        return TypedResults.Created($"/api/v1/pages/{access.Page.Id}/versions/{version.Number}", ToVersionResponse(saved));
+    }
+
+    private static async Task<Results<Ok<PageVersionResponse>, NotFound>> VersionAsync(int number, HttpContext context, PageVersionService versions, CancellationToken cancellationToken)
+    {
+        var pageId = context.GetPageAccess().Page.Id;
+        if (await versions.ReadAsync(pageId, number, cancellationToken) is not { } snapshot)
+        {
+            return TypedResults.NotFound();
+        }
+
+        // Blocks nobody saves: their files are served from the versions' own files only once restored.
+        var blocks = snapshot.ToBlocks(pageId, DateTime.UnixEpoch, keepIds: true);
+        return TypedResults.Ok(new PageVersionResponse(number, snapshot.Title, [.. blocks.Select(b => ToBlockResponse(pageId, b) with { FileUrl = null })]));
+    }
+
+    private static async Task<Results<NoContent, ValidationProblem, NotFound>> RenameVersionAsync(
+        int number,
+        SaveVersionRequest request,
+        HttpContext context,
+        PageVersionService versions,
+        IStringLocalizer<SharedResource> l,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.Name))
+        {
+            return Invalid(l["Name the version."], "name");
+        }
+
+        return await versions.RenameAsync(context.GetPageAccess().Page.Id, number, request.Name, cancellationToken) ? TypedResults.NoContent() : TypedResults.NotFound();
+    }
+
+    private static async Task<Results<Ok<PageRestoredResponse>, ValidationProblem, NotFound, Conflict<ProblemDetails>>> RestoreVersionAsync(
+        int number,
+        HttpContext context,
+        PageVersionService versions,
+        IStringLocalizer<SharedResource> l,
+        CancellationToken cancellationToken)
+    {
+        var access = context.GetPageAccess();
+        var result = await versions.RestoreAsync(access, number, cancellationToken);
+        return result.Outcome switch
+        {
+            StepOutcome.Saved => TypedResults.Ok(new PageRestoredResponse(result.Number!.Value, Convert.ToBase64String(access.Page.RowVersion))),
+            StepOutcome.NotFound => TypedResults.NotFound(),
+            StepOutcome.Conflict => TypedResults.Conflict(Conflict(result.Error!, l)),
+            _ => Invalid(result.Error!),
+        };
+    }
+
+    private static VersionResponse ToVersionResponse(PageVersionSummary v) =>
+        new(v.Number, v.Kind, v.Name, v.AuthorId, v.AuthorName, v.CreatedUtc, v.Title, v.BlockCount, v.RestoredNumber);
 
     private static async Task<Results<Ok<TrashedResponse>, ValidationProblem>> DeleteAsync(HttpContext context, TrashService trash, CancellationToken cancellationToken)
     {
@@ -536,25 +654,28 @@ internal static class PageEndpoints
             _ => Invalid(result.Error!),
         };
 
-    private static async Task<PageResponse> ToResponseAsync(PageAccess access, PageService pages, CancellationToken cancellationToken)
+    private static async Task<PageResponse> ToResponseAsync(PageAccess access, PageService pages, CancellationToken cancellationToken, ReadablePage? readable = null)
     {
         var page = access.Page;
-        var blocks = await pages.BlocksAsync(page.Id, cancellationToken);
+        var blocks = readable?.Blocks ?? await pages.BlocksAsync(page.Id, cancellationToken);
         var (tags, favourite) = await pages.TagsAndFavouriteAsync(access, cancellationToken);
         return new PageResponse(
             page.Id,
             page.WorkspaceId,
             page.FolderId,
-            page.Title,
+            readable?.Title ?? page.Title,
             page.OwnerId,
             page.CreatedUtc,
-            page.UpdatedUtc,
+            readable?.UpdatedUtc ?? page.UpdatedUtc,
             Convert.ToBase64String(page.RowVersion),
             access.Level,
             [.. blocks.Select(b => ToBlockResponse(page.Id, b))])
         {
             Tags = [.. tags.Select(TagResponse.From)],
             IsFavourite = favourite,
+            Status = page.Status,
+            PublishedVersionNumber = page.PublishedVersionNumber,
+            ShownVersionNumber = readable?.PublishedNumber,
         };
     }
 
@@ -595,7 +716,8 @@ internal static class PageEndpoints
 
 internal sealed record CreatePageRequest(string? Title, Guid? FolderId, string? Template);
 
-internal sealed record RenamePageRequest(string? RowVersion, string? Title);
+/// <summary>ADR 0074: <c>status</c> is Draft, Published, InReview or Archived; a field left out is left as it is.</summary>
+internal sealed record RenamePageRequest(string? RowVersion, string? Title, GuideStatus? Status = null);
 
 /// <summary>PAG-01: <c>kind</c> is Heading, Text, Callout, Divider, Guide, Video, Image or File.</summary>
 /// <summary>PAG-03: <c>guideVersion</c> pins a guide block to one of the guide's versions.</summary>
@@ -616,6 +738,9 @@ internal sealed record PageSummaryResponse(Guid Id, string Title, Guid FolderId,
 
     /// <summary>LIB-07 (ADR 0074): whether the page is one of the caller's favourites.</summary>
     public bool IsFavourite { get; init; }
+
+    /// <summary>EDT-12 (ADR 0074): Draft, Published, InReview or Archived.</summary>
+    public GuideStatus Status { get; init; }
 }
 
 /// <summary>PAG-05: a template; <paramref name="Workspace"/> for one of the workspace's own, whose key is its ID.</summary>
@@ -623,7 +748,17 @@ internal sealed record PageTemplateResponse(string Key, string Name, string Desc
 
 internal sealed record SavePageTemplateRequest(string? Name, string? Description);
 
-internal sealed record PageSavedResponse(string RowVersion, string Title);
+/// <summary>EDT-12 (ADR 0074): a version of a page, its blocks as they were (without addresses for their files).</summary>
+internal sealed record PageVersionResponse(int Number, string Title, IReadOnlyList<PageBlockResponse> Blocks);
+
+/// <summary>EDT-12 (ADR 0074): the version a restore made, and the page's new row version.</summary>
+internal sealed record PageRestoredResponse(int Number, string RowVersion);
+
+internal sealed record PageSavedResponse(string RowVersion, string Title)
+{
+    /// <summary>EDT-12 (ADR 0074): the page's status after the change.</summary>
+    public GuideStatus Status { get; init; }
+}
 
 /// <summary>
 /// A block; <c>videoUrl</c> is the address of a YouTube or Vimeo video on its site, and <c>fileUrl</c> the page's own
@@ -665,6 +800,15 @@ internal sealed record PageResponse(
 
     /// <summary>LIB-07 (ADR 0074): whether the page is one of the caller's favourites.</summary>
     public bool IsFavourite { get; init; }
+
+    /// <summary>EDT-12 (ADR 0074): Draft, Published, InReview or Archived.</summary>
+    public GuideStatus Status { get; init; }
+
+    /// <summary>COL-04 (ADR 0074): in a folder that requires approvals, the version its readers get.</summary>
+    public int? PublishedVersionNumber { get; init; }
+
+    /// <summary>COL-04: the version these blocks are (readers in a folder that requires approvals); null for the page itself.</summary>
+    public int? ShownVersionNumber { get; init; }
 }
 
 /// <summary>

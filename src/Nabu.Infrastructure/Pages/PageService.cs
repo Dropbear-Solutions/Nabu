@@ -64,6 +64,9 @@ public sealed record PageListItem(Guid Id, string Title, Guid FolderId, Guid Own
     public IReadOnlyList<Library.TagView> Tags { get; init; } = [];
 
     public bool IsFavourite { get; init; }
+
+    /// <summary>EDT-12 (ADR 0074): Draft, Published, In review or Archived.</summary>
+    public GuideStatus Status { get; init; }
 }
 
 /// <summary>ADR 0074: one page of the library's pages (LIB-01 paging, as for guides).</summary>
@@ -100,7 +103,10 @@ public sealed class PageService(
     IOptions<PageOptions> options,
     TimeProvider time,
     IStringLocalizer l,
-    ILogger<PageService> logger)
+    ILogger<PageService> logger,
+    ApprovalPolicy approvals,
+    PageVersionService versions,
+    Microsoft.Extensions.DependencyInjection.IServiceScopeFactory scopes)
 {
     private DateTime Now => time.GetUtcNow().UtcDateTime;
 
@@ -230,19 +236,30 @@ public sealed class PageService(
     /// PAG-01 and ADR 0074: the pages the person can see for a view of the library (LIB-03 to LIB-07), as for guides: in
     /// the folder (and below it when searching or filtering), matching the search in their titles, with the tag, of the
     /// owner, last updated in the date range, the person's favourites, in the view's order, a page of them at a time.
-    /// Pages have no app or archived status, so a view filtered by those lists none.
+    /// Pages have no app, so a view filtered by one lists none; the status filter applies to them as to guides (ADR 0074),
+    /// and a page in a folder that requires approvals of which no version was approved yet is listed only for the people
+    /// who can edit it (COL-04).
     /// </summary>
     public async Task<PageListPage> ListAsync(Guid workspaceId, Guid userId, WorkspaceRole role, LibraryQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
         var pageSize = Math.Clamp(query.PageSize, 1, ListLimit);
         var number = Math.Max(1, query.Page);
-        if (!string.IsNullOrEmpty(query.Domain) || query.Status is not (StatusFilter.Active or StatusFilter.All))
+        if (!string.IsNullOrEmpty(query.Domain))
         {
             return new PageListPage([], 0, number, pageSize);
         }
 
-        var pages = permissions.VisiblePages(workspaceId, userId, role);
+        var pages = await WithoutUnpublishedAsync(permissions.VisiblePages(workspaceId, userId, role), workspaceId, userId, role, cancellationToken);
+        pages = query.Status switch
+        {
+            StatusFilter.Draft => pages.Where(p => p.Status == GuideStatus.Draft),
+            StatusFilter.InReview => pages.Where(p => p.Status == GuideStatus.InReview),
+            StatusFilter.Published => pages.Where(p => p.Status == GuideStatus.Published),
+            StatusFilter.Archived => pages.Where(p => p.Status == GuideStatus.Archived),
+            StatusFilter.All => pages,
+            _ => pages.Where(p => p.Status != GuideStatus.Archived),
+        };
         if (query.FolderId is { } folderId)
         {
             if (query.IsFiltered)
@@ -301,7 +318,7 @@ public sealed class PageService(
         };
 
         var found = await rows.Skip((number - 1) * pageSize).Take(pageSize)
-            .Select(r => new PageListItem(r.Page.Id, r.Page.Title, r.Page.FolderId, r.Page.OwnerId, r.Owner, r.Page.CreatedUtc, r.Page.UpdatedUtc))
+            .Select(r => new PageListItem(r.Page.Id, r.Page.Title, r.Page.FolderId, r.Page.OwnerId, r.Owner, r.Page.CreatedUtc, r.Page.UpdatedUtc) { Status = r.Page.Status })
             .ToListAsync(cancellationToken);
         var ids = found.Select(p => p.Id).ToList();
         var tags = await db.ItemTags.AsNoTracking()
@@ -312,18 +329,72 @@ public sealed class PageService(
             .Where(f => f.UserId == userId && f.ItemType == ItemType.Page && ids.Contains(f.ItemId))
             .Select(f => f.ItemId)
             .ToListAsync(cancellationToken)).ToHashSet();
+        var levels = new Dictionary<Guid, AccessLevel>(found.Count);
+        foreach (var item in found)
+        {
+            levels[item.Id] = await permissions.GetLevelAsync(userId, ItemRef.Page(item.Id), cancellationToken);
+        }
+
+        // COL-04 (ADR 0074, as the guides' library): readers of a page whose folder requires approvals see the title and
+        // date of its published version.
+        var required = await approvals.RequiredForFoldersAsync([.. found.Select(p => p.FolderId).Distinct()], cancellationToken);
+        var pinned = found.Where(p => required.GetValueOrDefault(p.FolderId) > 0 && levels[p.Id] < AccessLevel.Edit).Select(p => p.Id).ToList();
+        var published = pinned.Count == 0
+            ? []
+            : await (from p in db.Pages.AsNoTracking()
+                     join v in db.PageVersions.AsNoTracking() on p.Id equals v.PageId
+                     where pinned.Contains(p.Id) && v.Number == p.PublishedVersionNumber
+                     select new { p.Id, v.Title, Published = p.PublishedUtc ?? v.CreatedUtc })
+                .ToDictionaryAsync(p => p.Id, cancellationToken);
         var items = new List<PageListItem>(found.Count);
         foreach (var item in found)
         {
+            var version = published.GetValueOrDefault(item.Id);
             items.Add(item with
             {
-                Permission = await permissions.GetLevelAsync(userId, ItemRef.Page(item.Id), cancellationToken),
+                Title = version?.Title ?? item.Title,
+                UpdatedUtc = version?.Published ?? item.UpdatedUtc,
+                Permission = levels[item.Id],
                 Tags = [.. tags.Where(t => t.ItemId == item.Id).Select(t => new Library.TagView(t.Id, t.Name, Colour: t.Colour)).OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase)],
                 IsFavourite = favourites.Contains(item.Id),
             });
         }
 
         return new PageListPage(items, total, number, pageSize);
+    }
+
+    /// <summary>
+    /// COL-04 (ADR 0074, as for guides): leaves out the pages in folders that require approvals of which no version was
+    /// approved yet, unless the person can edit them. Such folders and pages are few: they are found first, and each
+    /// such page's level is checked, so nothing is held back in SQL when there are none.
+    /// </summary>
+    private async Task<IQueryable<Page>> WithoutUnpublishedAsync(IQueryable<Page> pages, Guid workspaceId, Guid userId, WorkspaceRole role, CancellationToken cancellationToken)
+    {
+        if (role >= WorkspaceRole.Admin)
+        {
+            return pages;
+        }
+
+        var held = await db.Folders.AsNoTracking()
+            .Where(f => f.WorkspaceId == workspaceId && db.Folders.Any(p => p.WorkspaceId == workspaceId && p.RequiredApprovals > 0 && f.Path.StartsWith(p.Path)))
+            .Select(f => f.Id)
+            .ToListAsync(cancellationToken);
+        if (held.Count == 0)
+        {
+            return pages;
+        }
+
+        var waiting = await pages.Where(p => p.PublishedVersionNumber == null && held.Contains(p.FolderId)).Select(p => p.Id).ToListAsync(cancellationToken);
+        var hidden = new List<Guid>();
+        foreach (var id in waiting)
+        {
+            if (await permissions.GetLevelAsync(userId, ItemRef.Page(id), cancellationToken) < AccessLevel.Edit)
+            {
+                hidden.Add(id);
+            }
+        }
+
+        return hidden.Count == 0 ? pages : pages.Where(p => !hidden.Contains(p.Id));
     }
 
     /// <summary>LIB-04 and LIB-07 (ADR 0074): the page's tags, by name, and whether it is one of the person's favourites.</summary>
@@ -346,7 +417,15 @@ public sealed class PageService(
             .OrderBy(b => b.SortOrder).ThenBy(b => b.CreatedUtc)
             .ToListAsync(cancellationToken);
 
-    public async Task<PageResult> RenameAsync(PageAccess access, string? title, byte[] rowVersion, CancellationToken cancellationToken)
+    public Task<PageResult> RenameAsync(PageAccess access, string? title, byte[] rowVersion, CancellationToken cancellationToken) =>
+        UpdateAsync(access, title, null, rowVersion, cancellationToken);
+
+    /// <summary>
+    /// Renames the page and changes its status (each when given). EDT-12 and COL-04 (ADR 0074, as for guides): in a
+    /// folder that requires approvals a review publishes a page and puts it in review, and going back to Draft takes the
+    /// published version away from its readers; elsewhere, publishing keeps a version of the page as it is.
+    /// </summary>
+    public async Task<PageResult> UpdateAsync(PageAccess access, string? title, GuideStatus? status, byte[] rowVersion, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(access);
         if (!access.CanEdit)
@@ -354,20 +433,60 @@ public sealed class PageService(
             return PageResult.Invalid(l["You cannot edit this page."]);
         }
 
-        if (CleanTitle(title) is not { } clean)
+        var page = access.Page;
+        var clean = title is null ? page.Title : CleanTitle(title);
+        if (clean is null)
         {
             return PageResult.Invalid(l["Enter a title of up to {0} characters.", Page.TitleMaxLength]);
         }
 
-        var page = access.Page;
+        var previousStatus = page.Status;
+        var publish = false;
+        if (status is { } newStatus && newStatus != page.Status)
+        {
+            if (!Enum.IsDefined(newStatus))
+            {
+                return PageResult.Invalid(l["Unknown status."]);
+            }
+
+            if (await approvals.RequiredForFolderAsync(page.FolderId, cancellationToken) > 0)
+            {
+                if (newStatus is GuideStatus.Published or GuideStatus.InReview)
+                {
+                    return PageResult.Invalid(l["This page's folder requires approvals: send the page for review to publish it."]);
+                }
+
+                if (newStatus == GuideStatus.Draft)
+                {
+                    page.PublishedVersionNumber = null;
+                    page.PublishedUtc = null;
+                }
+            }
+            else if (newStatus == GuideStatus.Published)
+            {
+                publish = true;
+                page.PublishedUtc = Now;
+            }
+
+            page.Status = newStatus;
+        }
+
         if (!string.Equals(page.Title, clean, StringComparison.Ordinal))
         {
             events.Raise(new PageUpdated(page.Id, clean, ["title"]) { WorkspaceId = page.WorkspaceId, ActorUserId = access.UserId });
         }
 
+        if (page.Status != previousStatus)
+        {
+            events.Raise(new PageStatusChanged(page.Id, clean, previousStatus.ToString(), page.Status.ToString()) { WorkspaceId = page.WorkspaceId, ActorUserId = access.UserId });
+        }
+
         page.Title = clean;
         page.UpdatedUtc = Now;
         db.Entry(page).Property(p => p.RowVersion).OriginalValue = rowVersion;
+
+        // EDT-12: a page without versions keeps how it was before this first change.
+        await versions.EnsureBaselineAsync(page.Id, scopes, cancellationToken);
         try
         {
             await db.SaveChangesAsync(cancellationToken);
@@ -376,6 +495,14 @@ public sealed class PageService(
         {
             db.ChangeTracker.Clear();
             return PageResult.Conflict(l["Someone else changed this page in the meantime."]);
+        }
+
+        if (publish)
+        {
+            // EDT-12 (ADR 0074): publishing keeps the page as it was published.
+            var version = await versions.CreateAsync(page.Id, GuideVersionKind.Published, null, access.UserId, cancellationToken);
+            events.Raise(new PagePublished(page.Id, page.Title, version?.Number) { WorkspaceId = page.WorkspaceId, ActorUserId = access.UserId });
+            await db.SaveChangesAsync(cancellationToken);
         }
 
         return new PageResult(StepOutcome.Saved, PageRowVersion: page.RowVersion);
@@ -434,7 +561,7 @@ public sealed class PageService(
         }
 
         db.PageBlocks.Add(block);
-        return await SaveAsync(pageId, block, cancellationToken);
+        return await SaveAsync(access, block, cancellationToken);
     }
 
     public async Task<PageResult> UpdateBlockAsync(PageAccess access, Guid blockId, byte[] rowVersion, BlockChanges changes, CancellationToken cancellationToken)
@@ -460,7 +587,7 @@ public sealed class PageService(
         }
 
         block.UpdatedUtc = Now;
-        return await SaveAsync(access.Page.Id, block, cancellationToken);
+        return await SaveAsync(access, block, cancellationToken);
     }
 
     public async Task<PageResult> DeleteBlockAsync(PageAccess access, Guid blockId, byte[] rowVersion, CancellationToken cancellationToken)
@@ -480,7 +607,7 @@ public sealed class PageService(
         // A file the block showed stays until the storage clean-up finds nothing shows it (ADR 0027).
         db.Entry(block).Property(b => b.RowVersion).OriginalValue = rowVersion;
         db.PageBlocks.Remove(block);
-        return await SaveAsync(access.Page.Id, null, cancellationToken);
+        return await SaveAsync(access, null, cancellationToken);
     }
 
     /// <summary>Puts the blocks in the order of <paramref name="blockIds"/>, which must list every block once.</summary>
@@ -504,7 +631,7 @@ public sealed class PageService(
             blocks.Single(b => b.Id == blockIds[i]).SortOrder = i;
         }
 
-        return await SaveAsync(access.Page.Id, null, cancellationToken);
+        return await SaveAsync(access, null, cancellationToken);
     }
 
     /// <summary>
@@ -596,7 +723,7 @@ public sealed class PageService(
 
         db.Entry(block).Property(b => b.RowVersion).OriginalValue = rowVersion;
         block.UpdatedUtc = Now;
-        return await SaveAsync(access.Page.Id, block, cancellationToken);
+        return await SaveAsync(access, block, cancellationToken);
     }
 
     /// <summary>Checks and applies <paramref name="changes"/> for the block's kind; an error message when they are not allowed.</summary>
@@ -768,8 +895,13 @@ public sealed class PageService(
     }
 
     /// <summary>Saves the tracked changes and touches the page, so the library lists it as changed.</summary>
-    private async Task<PageResult> SaveAsync(Guid pageId, PageBlock? block, CancellationToken cancellationToken)
+    private async Task<PageResult> SaveAsync(PageAccess access, PageBlock? block, CancellationToken cancellationToken)
     {
+        // EDT-12 (ADR 0074): a page without versions keeps how it was before this first change, and every change pushes
+        // its next automatic version back.
+        var pageId = access.Page.Id;
+        await versions.EnsureBaselineAsync(pageId, scopes, cancellationToken);
+        events.Raise(new PageBlocksChanged(pageId) { WorkspaceId = access.Page.WorkspaceId, ActorUserId = access.UserId });
         try
         {
             await db.InTransactionAsync(

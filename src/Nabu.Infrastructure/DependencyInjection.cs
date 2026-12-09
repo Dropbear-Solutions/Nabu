@@ -162,6 +162,8 @@ public static class DependencyInjection
         // PAG-01 to PAG-05 (ADR 0059): pages (their limits are bound in AddNabuInfrastructure).
         services.AddScoped<Pages.PageService>();
         services.AddScoped<Pages.PageTemplateService>();
+        services.AddScoped<Pages.PageVersionService>();
+        services.AddScoped<Pages.PageReaders>();
         services.AddScoped<GuideSharingService>();
         services.AddSingleton<ShareLinkPasswordAttempts>();
 

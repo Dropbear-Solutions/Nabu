@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Nabu.Core.Guides;
 using Nabu.Core.Permissions;
 using Nabu.IntegrationTests.Guides;
 using Nabu.IntegrationTests.Infrastructure;
@@ -57,6 +58,13 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
         ["DELETE /api/v1/pages/{pageId}/access/users/{userId}"] = () => null,
         ["PUT /api/v1/pages/{pageId}/access/teams/{teamId}"] = () => new { level = "Manage" },
         ["DELETE /api/v1/pages/{pageId}/access/teams/{teamId}"] = () => null,
+
+        // EDT-12 (ADR 0074): versions.
+        ["GET /api/v1/pages/{pageId}/versions"] = () => null,
+        ["POST /api/v1/pages/{pageId}/versions"] = () => new { name = "pwned" },
+        ["GET /api/v1/pages/{pageId}/versions/{number}"] = () => null,
+        ["PATCH /api/v1/pages/{pageId}/versions/{number}"] = () => new { name = "pwned" },
+        ["POST /api/v1/pages/{pageId}/versions/{number}/restore"] = () => null,
     };
 
     public static TheoryData<string> Routes => [.. RouteBodies.Keys];
@@ -79,7 +87,7 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
         foreach (var endpoint in endpoints)
         {
             var methods = endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? ["GET"];
-            var template = "/" + endpoint.RoutePattern.RawText!.Trim('/').Replace(":guid}", "}", StringComparison.Ordinal);
+            var template = "/" + endpoint.RoutePattern.RawText!.Trim('/').Replace(":guid}", "}", StringComparison.Ordinal).Replace(":int}", "}", StringComparison.Ordinal);
             foreach (var method in methods)
             {
                 RouteBodies.Should().ContainKey($"{method} {template}", "every page route needs a cross-workspace test");
@@ -245,7 +253,8 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
 
         var path = parts[1].Replace("{pageId}", pageId.ToString(), StringComparison.Ordinal).Replace("{blockId}", block.ToString(), StringComparison.Ordinal)
             .Replace("{guideId}", app.Guide.Id.ToString(), StringComparison.Ordinal).Replace("{rowId}", app.Guide.ImageStepId.ToString(), StringComparison.Ordinal)
-            .Replace("{userId}", Guid.NewGuid().ToString(), StringComparison.Ordinal).Replace("{teamId}", Guid.NewGuid().ToString(), StringComparison.Ordinal);
+            .Replace("{userId}", Guid.NewGuid().ToString(), StringComparison.Ordinal).Replace("{teamId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
+            .Replace("{number}", "1", StringComparison.Ordinal);
         if (route == "DELETE /api/v1/pages/{pageId}/blocks/{blockId}")
         {
             path += "?rowVersion=" + Uri.EscapeDataString(Stale);
@@ -288,5 +297,7 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
         (await GuideData.QueryAsync(app.Factory, db => db.Grants.AnyAsync(g => g.ItemType == ItemType.Page, ct))).Should().BeFalse("nobody here may give access to the page");
         var space = await app.Factory.PersonalSpaceAsync(await app.Factory.WorkspaceIdAsync(GuideFixture.Acme), await app.Factory.UserIdAsync(GuideFixture.Ed));
         page.FolderId.Should().Be(space!.Id, "nobody here may move the page");
+        (await GuideData.QueryAsync(app.Factory, db => db.PageVersions.AnyAsync(v => v.Kind != GuideVersionKind.Automatic || v.Name != null, ct)))
+            .Should().BeFalse("nobody here may save, name or restore a version of the page");
     }
 }

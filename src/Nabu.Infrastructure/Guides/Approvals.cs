@@ -683,7 +683,7 @@ public sealed class ReviewService(
 /// <summary>
 /// COL-04 (ADR 0058): after a folder started to require approvals, makes a published version of each guide below it
 /// that its readers could see (Published or Archived) and that no folder required approvals for before, a batch at a
-/// time.
+/// time; ADR 0074: and of each such page.
 /// </summary>
 public sealed record PublishExistingGuidesJob(Guid FolderId) : IJobPayload
 {
@@ -692,7 +692,7 @@ public sealed record PublishExistingGuidesJob(Guid FolderId) : IJobPayload
     public const int BatchSize = 20;
 }
 
-internal sealed class PublishExistingGuidesJobHandler(NabuDbContext db, ReviewService reviews, IJobQueue jobs, ILogger<PublishExistingGuidesJobHandler> logger)
+internal sealed class PublishExistingGuidesJobHandler(NabuDbContext db, ReviewService reviews, Pages.PageVersionService pageVersions, IJobQueue jobs, ILogger<PublishExistingGuidesJobHandler> logger)
     : IJobHandler<PublishExistingGuidesJob>
 {
     public async Task HandleAsync(PublishExistingGuidesJob payload, JobContext context, CancellationToken cancellationToken)
@@ -720,12 +720,29 @@ internal sealed class PublishExistingGuidesJobHandler(NabuDbContext db, ReviewSe
             await reviews.PublishCurrentAsync(id, cancellationToken);
         }
 
-        if (batch.Count == PublishExistingGuidesJob.BatchSize)
+        // ADR 0074: pages its readers could see keep what they saw too.
+        var pages = await (from p in db.Pages.AsNoTracking()
+                           join f in db.Folders on p.FolderId equals f.Id
+                           where f.Path.StartsWith(path)
+                               && p.DeletedUtc == null
+                               && p.PublishedVersionNumber == null
+                               && (p.Status == GuideStatus.Published || p.Status == GuideStatus.Archived)
+                               && !db.Folders.Any(a => a.Id != payload.FolderId && a.RequiredApprovals > 0 && f.Path.StartsWith(a.Path))
+                           orderby p.Id
+                           select p.Id)
+            .Take(PublishExistingGuidesJob.BatchSize)
+            .ToListAsync(cancellationToken);
+        foreach (var id in pages)
+        {
+            await pageVersions.PublishCurrentAsync(id, cancellationToken);
+        }
+
+        if (batch.Count == PublishExistingGuidesJob.BatchSize || pages.Count == PublishExistingGuidesJob.BatchSize)
         {
             jobs.Enqueue(payload);
             await db.SaveChangesAsync(cancellationToken);
         }
 
-        logger.LogInformation("{Count} guides below folder {FolderId} keep what their readers saw as their published version.", batch.Count, payload.FolderId);
+        logger.LogInformation("{Count} guides and {Pages} pages below folder {FolderId} keep what their readers saw as their published version.", batch.Count, pages.Count, payload.FolderId);
     }
 }

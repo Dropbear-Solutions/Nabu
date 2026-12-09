@@ -65,6 +65,18 @@ public sealed class Page
 
     public DateTime UpdatedUtc { get; set; }
 
+    /// <summary>
+    /// EDT-12 and COL-04 for pages (ADR 0074): Draft, Published, In review or Archived, as a guide's. Outside folders that
+    /// require approvals it is a label; in them, Published and In review are set by reviews only.
+    /// </summary>
+    public Nabu.Core.Guides.GuideStatus Status { get; set; }
+
+    /// <summary>COL-04 (ADR 0074): in a folder that requires approvals, the version its readers get; null while none was approved.</summary>
+    public int? PublishedVersionNumber { get; set; }
+
+    /// <summary>When the page was last published.</summary>
+    public DateTime? PublishedUtc { get; set; }
+
     /// <summary>LIB-08: in the trash since then.</summary>
     public DateTime? DeletedUtc { get; set; }
 

@@ -32,6 +32,9 @@ public sealed partial class ScriptTextTests
         // ADR 0057: what a version is (GuideVersionKind) and what happened to a row or words between two (RowChange, DiffSpanKind).
         "Automatic", "Named", "BeforeRestore", "Restored", "Same", "Added", "Removed", "Changed", "Moved",
 
+        // ADR 0058 and 0074: the version a review keeps (GuideVersionKind.Review), which the page history names.
+        "Review",
+
         // ADR 0058: what a reviewer decided (ReviewDecision).
         "Approved", "ChangesRequested",
 

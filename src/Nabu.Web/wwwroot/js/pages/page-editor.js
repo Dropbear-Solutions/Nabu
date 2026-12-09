@@ -944,6 +944,27 @@
     }
   }) : null;
 
+  // EDT-12 and COL-04 for pages (ADR 0074): the status is saved in the same chain as the title, with the page's row
+  // version, so neither sends a stale one.
+  const $pageStatus = $('#page-status');
+  let savedStatus = $pageStatus.val();
+  $pageStatus.on('change', function () {
+    const status = $pageStatus.val();
+    enqueue(function () {
+      return send('PATCH', pageUrl, { rowVersion: page.rowVersion, status: status }).then(function (result) {
+        page.rowVersion = result.rowVersion;
+        savedStatus = result.status;
+        saving.error = null;
+      }, function (xhr) {
+        $pageStatus.val(savedStatus);
+        return xhr.status === 409 ? stop(t('Someone else changed this page while you were editing. Reload to see their changes.')) : fail(xhr);
+      });
+    });
+  });
+
+  /** For the history panel (page-history.js): saves pending changes before it acts on the page. */
+  window.nabu.pageEditor = { flush: flushAll };
+
   update();
   render();
 })(jQuery);

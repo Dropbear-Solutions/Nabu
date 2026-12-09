@@ -65,6 +65,11 @@
                 <p class="small text-body-secondary mb-0 d-flex flex-wrap column-gap-3">
                     <span><i class="bi bi-person me-1" aria-hidden="true"></i>@Model.Document.OwnerName</span>
                     <span><i class="bi bi-clock me-1" aria-hidden="true"></i><time datetime="@Model.Document.UpdatedUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)">@L["Updated {0}", Dates.MediumWithTime(updated)]</time></span>
+                    @if (Model.Access.CanEdit)
+                    {
+                        @* EDT-12 (ADR 0074): the page's status, for the people who can change it. *@
+                        <span id="page-status"><i class="bi bi-flag me-1" aria-hidden="true"></i>@L.Status(Model.Access.Page.Status)</span>
+                    }
                 </p>
                 @if (Model.Tags.Count > 0)
                 {
@@ -77,7 +82,13 @@
                     </ul>
                 }
             </header>
-            @if (Model.Document.Blocks.Count == 0)
+            @if (Model.Document.NotPublished)
+            {
+                <div class="text-center py-5" id="not-published">
+                    <p class="text-body-secondary mb-0">@L["This page is waiting for approval. You can read it once a version of it is approved."]</p>
+                </div>
+            }
+            else if (Model.Document.Blocks.Count == 0)
             {
                 <p class="text-body-secondary">@L["This page is empty."]</p>
             }

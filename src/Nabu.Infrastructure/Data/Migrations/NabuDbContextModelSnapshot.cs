@@ -1341,11 +1341,20 @@ namespace Nabu.Infrastructure.Data.Migrations
                     b.Property<Guid>("OwnerId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime?>("PublishedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("PublishedVersionNumber")
+                        .HasColumnType("int");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
 
                     b.Property<string>("Title")
                         .IsRequired()
@@ -1476,6 +1485,99 @@ namespace Nabu.Infrastructure.Data.Migrations
 
                             t.HasCheckConstraint("CK_PageBlocks_Level", "[Level] IS NULL OR [Level] IN (2, 3)");
                         });
+                });
+
+            modelBuilder.Entity("Nabu.Core.Pages.PageSnapshotSchedule", b =>
+                {
+                    b.Property<Guid>("PageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("DueUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("LastEditorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("PageId");
+
+                    b.ToTable("PageSnapshotSchedules", (string)null);
+                });
+
+            modelBuilder.Entity("Nabu.Core.Pages.PageVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("AuthorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("BlockCount")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("ContentHash")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("binary(32)")
+                        .IsFixedLength();
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("PageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("RestoredNumber")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("Snapshot")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuthorId");
+
+                    b.HasIndex("PageId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("PageVersions", (string)null);
+                });
+
+            modelBuilder.Entity("Nabu.Core.Pages.PageVersionFile", b =>
+                {
+                    b.Property<Guid>("VersionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("FileKey")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<Guid>("PageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("VersionId", "FileKey");
+
+                    b.HasIndex("FileKey");
+
+                    b.HasIndex("PageId");
+
+                    b.ToTable("PageVersionFiles", (string)null);
                 });
 
             modelBuilder.Entity("Nabu.Core.Pages.WorkspacePageTemplate", b =>
@@ -2976,6 +3078,38 @@ namespace Nabu.Infrastructure.Data.Migrations
                     b.HasOne("Nabu.Core.Pages.Page", null)
                         .WithMany()
                         .HasForeignKey("PageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nabu.Core.Pages.PageSnapshotSchedule", b =>
+                {
+                    b.HasOne("Nabu.Core.Pages.Page", null)
+                        .WithOne()
+                        .HasForeignKey("Nabu.Core.Pages.PageSnapshotSchedule", "PageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nabu.Core.Pages.PageVersion", b =>
+                {
+                    b.HasOne("Nabu.Infrastructure.Identity.NabuUser", null)
+                        .WithMany()
+                        .HasForeignKey("AuthorId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Nabu.Core.Pages.Page", null)
+                        .WithMany()
+                        .HasForeignKey("PageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nabu.Core.Pages.PageVersionFile", b =>
+                {
+                    b.HasOne("Nabu.Core.Pages.PageVersion", null)
+                        .WithMany()
+                        .HasForeignKey("VersionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

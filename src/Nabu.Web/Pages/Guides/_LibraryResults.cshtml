@@ -56,6 +56,11 @@
                     <input type="checkbox" class="form-check-input page-select d-print-none" value="@item.Id" aria-label="@L["Select {0}", item.Title]" />
                     <i class="bi bi-journal-richtext text-body-secondary" aria-hidden="true"></i>
                     <a class="text-decoration-none flex-grow-1 text-break" asp-page="/Pages/Viewer" asp-route-pageId="@item.Id">@item.Title</a>
+                    @if (item.Status != GuideStatus.Published)
+                    {
+                        @* EDT-12 for pages (ADR 0074), as for guides. *@
+                        <span class="badge @(item.Status == GuideStatus.InReview ? "text-bg-info" : item.Status == GuideStatus.Archived ? "text-bg-dark" : "bg-body-tertiary text-body border")" data-status="@item.Status">@L.Status(item.Status)</span>
+                    }
                     @if (item.Tags.Count > 0)
                     {
                         <ul class="list-unstyled d-flex flex-wrap gap-1 mb-0 page-item-tags" aria-label="@L["Tags"]">

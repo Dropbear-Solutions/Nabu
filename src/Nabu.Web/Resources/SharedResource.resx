@@ -1950,6 +1950,9 @@
   <data name="Its folder requires approvals: a review publishes the guide." xml:space="preserve">
     <value>Its folder requires approvals: a review publishes the guide.</value>
   </data>
+  <data name="Its folder requires approvals: a review publishes the page." xml:space="preserve">
+    <value>Its folder requires approvals: a review publishes the page.</value>
+  </data>
   <data name="Its folder requires approvals: readers cannot see this guide until a version of it is approved." xml:space="preserve">
     <value>Its folder requires approvals: readers cannot see this guide until a version of it is approved.</value>
   </data>
@@ -2373,6 +2376,9 @@
   <data name="Name of the team {0}" xml:space="preserve">
     <value>Name of the team {0}</value>
   </data>
+  <data name="Name the version." xml:space="preserve">
+    <value>Name the version.</value>
+  </data>
   <data name="Name, A to Z" xml:space="preserve">
     <value>Name, A to Z</value>
   </data>
@@ -2525,6 +2531,9 @@
   </data>
   <data name="No unread notifications" xml:space="preserve">
     <value>No unread notifications</value>
+  </data>
+  <data name="No versions yet. Nabu keeps one after ten quiet minutes of editing." xml:space="preserve">
+    <value>No versions yet. Nabu keeps one after ten quiet minutes of editing.</value>
   </data>
   <data name="No versions yet. Nabu keeps the guide as it was before your first change." xml:space="preserve">
     <value>No versions yet. Nabu keeps the guide as it was before your first change.</value>
@@ -3297,8 +3306,14 @@
   <data name="Save this version" xml:space="preserve">
     <value>Save this version</value>
   </data>
+  <data name="Save this version as" xml:space="preserve">
+    <value>Save this version as</value>
+  </data>
   <data name="Save to Sent Items" xml:space="preserve">
     <value>Save to Sent Items</value>
+  </data>
+  <data name="Save version" xml:space="preserve">
+    <value>Save version</value>
   </data>
   <data name="Saved" xml:space="preserve">
     <value>Saved</value>
@@ -3737,6 +3752,9 @@
   </data>
   <data name="Someone else changed this page in the meantime." xml:space="preserve">
     <value>Someone else changed this page in the meantime.</value>
+  </data>
+  <data name="Someone else changed this page in the meantime. Try again." xml:space="preserve">
+    <value>Someone else changed this page in the meantime. Try again.</value>
   </data>
   <data name="Someone else changed this step in the meantime." xml:space="preserve">
     <value>Someone else changed this step in the meantime.</value>
@@ -4182,6 +4200,9 @@
   <data name="The new signing key of “{0}”" xml:space="preserve">
     <value>The new signing key of “{0}”</value>
   </data>
+  <data name="The page could not be saved as a version." xml:space="preserve">
+    <value>The page could not be saved as a version.</value>
+  </data>
   <data name="The page doesn't exist, or you don't have access to it." xml:space="preserve">
     <value>The page doesn't exist, or you don't have access to it.</value>
   </data>
@@ -4475,6 +4496,12 @@
   </data>
   <data name="This page is empty. Add a block below." xml:space="preserve">
     <value>This page is empty. Add a block below.</value>
+  </data>
+  <data name="This page is waiting for approval. You can read it once a version of it is approved." xml:space="preserve">
+    <value>This page is waiting for approval. You can read it once a version of it is approved.</value>
+  </data>
+  <data name="This page's folder requires approvals: send the page for review to publish it." xml:space="preserve">
+    <value>This page's folder requires approvals: send the page for review to publish it.</value>
   </data>
   <data name="This part of the screenshot is not the next one." xml:space="preserve">
     <value>This part of the screenshot is not the next one.</value>
@@ -4868,6 +4895,9 @@
   </data>
   <data name="Version {0} of this guide, which does not change when the guide does." xml:space="preserve">
     <value>Version {0} of this guide, which does not change when the guide does.</value>
+  </data>
+  <data name="Versions of this page" xml:space="preserve">
+    <value>Versions of this page</value>
   </data>
   <data name="Video" xml:space="preserve">
     <value>Video</value>

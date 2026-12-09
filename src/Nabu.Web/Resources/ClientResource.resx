@@ -18,6 +18,9 @@
   <data name="1 area to review" xml:space="preserve">
     <value>1 area to review</value>
   </data>
+  <data name="1 block" xml:space="preserve">
+    <value>1 block</value>
+  </data>
   <data name="1 guide selected" xml:space="preserve">
     <value>1 guide selected</value>
   </data>
@@ -816,6 +819,9 @@
   <data name="Resolved by {0}" xml:space="preserve">
     <value>Resolved by {0}</value>
   </data>
+  <data name="Restore" xml:space="preserve">
+    <value>Restore</value>
+  </data>
   <data name="Restore this version" xml:space="preserve">
     <value>Restore this version</value>
   </data>
@@ -824,6 +830,9 @@
   </data>
   <data name="Restore version {0}?" xml:space="preserve">
     <value>Restore version {0}?</value>
+  </data>
+  <data name="Restore version {0}? The page as it is now is kept as a version first." xml:space="preserve">
+    <value>Restore version {0}? The page as it is now is kept as a version first.</value>
   </data>
   <data name="Restored version {0}" xml:space="preserve">
     <value>Restored version {0}</value>
@@ -869,6 +878,9 @@
   </data>
   <data name="Sent by {0} on {1}. {2} of {3} approvals." xml:space="preserve">
     <value>Sent by {0} on {1}. {2} of {3} approvals.</value>
+  </data>
+  <data name="Sent for review" xml:space="preserve">
+    <value>Sent for review</value>
   </data>
   <data name="Sent. Check your inbox." xml:space="preserve">
     <value>Sent. Check your inbox.</value>
@@ -1137,6 +1149,9 @@
   <data name="Use a PNG, JPEG or WebP image." xml:space="preserve">
     <value>Use a PNG, JPEG or WebP image.</value>
   </data>
+  <data name="Version saved." xml:space="preserve">
+    <value>Version saved.</value>
+  </data>
   <data name="Version {0}" xml:space="preserve">
     <value>Version {0}</value>
   </data>
@@ -1265,6 +1280,9 @@
   </data>
   <data name="{0} asked for changes to version {1}." xml:space="preserve">
     <value>{0} asked for changes to version {1}.</value>
+  </data>
+  <data name="{0} blocks" xml:space="preserve">
+    <value>{0} blocks</value>
   </data>
   <data name="{0} can't see this guide, so they were not notified. A mention doesn't give access: share the guide with them if they should see it." xml:space="preserve">
     <value>{0} can't see this guide, so they were not notified. A mention doesn't give access: share the guide with them if they should see it.</value>

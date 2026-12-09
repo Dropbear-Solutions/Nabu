@@ -67,6 +67,25 @@ an air-gapped server refuses, and templates that admins save from their own page
   this change the guide scopes reached pages, so a token holding `guides:read` still satisfies `pages:read`, and
   `guides:write` satisfies `pages:write`; the reverse is not true. A person choosing scopes for a new token sees the
   page scopes as their own. `apiMinorVersion` is 4.
+- **Status and versions (EDT-12, ADR 0057).** A page has the guides' status (Draft, In review, Published, Archived),
+  shown in the editor and the library and filtered as theirs is; a new page is a draft. A page keeps versions as a guide
+  does: one after ten quiet minutes of editing (the same schedule and job, which now name the kind of item), one when
+  someone saves it by name, one when it is published, and one before and one after a restore; the same kinds, names and
+  retention rules apply (`VersionRetentionTask` prunes both kinds of version). A version is the page's title and blocks
+  as gzip JSON in `PageVersions`, with each block's ID, so a restore changes the blocks still there, brings back the
+  ones removed with their IDs, and removes the ones added since; the page as it was is kept first. Versions share the
+  page's stored files rather than copying them: `PageVersionFiles` lists them and the storage clean-up keeps a file
+  while a version uses it (ADR 0027). Page versions have their own tables, with keys to `Pages`, rather than a shared
+  table keyed by item type: the code that schedules, keeps, prunes and names versions is shared; the rows stay where a
+  foreign key protects them. People who can edit a page list, save, rename and restore its versions in a panel of the
+  page editor and through `/api/v1/pages/{id}/versions`. Pages have no compare view yet.
+- **Readers get the published version (COL-04, ADR 0058).** In a folder that requires approvals, people who can edit a
+  page read the page itself and everyone else reads the version published last (`Pages.PublishedVersionNumber`), on
+  every path: the viewer, the API, the page's files and the library, which shows them the published title and date. A
+  page never published shows its readers a note that it waits for approval, and is left out of their library. The rule is `ApprovalPolicy`'s, as for guides, so a folder that
+  starts requiring approvals has `PublishExistingGuidesJob` keep its published pages as their readers saw them, and the
+  status cannot be set to Published or In review there; going back to Draft takes the page from its readers. Elsewhere
+  everyone reads the page itself, as before.
 
 ## Consequences
 
@@ -76,3 +95,7 @@ an air-gapped server refuses, and templates that admins save from their own page
 - Templates of the workspace are not part of the workspace file (DEP-13): they are workspace settings made from
   pages, and the pages themselves travel.
 - A token that has only the page scopes cannot start bulk actions, which need `guides:read` as before.
+- Pages made before they had a status are Published: everyone could read them. Pages were not in a release before this
+  change, so no install has pages in a folder that requires approvals made before it; on a test install that does,
+  readers get the waiting-for-approval note for such pages until the folder's approvals are turned off and on again or
+  a review publishes them.

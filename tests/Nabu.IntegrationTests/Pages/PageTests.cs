@@ -110,7 +110,9 @@ public sealed class PageTests(PageFixture app) : IClassFixture<PageFixture>
         var olive = await app.Factory.UserIdAsync(GuideFixture.Olive);
         var travel = await app.Factory.CreateFolderAsync(acme, olive, "Travel");
         var guide = await app.Factory.CreateGuideAsync(GuideFixture.Ed, "Book a trip", travel.Id, uniqueImage: true);
-        var id = (await Ed.CreatePageAsync("Travel", travel.Id)).Id();
+        // The page is in a folder without approvals, so what readers get of the guide is up to the guide's folder; a page's
+        // own approvals are in PageVersionTests (ADR 0074).
+        var id = (await Ed.CreatePageAsync("Travel", app.Handbook.Id)).Id();
         await Ed.AddBlockAsync(id, "Guide", new { guideId = guide.Id });
         await Ed.AddBlockAsync(id, "Guide", new { guideId = app.PayrollGuide.Id });
 
@@ -161,7 +163,9 @@ public sealed class PageTests(PageFixture app) : IClassFixture<PageFixture>
         await EditStepAsync(guide.Id, guide.ImageStepId, "<p>Open the <strong>shop</strong></p>");
         var launch = await SaveVersionAsync(guide.Id, "Launch");
 
-        var id = (await Ed.CreatePageAsync("Equipment", policies.Id)).Id();
+        // The page is in a folder without approvals, so what readers get of the guide is up to the guide's folder; a page's
+        // own approvals are in PageVersionTests (ADR 0074).
+        var id = (await Ed.CreatePageAsync("Equipment", app.Handbook.Id)).Id();
         var live = await Ed.AddBlockAsync(id, "Guide", new { guideId = guide.Id });
         live.GetProperty("guideVersion").ValueKind.Should().Be(JsonValueKind.Null, "a guide block is live until it is pinned");
         var pinned = await Ed.AddBlockAsync(id, "Guide", new { guideId = guide.Id, guideVersion = launch });
@@ -483,7 +487,11 @@ public sealed class PageTests(PageFixture app) : IClassFixture<PageFixture>
         // Search finds pages by the words of their titles; filters that pages do not have leave them out.
         (await Vic.OpenAsync("/w/acme?q=policy+overview")).QuerySelectorAll("#page-list a").Select(a => a.TextContent.Trim()).Should().Equal("Expense policy overview");
         (await Vic.OpenAsync("/w/acme?q=zzzz")).QuerySelector("#page-list").Should().BeNull();
-        (await Vic.OpenAsync("/w/acme?status=draft")).QuerySelector("#page-list").Should().BeNull();
+        (await Vic.OpenAsync("/w/acme?domain=example.com")).QuerySelector("#page-list").Should().BeNull();
+
+        // EDT-12 (ADR 0074): pages have a status, and the status filter applies to them as to guides; a new page is a draft.
+        (await Vic.OpenAsync("/w/acme?status=draft&q=policy+overview")).QuerySelectorAll("#page-list a").Select(a => a.TextContent.Trim()).Should().Equal("Expense policy overview");
+        (await Vic.OpenAsync("/w/acme?status=published&q=policy+overview")).QuerySelector("#page-list").Should().BeNull();
         (await PageIdsAsync(Vic, app.Handbook.Id)).Should().Contain(id);
         (await PageIdsAsync(app.Browser(GuideFixture.Mallory), null)).Should().NotContain(id);
 

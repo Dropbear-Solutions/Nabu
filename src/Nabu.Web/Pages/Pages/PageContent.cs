@@ -12,7 +12,14 @@ using Nabu.Web.Pages.Guides;
 namespace Nabu.Web.Pages.Pages;
 
 /// <summary>PAG-01 (ADR 0059): what the page viewer shows, as one reader reads it.</summary>
-public sealed record PageContent(string Title, string OwnerName, DateTime UpdatedUtc, IReadOnlyList<PageContentBlock> Blocks, IReadOnlyList<TocEntry> Contents);
+public sealed record PageContent(string Title, string OwnerName, DateTime UpdatedUtc, IReadOnlyList<PageContentBlock> Blocks, IReadOnlyList<TocEntry> Contents)
+{
+    /// <summary>COL-04 (ADR 0074): the reader gets nothing yet: the page waits for its first approval.</summary>
+    public bool NotPublished { get; init; }
+
+    /// <summary>COL-04: the published version the reader is shown, when it is not the page itself.</summary>
+    public int? Version { get; init; }
+}
 
 /// <summary>PAG-04: an entry of the table of contents.</summary>
 public sealed record TocEntry(string Anchor, string Text, int Level);
@@ -54,7 +61,7 @@ public sealed record PageFile(Guid Id, string? Url, string? FileName, long? Size
 /// <summary>Builds <see cref="PageContent"/> for one reader.</summary>
 public sealed class PageContentBuilder(
     NabuDbContext db,
-    PageService pages,
+    PageReaders pageReaders,
     IPermissionService permissions,
     GuideReaders readers,
     Microsoft.Extensions.Options.IOptions<PageOptions> options,
@@ -65,7 +72,14 @@ public sealed class PageContentBuilder(
         ArgumentNullException.ThrowIfNull(access);
         var page = access.Page;
         var ownerName = await db.Users.Where(u => u.Id == page.OwnerId).Select(u => u.DisplayName).SingleAsync(cancellationToken);
-        var blocks = await pages.BlocksAsync(page.Id, cancellationToken);
+
+        // COL-04 (ADR 0074): in a folder that requires approvals, readers get the version approved last, or nothing.
+        if (await pageReaders.ReadAsync(page, access.CanEdit, cancellationToken) is not { } readable)
+        {
+            return new PageContent(l["Not published yet"], ownerName, page.UpdatedUtc, [], []) { NotPublished = true };
+        }
+
+        var blocks = readable.Blocks;
         var content = new List<PageContentBlock>(blocks.Count);
         var contents = new List<TocEntry>();
         var guideNumber = 0;
@@ -127,7 +141,7 @@ public sealed class PageContentBuilder(
             }
         }
 
-        return new PageContent(page.Title, ownerName, page.UpdatedUtc, content, contents);
+        return new PageContent(readable.Title, ownerName, readable.UpdatedUtc, content, contents) { Version = readable.PublishedNumber };
     }
 
     /// <summary>

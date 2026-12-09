@@ -21,7 +21,7 @@ namespace Nabu.Web.Pages.Pages;
 /// <c>wwwroot/js/pages/page-editor.js</c> builds the editor and saves every change through the page API.
 /// </summary>
 [Authorize(Policy = Policies.PageEdit)]
-public sealed class EditorModel(PageService pages, IPermissionService permissions, NabuDbContext db, IOptions<JsonOptions> jsonOptions, IOptions<PageOptions> options) : PageModel
+public sealed class EditorModel(PageService pages, IPermissionService permissions, NabuDbContext db, IOptions<JsonOptions> jsonOptions, IOptions<PageOptions> options, Nabu.Infrastructure.Guides.ApprovalPolicy approvals) : PageModel
 {
     public PageAccess Access { get; private set; } = null!;
 
@@ -34,6 +34,9 @@ public sealed class EditorModel(PageService pages, IPermissionService permission
     /// <summary>The page for the editor script, as JSON that is safe inside a script element.</summary>
     public string DataJson { get; private set; } = "{}";
 
+    /// <summary>COL-04 (ADR 0074): how many approvals the page's folder requires (0: none, the status is the editor's).</summary>
+    public int RequiredApprovals { get; private set; }
+
     public PageOptions Limits => options.Value;
 
     public async Task OnGetAsync(CancellationToken cancellationToken)
@@ -42,6 +45,7 @@ public sealed class EditorModel(PageService pages, IPermissionService permission
         var page = Access.Page;
         var blocks = await pages.BlocksAsync(page.Id, cancellationToken);
         var (tags, _) = await pages.TagsAndFavouriteAsync(Access, cancellationToken);
+        RequiredApprovals = await approvals.RequiredForFolderAsync(Access.Page.FolderId, cancellationToken);
         TagsJson = System.Text.Json.JsonSerializer.Serialize(tags.Select(t => new { id = t.Id, name = t.Name, colour = t.Colour ?? "grey" }));
 
         // PAG-03: the titles of the guides on the page, for those the editor can see; the others are named as unavailable.

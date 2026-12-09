@@ -507,7 +507,9 @@ access given on the page, and bulk actions. The new setting `Pages__AllowExterna
 video blocks to uploaded files ([install.md](install.md)). API clients: page calls now name the scopes `pages:read`
 and `pages:write`; tokens with `guides:read` and `guides:write` keep reaching pages as before. `GET /api/v1/pages`
 still answers up to 100 pages by default, now with `X-Total-Count` and the `page`, `pageSize`, `sort`, `owner`, `tag`,
-`favourites`, `from` and `to` parameters of the guide list. `apiMinorVersion` is 4.
+`favourites`, `from`, `to` and `status` parameters of the guide list. `apiMinorVersion` is 4. The migration
+`PageVersions` gives pages a status, set to Published for every existing page (everyone could read them), and adds
+their versions; in a folder that requires approvals, readers get a page's published version.
 
 ## How upgrades are tested
 

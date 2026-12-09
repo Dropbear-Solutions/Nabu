@@ -16,6 +16,23 @@
             <span id="save-status" class="save-status small text-body-secondary" role="status" aria-live="polite" data-state="saved">
                 <i class="bi bi-check2-circle me-1" aria-hidden="true"></i><span class="save-status-text">@L["All changes saved"]</span>
             </span>
+            @* EDT-12 and COL-04 for pages (ADR 0074): Draft, In review, Published or Archived, as for guides. *@
+            <div class="d-flex align-items-center gap-2">
+                <label class="small text-body-secondary" for="page-status">@L["Status"]</label>
+                <select class="form-select form-select-sm w-auto" id="page-status" aria-describedby="@(Model.RequiredApprovals > 0 ? "page-status-help" : null)">
+                    @foreach (var status in new[] { Nabu.Core.Guides.GuideStatus.Draft, Nabu.Core.Guides.GuideStatus.InReview, Nabu.Core.Guides.GuideStatus.Published, Nabu.Core.Guides.GuideStatus.Archived })
+                    {
+                        <option value="@status" selected="@(Model.Access.Page.Status == status)" disabled="@(Model.RequiredApprovals > 0 && status is Nabu.Core.Guides.GuideStatus.InReview or Nabu.Core.Guides.GuideStatus.Published)">@L.Status(status)</option>
+                    }
+                </select>
+                @if (Model.RequiredApprovals > 0)
+                {
+                    <span class="visually-hidden" id="page-status-help">@L["Its folder requires approvals: a review publishes the page."]</span>
+                }
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="open-page-history" data-bs-toggle="offcanvas" data-bs-target="#page-history-panel" aria-controls="page-history-panel">
+                <i class="bi bi-clock-history me-1" aria-hidden="true"></i>@L["History"]
+            </button>
             <a class="btn btn-sm btn-outline-secondary" asp-page="/Pages/Viewer" asp-route-pageId="@Model.Access.Page.Id" id="view-page"><i class="bi bi-eye me-1" aria-hidden="true"></i>@L["View"]</a>
         </div>
     </div>
@@ -56,6 +73,27 @@
         {
             <button type="button" class="btn btn-outline-secondary btn-sm" data-add="@kind"><i class="bi @Icon(kind) me-1" aria-hidden="true"></i>@Label(kind)</button>
         }
+    </div>
+</div>
+
+@* EDT-12 for pages (ADR 0074): the page's versions, a name for the page as it is, and restoring one. *@
+<div class="offcanvas offcanvas-end" tabindex="-1" id="page-history-panel" aria-labelledby="page-history-title" data-url="/api/v1/pages/@Model.Access.Page.Id/versions">
+    <div class="offcanvas-header">
+        <h2 class="offcanvas-title h5" id="page-history-title">@L["History"]</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="@L["Close"]"></button>
+    </div>
+    <div class="offcanvas-body">
+        <form id="save-page-version" class="mb-3">
+            <label class="form-label" for="page-version-name">@L["Save this version as"]</label>
+            <div class="input-group">
+                <input type="text" class="form-control" id="page-version-name" maxlength="@Nabu.Core.Pages.PageVersion.NameMaxLength" required autocomplete="off" />
+                <button type="submit" class="btn btn-outline-primary">@L["Save version"]</button>
+            </div>
+        </form>
+        <div id="page-history-error" class="alert alert-danger" role="alert" hidden></div>
+        <p id="page-history-status" class="visually-hidden" role="status" aria-live="polite"></p>
+        <p id="page-history-empty" class="text-body-secondary" hidden>@L["No versions yet. Nabu keeps one after ten quiet minutes of editing."]</p>
+        <ol id="page-version-list" class="list-group list-group-numbered" aria-label="@L["Versions of this page"]"></ol>
     </div>
 </div>
 
@@ -213,6 +251,7 @@
     <script src="~/js/rich-text.js" asp-append-version="true"></script>
     <script src="~/js/pages/guide-tags.js" asp-append-version="true"></script>
     <script src="~/js/pages/page-editor.js" asp-append-version="true"></script>
+    <script src="~/js/pages/page-history.js" asp-append-version="true"></script>
 }
 @functions {
     /// <summary>PAG-01: the kinds of block, in the order the editor offers them: text first, then what is shown.</summary>

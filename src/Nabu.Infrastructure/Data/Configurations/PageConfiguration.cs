@@ -96,3 +96,45 @@ internal sealed class WorkspacePageTemplateFileConfiguration : IEntityTypeConfig
         builder.HasOne<WorkspacePageTemplate>().WithMany().HasForeignKey(f => f.TemplateId).OnDelete(DeleteBehavior.Cascade);
     }
 }
+
+/// <summary>EDT-12 for pages (ADR 0074).</summary>
+internal sealed class PageVersionConfiguration : IEntityTypeConfiguration<PageVersion>
+{
+    public void Configure(EntityTypeBuilder<PageVersion> builder)
+    {
+        builder.ToTable("PageVersions");
+        builder.HasIndex(v => new { v.PageId, v.Number }).IsUnique();
+        builder.Property(v => v.Name).HasMaxLength(PageVersion.NameMaxLength);
+        builder.Property(v => v.Title).HasMaxLength(Page.TitleMaxLength).IsRequired();
+        builder.Property(v => v.ContentHash).HasMaxLength(32).IsFixedLength();
+        builder.HasOne<Page>().WithMany().HasForeignKey(v => v.PageId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<NabuUser>().WithMany().HasForeignKey(v => v.AuthorId).OnDelete(DeleteBehavior.SetNull);
+    }
+}
+
+/// <summary>ADR 0074 with ADR 0027.</summary>
+internal sealed class PageVersionFileConfiguration : IEntityTypeConfiguration<PageVersionFile>
+{
+    public void Configure(EntityTypeBuilder<PageVersionFile> builder)
+    {
+        builder.ToTable("PageVersionFiles");
+        builder.HasKey(f => new { f.VersionId, f.FileKey });
+        builder.Property(f => f.FileKey).HasMaxLength(BlobKeys.MaxLength);
+
+        // ADR 0027: the storage clean-up asks whether a version uses a file.
+        builder.HasIndex(f => f.FileKey);
+        builder.HasIndex(f => f.PageId);
+        builder.HasOne<PageVersion>().WithMany().HasForeignKey(f => f.VersionId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+/// <summary>EDT-12 for pages.</summary>
+internal sealed class PageSnapshotScheduleConfiguration : IEntityTypeConfiguration<PageSnapshotSchedule>
+{
+    public void Configure(EntityTypeBuilder<PageSnapshotSchedule> builder)
+    {
+        builder.ToTable("PageSnapshotSchedules");
+        builder.HasKey(s => s.PageId);
+        builder.HasOne<Page>().WithOne().HasForeignKey<PageSnapshotSchedule>(s => s.PageId).OnDelete(DeleteBehavior.Cascade);
+    }
+}

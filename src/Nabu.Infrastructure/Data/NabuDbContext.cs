@@ -122,6 +122,12 @@ public class NabuDbContext(DbContextOptions<NabuDbContext> options) : IdentityUs
     /// <summary>PAG-05 (ADR 0074).</summary>
     public DbSet<Core.Pages.WorkspacePageTemplateFile> WorkspacePageTemplateFiles => Set<Core.Pages.WorkspacePageTemplateFile>();
 
+    public DbSet<Core.Pages.PageVersion> PageVersions => Set<Core.Pages.PageVersion>();
+
+    public DbSet<Core.Pages.PageVersionFile> PageVersionFiles => Set<Core.Pages.PageVersionFile>();
+
+    public DbSet<Core.Pages.PageSnapshotSchedule> PageSnapshotSchedules => Set<Core.Pages.PageSnapshotSchedule>();
+
     /// <summary>ANL-01 and ANL-02 (ADR 0063).</summary>
     public DbSet<Core.Analytics.GuideView> GuideViews => Set<Core.Analytics.GuideView>();
 

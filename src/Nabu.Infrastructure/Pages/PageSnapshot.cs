@@ -5,7 +5,10 @@ using Nabu.Core.Pages;
 
 namespace Nabu.Infrastructure.Pages;
 
-/// <summary>One block of a <see cref="PageSnapshot"/>: every field a page block has, except its identity.</summary>
+/// <summary>
+/// One block of a <see cref="PageSnapshot"/>: every field a page block has, and (ADR 0074, for versions) its ID, so a
+/// version's files are served at the block's address and a restore keeps the blocks' identity.
+/// </summary>
 public sealed record PageSnapshotBlock(
     PageBlockKind Kind,
     string Html,
@@ -21,10 +24,12 @@ public sealed record PageSnapshotBlock(
     string? ContentType = null,
     long? FileSize = null,
     int? Width = null,
-    int? Height = null);
+    int? Height = null,
+    Guid? Id = null);
 
 /// <summary>
-/// PAG-05 (ADR 0074): a page's title and blocks as they are at one moment, kept as JSON by page templates. Stored
+/// PAG-05 and EDT-12 (ADR 0074): a page's title and blocks as they are at one moment, kept as JSON by page templates and
+/// page versions. Stored
 /// files are referred to by their content keys, so a snapshot shares them with the page (ADR 0027); whatever keeps a
 /// snapshot also records its <see cref="FileKeys"/> for the storage clean-up.
 /// </summary>
@@ -41,7 +46,7 @@ public sealed record PageSnapshot(string Title, IReadOnlyList<PageSnapshotBlock>
         ArgumentNullException.ThrowIfNull(blocks);
         return new(page.Title, [.. blocks.OrderBy(b => b.SortOrder).Select(b => new PageSnapshotBlock(
             b.Kind, b.Html, b.Text, b.Level, b.GuideId, b.GuideVersionNumber, b.CalloutStyle, b.VideoProvider, b.VideoId,
-            b.FileKey, b.FileName, b.ContentType, b.FileSize, b.Width, b.Height))]);
+            b.FileKey, b.FileName, b.ContentType, b.FileSize, b.Width, b.Height, b.Id))]);
     }
 
     /// <summary>The stored files the blocks use, each once.</summary>
@@ -49,9 +54,10 @@ public sealed record PageSnapshot(string Title, IReadOnlyList<PageSnapshotBlock>
         [.. Blocks.Where(b => b.FileKey is not null).Select(b => b.FileKey!).Distinct(StringComparer.Ordinal)];
 
     /// <summary>New blocks of <paramref name="pageId"/> with this snapshot's content, in order.</summary>
-    public IReadOnlyList<PageBlock> ToBlocks(Guid pageId, DateTime now, Func<PageSnapshotBlock, bool>? keep = null) =>
+    public IReadOnlyList<PageBlock> ToBlocks(Guid pageId, DateTime now, Func<PageSnapshotBlock, bool>? keep = null, bool keepIds = false) =>
         [.. Blocks.Where(b => keep?.Invoke(b) ?? true).Take(Page.MaxBlocks).Select((b, i) => new PageBlock
         {
+            Id = keepIds && b.Id is { } id ? id : Guid.CreateVersion7(),
             PageId = pageId,
             SortOrder = i,
             Kind = b.Kind,
