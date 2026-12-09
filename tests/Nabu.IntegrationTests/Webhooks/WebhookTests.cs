@@ -56,6 +56,16 @@ public sealed class WebhookFixture(SqlServerFixture sql) : IAsyncLifetime
     /// <summary>Olive's token for webhooks and guides.</summary>
     public string OwnerToken { get; private set; } = null!;
 
+    /// <summary>
+    /// Ada's, Ed's and Olive's other tokens, made here because making one needs a recent sign-in and the tests move
+    /// the clock on by days (NFR-09, ADR 0073).
+    /// </summary>
+    public string AdminToken { get; private set; } = null!;
+
+    public string EditorToken { get; private set; } = null!;
+
+    public string GuidesOnlyToken { get; private set; } = null!;
+
     public async ValueTask InitializeAsync()
     {
         Receiver = await WebhookReceiver.StartAsync();
@@ -72,6 +82,9 @@ public sealed class WebhookFixture(SqlServerFixture sql) : IAsyncLifetime
         GilId = await Factory.CreateOwnerOfNewWorkspaceAsync(Gil, "Globex");
         GlobexId = await Factory.WorkspaceIdAsync("Globex");
         OwnerToken = await Owner.CreateTokenAsync("Hooks admin", ["workspace:admin", "guides:read", "guides:write"]);
+        AdminToken = await Admin.CreateTokenAsync("Ada's script", ["workspace:admin"]);
+        EditorToken = await Editor.CreateTokenAsync("Ed's hooks", ["workspace:admin"]);
+        GuidesOnlyToken = await Owner.CreateTokenAsync("Guides only", ["guides:read", "guides:write", "sharing"]);
         await Factory.RunJobsAsync();
     }
 
@@ -343,7 +356,7 @@ public sealed class WebhookTests(WebhookFixture app) : IClassFixture<WebhookFixt
     public async Task A_test_message_goes_at_once_and_each_person_may_send_ten_in_ten_minutes()
     {
         const string path = "/ping/ok";
-        var token = await app.Admin.CreateTokenAsync("Ada's script", ["workspace:admin"]);
+        var token = app.AdminToken;
         var (webhookId, secret) = await AddWebhookAsync("Tested", path, WebhookEvents.GuideDeleted);
 
         var ping = await app.Factory.ApiAsync(token, HttpMethod.Post, $"/api/v1/workspace/webhooks/{webhookId}/ping");
@@ -481,9 +494,9 @@ public sealed class WebhookTests(WebhookFixture app) : IClassFixture<WebhookFixt
         row.Name.Should().Be("Globex feed");
         (await app.Factory.QueryAsync(db => db.WebhookDeliveries.CountAsync(d => d.WebhookId == gils, Ct))).Should().Be(0);
 
-        var editorToken = await app.Editor.CreateTokenAsync("Ed's hooks", ["workspace:admin"]);
+        var editorToken = app.EditorToken;
         (await app.Factory.ApiGetAsync(editorToken, "/api/v1/workspace/webhooks")).StatusCode.Should().Be(HttpStatusCode.Forbidden, "webhooks are for owners and admins");
-        var guidesOnly = await app.Owner.CreateTokenAsync("Guides only", ["guides:read", "guides:write", "sharing"]);
+        var guidesOnly = app.GuidesOnlyToken;
         (await app.Factory.ApiGetAsync(guidesOnly, "/api/v1/workspace/webhooks")).StatusCode.Should().Be(HttpStatusCode.Forbidden, "tokens need the workspace:admin scope");
     }
 
