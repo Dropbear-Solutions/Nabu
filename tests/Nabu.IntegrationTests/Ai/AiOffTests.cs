@@ -46,6 +46,10 @@ public sealed class AiOffTests(AiOffFixture app) : IClassFixture<AiOffFixture>
         editor.QuerySelector("#ai-panel").Should().BeNull();
         editor.QuerySelectorAll("script[src*='ai-suggestions']").Should().BeEmpty();
         editor.QuerySelectorAll("a[href$='/ai']").Should().BeEmpty("the admin menu has no AI page");
+        var library = await app.Owner.OpenAsync("/");
+        library.QuerySelector("#ai-document-open").Should().BeNull("AI-06: no document is offered");
+        library.QuerySelector("#ai-document-dialog").Should().BeNull();
+        library.QuerySelectorAll("script[src*='/js/pages/ai-document.']").Should().BeEmpty();
 
         foreach (var (method, url) in new[]
         {

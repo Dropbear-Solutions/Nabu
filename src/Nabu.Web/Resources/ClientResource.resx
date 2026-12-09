@@ -273,6 +273,9 @@
   <data name="Choose at least {0} reviewers. They see the guide as it is now, with what is blurred drawn in." xml:space="preserve">
     <value>Choose at least {0} reviewers. They see the guide as it is now, with what is blurred drawn in.</value>
   </data>
+  <data name="Choose at most {0} guides." xml:space="preserve">
+    <value>Choose at most {0} guides.</value>
+  </data>
   <data name="Clear formatting" xml:space="preserve">
     <value>Clear formatting</value>
   </data>
@@ -398,6 +401,9 @@
   </data>
   <data name="Dismiss" xml:space="preserve">
     <value>Dismiss</value>
+  </data>
+  <data name="Done. Opening the draft page…" xml:space="preserve">
+    <value>Done. Opening the draft page…</value>
   </data>
   <data name="Download" xml:space="preserve">
     <value>Download</value>
@@ -1044,11 +1050,20 @@
   <data name="Text label: {0}" xml:space="preserve">
     <value>Text label: {0}</value>
   </data>
+  <data name="The AI is writing the document. This can take a minute." xml:space="preserve">
+    <value>The AI is writing the document. This can take a minute.</value>
+  </data>
   <data name="The bulk action stopped before the end." xml:space="preserve">
     <value>The bulk action stopped before the end.</value>
   </data>
   <data name="The callout changed from {0} to {1}." xml:space="preserve">
     <value>The callout changed from {0} to {1}.</value>
+  </data>
+  <data name="The document will be made from the selected guide." xml:space="preserve">
+    <value>The document will be made from the selected guide.</value>
+  </data>
+  <data name="The document will be made from the {0} selected guides." xml:space="preserve">
+    <value>The document will be made from the {0} selected guides.</value>
   </data>
   <data name="The export could not be started. Try again." xml:space="preserve">
     <value>The export could not be started. Try again.</value>

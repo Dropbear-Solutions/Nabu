@@ -1782,6 +1782,9 @@
   <data name="For a day, each message carries a signature with the old key and one with this key, so the receiver can switch to it without missing any." xml:space="preserve">
     <value>For a day, each message carries a signature with the old key and one with this key, so the receiver can switch to it without missing any.</value>
   </data>
+  <data name="For example: &quot;A procedure for the front desk, with what to check first.&quot; The guides' text is sent to your workspace's AI, masked as its redaction rules say; screenshots are not. You get a draft page of your own to read and correct before anyone else sees it." xml:space="preserve">
+    <value>For example: "A procedure for the front desk, with what to check first." The guides' text is sent to your workspace's AI, masked as its redaction rules say; screenshots are not. You get a draft page of your own to read and correct before anyone else sees it.</value>
+  </data>
   <data name="For when a link has reached the wrong people. Each guide's owner can also turn off its own link in its share dialog." xml:space="preserve">
     <value>For when a link has reached the wrong people. Each guide's owner can also turn off its own link in its share dialog.</value>
   </data>
@@ -2349,6 +2352,9 @@
   <data name="Made with Nabu" xml:space="preserve">
     <value>Made with Nabu</value>
   </data>
+  <data name="Make a document with AI" xml:space="preserve">
+    <value>Make a document with AI</value>
+  </data>
   <data name="Make a token with that scope, or ask an admin for an API key that has it." xml:space="preserve">
     <value>Make a token with that scope, or ask an admin for an API key that has it.</value>
   </data>
@@ -2363,6 +2369,9 @@
   </data>
   <data name="Make one with New manual guide, or move guides here by dragging them onto the folder." xml:space="preserve">
     <value>Make one with New manual guide, or move guides here by dragging them onto the folder.</value>
+  </data>
+  <data name="Make the document" xml:space="preserve">
+    <value>Make the document</value>
   </data>
   <data name="Manage notifications" xml:space="preserve">
     <value>Manage notifications</value>
@@ -4302,6 +4311,9 @@
   <data name="Teams" xml:space="preserve">
     <value>Teams</value>
   </data>
+  <data name="Template" xml:space="preserve">
+    <value>Template</value>
+  </data>
   <data name="Tenant" xml:space="preserve">
     <value>Tenant</value>
   </data>
@@ -5480,6 +5492,9 @@
   </data>
   <data name="What a new colleague does in their first days, with the guides they need." xml:space="preserve">
     <value>What a new colleague does in their first days, with the guides they need.</value>
+  </data>
+  <data name="What do you want? (optional)" xml:space="preserve">
+    <value>What do you want? (optional)</value>
   </data>
   <data name="What else to try, and how to reply to this ticket." xml:space="preserve">
     <value>What else to try, and how to reply to this ticket.</value>

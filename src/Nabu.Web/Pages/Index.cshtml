@@ -340,4 +340,8 @@
         <script src="~/js/pages/folder-share.js" asp-append-version="true"></script>
     }
     <script src="~/js/pages/bulk-actions.js" asp-append-version="true"></script>
+    @if (Model.ShowAiDocument)
+    {
+        <script src="~/js/pages/ai-document.js" asp-append-version="true"></script>
+    }
 }

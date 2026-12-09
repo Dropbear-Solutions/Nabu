@@ -386,6 +386,13 @@ public sealed class AiTests(AiFixture app) : IClassFixture<AiFixture>
         {
             editor.QuerySelector($"#ai-panel [data-ai-request='{kind}']").Should().NotBeNull(kind);
         }
+
+        // AI-06: the library offers a document made from the guides selected, with the page templates to follow.
+        var library = await app.Editor.OpenAsync("/");
+        library.QuerySelector("#bulk-bar #ai-document-open").Should().NotBeNull();
+        library.QuerySelectorAll("#ai-document-dialog input[name='ai-document-template']").Select(i => i.GetAttribute("value"))
+            .Should().Contain(["sop", "onboarding", "training", "runbook", "ticket-response", "blank"]);
+        library.QuerySelectorAll("script[src*='/js/pages/ai-document.']").Should().ContainSingle();
     }
 
     [Fact]

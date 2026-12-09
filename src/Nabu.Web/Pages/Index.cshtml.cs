@@ -28,6 +28,7 @@ public sealed class IndexModel(
     GuideService guides,
     FolderCommands folders,
     PageService pages,
+    Nabu.Infrastructure.Ai.AiSettingsService ai,
     Microsoft.Extensions.Options.IOptions<Nabu.Infrastructure.Exports.ExportOptions> exportOptions,
     IStringLocalizer<SharedResource> l) : PageModel
 {
@@ -112,6 +113,9 @@ public sealed class IndexModel(
     /// <summary>Viewers read guides; everyone else can also create them.</summary>
     public bool CanCreate => Session is not null && WorkspacePermissions.CanRecord(Session.Role);
 
+    /// <summary>AI-06: "Make a document with AI" for the selected guides, while AI is on for the workspace.</summary>
+    public bool ShowAiDocument { get; private set; }
+
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
     {
         if (User.Identity?.IsAuthenticated != true)
@@ -128,6 +132,7 @@ public sealed class IndexModel(
         Order = GuideEndpoints.TryParseSort(Sort, out var order) ? order : LibrarySort.Newest;
         StatusValue = GuideEndpoints.TryParseStatus(Status, out var status) ? status : StatusFilter.Active;
         Folders = await folders.TreeAsync(Session.WorkspaceId, Session.UserId, Session.Role, cancellationToken);
+        ShowAiDocument = CanCreate && (await ai.StatusAsync(Session.WorkspaceId, cancellationToken)).Visible;
         if (FolderId is { } folderId)
         {
             CurrentFolder = Folders.FirstOrDefault(f => f.Id == folderId);
