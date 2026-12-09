@@ -129,7 +129,7 @@ public sealed class StepService(
             RichText instruction;
             var refused = step.Kind == StepKind.Section
                 ? ValidateSectionTitle(changes.InstructionHtml, out instruction)
-                : ValidateInstruction(changes.InstructionHtml, out instruction);
+                : ValidateInstruction(changes.InstructionHtml, out instruction, step.Kind == StepKind.Step);
             if (refused is { } error)
             {
                 return StepResult.Invalid(error);
@@ -202,7 +202,9 @@ public sealed class StepService(
         }
 
         var html = request.InstructionHtml ?? string.Empty;
-        var refused = request.Kind == StepKind.Section ? ValidateSectionTitle(html, out var instruction) : ValidateInstruction(html, out instruction);
+        var refused = request.Kind == StepKind.Section
+            ? ValidateSectionTitle(html, out var instruction)
+            : ValidateInstruction(html, out instruction, request.Kind == StepKind.Step);
         if (refused is { } error)
         {
             return StepResult.Invalid(error);
@@ -552,7 +554,7 @@ public sealed class StepService(
             return StepResult.Invalid(l["Only two steps next to each other can be merged."]);
         }
 
-        if (ValidateInstruction(step.InstructionHtml + next.InstructionHtml, out var text) is { } error)
+        if (ValidateInstruction(step.InstructionHtml + next.InstructionHtml, out var text, callouts: true) is { } error)
         {
             return StepResult.Invalid(error);
         }
@@ -860,7 +862,11 @@ public sealed class StepService(
         return null;
     }
 
-    private string? ValidateInstruction(string html, out RichText instruction)
+    /// <summary>
+    /// A step's or callout's text from the HTML a client sends. A step's text may hold callouts (EDT-07, ADR 0077); a
+    /// callout's may not.
+    /// </summary>
+    private string? ValidateInstruction(string html, out RichText instruction, bool callouts)
     {
         instruction = RichText.Empty;
         if (html.Length > Step.InstructionMaxLength * 2)
@@ -868,7 +874,7 @@ public sealed class StepService(
             return l["The instruction is too long."];
         }
 
-        instruction = sanitizer.Sanitize(html);
+        instruction = callouts ? sanitizer.SanitizeStep(html) : sanitizer.Sanitize(html);
         return instruction.Text.Length > Step.InstructionMaxLength || instruction.Html.Length > Step.InstructionMaxLength * 2
             ? l["The instruction is too long."].Value
             : null;

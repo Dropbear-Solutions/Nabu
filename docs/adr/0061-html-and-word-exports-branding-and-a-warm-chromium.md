@@ -1,6 +1,6 @@
 # 61. HTML and Word exports, branded exports, and a warm Chromium
 
-- Status: Accepted
+- Status: Accepted; callouts in Word amended by ADR 0077
 - Date: 2026-12-08
 - Requirement: EXP-03, EXP-04, BRD-02, NFR-05
 - Amends: ADR 0017 (Chromium is no longer started for each export; PDF images are no longer made PNG first)
@@ -34,7 +34,8 @@ names for Word export):
   is its label in bold. Word draws one box only round paragraphs indented alike, so inside a callout a list is
   written with its bullets or numbers as text and a quote is not indented. A one-cell table would have kept any
   content in one box, but Word's accessibility checker flags tables without a header row and Word's own PDF export
-  tags a bordered table as a data table.
+  tags a bordered table as a data table. *Amended by ADR 0077 (EXP-04, as the v1 brief asks): a callout is now a
+  shaded one-column table whose first row is a header row holding the label, which answers both points.*
 - Screenshots keep their size at 96 dpi, made smaller in proportion to fit the page beside the step's number and at
   most 190 mm high, with a thin border; each is described for screen readers ("Screenshot of step 3"), and a step's
   text is kept on the page of its screenshot.

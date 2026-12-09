@@ -139,6 +139,19 @@ a `Z`.
 these elements: `p`, `br`, `strong`, `b`, `em`, `i`, `u`, `s`, `a`, `ul`, `ol`, `li`, `code`, `pre`, `blockquote`
 and `span`. The only attribute is `href` on `a`, and only with an `http`, `https` or `mailto` address.
 
+From Nabu v1.0, a step's `instructionHtml` (not a description's, a heading's or a callout row's) may also hold
+**callouts inside the step** (EDT-07): top-level `div` elements with `class="nabu-callout"` and a `data-callout`
+attribute of `tip`, `note`, `warning` or `danger`, holding paragraphs (and possibly lists, code blocks or quotes):
+
+```html
+<p>Open <strong>Settings</strong>.</p>
+<div class="nabu-callout" data-callout="warning"><p>Save your work first.</p></div>
+```
+
+Show one as a box that starts with its label (Tip, Note, Warning or Danger), so it reads the same without colour.
+Adding them did not change the schema version: a reader that sanitises with the list above drops the `div` and keeps
+its words, which are also in `instructionText`.
+
 A reader that shows this HTML must sanitise it again: the file may have been changed since Nabu wrote it. When in
 doubt, show the plain-text property instead.
 
@@ -213,8 +226,9 @@ which in `kind`.
   `![Screenshot of step 1](images/step-001.png)`. The Markdown is CommonMark, plus `~~strikethrough~~` from
   GitHub Flavored Markdown. Text is escaped, so nothing recorded from a web page turns into Markdown formatting.
   Each step is a level-2 heading (`## Step 1`); in a guide with sections, a section is a level-2 heading and the
-  steps in it are level 3. A callout is a quote that starts with its label: `> **Warning:** Orders over…`.
+  steps in it are level 3. A callout, between steps or inside one, is a quote that starts with its label:
+  `> **Warning:** Orders over…`.
 - In the PDF and on the page, a callout is a coloured box that starts with its label (Tip, Note, Warning, Danger),
-  so it reads the same without colour.
+  so it reads the same without colour; a callout inside a step is a box within the step.
 
 All three formats contain the finished screenshots only, so a blurred region is blurred in every one of them.

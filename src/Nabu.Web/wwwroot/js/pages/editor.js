@@ -460,9 +460,9 @@
 
   // ---------------------------------------------------------------- steps
 
-  // EDT-01: the rich-text boxes (wwwroot/js/rich-text.js).
-  function makeQuill(element, placeholder, onChange) {
-    return window.nabu.richText.create(element, placeholder, onChange);
+  // EDT-01: the rich-text boxes (wwwroot/js/rich-text.js). EDT-07: a step's box also offers callouts.
+  function makeQuill(element, placeholder, onChange, options) {
+    return window.nabu.richText.create(element, placeholder, onChange, options);
   }
 
   function setHtml(quill, html) {
@@ -514,7 +514,7 @@
     step.quill = makeQuill(editor, t('Describe this step'), function () {
       scheduleStep(step);
       describeImage(step);
-    });
+    }, { callouts: true });
     setHtml(step.quill, model.instructionHtml);
     step.text = field(
       function () { return quillHtml(step.quill); },

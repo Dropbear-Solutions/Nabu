@@ -636,6 +636,9 @@
   <data name="New section" xml:space="preserve">
     <value>New section</value>
   </data>
+  <data name="No callout" xml:space="preserve">
+    <value>No callout</value>
+  </data>
   <data name="No differences." xml:space="preserve">
     <value>No differences.</value>
   </data>

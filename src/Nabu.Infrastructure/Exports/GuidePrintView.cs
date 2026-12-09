@@ -13,7 +13,8 @@ namespace Nabu.Infrastructure.Exports;
 /// the page itself for an HTML export. The page has no script and allows no resource from anywhere but the export's
 /// own origin (or, for HTML, from itself). GEN-06: a section heading is an <c>h2</c> under the guide's <c>h1</c> (so it
 /// is in the PDF's outline), followed by its own list of steps, which carries on the numbering. EDT-07: a callout ends
-/// the list it interrupts and is a box that starts with its label, so it reads the same in black and white. BRD-02
+/// the list it interrupts and is a box that starts with its label, so it reads the same in black and white; a callout
+/// inside a step's text (ADR 0077) is the same box, within the step. BRD-02
 /// (ADR 0061): the workspace's logo heads the page, its colour draws the rule under the title and the step numbers'
 /// badges (their digits white or black, whichever reads better), and its footer text ends every page.
 /// </summary>
@@ -44,6 +45,8 @@ public static class GuidePrintView
         ul, ol { margin: 0 0 4pt; padding-left: 16pt; }
         .callout { break-inside: avoid; page-break-inside: avoid; margin: 8pt 0; padding: 6pt 9pt; border: 1px solid; border-left-width: 4pt; border-radius: 3pt; overflow-wrap: anywhere; }
         .callout p { margin: 0 0 4pt; }
+        .callout > :last-child, .callout .text > :last-child { margin-bottom: 0; }
+        .callout a { color: inherit; }
         .callout-label { font-weight: 600; }
         .callout-tip { background: #d1e7dd; border-color: #198754; color: #0a3622; }
         .callout-note { background: #cfe2ff; border-color: #0d6efd; color: #052c65; }
@@ -148,7 +151,7 @@ public static class GuidePrintView
             }
 
             html.Append(CultureInfo.InvariantCulture, $"<li class=\"step\" id=\"step-{number}\">\n<div class=\"step-head\"><span class=\"number\">{number}</span>")
-                .Append("<div class=\"text\">").Append(step.InstructionHtml).Append("</div></div>\n");
+                .Append("<div class=\"text\">").Append(Callouts.ForReaders(step.InstructionHtml, l, labelTag: "div")).Append("</div></div>\n");
             if (step.Image is { } image)
             {
                 html.Append(CultureInfo.InvariantCulture, $"<figure><img src=\"{Encode(source(image))}\" width=\"{image.Width}\" height=\"{image.Height}\" alt=\"{Encode(ScreenshotText.Alt(l, number, step.InstructionText))}\"></figure>\n");

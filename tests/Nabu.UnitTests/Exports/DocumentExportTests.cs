@@ -107,6 +107,17 @@ public sealed partial class DocumentExportTests : IDisposable
         GuidePrintView.Footer("Order a laptop").Should().NotContain("Contoso");
     }
 
+    [Fact]
+    public void EDT07_the_print_view_shows_a_callout_in_a_steps_text_as_a_box_that_starts_with_its_label()
+    {
+        var guide = Guide();
+        var step = guide.Steps[0] with { InstructionHtml = "<p>Click Order.</p><div class=\"nabu-callout\" data-callout=\"tip\"><p>It is free.</p></div>" };
+
+        var html = GuidePrintView.Render(guide with { Steps = [step] }, "https://export.nabu.invalid", English);
+
+        html.Should().Contain("<div class=\"text\"><p>Click Order.</p><div class=\"callout callout-tip\" role=\"note\"><div class=\"callout-label\">Tip</div><p>It is free.</p></div></div>");
+    }
+
     [Theory]
     [InlineData("red; } body { display: none")]
     [InlineData("#fff\"></style><script>alert(1)</script>")]
@@ -127,8 +138,7 @@ public sealed partial class DocumentExportTests : IDisposable
         errors.Should().BeEmpty();
 
         var body = word.MainDocumentPart!.Document!.Body!;
-        var paragraphs = body.Elements<Paragraph>().ToList();
-        Describe(paragraphs).Should().Equal(
+        Describe(body).Should().Equal(
             "picture: Contoso & Co",
             "Title: Order a laptop",
             "NabuDetails: 3 steps · by Ada _Admin_ · updated 2026-12-05 · recorded on shop.example.com",
@@ -136,14 +146,13 @@ public sealed partial class DocumentExportTests : IDisposable
             "step: Click Order",
             "NabuPicture: picture: Screenshot of step 1: Click Order",
             "Heading1: Checkout #1 <now>",
-            "NabuCalloutWarning: Warning",
-            "NabuCalloutWarning: Orders over £2,000 need approval.",
-            "NabuCalloutWarning: Ask first.",
+            "table: NabuCalloutWarning: Warning | NabuCalloutWarning: Orders over £2,000 need approval. / NabuCalloutWarning: Ask first.",
+            string.Empty,
             "step: Wait for the email.",
             "Heading1: Payment",
             "step: Pay.",
             "NabuPicture: picture: Screenshot of step 3: Pay.");
-        paragraphs.Single(p => Text(p) == "Warning").Descendants<Bold>().Should().NotBeEmpty("a callout starts with its label in bold");
+        body.Descendants<Paragraph>().Single(p => Text(p) == "Warning").Descendants<Bold>().Should().NotBeEmpty("a callout starts with its label in bold");
         word.PackageProperties.Title.Should().Be("Order a laptop");
         word.PackageProperties.Creator.Should().Be("Ada _Admin_");
     }
@@ -291,16 +300,59 @@ public sealed partial class DocumentExportTests : IDisposable
     }
 
     [Fact]
-    public void In_a_callout_lists_and_quotes_keep_to_its_box()
+    public async Task EXP04_a_callout_is_a_shaded_table_whose_header_row_is_its_label()
     {
-        var (paragraphs, main) = Convert(
-            "<p>Before:</p><ul><li>One</li><li><p>Two</p><ol><li>Two A</li></ol></li></ul><blockquote><p>Quoted</p></blockquote>",
-            new WordBlock(0, WordStyles.Callout(CalloutStyle.Tip), Boxed: true));
+        using var word = await WordAsync(Full());
 
-        paragraphs.Select(Text).Should().Equal("Before:", "•\u00A0One", "•\u00A0Two", "\u00A0\u00A0\u00A0\u00A01.\u00A0Two A", "Quoted");
-        paragraphs.Should().OnlyContain(p => p.ParagraphProperties!.ParagraphStyleId!.Val!.Value == "NabuCalloutTip"
-            && p.ParagraphProperties.NumberingProperties == null && p.ParagraphProperties.Indentation == null, "Word draws one box only round paragraphs indented alike");
-        main.NumberingDefinitionsPart!.Numbering!.Elements<NumberingInstance>().Should().HaveCount(2, "no list was numbered by Word");
+        var table = word.MainDocumentPart!.Document!.Body!.Elements<Table>().Single();
+        var rows = table.Elements<TableRow>().ToList();
+        rows.Should().HaveCount(2);
+        rows[0].TableRowProperties!.GetFirstChild<TableHeader>().Should().NotBeNull("Word's accessibility checker and screen readers find the label as the table's header");
+        rows[1].TableRowProperties.Should().BeNull("only the label is a header");
+        table.Elements<TableGrid>().Single().Elements<GridColumn>().Should().ContainSingle("a callout is one column");
+        table.Descendants<TableCellProperties>().Should().OnlyContain(c => c.Shading!.Fill!.Value == "FFF3CD", "a warning is shaded light amber");
+        table.GetFirstChild<TableProperties>()!.TableBorders!.InsideHorizontalBorder!.Val!.Value.Should().Be(BorderValues.Nil, "the label and the text share one box");
+        table.GetFirstChild<TableProperties>()!.GetFirstChild<TableCaption>()!.Val!.Value.Should().Be("Warning");
+        table.NextSibling().Should().BeOfType<Paragraph>("Word joins tables that touch");
+    }
+
+    [Theory]
+    [InlineData(CalloutStyle.Tip)]
+    [InlineData(CalloutStyle.Note)]
+    [InlineData(CalloutStyle.Warning)]
+    [InlineData(CalloutStyle.Danger)]
+    public void EXP04_callout_colours_print_light_and_keep_text_and_links_readable(CalloutStyle style)
+    {
+        var (fill, _, text) = WordStyles.CalloutColours(style);
+
+        Nabu.Core.Workspaces.Branding.Contrast("#" + text, "#" + fill).Should().BeGreaterThanOrEqualTo(4.5, "WCAG AA");
+        Nabu.Core.Workspaces.Branding.Contrast("#" + WordStyles.LinkColour, "#" + fill).Should().BeGreaterThanOrEqualTo(4.5, "links in a callout read too");
+        Nabu.Core.Workspaces.Branding.Contrast("#" + fill, "#ffffff").Should().BeLessThan(1.4, "the shading is a light tint, which prints light");
+    }
+
+    [Fact]
+    public async Task EDT07_a_callout_in_a_steps_text_is_a_table_under_the_steps_number()
+    {
+        var guide = Guide();
+        var html = "<p>Open <strong>Settings</strong>.</p><div class=\"nabu-callout\" data-callout=\"danger\"><p>Do not close it.</p><ul><li>Ever</li></ul></div><p>Then save.</p>";
+        using var word = await WordAsync(guide with
+        {
+            Steps = [guide.Steps[0] with { InstructionHtml = html }, new ExportStep(Guid.CreateVersion7(), 2, StepActionType.Manual, "<div class=\"nabu-callout\" data-callout=\"tip\"><p>Only a tip.</p></div>", "Only a tip.", null, null, null, null)],
+        });
+
+        new OpenXmlValidator(FileFormatVersions.Office2019).Validate(word, Ct).Select(e => $"{e.Path?.XPath}: {e.Description}").Should().BeEmpty();
+        Describe(word.MainDocumentPart!.Document!.Body!).Skip(3).Should().Equal(
+            "step: Open Settings.",
+            "table: NabuCalloutDanger: Danger | NabuCalloutDanger: Do not close it. / list: Ever",
+            string.Empty,
+            "Then save.",
+            "NabuPicture: picture: Screenshot of step 1: Click Order",
+            "step: ",
+            "table: NabuCalloutTip: Tip | NabuCalloutTip: Only a tip.",
+            string.Empty);
+        var tables = word.MainDocumentPart.Document.Body!.Elements<Table>().ToList();
+        tables.Should().OnlyContain(t => t.GetFirstChild<TableProperties>()!.TableIndentation!.Width!.Value == 567, "a step's callouts are indented under its number");
+        tables[0].Descendants<Paragraph>().Should().OnlyContain(p => p.ParagraphProperties!.KeepNext != null, "the step is kept on the page of its screenshot");
     }
 
     [Fact]
@@ -331,17 +383,22 @@ public sealed partial class DocumentExportTests : IDisposable
         WordText.Clean("plain").Should().BeSameAs("plain");
     }
 
-    private static List<string> Describe(IEnumerable<Paragraph> paragraphs) =>
+    /// <summary>The body's paragraphs, and each table as its rows (separated by "|") of paragraphs (by "/").</summary>
+    private static List<string> Describe(Body body) =>
     [
-        .. paragraphs.Select(p =>
-        {
-            var style = p.ParagraphProperties?.ParagraphStyleId?.Val?.Value;
-            var numbered = p.ParagraphProperties?.NumberingProperties is not null;
-            var picture = p.Descendants<DW.DocProperties>().SingleOrDefault()?.Description?.Value;
-            var content = picture is null ? Text(p) : "picture: " + picture;
-            return numbered ? "step: " + content : style is null ? content : style + ": " + content;
-        }),
+        .. body.ChildElements.Where(e => e is Paragraph or Table).Select(e => e is Table table
+            ? "table: " + string.Join(" | ", table.Elements<TableRow>().Select(row => string.Join(" / ", row.Descendants<Paragraph>().Select(DescribeParagraph))))
+            : DescribeParagraph((Paragraph)e)),
     ];
+
+    private static string DescribeParagraph(Paragraph p)
+    {
+        var style = p.ParagraphProperties?.ParagraphStyleId?.Val?.Value;
+        var numbered = p.ParagraphProperties?.NumberingProperties?.NumberingId?.Val?.Value;
+        var picture = p.Descendants<DW.DocProperties>().SingleOrDefault()?.Description?.Value;
+        var content = picture is null ? Text(p) : "picture: " + picture;
+        return numbered == WordNumbering.StepsId ? "step: " + content : numbered is not null ? "list: " + content : style is null ? content : style + ": " + content;
+    }
 
     private static string Text(Paragraph paragraph) => string.Concat(paragraph.Descendants<Text>().Select(t => t.Text));
 

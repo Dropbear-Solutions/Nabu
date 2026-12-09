@@ -78,7 +78,7 @@ internal sealed class MarkdownGuideExporter(IStringLocalizer l) : IGuideExporter
             }
 
             markdown.Append(inSection ? "### " : "## ").Append(HtmlToMarkdown.Escape(l["Step {0}", number])).Append("\n\n");
-            var instruction = HtmlToMarkdown.Convert(step.InstructionHtml);
+            var instruction = HtmlToMarkdown.Convert(step.InstructionHtml, l);
             if (instruction.Length > 0)
             {
                 markdown.Append(instruction).Append("\n\n");
