@@ -73,6 +73,15 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
         ["POST /api/v1/pages/{pageId}/reviews/{reviewId}/approve"] = () => new { comment = "pwned" },
         ["POST /api/v1/pages/{pageId}/reviews/{reviewId}/request-changes"] = () => new { comment = "pwned" },
         ["POST /api/v1/pages/{pageId}/reviews/{reviewId}/withdraw"] = () => null,
+
+        // COL-01 to COL-03 (ADR 0074): comments.
+        ["GET /api/v1/pages/{pageId}/comments"] = () => null,
+        ["POST /api/v1/pages/{pageId}/comments"] = () => new { body = "pwned" },
+        ["GET /api/v1/pages/{pageId}/comments/mention-candidates"] = () => null,
+        ["PATCH /api/v1/pages/{pageId}/comments/{commentId}"] = () => new { body = "pwned" },
+        ["DELETE /api/v1/pages/{pageId}/comments/{commentId}"] = () => null,
+        ["POST /api/v1/pages/{pageId}/comments/{commentId}/resolve"] = () => null,
+        ["POST /api/v1/pages/{pageId}/comments/{commentId}/reopen"] = () => null,
     };
 
     public static TheoryData<string> Routes => [.. RouteBodies.Keys];
@@ -86,7 +95,7 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
     [Fact]
     public void Every_route_that_takes_a_page_id_is_covered_and_requires_a_page_policy()
     {
-        var pagePolicies = new[] { Policies.PageView, Policies.PageEdit, Policies.PageManage };
+        var pagePolicies = new[] { Policies.PageView, Policies.PageComment, Policies.PageEdit, Policies.PageManage };
         var endpoints = app.Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
             .Where(e => e.RoutePattern.Parameters.Any(p => p.Name == "pageId"))
             .ToList();
@@ -262,7 +271,8 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
         var path = parts[1].Replace("{pageId}", pageId.ToString(), StringComparison.Ordinal).Replace("{blockId}", block.ToString(), StringComparison.Ordinal)
             .Replace("{guideId}", app.Guide.Id.ToString(), StringComparison.Ordinal).Replace("{rowId}", app.Guide.ImageStepId.ToString(), StringComparison.Ordinal)
             .Replace("{userId}", Guid.NewGuid().ToString(), StringComparison.Ordinal).Replace("{teamId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
-            .Replace("{number}", "1", StringComparison.Ordinal).Replace("{reviewId}", Guid.NewGuid().ToString(), StringComparison.Ordinal);
+            .Replace("{number}", "1", StringComparison.Ordinal).Replace("{reviewId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
+            .Replace("{commentId}", Guid.NewGuid().ToString(), StringComparison.Ordinal);
         if (route == "DELETE /api/v1/pages/{pageId}/blocks/{blockId}")
         {
             path += "?rowVersion=" + Uri.EscapeDataString(Stale);
@@ -308,5 +318,6 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
         (await GuideData.QueryAsync(app.Factory, db => db.PageVersions.AnyAsync(v => v.Kind != GuideVersionKind.Automatic || v.Name != null, ct)))
             .Should().BeFalse("nobody here may save, name or restore a version of the page");
         (await GuideData.QueryAsync(app.Factory, db => db.PageReviews.AnyAsync(ct))).Should().BeFalse("nobody here may send the page for review");
+        (await GuideData.QueryAsync(app.Factory, db => db.Comments.AnyAsync(c => c.ItemType == ItemType.Page, ct))).Should().BeFalse("nobody here may comment on the page");
     }
 }

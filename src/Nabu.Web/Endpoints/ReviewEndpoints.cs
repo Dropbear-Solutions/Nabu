@@ -59,9 +59,7 @@ internal static class ReviewEndpoints
             .WithSummary("Takes the open review back.");
     }
 
-    /// <summary>The guide or page the route is about, as the policy found it.</summary>
-    private static IItemAccess AccessOf(HttpContext context) =>
-        context.Features.Get<PageAccessFeature>()?.Access is { } page ? page : context.GetGuideAccess();
+    private static IItemAccess AccessOf(HttpContext context) => context.GetItemAccess();
 
     /// <summary>The status and row version of the guide or page, for the editor.</summary>
     private static (GuideStatus Status, byte[] RowVersion) RowOf(IItemAccess access) => access switch

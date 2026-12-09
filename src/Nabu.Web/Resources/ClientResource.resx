@@ -225,6 +225,9 @@
   <data name="Can't see this guide: won't be notified" xml:space="preserve">
     <value>Can't see this guide: won't be notified</value>
   </data>
+  <data name="Can't see this page: won't be notified" xml:space="preserve">
+    <value>Can't see this page: won't be notified</value>
+  </data>
   <data name="Cancel" xml:space="preserve">
     <value>Cancel</value>
   </data>
@@ -1310,6 +1313,12 @@
   </data>
   <data name="{0} can't see this guide. A mention doesn't give access." xml:space="preserve">
     <value>{0} can't see this guide. A mention doesn't give access.</value>
+  </data>
+  <data name="{0} can't see this page, so they were not notified. A mention doesn't give access: share the page with them if they should see it." xml:space="preserve">
+    <value>{0} can't see this page, so they were not notified. A mention doesn't give access: share the page with them if they should see it.</value>
+  </data>
+  <data name="{0} can't see this page. A mention doesn't give access." xml:space="preserve">
+    <value>{0} can't see this page. A mention doesn't give access.</value>
   </data>
   <data name="{0} done, {1} skipped." xml:space="preserve">
     <value>{0} done, {1} skipped.</value>

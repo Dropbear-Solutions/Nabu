@@ -477,7 +477,9 @@ public sealed class TrashService(
             await db.Notifications.Where(n => n.ItemType == ItemType.Guide && guideRows.Any(g => g.Id == n.ItemId)).ExecuteDeleteAsync(ct);
             await guideRows.ExecuteDeleteAsync(ct);
 
-            // PAG-01: pages go with their blocks (their files are swept once nothing shows them, ADR 0027).
+            // PAG-01: pages go with their blocks (their files are swept once nothing shows them, ADR 0027); ADR 0074:
+            // with their comments, as guides; their versions and reviews go with them (keys to Pages).
+            await db.Comments.Where(c => c.ItemType == ItemType.Page && pageRows.Any(p => p.Id == c.ItemId)).ExecuteDeleteAsync(ct);
             await db.ItemTags.Where(t => t.ItemType == ItemType.Page && pageRows.Any(p => p.Id == t.ItemId)).ExecuteDeleteAsync(ct);
             await db.Favourites.Where(f => f.ItemType == ItemType.Page && pageRows.Any(p => p.Id == f.ItemId)).ExecuteDeleteAsync(ct);
             await db.Grants.Where(gr => gr.ItemType == ItemType.Page && pageRows.Any(p => p.Id == gr.ItemId)).ExecuteDeleteAsync(ct);

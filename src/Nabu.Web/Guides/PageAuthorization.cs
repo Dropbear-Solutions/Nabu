@@ -57,4 +57,11 @@ internal static class PageAccessHttpContextExtensions
     public static PageAccess GetPageAccess(this HttpContext context) =>
         context.Features.Get<PageAccessFeature>()?.Access
         ?? throw new InvalidOperationException("This endpoint does not require a page policy.");
+
+    /// <summary>
+    /// ADR 0074: the guide or page this request was authorised for, on endpoints that serve both (comments, reviews).
+    /// Only valid on endpoints that require a guide or a page policy.
+    /// </summary>
+    public static IItemAccess GetItemAccess(this HttpContext context) =>
+        context.Features.Get<PageAccessFeature>()?.Access is { } page ? page : context.GetGuideAccess();
 }

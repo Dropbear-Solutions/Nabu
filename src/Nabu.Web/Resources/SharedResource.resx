@@ -2703,6 +2703,9 @@
   <data name="Only the person who wrote a comment, or someone who manages the guide, can delete it." xml:space="preserve">
     <value>Only the person who wrote a comment, or someone who manages the guide, can delete it.</value>
   </data>
+  <data name="Only the person who wrote a comment, or someone who manages the page, can delete it." xml:space="preserve">
+    <value>Only the person who wrote a comment, or someone who manages the page, can delete it.</value>
+  </data>
   <data name="Only two steps next to each other can be merged." xml:space="preserve">
     <value>Only two steps next to each other can be merged.</value>
   </data>
@@ -5247,8 +5250,14 @@
   <data name="You can read the comments on this guide, but not add any." xml:space="preserve">
     <value>You can read the comments on this guide, but not add any.</value>
   </data>
+  <data name="You can read the comments on this page, but not add any." xml:space="preserve">
+    <value>You can read the comments on this page, but not add any.</value>
+  </data>
   <data name="You can read this guide's comments, but not add any." xml:space="preserve">
     <value>You can read this guide's comments, but not add any.</value>
+  </data>
+  <data name="You can read this page's comments, but not add any." xml:space="preserve">
+    <value>You can read this page's comments, but not add any.</value>
   </data>
   <data name="You can't change your own membership. Ask another owner or admin." xml:space="preserve">
     <value>You can't change your own membership. Ask another owner or admin.</value>

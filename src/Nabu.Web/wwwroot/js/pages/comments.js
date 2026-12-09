@@ -1,6 +1,7 @@
 // COL-01 to COL-03 (ADR 0040): the comments panel of a guide (viewer and editor). Threads come from the API; the
 // comment HTML in them is sanitised on the server, and everything else is inserted as text. COL-02: typing @ and a name
-// offers people to mention; a chosen person is written "@Name" in the box and sent as @[Name](user:{id}).
+// offers people to mention; a chosen person is written "@Name" in the box and sent as @[Name](user:{id}). ADR 0074: a
+// page's viewer has the same panel (data-item-type="Page"), which then speaks of the page and has no step buttons.
 (function ($) {
   'use strict';
 
@@ -10,9 +11,9 @@
     return;
   }
 
-  const guideId = $panel.attr('data-guide-id');
   const canComment = $panel.attr('data-can-comment') === 'true';
-  const base = '/api/v1/guides/' + guideId + '/comments';
+  const base = $panel.attr('data-url');
+  const isPage = $panel.attr('data-item-type') === 'Page';
   const offcanvas = bootstrap.Offcanvas.getOrCreateInstance($panel[0]);
 
   // A11Y-02: when the panel has slid in, Bootstrap moves the focus to it. Someone who has already clicked into a box of
@@ -104,7 +105,9 @@
         mentions.push({ id: candidate.userId, name: candidate.displayName });
       }
       if (!candidate.canSee) {
-        announce(t('{0} can\'t see this guide. A mention doesn\'t give access.', candidate.displayName));
+        announce(isPage
+          ? t('{0} can\'t see this page. A mention doesn\'t give access.', candidate.displayName)
+          : t('{0} can\'t see this guide. A mention doesn\'t give access.', candidate.displayName));
       }
       close();
       $input.trigger('focus');
@@ -123,7 +126,7 @@
         $('<span class="fw-semibold"></span>').text(candidate.displayName).appendTo($item);
         $('<span class="small text-body-secondary ms-2"></span>').text(candidate.email).appendTo($item);
         if (!candidate.canSee) {
-          $('<div class="small text-warning-emphasis"></div>').text(t('Can\'t see this guide: won\'t be notified')).appendTo($item);
+          $('<div class="small text-warning-emphasis"></div>').text(isPage ? t('Can\'t see this page: won\'t be notified') : t('Can\'t see this guide: won\'t be notified')).appendTo($item);
         }
         $item.on('mousedown', function (event) {
           event.preventDefault();
@@ -219,7 +222,9 @@
       $notice.attr('hidden', true).empty();
       return;
     }
-    $notice.text(t('{0} can\'t see this guide, so they were not notified. A mention doesn\'t give access: share the guide with them if they should see it.', names.join(', ')))
+    $notice.text(isPage
+      ? t('{0} can\'t see this page, so they were not notified. A mention doesn\'t give access: share the page with them if they should see it.', names.join(', '))
+      : t('{0} can\'t see this guide, so they were not notified. A mention doesn\'t give access: share the guide with them if they should see it.', names.join(', ')))
       .removeAttr('hidden');
   }
 
@@ -465,8 +470,8 @@
     $form.on('comment:saved', function () { composer.reset(); });
   }
 
-  // The viewer: a comment button on every step.
-  $('.guide-step[data-step-id]').each(function () {
+  // The viewer: a comment button on every step (not on the steps of guides shown on a page: they are another item's).
+  $(isPage ? [] : '.guide-step[data-step-id]').each(function () {
     const stepId = this.getAttribute('data-step-id');
     const $button = $('<button type="button" class="btn btn-sm btn-link step-comments-button d-print-none"></button>')
       .attr('data-step-id', stepId)

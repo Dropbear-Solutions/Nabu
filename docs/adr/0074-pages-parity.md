@@ -95,6 +95,13 @@ an air-gapped server refuses, and templates that admins save from their own page
   review keeps, with blurs drawn in for a guide; the item's status row; its events `page.review_requested`,
   `page.review_decided` and `page.review_withdrawn`; its texts) is given to the shared code by the kind. A page sent for
   review must hold a block.
+- **Comments (COL-01 to COL-03, USR-07, ADR 0040).** A page has the guides' comments: the same `Comments` rows (they
+  already name their item's kind), the same `CommentService` through `IItemAccess`, the same routes under
+  `/api/v1/pages/{id}/comments` with a new `PageComment` policy, and the same panel in the page viewer. A thread may be
+  on one of the page's blocks, as on a guide's step; the viewer offers threads on the page as a whole, because a page
+  shows the steps of the guides it embeds, and a comment there belongs to the guide. Mentions notify only people who
+  can see the page, the mention box offers only them, and a Guest is offered nobody. The comments go when the page is
+  deleted forever.
 - **Notifications about pages (COL-06, ADR 0041).** Comments, access given, ownership and reviews notify about pages as
   about guides: notifications name the page and link to it (or to its editor's review panel), and nobody is told about
   a page they cannot open.

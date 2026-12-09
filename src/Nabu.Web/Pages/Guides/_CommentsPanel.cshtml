@@ -1,12 +1,15 @@
-@model Nabu.Infrastructure.Guides.GuideAccess
+@model Nabu.Infrastructure.Permissions.IItemAccess
 @*
     COL-01 to COL-03 (ADR 0040): the guide's comments, in a panel beside it. comments.js fills it through the API:
     threads oldest first, open ones unless the reader chooses resolved or all, those on one step when a step's comment
     button opened it. People who can comment write with @mentions (COL-02); the warning about mentioned people who
-    cannot see the guide appears in #comments-notice.
+    cannot see the guide appears in #comments-notice. ADR 0074: a page's viewer has the same panel for the page.
 *@
+@{
+    var isPage = Model.Item.Type == Nabu.Core.Permissions.ItemType.Page;
+}
 <div class="offcanvas offcanvas-end comments-panel" tabindex="-1" id="comments-panel" aria-labelledby="comments-title"
-     data-guide-id="@Model.Guide.Id" data-can-comment="@(Model.CanComment ? "true" : "false")">
+     data-url="/api/v1/@(isPage ? "pages" : "guides")/@Model.Item.Id/comments" data-item-type="@Model.Item.Type" data-can-comment="@(Model.CanComment ? "true" : "false")">
     <div class="offcanvas-header border-bottom">
         <h2 class="offcanvas-title h5" id="comments-title">@L["Comments"]</h2>
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="@L["Close"]"></button>
@@ -43,7 +46,7 @@
         }
         else
         {
-            <p class="text-body-secondary small mt-auto mb-0" id="comments-read-only">@L["You can read the comments on this guide, but not add any."]</p>
+            <p class="text-body-secondary small mt-auto mb-0" id="comments-read-only">@(isPage ? L["You can read the comments on this page, but not add any."] : L["You can read the comments on this guide, but not add any."])</p>
         }
         <div class="visually-hidden" role="status" aria-live="polite" id="comments-announcer"></div>
     </div>

@@ -13,6 +13,14 @@
             <a asp-page="/Index" asp-route-folder="@Model.Access.Page.FolderId" class="link-secondary text-decoration-none"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>@L["All guides"]</a>
         </nav>
         <div class="d-flex flex-wrap gap-2">
+            @if (!Model.Document.NotPublished)
+            {
+                @* COL-01 to COL-03 for pages (ADR 0074): the page's comments, in the guides' panel. *@
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="open-comments" aria-controls="comments-panel">
+                    <i class="bi bi-chat-left-text me-1" aria-hidden="true"></i>@L["Comments"]
+                    <span class="badge rounded-pill text-bg-primary ms-1" id="comment-count" hidden></span>
+                </button>
+            }
             @* LIB-07 for pages (ADR 0074). *@
             <button type="button" class="btn btn-sm btn-outline-secondary" id="page-favourite" data-page-id="@Model.Access.Page.Id" aria-pressed="@(Model.IsFavourite ? "true" : "false")"
                     title="@(Model.IsFavourite ? L["Remove from favourites"] : L["Add to favourites"])">
@@ -175,8 +183,17 @@
     </div>
 </div>
 
+@if (!Model.Document.NotPublished)
+{
+    <partial name="/Pages/Guides/_CommentsPanel.cshtml" model="Model.Access" />
+}
+
 @section Scripts {
     <script src="~/js/pages/page-viewer.js" asp-append-version="true"></script>
+    @if (!Model.Document.NotPublished)
+    {
+        <script src="~/js/pages/comments.js" asp-append-version="true"></script>
+    }
     @if (Model.Access.CanManage)
     {
         <script src="~/js/access-editor.js" asp-append-version="true"></script>

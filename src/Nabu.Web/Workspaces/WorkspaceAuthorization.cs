@@ -37,6 +37,9 @@ public static class Policies
     /// <summary>PAG-01: can read the page in the <c>{pageId}</c> route value.</summary>
     public const string PageView = "PageView";
 
+    /// <summary>COL-01 for pages (ADR 0074): can comment on the page in the <c>{pageId}</c> route value.</summary>
+    public const string PageComment = "PageComment";
+
     /// <summary>PAG-01: can change the page in the <c>{pageId}</c> route value.</summary>
     public const string PageEdit = "PageEdit";
 
