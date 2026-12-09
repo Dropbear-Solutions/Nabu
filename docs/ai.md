@@ -75,6 +75,11 @@ A workspace may use `AI:MonthlyTokenLimitPerWorkspace` tokens (in and out) each 
 admin sets a lower limit. When it is reached, AI is off for the workspace until the next month, and the AI panel says
 so. Each person may also make 30 AI requests in 10 minutes (`RateLimiting:AiPermitLimit`, `RateLimiting:AiWindow`).
 
+Each call is kept in the usage log (who asked, the feature, the provider and model, the tokens, when). People find
+their own calls, and the suggestions they asked for or decided on, in the data they download from their profile
+(`aiUsage` and `aiSuggestions` in `personal-data.json`). When a person is erased, the log keeps the calls but no longer
+says who made them.
+
 ## Prompts
 
 Each task has a prompt file: `step-text`, `guide-overview`, `tips`, `control-label` and `document`. They start with a

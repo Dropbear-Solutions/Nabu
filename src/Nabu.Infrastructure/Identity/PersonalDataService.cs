@@ -332,6 +332,36 @@ public sealed partial class PersonalDataService(
             }
         });
 
+        // AI-07 (ADR 0062): the AI calls made for them, and the suggestions they asked for or decided on. The suggested
+        // text itself belongs to the workspace's guide, so it is not repeated here.
+        var aiUsage = await db.AiUsage.AsNoTracking().Where(u => u.UserId == userId).OrderBy(u => u.Id)
+            .Select(u => new { u.WorkspaceId, u.Feature, u.Provider, u.Model, u.InputTokens, u.OutputTokens, u.Succeeded, u.CreatedUtc }).ToListAsync(cancellationToken);
+        await WriteArrayAsync(json, "aiUsage", aiUsage, (w, x) =>
+        {
+            w.WriteString("workspaceId", x.WorkspaceId);
+            w.WriteString("feature", x.Feature.ToString());
+            w.WriteString("provider", x.Provider.ToString());
+            w.WriteString("model", x.Model);
+            w.WriteNumber("inputTokens", x.InputTokens);
+            w.WriteNumber("outputTokens", x.OutputTokens);
+            w.WriteBoolean("succeeded", x.Succeeded);
+            w.WriteString("createdUtc", x.CreatedUtc);
+        });
+
+        var aiSuggestions = await db.AiSuggestions.AsNoTracking().Where(x => x.CreatedByUserId == userId || x.DecidedByUserId == userId).OrderBy(x => x.CreatedUtc)
+            .Select(x => new { x.Id, x.GuideId, x.Kind, x.Status, Asked = x.CreatedByUserId == userId, Decided = x.DecidedByUserId == userId, x.CreatedUtc, x.DecidedUtc }).ToListAsync(cancellationToken);
+        await WriteArrayAsync(json, "aiSuggestions", aiSuggestions, (w, x) =>
+        {
+            w.WriteString("id", x.Id);
+            w.WriteString("guideId", x.GuideId);
+            w.WriteString("kind", x.Kind.ToString());
+            w.WriteString("status", x.Status.ToString());
+            w.WriteBoolean("askedForIt", x.Asked);
+            w.WriteBoolean("decidedOnIt", x.Decided);
+            w.WriteString("createdUtc", x.CreatedUtc);
+            WriteDate(w, "decidedUtc", x.DecidedUtc);
+        });
+
         // The audit entries in which the person acted, with the personal data kept apart from them (ADR 0023); none
         // while the audit log is switched off.
         json.WriteStartArray("auditEntries");

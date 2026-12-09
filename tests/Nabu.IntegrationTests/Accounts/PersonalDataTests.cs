@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Nabu.Core.Ai;
 using Nabu.Core.Comments;
 using Nabu.Core.Permissions;
 using Nabu.Core.Storage;
@@ -86,6 +87,16 @@ public sealed class PersonalDataTests(SqlServerFixture sql) : IAsyncLifetime
         var recording = await Recorder.StartAsync(extension);
         await Recorder.UploadAllAsync(extension, recording, Recorder.Navigate(1), Recorder.Click(2, "Timesheets", "#timesheets", "a"));
 
+        // AI-07: an AI call made for Ed, and a suggestion Ed asked for, as the AI service records them.
+        var suggestionId = Guid.CreateVersion7();
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<NabuDbContext>();
+            db.AiUsage.Add(new AiUsage { WorkspaceId = _acme, UserId = _edId, Feature = AiFeature.StepText, Provider = AiProvider.OpenAiCompatible, Model = "llama3.2", Prompt = "step-text@1", InputTokens = 120, OutputTokens = 30, Succeeded = true, CreatedUtc = DateTime.UtcNow });
+            db.AiSuggestions.Add(new AiSuggestion { Id = suggestionId, WorkspaceId = _acme, GuideId = _guide.Id, BatchId = Guid.CreateVersion7(), Kind = AiSuggestionKind.Title, Before = "Ordering stationery", After = "Order stationery", CreatedByUserId = _edId, CreatedUtc = DateTime.UtcNow });
+            await db.SaveChangesAsync(Ct);
+        }
+
         var response = await _ed.GetAsync("/Account/Profile?handler=DownloadData");
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         response.Content.Headers.ContentType!.MediaType.Should().Be("application/zip");
@@ -111,6 +122,11 @@ public sealed class PersonalDataTests(SqlServerFixture sql) : IAsyncLifetime
         data.GetProperty("auditEntries").EnumerateArray().Should().Contain(e => e.GetProperty("action").GetString() == "user.signed_in");
 
         data.GetProperty("recordings").EnumerateArray().Select(r => r.GetProperty("id").GetGuid()).Should().Equal(recording);
+        var usage = data.GetProperty("aiUsage").EnumerateArray().Should().ContainSingle().Subject;
+        (usage.GetProperty("feature").GetString(), usage.GetProperty("model").GetString(), usage.GetProperty("inputTokens").GetInt64()).Should().Be(("StepText", "llama3.2", 120L));
+        var suggestion = data.GetProperty("aiSuggestions").EnumerateArray().Should().ContainSingle().Subject;
+        (suggestion.GetProperty("id").GetGuid(), suggestion.GetProperty("askedForIt").GetBoolean()).Should().Be((suggestionId, true));
+        suggestion.TryGetProperty("after", out _).Should().BeFalse("the suggested text belongs to the guide, not to the person");
 
         await _factory.RunJobsAsync();
         (await _factory.EventsAsync("user.data_exported")).Should().ContainSingle().Which.Should().Contain(_edId.ToString());
