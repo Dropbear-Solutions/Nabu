@@ -14,6 +14,21 @@ updates:
         update-types: [minor, patch]
     labels: [dependencies]
 
+  # OSS-13 (ADR 0068): the desktop recorder is its own solution with its own package versions. DevExpress versions
+  # are one property (DevExpressVersion) and are updated by hand.
+  - package-ecosystem: nuget
+    directory: /desktop
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      desktop-nuget-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "DevExpress.*"
+    labels: [dependencies]
+
   - package-ecosystem: npm
     directory: /src/extension
     schedule:
