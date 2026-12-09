@@ -257,6 +257,10 @@ log refer to it.
   A site installed with an earlier script keeps answering on every address, with a warning, until you run the script
   with `-BindingAddress` ([install-windows.md](install-windows.md#3-how-people-reach-nabu)). The script also applies
   the database changes itself (`--migrate-only`) before it starts the site.
+- The Windows script now sets up email, which Nabu needs to start: `-SmtpHost` (with `-EmailFrom`, and
+  `-SmtpUsername`/`-SmtpPassword` if your mail server needs them), or sign-in with Microsoft with `-EmailFrom` naming
+  the mailbox that sends through Microsoft Graph. An upgrade keeps the email settings you added to the application
+  pool yourself.
 - On a server without internet access, load the images from a file ([install.md](install.md#servers-without-internet-access-dep-12),
   ADR 0054); nothing else changes.
 

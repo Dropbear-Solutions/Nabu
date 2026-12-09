@@ -53,14 +53,20 @@ Unblock-File .\Install-Nabu.ps1
 For Cloudflare Tunnel, with `cloudflared` on this computer:
 
 ```powershell
-.\Install-Nabu.ps1 -PackagePath .\nabu-1.0.0-win-x64.zip -HostName nabu.example.com -CertificateThumbprint 3F2A9C... -SqlServer 'localhost\SQLEXPRESS' -HostingBundlePath .\dotnet-hosting-10.0.0-win.exe -EncryptFiles -ProxyMode Cloudflare
+.\Install-Nabu.ps1 -PackagePath .\nabu-1.0.0-win-x64.zip -HostName nabu.example.com -CertificateThumbprint 3F2A9C... -SqlServer 'localhost\SQLEXPRESS' -HostingBundlePath .\dotnet-hosting-10.0.0-win.exe -EncryptFiles -ProxyMode Cloudflare -SmtpHost smtp.example.com -EmailFrom nabu@example.com -SmtpUsername nabu -SmtpPassword (Read-Host -AsSecureString)
 ```
 
 For a reverse proxy on another computer (here at `10.0.0.10`), with this server at `10.0.0.5`:
 
 ```powershell
-.\Install-Nabu.ps1 -PackagePath .\nabu-1.0.0-win-x64.zip -HostName nabu.example.com -CertificateThumbprint 3F2A9C... -SqlServer 'localhost\SQLEXPRESS' -EncryptFiles -BindingAddress 10.0.0.5 -ProxyMode Nginx -ProxyNetworks 10.0.0.10/32
+.\Install-Nabu.ps1 -PackagePath .\nabu-1.0.0-win-x64.zip -HostName nabu.example.com -CertificateThumbprint 3F2A9C... -SqlServer 'localhost\SQLEXPRESS' -EncryptFiles -BindingAddress 10.0.0.5 -ProxyMode Nginx -ProxyNetworks 10.0.0.10/32 -SmtpHost smtp.example.com -EmailFrom nabu@example.com
 ```
+
+Nabu sends email (invitations, password resets, notifications) and does not start without a way to, so a new install
+needs one of two: your mail server (`-SmtpHost`, as above), or sign-in with Microsoft (`-EntraTenantId`,
+`-EntraClientId`, `-EntraCertificateThumbprint`), which sends through Microsoft Graph from the mailbox `-EmailFrom`
+names ([microsoft-setup.md](microsoft-setup.md)). Either way give `-EmailFrom`. The script stops before changing
+anything if they are missing.
 
 | Parameter | Default | |
 |---|---|---|
@@ -80,7 +86,11 @@ For a reverse proxy on another computer (here at `10.0.0.10`), with this server 
 | `-TrustServerCertificate` | `$true` | Trust SQL Server's certificate without checking it, right for SQL Server on this computer. Pass `$false` when it has a certificate this server trusts. |
 | `-HostingBundlePath` | | The Hosting Bundle installer, used only if it is not installed yet. |
 | `-EncryptFiles` | off | Encrypt stored files at rest (SEC-10) with a key made on the first install. |
-| `-EntraTenantId`, `-EntraClientId`, `-EntraCertificateThumbprint` | | "Sign in with Microsoft" with a certificate instead of a client secret (SEC-19); see [microsoft-setup.md](microsoft-setup.md). The certificate goes in `Cert:\LocalMachine\My`; the script gives the site read access to its private key. |
+| `-EntraTenantId`, `-EntraClientId`, `-EntraCertificateThumbprint` | | "Sign in with Microsoft" with a certificate instead of a client secret (SEC-19); see [microsoft-setup.md](microsoft-setup.md). The certificate goes in `Cert:\LocalMachine\My`; the script gives the site read access to its private key. Without `-SmtpHost`, email goes through Microsoft Graph with the same app registration. |
+| `-EmailFrom` | (required on a new install) | The address email comes from; with Microsoft Graph, also the mailbox that sends. |
+| `-SmtpHost`, `-SmtpPort` | port `587` | Your mail server. Given, Nabu sends with SMTP rather than Microsoft Graph. |
+| `-SmtpSecurity` | `StartTls` | `StartTls`, `SslOnConnect` (usually port 465), `Auto` or `None` (only for a relay on this computer or your network). |
+| `-SmtpUsername`, `-SmtpPassword` | | The mail server's sign-in, if it needs one. `-SmtpPassword` is a `SecureString`: `-SmtpPassword (Read-Host -AsSecureString)` asks for it without showing it or keeping it in the command history. |
 | `-TesseractPath`, `-ChromiumPath` | found when installed | OCR and PDF export, above. |
 | `-ReadyTimeoutSeconds` | `300` | How long to wait for Nabu to answer after it starts. |
 
@@ -173,10 +183,10 @@ again with `-BindingAddress` and `-ProxyMode`.
 
 Nabu's settings are environment variables of its application pool, as in the Docker install's `.env` file: IIS
 Manager, **Application Pools**, **Nabu**, **Advanced Settings**, **Environment Variables**. The script sets the
-connection strings, `PublicBaseUrl`, the storage folder, the encryption key, and the proxy settings (`Proxy__Mode`,
-`Proxy__KnownNetworks__0`, ...); add the others there (email, for example `Email__Provider` and `Email__Smtp__Host`,
-see [install.md](install.md#3-fill-in-env)), then recycle the application pool. Running the script again keeps what
-you added.
+connection strings, `PublicBaseUrl`, the storage folder, the encryption key, the proxy settings (`Proxy__Mode`,
+`Proxy__KnownNetworks__0`, ...) and email (`Email__Provider`, `Email__FromAddress`, `Email__Smtp__Host`, ...); add
+the others there (see [install.md](install.md#3-fill-in-env)), then recycle the application pool. Running the script
+again keeps what you added, and keeps the email settings unless you give the email parameters again.
 
 The application pool's settings are stored in `C:\Windows\System32\inetsrv\config\applicationHost.config`, which only
 administrators can read. The script does not write an `appsettings.Production.json` (ADR 0052): an upgrade replaces

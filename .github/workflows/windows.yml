@@ -86,7 +86,7 @@ jobs:
 
       - name: Install Nabu (Windows PowerShell, as on a server)
         shell: powershell
-        run: .\deploy\windows\Install-Nabu.ps1 -PackagePath "$env:RUNNER_TEMP\nabu-win-x64.zip" -HostName nabu.test -CertificateThumbprint $env:NABU_CERT -SqlServer 'localhost\SQLEXPRESS' -HostingBundlePath "$env:RUNNER_TEMP\dotnet-hosting-win.exe" -EncryptFiles -ProxyMode Cloudflare
+        run: .\deploy\windows\Install-Nabu.ps1 -PackagePath "$env:RUNNER_TEMP\nabu-win-x64.zip" -HostName nabu.test -CertificateThumbprint $env:NABU_CERT -SqlServer 'localhost\SQLEXPRESS' -HostingBundlePath "$env:RUNNER_TEMP\dotnet-hosting-win.exe" -EncryptFiles -ProxyMode Cloudflare -SmtpHost localhost -SmtpPort 25 -SmtpSecurity None -EmailFrom nabu@nabu.test
 
       - name: Create the first account through /Setup
         shell: powershell

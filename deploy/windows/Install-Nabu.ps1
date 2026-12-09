@@ -24,12 +24,14 @@
     (DEP-12). See docs/install-windows.md.
 
 .EXAMPLE
-    .\Install-Nabu.ps1 -PackagePath .\nabu-0.5.0-win-x64.zip -HostName nabu.example.com -CertificateThumbprint 3F2A... -ProxyMode Cloudflare
+    .\Install-Nabu.ps1 -PackagePath .\nabu-0.5.0-win-x64.zip -HostName nabu.example.com -CertificateThumbprint 3F2A... -ProxyMode Cloudflare `
+        -SmtpHost smtp.example.com -EmailFrom nabu@example.com -SmtpUsername nabu -SmtpPassword (Read-Host -AsSecureString)
 
 .EXAMPLE
     .\Install-Nabu.ps1 -PackagePath .\nabu-0.5.0-win-x64.zip -HostName nabu.example.com -CertificateThumbprint 3F2A... `
         -SqlServer 'localhost\SQLEXPRESS' -HostingBundlePath .\dotnet-hosting-10.0.0-win.exe -EncryptFiles `
-        -BindingAddress 10.0.0.5 -ProxyMode Nginx -ProxyNetworks 10.0.0.10/32
+        -BindingAddress 10.0.0.5 -ProxyMode Nginx -ProxyNetworks 10.0.0.10/32 `
+        -EntraTenantId 72f9... -EntraClientId 0b3c... -EntraCertificateThumbprint 9D1E... -EmailFrom nabu@example.com
 #>
 [CmdletBinding()]
 param(
@@ -99,6 +101,19 @@ param(
     [string] $EntraTenantId = '',
     [string] $EntraClientId = '',
     [string] $EntraCertificateThumbprint = '',
+
+    # Email (invitations, password resets, notifications). Nabu does not start without a way to send it: give your
+    # mail server with -SmtpHost, or sign-in with Microsoft above, which sends through Microsoft Graph. -EmailFrom is
+    # the address mail comes from (with Graph, the mailbox that sends). An upgrade keeps the site's email settings
+    # unless you give these. -SmtpPassword is a SecureString: -SmtpPassword (Read-Host -AsSecureString).
+    [string] $EmailFrom = '',
+    [string] $SmtpHost = '',
+    [ValidateRange(1, 65535)]
+    [int] $SmtpPort = 587,
+    [ValidateSet('StartTls', 'SslOnConnect', 'Auto', 'None')]
+    [string] $SmtpSecurity = 'StartTls',
+    [string] $SmtpUsername = '',
+    [SecureString] $SmtpPassword,
 
     # Tesseract, to find sensitive text in screenshots (PRV-10); found in its usual folder when not given.
     [string] $TesseractPath = '',
@@ -235,6 +250,7 @@ if ($EntraClientId) {
     if (-not $EntraTenantId -or -not $EntraCertificateThumbprint) { throw 'Sign-in with Microsoft needs -EntraTenantId, -EntraClientId and -EntraCertificateThumbprint together.' }
     $entraCertificate = Find-Certificate $EntraCertificateThumbprint
 }
+if ($EmailFrom -and $EmailFrom -notmatch '^[^@\s]+@[^@\s]+$') { throw "-EmailFrom must be an email address; '$EmailFrom' is not." }
 $identity = "IIS APPPOOL\$SiteName"
 if (-not $SqlLogin) { $SqlLogin = $identity }
 
@@ -280,6 +296,19 @@ Add-Type -Path (Join-Path $env:windir 'System32\inetsrv\Microsoft.Web.Administra
 $manager = New-Object Microsoft.Web.Administration.ServerManager
 $pool = $manager.ApplicationPools[$SiteName]
 $upgrade = $null -ne $pool
+
+# Nabu checks its email settings when it starts, and does not start without a way to send email; say so now rather
+# than after waiting for a site that cannot start. An upgrade keeps the settings the site has.
+$keepsEmail = $upgrade -and ((Get-PoolVariable $pool 'Email__Provider') -or (Get-PoolVariable $pool 'Authentication__Microsoft__ClientId'))
+if (-not $SmtpHost -and -not $EntraClientId -and -not $keepsEmail) {
+    throw 'Nabu sends email (invitations, password resets, notifications) and does not start without a way to: give your mail server (-SmtpHost, with -EmailFrom and, if it needs them, -SmtpUsername and -SmtpPassword), or sign-in with Microsoft (-EntraTenantId, -EntraClientId, -EntraCertificateThumbprint) with -EmailFrom naming the mailbox that sends through Microsoft Graph.'
+}
+if (-not $EmailFrom -and -not ($upgrade -and (Get-PoolVariable $pool 'Email__FromAddress'))) {
+    throw 'Give -EmailFrom, the address Nabu sends email from: Nabu does not start without it.'
+}
+if (-not $SmtpHost -and $EntraClientId -and -not $EmailFrom -and -not ($upgrade -and (Get-PoolVariable $pool 'Email__Graph__SenderUserIdOrUpn'))) {
+    throw 'With sign-in with Microsoft and no -SmtpHost, Nabu sends email through Microsoft Graph: give -EmailFrom, the mailbox that sends (see docs/microsoft-setup.md).'
+}
 
 if ($upgrade) {
     Write-Step "Stopping the site to upgrade it"
@@ -341,6 +370,20 @@ if ($EntraClientId) {
     $settings['Authentication__Microsoft__Certificate__Thumbprint'] = $entraCertificate.Thumbprint
     $settings['Authentication__Microsoft__Certificate__StoreLocation'] = 'LocalMachine'
 }
+# Email: SMTP when -SmtpHost is given, else Microsoft Graph through the app registration of sign-in with Microsoft.
+if ($SmtpHost) {
+    $settings['Email__Provider'] = 'Smtp'
+    $settings['Email__Smtp__Host'] = $SmtpHost
+    $settings['Email__Smtp__Port'] = [string] $SmtpPort
+    $settings['Email__Smtp__Security'] = $SmtpSecurity
+    if ($SmtpUsername) { $settings['Email__Smtp__Username'] = $SmtpUsername }
+    if ($SmtpPassword) { $settings['Email__Smtp__Password'] = [Net.NetworkCredential]::new('', $SmtpPassword).Password }
+}
+elseif ($EntraClientId) {
+    $settings['Email__Provider'] = 'Graph'
+    if ($EmailFrom) { $settings['Email__Graph__SenderUserIdOrUpn'] = $EmailFrom }
+}
+if ($EmailFrom) { $settings['Email__FromAddress'] = $EmailFrom }
 if ($encryptionKey) {
     $settings['Storage__Encryption__Enabled'] = 'true'
     $settings['Storage__Encryption__Key'] = $encryptionKey
