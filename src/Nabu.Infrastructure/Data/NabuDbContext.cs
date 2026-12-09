@@ -110,11 +110,28 @@ public class NabuDbContext(DbContextOptions<NabuDbContext> options) : IdentityUs
     /// <summary>COL-04 (ADR 0058).</summary>
     public DbSet<GuideReviewer> GuideReviewers => Set<GuideReviewer>();
 
+    /// <summary>COL-04 for pages (ADR 0074).</summary>
+    public DbSet<Core.Pages.PageReview> PageReviews => Set<Core.Pages.PageReview>();
+
+    public DbSet<Core.Pages.PageReviewer> PageReviewers => Set<Core.Pages.PageReviewer>();
+
     /// <summary>PAG-01 (ADR 0059).</summary>
     public DbSet<Core.Pages.Page> Pages => Set<Core.Pages.Page>();
 
     /// <summary>PAG-01 (ADR 0059).</summary>
     public DbSet<Core.Pages.PageBlock> PageBlocks => Set<Core.Pages.PageBlock>();
+
+    /// <summary>PAG-05 (ADR 0074).</summary>
+    public DbSet<Core.Pages.WorkspacePageTemplate> WorkspacePageTemplates => Set<Core.Pages.WorkspacePageTemplate>();
+
+    /// <summary>PAG-05 (ADR 0074).</summary>
+    public DbSet<Core.Pages.WorkspacePageTemplateFile> WorkspacePageTemplateFiles => Set<Core.Pages.WorkspacePageTemplateFile>();
+
+    public DbSet<Core.Pages.PageVersion> PageVersions => Set<Core.Pages.PageVersion>();
+
+    public DbSet<Core.Pages.PageVersionFile> PageVersionFiles => Set<Core.Pages.PageVersionFile>();
+
+    public DbSet<Core.Pages.PageSnapshotSchedule> PageSnapshotSchedules => Set<Core.Pages.PageSnapshotSchedule>();
 
     /// <summary>ANL-01 and ANL-02 (ADR 0063).</summary>
     public DbSet<Core.Analytics.GuideView> GuideViews => Set<Core.Analytics.GuideView>();
@@ -124,6 +141,15 @@ public class NabuDbContext(DbContextOptions<NabuDbContext> options) : IdentityUs
 
     /// <summary>ANL-01 and LIB-06 (ADR 0063).</summary>
     public DbSet<Core.Analytics.GuideViewTotal> GuideViewTotals => Set<Core.Analytics.GuideViewTotal>();
+
+    /// <summary>ANL-01 and ANL-02 (ADR 0074): readings of pages, as of guides.</summary>
+    public DbSet<Core.Analytics.PageView> PageViews => Set<Core.Analytics.PageView>();
+
+    /// <summary>ANL-01 and ANL-03 (ADR 0074): pages' readings per day.</summary>
+    public DbSet<Core.Analytics.PageViewDay> PageViewDays => Set<Core.Analytics.PageViewDay>();
+
+    /// <summary>ANL-01 and LIB-06 (ADR 0074): pages' readings since they were first read.</summary>
+    public DbSet<Core.Analytics.PageViewTotal> PageViewTotals => Set<Core.Analytics.PageViewTotal>();
 
     /// <summary>ADR 0063.</summary>
     public DbSet<Core.Analytics.AnalyticsSalt> AnalyticsSalts => Set<Core.Analytics.AnalyticsSalt>();

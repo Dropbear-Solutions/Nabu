@@ -290,6 +290,32 @@
                                         </div>
                                     }
                                 </div>
+                                @if (Model.WorkspaceTemplates.Count > 0 || Model.Session?.IsAdmin == true)
+                                {
+                                    @* PAG-05 (ADR 0074): the workspace's own templates, after the built-in ones. *@
+                                    <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mt-3 mb-2">
+                                        <h3 class="h6 mb-0" id="workspace-templates-title">@L["Templates of this workspace"]</h3>
+                                        @if (Model.Session?.IsAdmin == true)
+                                        {
+                                            <a asp-page="/Workspace/Templates" class="small" id="manage-page-templates">@L["Manage templates"]</a>
+                                        }
+                                    </div>
+                                    @if (Model.WorkspaceTemplates.Count == 0)
+                                    {
+                                        <p class="small text-body-secondary mb-0">@L["None yet. Open a page and choose “Save as template” to add one."]</p>
+                                    }
+                                    <div class="row row-cols-1 row-cols-md-2 g-2" id="workspace-page-templates" aria-labelledby="workspace-templates-title" role="group">
+                                        @foreach (var template in Model.WorkspaceTemplates)
+                                        {
+                                            <div class="col">
+                                                <label class="card card-body h-100 flex-row align-items-start gap-2 page-template" for="template-@template.Id">
+                                                    <input class="form-check-input flex-shrink-0 mt-1" type="radio" name="template" id="template-@template.Id" value="@template.Id" />
+                                                    <span><span class="fw-semibold d-block">@template.Name</span><span class="small text-body-secondary">@template.Description</span></span>
+                                                </label>
+                                            </div>
+                                        }
+                                    </div>
+                                }
                             </fieldset>
                         </div>
                         <div class="modal-footer">

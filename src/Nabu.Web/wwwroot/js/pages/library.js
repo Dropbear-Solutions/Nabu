@@ -74,12 +74,15 @@
       load();
     });
 
-    // LIB-07: favourites.
-    $results.on('click', 'button[data-favourite]', function () {
+    // LIB-07: favourites, of guides and (ADR 0074) of pages.
+    $results.on('click', 'button[data-favourite], button[data-page-favourite]', function () {
       const $button = $(this);
       const on = $button.attr('aria-pressed') !== 'true';
+      const url = $button.is('[data-page-favourite]')
+        ? '/api/v1/pages/' + $button.data('page-favourite') + '/favourite'
+        : '/api/v1/guides/' + $button.data('favourite') + '/favourite';
       $button.prop('disabled', true);
-      window.nabu.api(on ? 'PUT' : 'DELETE', '/api/v1/guides/' + $button.data('favourite') + '/favourite')
+      window.nabu.api(on ? 'PUT' : 'DELETE', url)
         .done(function () {
           $button.attr('aria-pressed', on ? 'true' : 'false')
             .attr('title', on ? t('Remove from favourites') : t('Add to favourites'))

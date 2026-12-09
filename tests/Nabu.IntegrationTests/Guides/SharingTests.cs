@@ -131,7 +131,7 @@ public sealed partial class SharingTests(GuideFixture app) : IClassFixture<Guide
         {
             var viewer = await browser.OpenAsync($"/guides/{guide.Id}");
             viewer.QuerySelector("#share-guide")!.GetAttribute("data-bs-target").Should().Be("#share-dialog");
-            viewer.QuerySelector("#share-dialog")!.GetAttribute("data-guide-id").Should().Be(guide.Id.ToString());
+            viewer.QuerySelector("#share-dialog")!.GetAttribute("data-url").Should().Be($"/api/v1/guides/{guide.Id}");
             viewer.QuerySelectorAll("script[src]").Select(s => s.GetAttribute("src")).Should().Contain(src => src!.StartsWith("/js/pages/share-dialog.", StringComparison.Ordinal));
             var editor = await browser.OpenAsync($"/guides/{guide.Id}/edit");
             editor.QuerySelector("#share-guide").Should().NotBeNull();

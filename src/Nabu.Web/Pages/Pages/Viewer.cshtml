@@ -13,6 +13,44 @@
             <a asp-page="/Index" asp-route-folder="@Model.Access.Page.FolderId" class="link-secondary text-decoration-none"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>@L["All guides"]</a>
         </nav>
         <div class="d-flex flex-wrap gap-2">
+            @if (!Model.Document.NotPublished)
+            {
+                @* COL-01 to COL-03 for pages (ADR 0074): the page's comments, in the guides' panel. *@
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="open-comments" aria-controls="comments-panel">
+                    <i class="bi bi-chat-left-text me-1" aria-hidden="true"></i>@L["Comments"]
+                    <span class="badge rounded-pill text-bg-primary ms-1" id="comment-count" hidden></span>
+                </button>
+            }
+            @if (!Model.Document.NotPublished)
+            {
+                @* ADR 0074: a page is exported as the guides are, as the reader reads it. *@
+                <div class="dropdown" id="export-menu" data-item-id="@Model.Access.Page.Id" data-url="/api/v1/pages/@Model.Access.Page.Id">
+                    <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" id="export-page" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-download me-1" aria-hidden="true"></i>@L["Export"]</button>
+                    <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="export-page">
+                        @if (Model.PdfEnabled)
+                        {
+                            <li><button type="button" class="dropdown-item" data-export-format="Pdf"><i class="bi bi-filetype-pdf me-2" aria-hidden="true"></i>@L["PDF"]</button></li>
+                        }
+                        <li><button type="button" class="dropdown-item" data-export-format="Word"><i class="bi bi-file-earmark-word me-2" aria-hidden="true"></i>@L["Word (.docx)"]</button></li>
+                        <li><button type="button" class="dropdown-item" data-export-format="Html"><i class="bi bi-filetype-html me-2" aria-hidden="true"></i>@L["Web page (.html)"]</button></li>
+                    </ul>
+                </div>
+            }
+            @* LIB-07 for pages (ADR 0074). *@
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="page-favourite" data-page-id="@Model.Access.Page.Id" aria-pressed="@(Model.IsFavourite ? "true" : "false")"
+                    title="@(Model.IsFavourite ? L["Remove from favourites"] : L["Add to favourites"])">
+                <i class="bi @(Model.IsFavourite ? "bi-star-fill" : "bi-star") me-1" aria-hidden="true"></i>@L["Favourite"]
+            </button>
+            @if (Model.Access.CanManage)
+            {
+                @* USR-05, USR-06 and COL-05 for pages (ADR 0074): who can open the page, and who owns it, in the guides' dialog. *@
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="share-page" data-bs-toggle="modal" data-bs-target="#share-dialog"><i class="bi bi-share me-1" aria-hidden="true"></i>@L["Share"]</button>
+            }
+            @if (Model.CanSaveAsTemplate)
+            {
+                @* PAG-05 (ADR 0074): admins save any page as a template of the workspace. *@
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="save-page-template" data-bs-toggle="modal" data-bs-target="#save-template-dialog"><i class="bi bi-file-earmark-plus me-1" aria-hidden="true"></i>@L["Save as template"]</button>
+            }
             @if (Model.Access.CanManage)
             {
                 <form method="post" asp-page-handler="Trash" asp-route-pageId="@Model.Access.Page.Id" class="d-inline"
@@ -22,11 +60,17 @@
             }
             @if (Model.Access.CanEdit)
             {
+                @* ANL-01 (ADR 0074): how often it is read, for the people who can change it, as for a guide. *@
+                <a asp-page="/Pages/Analytics" asp-route-pageId="@Model.Access.Page.Id" class="btn btn-sm btn-outline-secondary" id="page-analytics"><i class="bi bi-bar-chart-line me-1" aria-hidden="true"></i>@L["Views"]</a>
                 <a asp-page="/Pages/Editor" asp-route-pageId="@Model.Access.Page.Id" class="btn btn-sm btn-outline-primary" id="edit-page"><i class="bi bi-pencil me-1" aria-hidden="true"></i>@L["Edit"]</a>
             }
         </div>
     </div>
 
+    <partial name="_StatusMessage" />
+    @* Not id="exports": an element id becomes a global, and SignalR's script would then attach itself to it. *@
+    <div id="export-list" class="vstack gap-2 mb-3 d-print-none" hidden></div>
+    <div id="export-announcer" class="visually-hidden" role="status" aria-live="polite"></div>
     <div class="row g-4">
         @if (Model.Document.Contents.Count > 1)
         {
@@ -49,79 +93,86 @@
                 <p class="small text-body-secondary mb-0 d-flex flex-wrap column-gap-3">
                     <span><i class="bi bi-person me-1" aria-hidden="true"></i>@Model.Document.OwnerName</span>
                     <span><i class="bi bi-clock me-1" aria-hidden="true"></i><time datetime="@Model.Document.UpdatedUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)">@L["Updated {0}", Dates.MediumWithTime(updated)]</time></span>
+                    @if (Model.Access.CanEdit)
+                    {
+                        @* EDT-12 (ADR 0074): the page's status, for the people who can change it. *@
+                        <span id="page-status"><i class="bi bi-flag me-1" aria-hidden="true"></i>@L.Status(Model.Access.Page.Status)</span>
+                    }
                 </p>
+                @if (Model.Tags.Count > 0)
+                {
+                    @* LIB-04 for pages (ADR 0074). *@
+                    <ul class="list-unstyled d-flex flex-wrap gap-1 mt-2 mb-0 d-print-none" id="page-tags" aria-label="@L["Tags"]">
+                        @foreach (var tag in Model.Tags)
+                        {
+                            <li><a class="badge rounded-pill tag-chip tag-colour-@(tag.Colour ?? "grey") text-decoration-none" href="@Url.Page("/Index", new { tag = tag.Id })">@tag.Name</a></li>
+                        }
+                    </ul>
+                }
             </header>
-            @if (Model.Document.Blocks.Count == 0)
+            @if (Model.Document.NotPublished)
+            {
+                <div class="text-center py-5" id="not-published">
+                    <p class="text-body-secondary mb-0">@L["This page is waiting for approval. You can read it once a version of it is approved."]</p>
+                </div>
+            }
+            else if (Model.Document.Blocks.Count == 0)
             {
                 <p class="text-body-secondary">@L["This page is empty."]</p>
             }
-            @foreach (var block in Model.Document.Blocks)
-            {
-                switch (block)
-                {
-                    case PageHeading heading when heading.Level == 3:
-                        <h3 id="@heading.Anchor" class="page-heading text-break">@heading.Text</h3>
-                        break;
-                    case PageHeading heading:
-                        <h2 id="@heading.Anchor" class="page-heading text-break">@heading.Text</h2>
-                        break;
-                    case PageText text:
-                        <div class="page-text text-break">@Html.Raw(text.Html)</div>
-                        break;
-                    case PageGuide { Guide: { } guide } embed:
-                        @* PAG-03: the guide as this reader reads it now. *@
-                        <section class="page-guide card card-body my-4" data-block-id="@embed.Id">
-                            <partial name="/Pages/Guides/_GuideContent.cshtml" model="guide" view-data="@(new ViewDataDictionary(ViewData) { ["GuideEmbedded"] = true, ["GuideIdPrefix"] = embed.Anchor })" />
-                        </section>
-                        break;
-                    case PageGuide embed:
-                        <div class="page-guide-unavailable alert alert-secondary my-4" role="note" data-block-id="@embed.Id">@embed.Unavailable</div>
-                        break;
-                    case PageVideo { PlayerUrl: { } player } video:
-                        @* PAG-02 (ADR 0059): nothing loads from YouTube or Vimeo until the reader asks for the video. *@
-                        <figure class="page-video my-4" data-block-id="@video.Id">
-                            <div class="ratio ratio-16x9 page-video-frame rounded border bg-body-tertiary" data-player="@player">
-                                <div class="d-flex flex-column align-items-center justify-content-center gap-2 p-3 text-center">
-                                    <button type="button" class="btn btn-primary page-video-load"><i class="bi bi-play-fill me-1" aria-hidden="true"></i>@(video.Provider == VideoProvider.YouTube ? L["Play the video from YouTube"] : L["Play the video from Vimeo"])</button>
-                                    <p class="small text-body-secondary mb-0">@(video.Provider == VideoProvider.YouTube ? L["The video is loaded from YouTube only when you play it."] : L["The video is loaded from Vimeo only when you play it."]) <a href="@video.WatchUrl" target="_blank" rel="noopener noreferrer">@L["Watch it there instead"]</a></p>
-                                </div>
-                            </div>
-                            @if (!string.IsNullOrEmpty(video.Caption))
-                            {
-                                <figcaption class="figure-caption mt-1">@video.Caption</figcaption>
-                            }
-                        </figure>
-                        break;
-                    case PageVideo { FileUrl: { } file } video:
-                        <figure class="page-video my-4" data-block-id="@video.Id">
-                            <video class="w-100 rounded border" controls preload="metadata" src="@file"></video>
-                            @if (!string.IsNullOrEmpty(video.Caption))
-                            {
-                                <figcaption class="figure-caption mt-1">@video.Caption</figcaption>
-                            }
-                        </figure>
-                        break;
-                    case PageImage { Url: { } url } image:
-                        <figure class="page-image my-4" data-block-id="@image.Id">
-                            <img src="@url" alt="@image.Alt" width="@image.Width" height="@image.Height" class="img-fluid rounded" loading="lazy" decoding="async" />
-                        </figure>
-                        break;
-                    case PageFile { Url: { } url } file:
-                        <p class="page-file my-3" data-block-id="@file.Id">
-                            <a href="@url" class="btn btn-outline-secondary btn-sm" download><i class="bi bi-file-earmark-arrow-down me-1" aria-hidden="true"></i>@file.FileName</a>
-                            <span class="small text-body-secondary ms-2">@FileSizes.Format(file.Size ?? 0, L)</span>
-                            @if (!string.IsNullOrEmpty(file.Caption))
-                            {
-                                <span class="d-block small mt-1">@file.Caption</span>
-                            }
-                        </p>
-                        break;
-                }
-            }
+            <partial name="/Pages/Pages/_PageBlocks.cshtml" model="Model.Document" />
         </article>
     </div>
 </div>
 
+@if (!Model.Document.NotPublished)
+{
+    <partial name="/Pages/Guides/_CommentsPanel.cshtml" model="Model.Access" />
+}
+
 @section Scripts {
     <script src="~/js/pages/page-viewer.js" asp-append-version="true"></script>
+    @if (!Model.Document.NotPublished)
+    {
+        <script src="~/js/pages/comments.js" asp-append-version="true"></script>
+        <script src="~/lib/signalr/dist/browser/signalr.min.js" asp-append-version="true"></script>
+        <script src="~/js/pages/export.js" asp-append-version="true"></script>
+    }
+    @if (Model.Access.CanManage)
+    {
+        <script src="~/js/access-editor.js" asp-append-version="true"></script>
+        <script src="~/js/pages/share-dialog.js" asp-append-version="true"></script>
+    }
+}
+@if (Model.CanSaveAsTemplate)
+{
+    <div class="modal fade" id="save-template-dialog" tabindex="-1" aria-labelledby="save-template-title" aria-hidden="true">
+        <div class="modal-dialog">
+            <form class="modal-content" method="post" asp-page-handler="SaveTemplate" asp-route-pageId="@Model.Access.Page.Id">
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5" id="save-template-title">@L["Save as template"]</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Close"]"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-body-secondary">@L["Members will see this template when they make a page, and start with a copy of this page as it is now. Guides on it are left out for people who cannot see them."]</p>
+                    <div class="mb-3">
+                        <label class="form-label" for="template-name">@L["Name"]</label>
+                        <input class="form-control" id="template-name" name="name" value="@Model.Access.Page.Title" maxlength="@Nabu.Core.Pages.WorkspacePageTemplate.NameMaxLength" required autocomplete="off" />
+                    </div>
+                    <div class="mb-0">
+                        <label class="form-label" for="template-description">@L["Description"]</label>
+                        <textarea class="form-control" id="template-description" name="description" rows="2" maxlength="@Nabu.Core.Pages.WorkspacePageTemplate.DescriptionMaxLength"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@L["Cancel"]</button>
+                    <button type="submit" class="btn btn-primary" id="save-template">@L["Save template"]</button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+@if (Model.Access.CanManage)
+{
+    <partial name="/Pages/Guides/_ShareDialog.cshtml" model="Model.Access" />
 }

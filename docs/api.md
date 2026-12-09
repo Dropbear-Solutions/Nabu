@@ -30,12 +30,18 @@ A token is shown once; Nabu keeps only its hash. Revoke it on the same page as s
 
 | Scope | What it allows |
 |---|---|
-| `guides:read` | The library and search, guides with their steps and images, pages, versions, comments, analytics and exports. |
-| `guides:write` | Creating and changing guides, steps, pages, folders, tags and favourites, and moving them to the trash. |
-| `sharing` | Who can open guides and folders, share links, and folder approvals. |
+| `guides:read` | The library and search, guides with their steps and images, versions, comments, analytics and exports. |
+| `guides:write` | Creating and changing guides, steps, folders, tags and favourites, and moving them to the trash. |
+| `pages:read` | Pages with their blocks and files, versions and comments, and exports. |
+| `pages:write` | Creating and changing pages and their blocks, tags and favourites, moving them between folders and to the trash. |
+| `sharing` | Who can open guides, pages and folders, who owns guides and pages, share links, and folder approvals. |
 | `recordings:write` | Uploading recordings to be made into guides, as the browser extension does. |
 | `audit:read` | The workspace's audit log, for its Owners and Admins. |
 | `workspace:admin` | The workspace's members, invitations and teams, its webhooks, and its redaction settings, for its Owners and Admins. |
+
+Tokens made before pages had scopes of their own reached pages with `guides:read` and `guides:write`; they still do:
+`guides:read` also allows what `pages:read` allows, and `guides:write` what `pages:write` allows. The page scopes reach
+no guides. Who can open a page (`/pages/{id}/access`) needs `sharing`, as for guides.
 
 **The workspace.** Calls work in one workspace. A token that reaches more than one names it in the `X-Nabu-Workspace`
 header, by its address (`acme`) or its ID; a token limited to one workspace, and a key, always use theirs.
@@ -109,7 +115,11 @@ webhook gets a **signing key** (`whsec_...`), shown once; **New signing key** on
 | `guide.updated` | A guide's title, description, language, tags, status or folder change, it comes back from the trash, or its steps change. `data.changes` says which: `title`, `description`, `language`, `tags`, `status`, `folder`, `restored` or `steps`. Steps are announced once editing has paused for 10 minutes, so a burst of edits makes one message. |
 | `guide.published` | A guide is published. |
 | `guide.deleted` | A guide is moved to the trash. |
-| `comment.added` | Someone comments on a guide. |
+| `page.created` | A page is made. |
+| `page.updated` | A page's title, tags, status or folder change, it comes back from the trash, or its blocks change. `data.changes` says which: `title`, `tags`, `status`, `folder`, `restored` or `blocks`. Blocks are announced once editing has paused for 10 minutes, as steps are. |
+| `page.published` | A page is published. |
+| `page.deleted` | A page is moved to the trash. |
+| `comment.added` | Someone comments on a guide or a page. |
 | `ping` | A test, from **Send a test message** or `POST /api/v1/workspace/webhooks/{id}/ping` (10 per person per 10 minutes). |
 
 Each event is a `POST` to the webhook's address with a JSON body:
@@ -130,8 +140,10 @@ Each event is a `POST` to the webhook's address with a JSON body:
 }
 ```
 
-A `comment.added` also has `data.comment` (`id`, `threadId`, `stepId`, `text` as plain text, `url`, `createdUtc`), and
-a `ping` has `data.webhook` (`id`, `name`). Like the API, these messages only gain fields within version 1.
+The events of a page have `data.page` in place of `data.guide`, with the same fields (its `url` is the page's). A
+`comment.added` also has `data.comment` (`id`, `threadId`, `stepId` on a guide or `blockId` on a page, `text` as plain
+text, `url`, `createdUtc`), and a `ping` has `data.webhook` (`id`, `name`). Like the API, these messages only gain
+fields within version 1.
 
 **Checking a message.** Messages are signed as [Standard Webhooks](https://www.standardwebhooks.com) sign them, so
 its libraries (for most languages) check them with the key. The headers are `webhook-id` (the same on every try of a

@@ -46,7 +46,12 @@ internal static class NotificationEmails
             NotificationService.IsAboutComment(view.Type) && view.CommentId is not null
                 ? l["Open the comment"]
                 : Core.Notifications.NotificationTypes.IsAboutReview(view.Type) ? l["Open the review"]
-                : view.ItemType == ItemType.Folder ? l["Open the folder"] : l["Open the guide"],
+                : view.ItemType switch
+                {
+                    ItemType.Folder => l["Open the folder"],
+                    ItemType.Page => l["Open the page"],
+                    _ => l["Open the guide"],
+                },
             link,
             l["If the button does not work, copy this link into your browser:"]);
         email.Footer(l["You get this email because of your notification settings."], l["Manage notifications"], manage);

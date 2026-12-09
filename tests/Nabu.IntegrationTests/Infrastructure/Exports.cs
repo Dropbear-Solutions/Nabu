@@ -7,10 +7,11 @@ using UglyToad.PdfPig;
 
 namespace Nabu.IntegrationTests.Infrastructure;
 
-/// <summary>An export as the API returns it.</summary>
+/// <summary>An export as the API returns it; ADR 0074: of a guide or of a page.</summary>
 public sealed record ExportDto(
     Guid Id,
-    Guid GuideId,
+    Guid? GuideId,
+    Guid? PageId,
     string Format,
     string Status,
     int Progress,
@@ -18,12 +19,23 @@ public sealed record ExportDto(
     string? DownloadUrl,
     string? FailureReason,
     DateTime CreatedUtc,
-    DateTime? ExpiresUtc);
+    DateTime? ExpiresUtc)
+{
+    /// <summary>The address of the exports of what was exported.</summary>
+    public string ItemPath => PageId is { } page ? Exports.PagePath(page) : Exports.Path(GuideId!.Value);
+}
 
 /// <summary>Requests exports through the API, runs their job and opens the files they produce.</summary>
 public static class Exports
 {
     public static string Path(Guid guideId) => $"/api/v1/guides/{guideId}/exports";
+
+    /// <summary>ADR 0074: the exports of a page.</summary>
+    public static string PagePath(Guid pageId) => $"/api/v1/pages/{pageId}/exports";
+
+    /// <summary>ADR 0074: asks for an export of a page with the browser's cookies, as the page's Export menu does.</summary>
+    public static Task<HttpResponseMessage> RequestPageExportAsync(this TestBrowser browser, Guid pageId, string format) =>
+        browser.SendJsonAsync(HttpMethod.Post, PagePath(pageId), new { format });
 
     /// <summary>Asks for an export with the browser's cookies, as the Export menu does.</summary>
     public static Task<HttpResponseMessage> RequestExportAsync(this TestBrowser browser, Guid guideId, string format) =>
@@ -44,13 +56,13 @@ public static class Exports
         accepted.StatusCode.Should().Be(HttpStatusCode.Accepted, await accepted.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var queued = (await accepted.Content.ReadFromJsonAsync<ExportDto>(TestContext.Current.CancellationToken))!;
         queued.Status.Should().Be("Queued");
-        accepted.Headers.Location!.OriginalString.Should().Be($"{Path(queued.GuideId)}/{queued.Id}");
+        accepted.Headers.Location!.OriginalString.Should().Be($"{queued.ItemPath}/{queued.Id}");
 
         await factory.RunJobsAsync();
 
         var export = (await client.GetFromJsonAsync<ExportDto>(accepted.Headers.Location, TestContext.Current.CancellationToken))!;
         export.Status.Should().Be("Succeeded", export.FailureReason);
-        export.DownloadUrl.Should().Be($"{Path(queued.GuideId)}/{queued.Id}/file");
+        export.DownloadUrl.Should().Be($"{queued.ItemPath}/{queued.Id}/file");
         var download = await client.GetAsync(new Uri(export.DownloadUrl!, UriKind.Relative), TestContext.Current.CancellationToken);
         download.StatusCode.Should().Be(HttpStatusCode.OK);
         return (export, download, await download.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));

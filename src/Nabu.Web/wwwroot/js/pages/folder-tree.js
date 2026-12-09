@@ -117,10 +117,16 @@
       event.originalEvent.dataTransfer.effectAllowed = 'move';
     });
 
+    // ADR 0074: pages are dragged onto folders as guides are.
+    $(document).on('dragstart', '[data-page-id][draggable="true"]', function (event) {
+      event.originalEvent.dataTransfer.setData('application/x-nabu-page', $(this).data('page-id'));
+      event.originalEvent.dataTransfer.effectAllowed = 'move';
+    });
+
     function dropTarget(event) {
       const $li = $(event.target).closest('#folder-tree li[data-can-create="true"]');
       const types = event.originalEvent.dataTransfer ? Array.prototype.slice.call(event.originalEvent.dataTransfer.types || []) : [];
-      return $li.length && types.indexOf('application/x-nabu-guide') >= 0 ? $li : null;
+      return $li.length && (types.indexOf('application/x-nabu-guide') >= 0 || types.indexOf('application/x-nabu-page') >= 0) ? $li : null;
     }
 
     $(document).on('dragover', '#folder-tree li', function (event) {
@@ -147,15 +153,19 @@
       event.preventDefault();
       event.stopPropagation();
       const guideId = event.originalEvent.dataTransfer.getData('application/x-nabu-guide');
+      const pageId = event.originalEvent.dataTransfer.getData('application/x-nabu-page');
       const name = $.trim($li.children('.jstree-anchor, a').first().text());
-      window.nabu.api('PUT', '/api/v1/guides/' + guideId + '/folder', { folderId: $li.data('folder-id') })
+      const url = pageId ? '/api/v1/pages/' + pageId + '/folder' : '/api/v1/guides/' + guideId + '/folder';
+      window.nabu.api('PUT', url, { folderId: $li.data('folder-id') })
         .done(function () {
           window.nabu.toast(t('Moved to {0}.', name));
           if (window.nabu.library) {
             window.nabu.library.refresh();
           }
         })
-        .fail(function (xhr) { window.nabu.toast(problemText(xhr, t('The guide could not be moved.')), { variant: 'danger' }); });
+        .fail(function (xhr) {
+          window.nabu.toast(problemText(xhr, pageId ? t('The page could not be moved.') : t('The guide could not be moved.')), { variant: 'danger' });
+        });
     });
 
     // ------------------------------------------------------------ folder commands

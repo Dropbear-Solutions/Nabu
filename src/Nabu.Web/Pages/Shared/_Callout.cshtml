@@ -1,0 +1,14 @@
+@model Nabu.Web.Pages.Shared.CalloutView
+@*
+    EDT-07 and PAG-01: a note readers should not miss, the same in a guide and on a page. Its label says what it is, so
+    colour is never the only cue (WCAG 1.4.1); Bootstrap's alerts keep text contrast at WCAG AA in both colour modes.
+    The text is stored sanitised (SEC-14).
+*@
+@using Nabu.Infrastructure.Guides
+<div class="@Model.CssClass alert alert-@Nabu.Web.Pages.Shared.CalloutView.Variant(Model.Style) d-flex gap-2 align-items-start" role="note" data-step-id="@(Model.IsBlock ? null : Model.Id)" data-block-id="@(Model.IsBlock ? Model.Id : null)" data-callout-style="@Callouts.Name(Model.Style)">
+    <i class="bi @Callouts.Icon(Model.Style) flex-shrink-0" aria-hidden="true"></i>
+    <div class="flex-grow-1 min-w-0 text-break">
+        <strong class="guide-callout-label d-block">@Callouts.Label(Model.Style, L)</strong>
+        <div class="guide-callout-text">@Html.Raw(Model.Html)</div>
+    </div>
+</div>

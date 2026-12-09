@@ -162,11 +162,14 @@ public static class DependencyInjection
 
         // PAG-01 to PAG-05 (ADR 0059): pages (their limits are bound in AddNabuInfrastructure).
         services.AddScoped<Pages.PageService>();
-        services.AddScoped<GuideSharingService>();
+        services.AddScoped<Pages.PageTemplateService>();
+        services.AddScoped<Pages.PageVersionService>();
+        services.AddScoped<Pages.PageReaders>();
+        services.AddScoped<SharingService>();
         services.AddSingleton<ShareLinkPasswordAttempts>();
 
         // COL-05 (ADR 0041): giving a guide to someone else.
-        services.AddScoped<GuideOwnershipService>();
+        services.AddScoped<OwnershipService>();
         services.AddScoped<GuideMediaService>();
         services.AddScoped<ContentStore>();
         services.AddScoped<GuideMediaAuthorizer>();
@@ -209,7 +212,7 @@ public static class DependencyInjection
     private static void AddExports(IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<ExportOptions>().Bind(configuration.GetSection(ExportOptions.SectionName)).ValidateDataAnnotations().ValidateOnStart();
-        services.AddScoped<GuideExportService>();
+        services.AddScoped<ExportService>();
         services.TryAddSingleton<IExportNotifier, NullExportNotifier>();
         services.AddSingleton<ChromiumHost>();
         services.AddSingleton<IGuideExporter, PdfGuideExporter>();
@@ -223,7 +226,7 @@ public static class DependencyInjection
         // ANL-01 to ANL-06 (ADR 0063): readings of guides, their daily counts and the reports on them.
         services.AddOptions<Analytics.AnalyticsOptions>().Bind(configuration.GetSection(Analytics.AnalyticsOptions.SectionName)).ValidateDataAnnotations().ValidateOnStart();
         services.AddSingleton<Analytics.AnalyticsSalts>();
-        services.AddScoped<Analytics.GuideViewRecorder>();
+        services.AddScoped<Analytics.ViewRecorder>();
         services.AddScoped<Analytics.AnalyticsReports>();
         services.AddScoped<IMaintenanceTask, Analytics.AnalyticsCleanupTask>();
 

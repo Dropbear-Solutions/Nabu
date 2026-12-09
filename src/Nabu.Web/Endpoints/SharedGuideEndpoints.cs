@@ -1,7 +1,12 @@
 using Microsoft.AspNetCore.Http.HttpResults;
 using Nabu.Core.Imaging;
+using Nabu.Core.Pages;
+using Nabu.Core.Storage;
+using Nabu.Infrastructure.Data;
 using Nabu.Infrastructure.Guides;
 using Nabu.Infrastructure.Media;
+using Nabu.Infrastructure.Pages;
+using Nabu.Infrastructure.Permissions;
 using Nabu.Web.Accounts;
 using Nabu.Web.Security;
 
@@ -11,6 +16,8 @@ namespace Nabu.Web.Endpoints;
 /// SHR-02 and PRV-02: image addresses for the share-link viewer. Like the signed-in viewer's (ADR 0014), each request
 /// checks the link again (a revoked link stops its images at once) and redirects to a freshly signed <c>/media</c>
 /// URL whose audience is the link, never a person. It always leads to the flattened image: blur baked in.
+/// ADR 0074: a page's link serves the page's files from addresses under the link, checked the same way, as a reader
+/// gets them (the published version in a folder that requires approvals).
 /// </summary>
 internal static class SharedGuideEndpoints
 {
@@ -21,7 +28,80 @@ internal static class SharedGuideEndpoints
             .RequireRateLimiting(RateLimits.ShareLink)
             .ExcludeFromDescription()
             .WithName("SharedGuideStepImage");
+        var block = app.MapGroup("/s/{token}/blocks/{blockId:guid}").AllowAnonymous().RequireRateLimiting(RateLimits.ShareLink).ExcludeFromDescription();
+        block.MapGet("/image", (string token, Guid blockId, int? w, HttpContext context, SharingService sharing, PageReaders readers, IBlobStore blobs, Guides.ShareLinkUnlocks unlocks, GuideMediaService media, CancellationToken cancellationToken) =>
+            BlockFileAsync(token, blockId, PageBlockKind.Image, context, sharing, readers, blobs, unlocks, cancellationToken, w, media));
+        block.MapGet("/video", (string token, Guid blockId, HttpContext context, SharingService sharing, PageReaders readers, IBlobStore blobs, Guides.ShareLinkUnlocks unlocks, CancellationToken cancellationToken) =>
+            BlockFileAsync(token, blockId, PageBlockKind.Video, context, sharing, readers, blobs, unlocks, cancellationToken));
+        block.MapGet("/file", (string token, Guid blockId, HttpContext context, SharingService sharing, PageReaders readers, IBlobStore blobs, Guides.ShareLinkUnlocks unlocks, CancellationToken cancellationToken) =>
+            BlockFileAsync(token, blockId, PageBlockKind.File, context, sharing, readers, blobs, unlocks, cancellationToken));
+        block.MapGet("/rows/{rowId:guid}/image", PinnedImageAsync);
         return app;
+    }
+
+    /// <summary>ADR 0074: the address of a page block's file through the page's share link.</summary>
+    public static string? BlockFileUrl(string token, PageBlock block) => PageEndpoints.FileUrl($"/s/{token}", block);
+
+    /// <summary>ADR 0074: the address of a pinned guide version's screenshot on a page, through the page's share link.</summary>
+    public static string PinnedImagePath(string token, Guid blockId, Guid rowId, int size) =>
+        GuideImageEndpoints.WithSize($"/s/{token}/blocks/{blockId}/rows/{rowId}/image", size);
+
+    /// <summary>The page a link opens for this visitor now, or null.</summary>
+    private static async Task<Core.Pages.Page?> LinkedPageAsync(string token, HttpContext context, SharingService sharing, Guides.ShareLinkUnlocks unlocks, CancellationToken cancellationToken)
+    {
+        context.Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
+        var link = await sharing.ResolveAsync(token, context.User.FindUserId(), unlocks.For(context), cancellationToken);
+        return link is { Status: ShareLinkStatus.Open, Page: { } page } ? page : null;
+    }
+
+    private static async Task<IResult> BlockFileAsync(
+        string token,
+        Guid blockId,
+        PageBlockKind kind,
+        HttpContext context,
+        SharingService sharing,
+        PageReaders readers,
+        IBlobStore blobs,
+        Guides.ShareLinkUnlocks unlocks,
+        CancellationToken cancellationToken,
+        int? width = null,
+        GuideMediaService? media = null)
+    {
+        if (await LinkedPageAsync(token, context, sharing, unlocks, cancellationToken) is not { } page)
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            return Results.NotFound();
+        }
+
+        // COL-04: a link is for readers.
+        var block = await readers.BlockAsync(page, blockId, seesDraft: false, cancellationToken);
+        return await PageEndpoints.ServeBlockAsync(block, kind, context, blobs, cancellationToken, width, media);
+    }
+
+    private static async Task<IResult> PinnedImageAsync(
+        string token,
+        Guid blockId,
+        Guid rowId,
+        int? w,
+        HttpContext context,
+        SharingService sharing,
+        Guides.ShareLinkUnlocks unlocks,
+        NabuDbContext db,
+        IPermissionService permissions,
+        GuideReaders readers,
+        PageReaders pageReaders,
+        VersionService versions,
+        GuideMediaService media,
+        IBlobStore blobs,
+        CancellationToken cancellationToken)
+    {
+        if (await LinkedPageAsync(token, context, sharing, unlocks, cancellationToken) is not { } page)
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            return Results.NotFound();
+        }
+
+        return await PageEndpoints.ServePinnedImageAsync(new PinnedImageReader(page, SeesDraft: false, context.User.FindUserId()), blockId, rowId, w, context, db, permissions, readers, pageReaders, versions, media, blobs, cancellationToken);
     }
 
     /// <summary>The address of a step's image on the share-link viewer, at one of <see cref="RenditionSizes"/>.</summary>
@@ -33,7 +113,7 @@ internal static class SharedGuideEndpoints
         Guid stepId,
         int? w,
         HttpContext context,
-        GuideSharingService sharing,
+        SharingService sharing,
         GuideReaders readers,
         GuideMediaService media,
         Guides.ShareLinkUnlocks unlocks,

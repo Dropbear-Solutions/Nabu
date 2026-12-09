@@ -432,16 +432,23 @@ public sealed class FolderCommands(
     /// Moves a guide into another folder: Manage is needed on the guide and the right to add guides to the folder. Who
     /// can see the guide then follows its new folder; grants on the guide itself go with it.
     /// </summary>
-    public async Task<FolderResult> MoveGuideAsync(GuideAccess access, Guid folderId, CancellationToken cancellationToken)
+    public Task<FolderResult> MoveGuideAsync(GuideAccess access, Guid folderId, CancellationToken cancellationToken) =>
+        MoveItemAsync(access, folderId, cancellationToken);
+
+    /// <summary>
+    /// LIB-03 for guides and pages (ADR 0074): moves the item into another folder. Manage is needed on the item and the
+    /// right to add to the folder. Who can see it then follows its new folder; grants on the item itself go with it.
+    /// </summary>
+    public async Task<FolderResult> MoveItemAsync(IItemAccess access, Guid folderId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(access);
+        var isPage = access.Item.Type == ItemType.Page;
         if (!access.CanManage)
         {
-            return FolderResult.Refused(l["You need Manage access to this guide to move it."]);
+            return FolderResult.Refused(isPage ? l["You need Manage access to this page to move it."] : l["You need Manage access to this guide to move it."]);
         }
 
-        var guide = access.Guide;
-        if (guide.FolderId == folderId)
+        if (access.FolderId == folderId)
         {
             return FolderResult.Done(folderId);
         }
@@ -453,19 +460,33 @@ public sealed class FolderCommands(
 
         if (!await permissions.CanCreateInAsync(access.UserId, folderId, cancellationToken))
         {
-            return FolderResult.Refused(l["You cannot move guides into that folder."]);
+            return FolderResult.Refused(isPage ? l["You cannot move pages into that folder."] : l["You cannot move guides into that folder."]);
         }
 
-        var from = guide.FolderId;
-        var result = await FolderService.InTreeTransactionAsync(db, guide.WorkspaceId, async ct =>
+        var from = access.FolderId;
+        var workspaceId = access.WorkspaceId;
+        var result = await FolderService.InTreeTransactionAsync(db, workspaceId, async ct =>
         {
-            if (!await db.Folders.AnyAsync(f => f.Id == folderId && f.WorkspaceId == guide.WorkspaceId && f.DeletedUtc == null, ct))
+            if (!await db.Folders.AnyAsync(f => f.Id == folderId && f.WorkspaceId == workspaceId && f.DeletedUtc == null, ct))
             {
                 return FolderResult.NotFound;
             }
 
-            guide.FolderId = folderId;
-            events.Raise(new GuideMoved(guide.Id, guide.Title, from, folderId) { WorkspaceId = guide.WorkspaceId, ActorUserId = access.UserId });
+            switch (access)
+            {
+                case GuideAccess guide:
+                    guide.Guide.FolderId = folderId;
+                    events.Raise(new GuideMoved(guide.Guide.Id, guide.Guide.Title, from, folderId) { WorkspaceId = workspaceId, ActorUserId = access.UserId });
+                    break;
+                case Pages.PageAccess page:
+                    page.Page.FolderId = folderId;
+                    page.Page.UpdatedUtc = Now;
+                    events.Raise(new PageMoved(page.Page.Id, page.Page.Title, from, folderId) { WorkspaceId = workspaceId, ActorUserId = access.UserId });
+                    break;
+                default:
+                    throw new InvalidOperationException($"Items of type {access.Item.Type} are not moved this way.");
+            }
+
             await db.SaveChangesAsync(acceptAllChangesOnSuccess: false, ct);
             return FolderResult.Done(folderId);
         }, cancellationToken);

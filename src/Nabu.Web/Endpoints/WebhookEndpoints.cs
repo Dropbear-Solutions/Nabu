@@ -25,7 +25,7 @@ internal static class WebhookEndpoints
         webhooks.MapPost("/", CreateAsync)
             .RequireApiScope(ApiScopes.WorkspaceAdmin)
             .WithName("CreateWebhook")
-            .WithSummary("Makes a webhook with a name, an https address and the events it receives (guide.created, guide.updated, guide.published, guide.deleted, comment.added); 201 with its signing key (whsec_...), which is not shown again. Audited.");
+            .WithSummary("Makes a webhook with a name, an https address and the events it receives (guide.created, guide.updated, guide.published, guide.deleted, page.created, page.updated, page.published, page.deleted, comment.added); 201 with its signing key (whsec_...), which is not shown again. Audited.");
         webhooks.MapGet("/{webhookId:guid}", GetAsync)
             .RequireApiScope(ApiScopes.WorkspaceAdmin)
             .WithName("GetWebhook")

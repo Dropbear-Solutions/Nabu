@@ -11,7 +11,9 @@
     return;
   }
 
-  const base = '/api/v1/guides/' + $dialog.data('guide-id');
+  // ADR 0074: a guide's or a page's address under /api/v1.
+  const base = $dialog.attr('data-url');
+  const isPage = $dialog.attr('data-item-type') === 'Page';
   const $error = $('#share-error');
   const $linkAccess = $('#share-link-access');
   const $linkCreateGroup = $('#share-link-create-group');
@@ -83,9 +85,15 @@
     $linkConfirm.prop('hidden', true);
     $('#share-link-required-password').prop('hidden', !passwordFirst());
     $('#share-link-open').prop('hidden', !(passwordFirst() && active));
-    $linkHelp.text($linkAccess.val() === 'Anyone'
-      ? t('Anyone with the link can read this guide without signing in. Blurred areas stay unreadable, and the original screenshots are never shared.')
-      : t('Members of this workspace can read the guide after signing in, even if it is not shared with them.'));
+    if (isPage) {
+      $linkHelp.text($linkAccess.val() === 'Anyone'
+        ? t('Anyone with the link can read this page without signing in. Guides on it show only to people who can open them in Nabu.')
+        : t('Members of this workspace can read the page after signing in, even if it is not shared with them.'));
+    } else {
+      $linkHelp.text($linkAccess.val() === 'Anyone'
+        ? t('Anyone with the link can read this guide without signing in. Blurred areas stay unreadable, and the original screenshots are never shared.')
+        : t('Members of this workspace can read the guide after signing in, even if it is not shared with them.'));
+    }
     if (!active) {
       return;
     }
@@ -132,13 +140,15 @@
     // SHR-06: the code other sites paste, for a link anyone can open without a password.
     $('#share-link-embed').prop('hidden', !link.embedUrl);
     if (link.embedUrl) {
-      $('#share-link-embed-code').val('<iframe src="' + attribute(link.embedUrl) + '" title="' + attribute($dialog.attr('data-guide-title')) + '" width="100%" height="640" loading="lazy"></iframe>');
+      $('#share-link-embed-code').val('<iframe src="' + attribute(link.embedUrl) + '" title="' + attribute($dialog.attr('data-title')) + '" width="100%" height="640" loading="lazy"></iframe>');
       // SHR-06 (ADR 0075): the link's own sites, with the workspace's.
       const ownSites = link.embedSites || [];
       $('#share-link-embed-sites').val(ownSites.join('\n'));
       $('#share-link-embed-help').text(embedSites > 0 || ownSites.length > 0
         ? t('Only the sites listed below or by your workspace can show it.')
-        : t('No site may show this guide yet: list one below, or an admin lists them for every guide in the workspace settings.'));
+        : (isPage
+          ? t('No site may show this page yet: list one below, or an admin lists them for every page in the workspace settings.')
+          : t('No site may show this guide yet: list one below, or an admin lists them for every guide in the workspace settings.')));
     }
   }
 
@@ -344,7 +354,7 @@
         link = null;
         $linkAccess.val(access);
         renderLink();
-        notify(t('Link revoked. It no longer opens the guide.'));
+        notify(isPage ? t('Link revoked. It no longer opens the page.') : t('Link revoked. It no longer opens the guide.'));
       })
       .fail(showError)
       .always(function () { $button.prop('disabled', false); });

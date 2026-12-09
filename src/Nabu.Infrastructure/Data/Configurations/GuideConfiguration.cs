@@ -118,18 +118,26 @@ internal sealed class ShareLinkConfiguration : IEntityTypeConfiguration<ShareLin
 {
     public void Configure(EntityTypeBuilder<ShareLink> builder)
     {
-        builder.ToTable("ShareLinks");
+        builder.ToTable("ShareLinks", t => t.HasCheckConstraint("CK_ShareLinks_Item", "([GuideId] IS NOT NULL AND [PageId] IS NULL) OR ([GuideId] IS NULL AND [PageId] IS NOT NULL)"));
         builder.Property(l => l.TokenHash).HasMaxLength(32).IsFixedLength().IsRequired();
         builder.Property(l => l.TokenProtected).HasMaxLength(1024).IsRequired();
         builder.Property(l => l.PasswordHash).HasMaxLength(ShareLink.PasswordHashMaxLength);
         builder.Property(l => l.EmbedOrigins).HasMaxLength(ShareLink.EmbedOriginsMaxLength).IsUnicode(false);
         builder.HasIndex(l => l.TokenHash).IsUnique();
         builder.HasIndex(l => l.GuideId);
+        builder.HasIndex(l => l.PageId);
 
-        // SHR-02: at most one active link per guide, so "Revoke" in the share dialog really ends link access.
-        builder.HasIndex(l => l.GuideId, "IX_ShareLinks_GuideId_Active").IsUnique().HasFilter("[RevokedUtc] IS NULL");
+        // SHR-02: at most one active link per guide, and (ADR 0074) per page, so "Revoke" in the share dialog really
+        // ends link access.
+        builder.HasIndex(l => l.GuideId, "IX_ShareLinks_GuideId_Active").IsUnique().HasFilter("[RevokedUtc] IS NULL AND [GuideId] IS NOT NULL");
+        builder.HasIndex(l => l.PageId, "IX_ShareLinks_PageId_Active").IsUnique().HasFilter("[RevokedUtc] IS NULL AND [PageId] IS NOT NULL");
         builder.Ignore(l => l.IsActive);
+        builder.Ignore(l => l.Item);
         builder.HasOne<Guide>().WithMany().HasForeignKey(l => l.GuideId).OnDelete(DeleteBehavior.Cascade);
+
+        // ADR 0074: SQL Server allows one cascade path from a workspace to a link (through its guides), so a page's
+        // links are deleted with it by the trash's purge.
+        builder.HasOne<Core.Pages.Page>().WithMany().HasForeignKey(l => l.PageId).OnDelete(DeleteBehavior.NoAction);
         builder.HasOne<NabuUser>().WithMany().HasForeignKey(l => l.CreatedByUserId).OnDelete(DeleteBehavior.NoAction);
     }
 }
@@ -172,14 +180,20 @@ internal sealed class ExportFileConfiguration : IEntityTypeConfiguration<ExportF
 {
     public void Configure(EntityTypeBuilder<ExportFile> builder)
     {
-        builder.ToTable("ExportFiles");
+        // ADR 0074: an export is of a guide or of a page, never both.
+        builder.ToTable("ExportFiles", t => t.HasCheckConstraint("CK_ExportFiles_Item", "([GuideId] IS NOT NULL AND [PageId] IS NULL) OR ([GuideId] IS NULL AND [PageId] IS NOT NULL)"));
+        builder.Ignore(e => e.Item);
         builder.Property(e => e.BlobKey).HasMaxLength(BlobKeys.MaxLength);
         builder.Property(e => e.FileName).HasMaxLength(ExportFile.FileNameMaxLength);
         builder.Property(e => e.FailureReason).HasMaxLength(ExportFile.FailureReasonMaxLength);
         builder.HasIndex(e => new { e.RequestedByUserId, e.Status });
         builder.HasIndex(e => e.GuideId);
+        builder.HasIndex(e => e.PageId);
         builder.HasIndex(e => e.ExpiresUtc).HasFilter("[ExpiresUtc] IS NOT NULL");
         builder.HasOne<Guide>().WithMany().HasForeignKey(e => e.GuideId).OnDelete(DeleteBehavior.Cascade);
+
+        // A second cascade from workspaces (through pages) is not allowed: purging a page deletes its exports (TrashService).
+        builder.HasOne<Nabu.Core.Pages.Page>().WithMany().HasForeignKey(e => e.PageId).OnDelete(DeleteBehavior.NoAction);
         builder.HasOne<NabuUser>().WithMany().HasForeignKey(e => e.RequestedByUserId).OnDelete(DeleteBehavior.Cascade);
     }
 }
@@ -221,32 +235,45 @@ internal sealed class GuideVersionImageConfiguration : IEntityTypeConfiguration<
 /// <summary>COL-04 (ADR 0058).</summary>
 internal sealed class GuideReviewConfiguration : IEntityTypeConfiguration<GuideReview>
 {
-    public void Configure(EntityTypeBuilder<GuideReview> builder)
-    {
-        builder.ToTable("GuideReviews", t => t.HasCheckConstraint("CK_GuideReviews_RequiredApprovals", "[RequiredApprovals] >= 1"));
-        builder.HasKey(r => r.Id);
-        builder.Property(r => r.Message).HasMaxLength(GuideReview.MessageMaxLength);
-
-        // At most one open review per guide: a new request replaces the open one in the same transaction.
-        builder.HasIndex(r => r.GuideId).IsUnique().HasFilter("[State] = 0").HasDatabaseName("IX_GuideReviews_Open");
-        builder.HasIndex(r => new { r.GuideId, r.RequestedUtc });
-        builder.HasOne<Guide>().WithMany().HasForeignKey(r => r.GuideId).OnDelete(DeleteBehavior.Cascade);
-        builder.HasOne<NabuUser>().WithMany().HasForeignKey(r => r.RequestedById).OnDelete(DeleteBehavior.SetNull);
-    }
+    public void Configure(EntityTypeBuilder<GuideReview> builder) => ReviewTables.Configure<GuideReview, Guide>(builder, "GuideReviews", "GuideId");
 }
 
 /// <summary>COL-04 (ADR 0058).</summary>
 internal sealed class GuideReviewerConfiguration : IEntityTypeConfiguration<GuideReviewer>
 {
-    public void Configure(EntityTypeBuilder<GuideReviewer> builder)
+    public void Configure(EntityTypeBuilder<GuideReviewer> builder) => ReviewTables.Configure<GuideReviewer, GuideReview>(builder, "GuideReviewers");
+}
+
+/// <summary>COL-04 (ADR 0058, 0074): the tables of reviews and their reviewers, alike for guides and pages.</summary>
+internal static class ReviewTables
+{
+    public static void Configure<TReview, TItem>(EntityTypeBuilder<TReview> builder, string table, string itemColumn)
+        where TReview : ItemReview
+        where TItem : class
     {
-        builder.ToTable("GuideReviewers");
+        builder.ToTable(table, t => t.HasCheckConstraint($"CK_{table}_RequiredApprovals", "[RequiredApprovals] >= 1"));
+        builder.HasKey(r => r.Id);
+        builder.Property(r => r.ItemId).HasColumnName(itemColumn);
+        builder.Property(r => r.Message).HasMaxLength(ItemReview.MessageMaxLength);
+
+        // At most one open review per item: a new request replaces the open one in the same transaction.
+        builder.HasIndex(r => r.ItemId).IsUnique().HasFilter("[State] = 0").HasDatabaseName($"IX_{table}_Open");
+        builder.HasIndex(r => new { r.ItemId, r.RequestedUtc });
+        builder.HasOne<TItem>().WithMany().HasForeignKey(r => r.ItemId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<NabuUser>().WithMany().HasForeignKey(r => r.RequestedById).OnDelete(DeleteBehavior.SetNull);
+    }
+
+    public static void Configure<TReviewer, TReview>(EntityTypeBuilder<TReviewer> builder, string table)
+        where TReviewer : ItemReviewer
+        where TReview : ItemReview
+    {
+        builder.ToTable(table);
         builder.HasKey(r => new { r.ReviewId, r.UserId });
-        builder.Property(r => r.Comment).HasMaxLength(GuideReviewer.CommentMaxLength);
+        builder.Property(r => r.Comment).HasMaxLength(ItemReviewer.CommentMaxLength);
 
         // "Reviews waiting for me".
         builder.HasIndex(r => new { r.UserId, r.Decision });
-        builder.HasOne<GuideReview>().WithMany().HasForeignKey(r => r.ReviewId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<TReview>().WithMany().HasForeignKey(r => r.ReviewId).OnDelete(DeleteBehavior.Cascade);
 
         // A person erased for good (ADM-09) leaves the review; nobody else's decision changes.
         builder.HasOne<NabuUser>().WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);

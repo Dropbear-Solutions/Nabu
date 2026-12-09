@@ -1,27 +1,33 @@
-@model Nabu.Infrastructure.Guides.GuideAccess
+@model Nabu.Infrastructure.Permissions.IItemAccess
 @inject Nabu.Infrastructure.Workspaces.WorkspaceService Workspaces
 @*
     SHR-01, SHR-02, USR-05 and USR-06: the share dialog, for people who can manage the guide: people and teams with
     their access (access-editor.js, /api/v1/guides/{id}/access) and the share link (share-dialog.js, /link). Include it
     once per page, with access-editor.js and share-dialog.js and a button with data-bs-target="#share-dialog".
     COL-05: the guide's owner and workspace owners and admins can also give the guide to someone else (guide-owner.js,
-    /owner), from the owner's row.
+    /owner), from the owner's row. ADR 0074: a page's viewer has the same dialog for the page (data-url).
 *@
 @{
-    var canTransfer = Model.Guide.OwnerId == Model.UserId || Model.Role >= WorkspaceRole.Admin;
+    var isPage = Model.Item.Type == Nabu.Core.Permissions.ItemType.Page;
+    var canTransfer = Model.OwnerId == Model.UserId || Model.Role >= WorkspaceRole.Admin;
 
     // ADM-03 (ADR 0044): a workspace can turn links for anyone off.
-    var allowPublicLinks = (await Workspaces.FindWorkspaceAsync(Model.Guide.WorkspaceId, Context.RequestAborted))?.AllowPublicLinks != false;
+    var allowPublicLinks = (await Workspaces.FindWorkspaceAsync(Model.WorkspaceId, Context.RequestAborted))?.AllowPublicLinks != false;
 }
-<div class="modal fade" id="share-dialog" tabindex="-1" aria-labelledby="share-dialog-title" aria-hidden="true" data-guide-id="@Model.Guide.Id" data-guide-title="@Model.Guide.Title" data-can-transfer="@(canTransfer ? "true" : "false")">
+<div class="modal fade" id="share-dialog" tabindex="-1" aria-labelledby="share-dialog-title" aria-hidden="true"
+     data-url="/api/v1/@(isPage ? "pages" : "guides")/@Model.Item.Id" data-item-type="@Model.Item.Type" data-title="@Model.Title" data-can-transfer="@(canTransfer ? "true" : "false")">
     <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
-                <h2 class="modal-title fs-5 text-truncate" id="share-dialog-title">@L["Share “{0}”", Model.Guide.Title]</h2>
+                <h2 class="modal-title fs-5 text-truncate" id="share-dialog-title">@L["Share “{0}”", Model.Title]</h2>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Close"]"></button>
             </div>
             <div class="modal-body">
                 <div class="alert alert-danger" id="share-error" role="alert" hidden></div>
+                @if (isPage)
+                {
+                    <p class="small text-body-secondary">@L["People who can open the page's folder can open the page. Give others access to this page alone here."]</p>
+                }
 
                 <partial name="/Pages/Shared/_AccessEditor.cshtml" model="@("share")" />
 
@@ -30,11 +36,13 @@
                     @* COL-05 (ADR 0041): opened by "Transfer ownership" on the owner's row. *@
                     <section class="mb-4 border rounded p-3" id="share-owner-panel" aria-labelledby="share-owner-title" hidden>
                         <h3 class="h6" id="share-owner-title"><i class="bi bi-person-check me-1" aria-hidden="true"></i>@L["Transfer ownership"]</h3>
-                        <p class="small text-body-secondary">@L["The new owner manages the guide. If it is in the current owner's personal space, it moves to the new owner's. The current owner can still edit it, unless they are a workspace owner or admin (who can do everything anyway)."]</p>
+                        <p class="small text-body-secondary">@(isPage
+                            ? L["The new owner manages the page. If it is in the current owner's personal space, it moves to the new owner's. The current owner can still edit it, unless they are a workspace owner or admin (who can do everything anyway)."]
+                            : L["The new owner manages the guide. If it is in the current owner's personal space, it moves to the new owner's. The current owner can still edit it, unless they are a workspace owner or admin (who can do everything anyway)."])</p>
                         <form id="share-owner-form" autocomplete="off" novalidate>
                             <label for="share-owner-search" class="form-label small mb-1">@L["New owner"]</label>
                             <input id="share-owner-search" class="form-control mb-2" type="search" placeholder="@L["Search by name or email"]" />
-                            <div id="share-owner-people" class="mb-2" role="radiogroup" aria-label="@L["People who can own this guide"]"></div>
+                            <div id="share-owner-people" class="mb-2" role="radiogroup" aria-label="@(isPage ? L["People who can own this page"] : L["People who can own this guide"])"></div>
                             <div class="d-flex flex-wrap gap-2">
                                 <button type="submit" class="btn btn-sm btn-primary" id="share-owner-submit" disabled>@L["Transfer"]</button>
                                 <button type="button" class="btn btn-sm btn-outline-secondary" id="share-owner-cancel">@L["Cancel"]</button>
@@ -111,7 +119,7 @@
                         </div>
                         @* SHR-06 (ADR 0060): the code other sites paste to show the guide, for a link anyone can open without a password. *@
                         <div class="mb-2" id="share-link-embed" hidden>
-                            <label for="share-link-embed-code" class="form-label small mb-1">@L["Code to show the guide in another site"]</label>
+                            <label for="share-link-embed-code" class="form-label small mb-1">@(isPage ? L["Code to show the page in another site"] : L["Code to show the guide in another site"])</label>
                             <div class="input-group input-group-sm">
                                 <input type="text" class="form-control font-monospace" id="share-link-embed-code" readonly aria-describedby="share-link-embed-help" />
                                 <button type="button" class="btn btn-outline-secondary" id="share-link-embed-copy"><i class="bi bi-clipboard me-1" aria-hidden="true"></i>@L["Copy code"]</button>
@@ -119,10 +127,12 @@
                             <div class="form-text" id="share-link-embed-help"></div>
                             @* SHR-06 (ADR 0075): sites for this link only, in addition to the workspace's. *@
                             <form id="share-link-embed-sites-form" class="mt-2" autocomplete="off" novalidate>
-                                <label for="share-link-embed-sites" class="form-label small mb-1">@L["Other sites that may show this guide"]</label>
+                                <label for="share-link-embed-sites" class="form-label small mb-1">@(isPage ? L["Other sites that may show this page"] : L["Other sites that may show this guide"])</label>
                                 <textarea class="form-control form-control-sm font-monospace" id="share-link-embed-sites" rows="2" spellcheck="false"
                                           aria-describedby="share-link-embed-sites-help"></textarea>
-                                <div class="form-text" id="share-link-embed-sites-help">@L["One address per line, such as https://partner.example.com, at most {0}. They can show this guide only, as well as the sites your workspace lists for every guide.", Nabu.Core.Workspaces.EmbedSites.Max]</div>
+                                <div class="form-text" id="share-link-embed-sites-help">@(isPage
+                                    ? L["One address per line, such as https://partner.example.com, at most {0}. They can show this page only, as well as the sites your workspace lists for every page.", Nabu.Core.Workspaces.EmbedSites.Max]
+                                    : L["One address per line, such as https://partner.example.com, at most {0}. They can show this guide only, as well as the sites your workspace lists for every guide.", Nabu.Core.Workspaces.EmbedSites.Max])</div>
                                 <button type="submit" class="btn btn-sm btn-outline-secondary mt-1" id="share-link-embed-sites-save">@L["Save sites"]</button>
                             </form>
                         </div>

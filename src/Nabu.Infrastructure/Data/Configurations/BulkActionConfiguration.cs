@@ -40,6 +40,9 @@ internal sealed class BulkActionItemConfiguration : IEntityTypeConfiguration<Bul
         builder.Property(i => i.Reason).HasMaxLength(BulkActionItem.ReasonMaxLength);
         builder.Property(i => i.PartBlobKey).HasMaxLength(BlobKeys.MaxLength);
         builder.Property(i => i.PartName).HasMaxLength(BulkActionItem.PartNameMaxLength);
+
+        // ADR 0074: pages take part too; the column keeps its first name, and holds a page's ID for a page.
+        builder.Property(i => i.ItemType).HasDefaultValue(Core.Permissions.ItemType.Guide).HasSentinel(Core.Permissions.ItemType.Folder);
         builder.HasOne<BulkAction>().WithMany().HasForeignKey(i => i.BulkActionId).OnDelete(DeleteBehavior.Cascade);
     }
 }

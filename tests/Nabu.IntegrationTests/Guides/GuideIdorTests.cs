@@ -115,6 +115,8 @@ public sealed class GuideIdorTests(GuideFixture app) : IClassFixture<GuideFixtur
         var guidePolicies = new[] { Policies.GuideView, Policies.GuideComment, Policies.GuideEdit, Policies.GuideManage };
         var endpoints = app.Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
             .Where(e => e.RoutePattern.Parameters.Any(p => p.Name == "guideId"))
+            // PAG-03 (ADR 0074): a page's routes that name a guide check the page first; PageIdorTests covers them.
+            .Where(e => e.RoutePattern.Parameters.All(p => p.Name != "pageId"))
             .ToList();
 
         endpoints.Should().NotBeEmpty();
@@ -371,7 +373,7 @@ public sealed class GuideIdorTests(GuideFixture app) : IClassFixture<GuideFixtur
         comments.Should().OnlyContain(c => c.AuthorId == ed && c.Body == GuideFixture.CommentOfEdBody && c.EditedUtc == null && c.DeletedUtc == null && c.ResolvedUtc == null, "nobody here may comment");
 
         // COL-04: nobody here may send the guide for review, decide or withdraw.
-        (await GuideData.QueryAsync(app.Factory, db => db.GuideReviews.AnyAsync(r => r.GuideId == app.Guide.Id, TestContext.Current.CancellationToken)))
+        (await GuideData.QueryAsync(app.Factory, db => db.GuideReviews.AnyAsync(r => r.ItemId == app.Guide.Id, TestContext.Current.CancellationToken)))
             .Should().BeFalse("nobody here may send the guide for review");
 
         // EDT-12: nobody here may save, name or restore a version.

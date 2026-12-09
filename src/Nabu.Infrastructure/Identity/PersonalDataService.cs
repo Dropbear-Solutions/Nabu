@@ -288,6 +288,17 @@ public sealed partial class PersonalDataService(
             w.WriteString("source", x.Source.ToString());
         });
 
+        // ADR 0074: and the pages, as the guides.
+        var pageReadings = await db.PageViews.AsNoTracking().Where(v => v.UserId == userId).OrderBy(v => v.ViewedUtc)
+            .Select(v => new { v.PageId, v.WorkspaceId, v.ViewedUtc, v.Source }).ToListAsync(cancellationToken);
+        await WriteArrayAsync(json, "pagesRead", pageReadings, (w, x) =>
+        {
+            w.WriteString("pageId", x.PageId);
+            w.WriteString("workspaceId", x.WorkspaceId);
+            w.WriteString("viewedUtc", x.ViewedUtc);
+            w.WriteString("source", x.Source.ToString());
+        });
+
         var preferences = await db.NotificationPreferences.AsNoTracking().Where(p => p.UserId == userId).Select(p => new { p.Type, p.Email }).ToListAsync(cancellationToken);
         await WriteArrayAsync(json, "notificationPreferences", preferences, (w, x) =>
         {
@@ -520,6 +531,7 @@ public sealed partial class PersonalDataService(
                 await db.Notifications.Where(n => n.ActorUserId == userId).ExecuteUpdateAsync(set => set.SetProperty(n => n.ActorUserId, (Guid?)null), ct);
                 await db.NotificationPreferences.Where(p => p.UserId == userId).ExecuteDeleteAsync(ct);
                 await db.GuideViews.Where(v => v.UserId == userId).ExecuteDeleteAsync(ct);
+                await db.PageViews.Where(v => v.UserId == userId).ExecuteDeleteAsync(ct);
 
                 // AI-07 (ADR 0062): the usage log and suggestions stay for the workspace, without the person.
                 await db.AiUsage.Where(u => u.UserId == userId).ExecuteUpdateAsync(set => set.SetProperty(u => u.UserId, (Guid?)null), ct);

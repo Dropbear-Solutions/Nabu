@@ -2,8 +2,11 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Localization;
 using Nabu.Core.Guides;
+using Nabu.Core.Permissions;
 using Nabu.Infrastructure.Guides;
 using Nabu.Infrastructure.Identity;
+using Nabu.Infrastructure.Pages;
+using Nabu.Infrastructure.Permissions;
 using Nabu.Web.Guides;
 using Nabu.Web.Workspaces;
 
@@ -12,59 +15,77 @@ namespace Nabu.Web.Endpoints;
 /// <summary>
 /// COL-04 (ADR 0058): reviews of a guide whose folder requires approvals, for the people who can edit it (404 for a
 /// guide the caller cannot see, 403 for a reader, SEC-15). Sending the guide for review, the reviewers' decisions (the
-/// last approval it needs publishes it for readers), withdrawing, and where the guide stands.
+/// last approval it needs publishes it for readers), withdrawing, and where the guide stands. ADR 0074: the same routes
+/// under <c>/pages/{pageId}/reviews</c> review pages, through the same code.
 /// </summary>
 internal static class ReviewEndpoints
 {
     public static RouteGroupBuilder MapReviewEndpoints(this RouteGroupBuilder api)
     {
-        var reviews = api.MapGroup("/guides/{guideId:guid}/reviews").WithTags("Reviews")
-            .RequireAuthorization(Policies.GuideEdit);
-        reviews.MapGet("/current", StateAsync)
-            .RequireApiScope(ApiScopes.GuidesRead)
-            .WithName("GetGuideApprovalState")
-            .WithSummary("How many approvals the guide's folders require, the version its readers get and since when, the open review with its reviewers' decisions, and the last review closed.");
-        reviews.MapGet("/candidates", CandidatesAsync)
-            .RequireApiScope(ApiScopes.GuidesRead)
-            .WithName("ListReviewerCandidates")
-            .WithSummary("People who could review the guide (those who can edit it, except the caller) whose name or email address matches q.");
-        reviews.MapPost("/", RequestAsync)
-            .RequireApiScope(ApiScopes.GuidesWrite)
-            .WithName("RequestGuideReview")
-            .WithSummary("Sends the guide as it is (what is blurred drawn into its screenshots) for review to reviewerIds, with an optional message. Needs at least as many reviewers as the folder requires approvals; replaces an open review.");
-        reviews.MapPost("/{reviewId:guid}/approve", (Guid reviewId, DecisionRequest request, HttpContext context, ReviewService service, IStringLocalizer<SharedResource> l, CancellationToken cancellationToken) =>
-                DecideAsync(reviewId, ReviewDecision.Approved, request, context, service, l, cancellationToken))
-            .RequireApiScope(ApiScopes.GuidesWrite)
-            .WithName("ApproveGuideReview")
-            .WithSummary("A named reviewer approves the version under review. The approval that brings the count to what the review requires publishes that version for the guide's readers.");
-        reviews.MapPost("/{reviewId:guid}/request-changes", (Guid reviewId, DecisionRequest request, HttpContext context, ReviewService service, IStringLocalizer<SharedResource> l, CancellationToken cancellationToken) =>
-                DecideAsync(reviewId, ReviewDecision.ChangesRequested, request, context, service, l, cancellationToken))
-            .RequireApiScope(ApiScopes.GuidesWrite)
-            .WithName("RequestGuideChanges")
-            .WithSummary("A named reviewer asks for changes, with an optional comment; this closes the review.");
-        reviews.MapPost("/{reviewId:guid}/withdraw", WithdrawAsync)
-            .RequireApiScope(ApiScopes.GuidesWrite)
-            .WithName("WithdrawGuideReview")
-            .WithSummary("Takes the open review back.");
+        Map(api.MapGroup("/guides/{guideId:guid}/reviews").WithTags("Reviews").RequireAuthorization(Policies.GuideEdit), "Guide", "guide", ApiScopes.GuidesRead, ApiScopes.GuidesWrite);
+        Map(api.MapGroup("/pages/{pageId:guid}/reviews").WithTags("Reviews").RequireAuthorization(Policies.PageEdit), "Page", "page", ApiScopes.PagesRead, ApiScopes.PagesWrite);
         return api;
     }
 
+    private static void Map(RouteGroupBuilder reviews, string kind, string noun, string read, string write)
+    {
+        reviews.MapGet("/current", StateAsync)
+            .RequireApiScope(read)
+            .WithName($"Get{kind}ApprovalState")
+            .WithSummary($"How many approvals the {noun}'s folders require, the version its readers get and since when, the open review with its reviewers' decisions, and the last review closed.");
+        reviews.MapGet("/candidates", CandidatesAsync)
+            .RequireApiScope(read)
+            .WithName(kind == "Guide" ? "ListReviewerCandidates" : $"List{kind}ReviewerCandidates")
+            .WithSummary($"People who could review the {noun} (those who can edit it, except the caller) whose name or email address matches q.");
+        reviews.MapPost("/", RequestAsync)
+            .RequireApiScope(write)
+            .WithName($"Request{kind}Review")
+            .WithSummary(kind == "Guide"
+                ? "Sends the guide as it is (what is blurred drawn into its screenshots) for review to reviewerIds, with an optional message. Needs at least as many reviewers as the folder requires approvals; replaces an open review."
+                : $"Sends the {noun} as it is for review to reviewerIds, with an optional message. Needs at least as many reviewers as the folder requires approvals; replaces an open review.");
+        reviews.MapPost("/{reviewId:guid}/approve", (Guid reviewId, DecisionRequest request, HttpContext context, ReviewService service, IStringLocalizer<SharedResource> l, CancellationToken cancellationToken) =>
+                DecideAsync(reviewId, ReviewDecision.Approved, request, context, service, l, cancellationToken))
+            .RequireApiScope(write)
+            .WithName($"Approve{kind}Review")
+            .WithSummary($"A named reviewer approves the version under review. The approval that brings the count to what the review requires publishes that version for the {noun}'s readers.");
+        reviews.MapPost("/{reviewId:guid}/request-changes", (Guid reviewId, DecisionRequest request, HttpContext context, ReviewService service, IStringLocalizer<SharedResource> l, CancellationToken cancellationToken) =>
+                DecideAsync(reviewId, ReviewDecision.ChangesRequested, request, context, service, l, cancellationToken))
+            .RequireApiScope(write)
+            .WithName($"Request{kind}Changes")
+            .WithSummary("A named reviewer asks for changes, with an optional comment; this closes the review.");
+        reviews.MapPost("/{reviewId:guid}/withdraw", WithdrawAsync)
+            .RequireApiScope(write)
+            .WithName($"Withdraw{kind}Review")
+            .WithSummary("Takes the open review back.");
+    }
+
+    private static IItemAccess AccessOf(HttpContext context) => context.GetItemAccess();
+
+    /// <summary>The status and row version of the guide or page, for the editor.</summary>
+    private static (GuideStatus Status, byte[] RowVersion) RowOf(IItemAccess access) => access switch
+    {
+        PageAccess page => (page.Page.Status, page.Page.RowVersion),
+        GuideAccess guide => (guide.Guide.Status, guide.Guide.RowVersion),
+        _ => throw new ArgumentException("Guides and pages are reviewed.", nameof(access)),
+    };
+
     private static async Task<Ok<ApprovalStateResponse>> StateAsync(HttpContext context, ReviewService service, CancellationToken cancellationToken)
     {
-        var access = context.GetGuideAccess();
+        var access = AccessOf(context);
         var state = await service.StateAsync(access, cancellationToken);
+        var (status, rowVersion) = RowOf(access);
         return TypedResults.Ok(new ApprovalStateResponse(
             state.RequiredApprovals,
             state.PublishedNumber,
             state.PublishedUtc,
             state.Open is null ? null : ReviewResponse.From(state.Open, access.UserId),
             state.LastClosed is null ? null : ReviewResponse.From(state.LastClosed, access.UserId),
-            access.Guide.Status,
-            Convert.ToBase64String(access.Guide.RowVersion)));
+            status,
+            Convert.ToBase64String(rowVersion)));
     }
 
     private static async Task<Ok<IReadOnlyList<ReviewerCandidate>>> CandidatesAsync(string? q, HttpContext context, ReviewService service, CancellationToken cancellationToken) =>
-        TypedResults.Ok(await service.CandidatesAsync(context.GetGuideAccess(), q, cancellationToken));
+        TypedResults.Ok(await service.CandidatesAsync(AccessOf(context), q, cancellationToken));
 
     private static async Task<Results<Created<ReviewChangeResponse>, ValidationProblem, NotFound, Conflict<ProblemDetails>>> RequestAsync(
         RequestReviewRequest request,
@@ -73,11 +94,11 @@ internal static class ReviewEndpoints
         IStringLocalizer<SharedResource> l,
         CancellationToken cancellationToken)
     {
-        var access = context.GetGuideAccess();
+        var access = AccessOf(context);
         var result = await service.RequestAsync(access, request.ReviewerIds ?? [], request.Message, cancellationToken);
         return result.Outcome switch
         {
-            StepOutcome.Saved => TypedResults.Created($"/api/v1/guides/{access.Guide.Id}/reviews/current", ToResponse(result)),
+            StepOutcome.Saved => TypedResults.Created($"/api/v1/{(access.Item.Type == ItemType.Page ? "pages" : "guides")}/{access.Item.Id}/reviews/current", ToResponse(result)),
             StepOutcome.NotFound => TypedResults.NotFound(),
             StepOutcome.Conflict => TypedResults.Conflict(Conflict(result.Error!, l)),
             _ => Invalid(result.Error!, "reviewerIds"),
@@ -93,7 +114,7 @@ internal static class ReviewEndpoints
         IStringLocalizer l,
         CancellationToken cancellationToken)
     {
-        var result = await service.DecideAsync(context.GetGuideAccess(), reviewId, decision, request.Comment, cancellationToken);
+        var result = await service.DecideAsync(AccessOf(context), reviewId, decision, request.Comment, cancellationToken);
         return Answer(result, l);
     }
 
@@ -103,7 +124,7 @@ internal static class ReviewEndpoints
         ReviewService service,
         IStringLocalizer<SharedResource> l,
         CancellationToken cancellationToken) =>
-        Answer(await service.WithdrawAsync(context.GetGuideAccess(), reviewId, cancellationToken), l);
+        Answer(await service.WithdrawAsync(AccessOf(context), reviewId, cancellationToken), l);
 
     private static Results<Ok<ReviewChangeResponse>, ValidationProblem, NotFound, Conflict<ProblemDetails>> Answer(ReviewResult result, IStringLocalizer l) =>
         result.Outcome switch

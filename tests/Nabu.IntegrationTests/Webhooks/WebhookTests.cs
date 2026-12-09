@@ -114,7 +114,7 @@ public sealed class WebhookTests(WebhookFixture app) : IClassFixture<WebhookFixt
     public async Task An_admin_adds_a_webhook_on_its_page_and_sees_its_key_once()
     {
         var page = await app.Owner.OpenAsync("/w/hooks/webhooks");
-        page.QuerySelectorAll("#create-webhook input[name='Input.Events'][checked]").Should().HaveCount(5, "every event is offered, and chosen at first");
+        page.QuerySelectorAll("#create-webhook input[name='Input.Events'][checked]").Should().HaveCount(9, "every event is offered, and chosen at first (ADR 0074: four of them about pages)");
 
         var refused = await app.Owner.SubmitAsync("#create-webhook", new Dictionary<string, string?> { ["Input.Name"] = "Help desk", ["Input.Url"] = "ftp://files.example/in" });
         refused.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -224,6 +224,58 @@ public sealed class WebhookTests(WebhookFixture app) : IClassFixture<WebhookFixt
         comment.GetProperty("url").GetString().Should().StartWith($"https://nabu.test/guides/{guideId}#comment-");
         messages.Should().ContainSingle(m => m.Header("x-nabu-event") == "guide.deleted")
             .Which.Json.GetProperty("data").GetProperty("guide").GetProperty("inTrash").GetBoolean().Should().BeTrue();
+
+        await DeleteWebhookAsync(webhookId);
+    }
+
+    [Fact]
+    public async Task Page_events_and_comments_on_pages_are_sent_as_a_guides_are_ADR_0074()
+    {
+        const string path = "/pages/ok";
+        var (webhookId, secret) = await AddWebhookAsync("Pages", path, WebhookEvents.PageCreated, WebhookEvents.PageUpdated, WebhookEvents.PagePublished, WebhookEvents.PageDeleted, WebhookEvents.CommentAdded);
+        var page = await SendAsync(HttpMethod.Post, "/api/v1/pages", new { title = "Room rules" });
+        var pageId = page.GetProperty("id").GetGuid();
+        await app.Factory.RunJobsAsync();
+
+        var created = app.Receiver.At(path).Should().ContainSingle().Which;
+        created.Header("x-nabu-event").Should().Be("page.created");
+        created.IsSignedWith(secret).Should().BeTrue();
+        var data = created.Json.GetProperty("data");
+        data.TryGetProperty("guide", out _).Should().BeFalse("a page's event names the page, not a guide");
+        var sent = data.GetProperty("page");
+        (sent.GetProperty("id").GetGuid(), sent.GetProperty("title").GetString(), sent.GetProperty("status").GetString()).Should().Be((pageId, "Room rules", "Draft"));
+        sent.GetProperty("url").GetString().Should().Be($"https://nabu.test/pages/{pageId}");
+
+        // A new title, a block (announced once editing has paused), publishing, a comment on the block, and the trash.
+        var renamed = await SendAsync(HttpMethod.Patch, $"/api/v1/pages/{pageId}", new { rowVersion = page.GetProperty("rowVersion").GetString(), title = "Meeting room rules" });
+        var block = (await SendAsync(HttpMethod.Post, $"/api/v1/pages/{pageId}/blocks", new { kind = "Text", html = "<p>Leave it tidy.</p>" })).GetProperty("block").GetProperty("id").GetGuid();
+        await app.Factory.RunJobsAsync();
+        app.Receiver.At(path).Should().HaveCount(2, "blocks are announced once editing has paused, not at every change");
+        app.Clock.Advance(TimeSpan.FromMinutes(10) + TimeSpan.FromSeconds(1));
+        await app.Factory.RunJobsAsync();
+        var current = await SendAsync(HttpMethod.Get, $"/api/v1/pages/{pageId}", null);
+        await SendAsync(HttpMethod.Patch, $"/api/v1/pages/{pageId}", new { rowVersion = current.GetProperty("rowVersion").GetString(), status = "Published" });
+        await SendAsync(HttpMethod.Post, $"/api/v1/pages/{pageId}/comments", new { body = "Who **cleans** on Fridays?", stepId = block });
+        await SendAsync(HttpMethod.Delete, $"/api/v1/pages/{pageId}", null);
+        await app.Factory.RunJobsAsync();
+
+        var messages = app.Receiver.At(path);
+        messages.Should().OnlyContain(m => m.IsSignedWith(secret));
+        messages.Select(m => m.Json.GetProperty("data").TryGetProperty("guide", out var guide)).Should().AllBeEquivalentTo(false);
+        var updates = messages.Where(m => m.Header("x-nabu-event") == "page.updated").Select(m => m.Json.GetProperty("data")).ToList();
+        updates.Select(u => string.Join(',', u.GetProperty("changes").EnumerateArray().Select(c => c.GetString()))).Should().BeEquivalentTo(["title", "blocks", "status"]);
+        updates.Should().Contain(u => u.GetProperty("page").GetProperty("title").GetString() == "Meeting room rules");
+        messages.Should().ContainSingle(m => m.Header("x-nabu-event") == "page.published")
+            .Which.Json.GetProperty("data").GetProperty("page").GetProperty("status").GetString().Should().Be("Published");
+        var comment = messages.Should().ContainSingle(m => m.Header("x-nabu-event") == "comment.added").Which.Json.GetProperty("data");
+        comment.GetProperty("page").GetProperty("id").GetGuid().Should().Be(pageId);
+        comment.GetProperty("comment").GetProperty("text").GetString().Should().Be("Who cleans on Fridays?");
+        comment.GetProperty("comment").GetProperty("blockId").GetGuid().Should().Be(block);
+        comment.GetProperty("comment").TryGetProperty("stepId", out _).Should().BeFalse();
+        comment.GetProperty("comment").GetProperty("url").GetString().Should().StartWith($"https://nabu.test/pages/{pageId}#comment-");
+        messages.Should().ContainSingle(m => m.Header("x-nabu-event") == "page.deleted")
+            .Which.Json.GetProperty("data").GetProperty("page").GetProperty("inTrash").GetBoolean().Should().BeTrue();
+        messages.Should().HaveCount(7);
 
         await DeleteWebhookAsync(webhookId);
     }

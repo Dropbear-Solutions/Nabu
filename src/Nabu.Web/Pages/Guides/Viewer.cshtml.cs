@@ -27,7 +27,7 @@ public sealed class ViewerModel(
     GuideReaders readers,
     IOptions<ExportOptions> exportOptions,
     TrashService trash,
-    GuideViewRecorder views,
+    ViewRecorder views,
     IStringLocalizer<SharedResource> l) : PageModel
 {
     public bool PdfEnabled => exportOptions.Value.PdfEnabled;

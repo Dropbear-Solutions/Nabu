@@ -10,12 +10,12 @@ using Nabu.Infrastructure.Permissions;
 
 namespace Nabu.Infrastructure.Guides;
 
-/// <summary>COL-05: someone a guide can be given to (an active editor, admin or owner of its workspace).</summary>
+/// <summary>COL-05: someone a guide or a page can be given to (an active editor, admin or owner of its workspace).</summary>
 public sealed record OwnerCandidate(Guid UserId, string DisplayName, string? Email, WorkspaceRole Role);
 
 /// <summary>
-/// COL-05: the outcome of a transfer. <see cref="Forbidden"/> marks a refusal to someone who manages the guide but may
-/// not transfer it (403); other refusals are about the request (400). <see cref="Moved"/> is true when the guide left
+/// COL-05: the outcome of a transfer. <see cref="Forbidden"/> marks a refusal to someone who manages the item but may
+/// not transfer it (403); other refusals are about the request (400). <see cref="Moved"/> is true when the item left
 /// the previous owner's personal space for the new owner's; <see cref="PreviousOwnerLevel"/> is the access the
 /// previous owner keeps through a grant (none for owners and admins, who manage everything anyway).
 /// </summary>
@@ -40,16 +40,17 @@ public sealed record OwnershipResult(
 /// see it; a guide anywhere else stays in its folder. The previous owner keeps Edit through a grant on the guide
 /// (<see cref="GrantService"/>, so the rules and the <c>access.granted</c> event are those of any grant), unless they
 /// are an owner or admin of the workspace. All of it happens in one transaction with <c>item.ownership_transferred</c>
-/// (audited), which also tells the new owner (COL-06).
+/// (audited), which also tells the new owner (COL-06). ADR 0074: a page is given away by the same code, through
+/// <see cref="IItemAccess"/>, with <c>page.moved</c> when it leaves the personal space.
 /// </summary>
-public sealed class GuideOwnershipService(
+public sealed class OwnershipService(
     NabuDbContext db,
     FolderService folders,
     GrantService grants,
     IPermissionService permissions,
     IDomainEvents events,
     IStringLocalizer l,
-    ILogger<GuideOwnershipService> logger)
+    ILogger<OwnershipService> logger)
 {
     public const int MaxCandidates = 10;
     public const int MaxQueryLength = 100;
@@ -58,10 +59,10 @@ public sealed class GuideOwnershipService(
     public const AccessLevel PreviousOwnerKeeps = AccessLevel.Edit;
 
     /// <summary>
-    /// Makes <paramref name="newOwnerId"/> the owner of the guide. <paramref name="access"/> is the actor's access to
-    /// it, from the guide policy. Giving a guide to its owner changes nothing and succeeds.
+    /// Makes <paramref name="newOwnerId"/> the owner of the guide or page. <paramref name="access"/> is the actor's
+    /// access to it, from the item's policy. Giving an item to its owner changes nothing and succeeds.
     /// </summary>
-    public async Task<OwnershipResult> TransferAsync(GuideAccess access, Guid newOwnerId, CancellationToken cancellationToken)
+    public async Task<OwnershipResult> TransferAsync(IItemAccess access, Guid newOwnerId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(access);
         if (CheckActor(access) is { } refused)
@@ -69,20 +70,26 @@ public sealed class GuideOwnershipService(
             return refused;
         }
 
-        var workspaceId = access.Guide.WorkspaceId;
+        var workspaceId = access.WorkspaceId;
+        var item = access.Item;
         var result = await FolderService.InTreeTransactionAsync(db, workspaceId, async ct =>
         {
-            var guide = await (from g in db.Guides.AsNoTracking()
-                               join f in db.Folders.AsNoTracking() on g.FolderId equals f.Id
-                               where g.Id == access.Guide.Id && g.DeletedUtc == null
-                               select new { g.Id, g.Title, g.OwnerId, g.FolderId, FolderPath = f.Path }).SingleOrDefaultAsync(ct);
-            if (guide is null)
+            var row = item.Type == ItemType.Page
+                ? await (from p in db.Pages.AsNoTracking()
+                         join f in db.Folders.AsNoTracking() on p.FolderId equals f.Id
+                         where p.Id == item.Id && p.DeletedUtc == null
+                         select new { p.Id, p.Title, p.OwnerId, p.FolderId, FolderPath = f.Path }).SingleOrDefaultAsync(ct)
+                : await (from g in db.Guides.AsNoTracking()
+                         join f in db.Folders.AsNoTracking() on g.FolderId equals f.Id
+                         where g.Id == item.Id && g.DeletedUtc == null
+                         select new { g.Id, g.Title, g.OwnerId, g.FolderId, FolderPath = f.Path }).SingleOrDefaultAsync(ct);
+            if (row is null)
             {
                 return OwnershipResult.NotFound;
             }
 
-            // Again under the lock: someone who gave the guide away a moment ago is no longer its owner.
-            if (CheckActor(access, guide.OwnerId) is { } late)
+            // Again under the lock: someone who gave the item away a moment ago is no longer its owner.
+            if (CheckActor(access, row.OwnerId) is { } late)
             {
                 return late;
             }
@@ -96,52 +103,58 @@ public sealed class GuideOwnershipService(
                 return new OwnershipResult(LibraryOutcome.Refused, l["The new owner must be an active editor, admin or owner of this workspace."]);
             }
 
-            if (guide.OwnerId == newOwnerId)
+            if (row.OwnerId == newOwnerId)
             {
-                return new OwnershipResult(LibraryOutcome.Done, OwnerId: newOwnerId, OwnerName: newOwner.DisplayName, FolderId: guide.FolderId);
+                return new OwnershipResult(LibraryOutcome.Done, OwnerId: newOwnerId, OwnerName: newOwner.DisplayName, FolderId: row.FolderId);
             }
 
             // In the previous owner's personal space (or a folder inside it), nobody but them and the admins could see it.
             var personal = await db.Folders.AsNoTracking()
-                .Where(f => f.WorkspaceId == workspaceId && f.Kind == FolderKind.Personal && f.OwnerUserId == guide.OwnerId)
+                .Where(f => f.WorkspaceId == workspaceId && f.Kind == FolderKind.Personal && f.OwnerUserId == row.OwnerId)
                 .Select(f => f.Path)
                 .SingleOrDefaultAsync(ct);
-            var folderId = personal is not null && guide.FolderPath.StartsWith(personal, StringComparison.Ordinal)
+            var folderId = personal is not null && row.FolderPath.StartsWith(personal, StringComparison.Ordinal)
                 ? await folders.EnsurePersonalFolderAsync(workspaceId, newOwnerId, ct)
-                : guide.FolderId;
+                : row.FolderId;
 
             // The owner it had is part of the condition, so two transfers at once cannot both succeed from it.
-            if (await db.Guides.Where(g => g.Id == guide.Id && g.OwnerId == guide.OwnerId)
-                .ExecuteUpdateAsync(set => set.SetProperty(g => g.OwnerId, newOwnerId).SetProperty(g => g.FolderId, folderId), ct) == 0)
+            var updated = item.Type == ItemType.Page
+                ? await db.Pages.Where(p => p.Id == row.Id && p.OwnerId == row.OwnerId)
+                    .ExecuteUpdateAsync(set => set.SetProperty(p => p.OwnerId, newOwnerId).SetProperty(p => p.FolderId, folderId), ct)
+                : await db.Guides.Where(g => g.Id == row.Id && g.OwnerId == row.OwnerId)
+                    .ExecuteUpdateAsync(set => set.SetProperty(g => g.OwnerId, newOwnerId).SetProperty(g => g.FolderId, folderId), ct);
+            if (updated == 0)
             {
                 return OwnershipResult.NotFound;
             }
 
-            await grants.DropOwnerGrantAsync(access.UserId, workspaceId, guide.Id, guide.Title, newOwnerId, ct);
-            var kept = await grants.KeepPreviousOwnerAsync(access.UserId, workspaceId, guide.Id, guide.Title, guide.OwnerId, PreviousOwnerKeeps, ct);
-            events.Raise(new OwnershipTransferred(nameof(ItemType.Guide), guide.Id, guide.Title, guide.OwnerId, newOwnerId) { WorkspaceId = workspaceId, ActorUserId = access.UserId });
-            if (folderId != guide.FolderId)
+            await grants.DropOwnerGrantAsync(access.UserId, workspaceId, item, row.Title, newOwnerId, ct);
+            var kept = await grants.KeepPreviousOwnerAsync(access.UserId, workspaceId, item, row.Title, row.OwnerId, PreviousOwnerKeeps, ct);
+            events.Raise(new OwnershipTransferred(item.Type.ToString(), row.Id, row.Title, row.OwnerId, newOwnerId) { WorkspaceId = workspaceId, ActorUserId = access.UserId });
+            if (folderId != row.FolderId)
             {
-                events.Raise(new GuideMoved(guide.Id, guide.Title, guide.FolderId, folderId) { WorkspaceId = workspaceId, ActorUserId = access.UserId });
+                events.Raise(item.Type == ItemType.Page
+                    ? new PageMoved(row.Id, row.Title, row.FolderId, folderId) { WorkspaceId = workspaceId, ActorUserId = access.UserId }
+                    : new GuideMoved(row.Id, row.Title, row.FolderId, folderId) { WorkspaceId = workspaceId, ActorUserId = access.UserId });
             }
 
             await db.SaveChangesAsync(acceptAllChangesOnSuccess: false, ct);
-            return new OwnershipResult(LibraryOutcome.Done, OwnerId: newOwnerId, OwnerName: newOwner.DisplayName, FolderId: folderId, Moved: folderId != guide.FolderId, PreviousOwnerLevel: kept);
+            return new OwnershipResult(LibraryOutcome.Done, OwnerId: newOwnerId, OwnerName: newOwner.DisplayName, FolderId: folderId, Moved: folderId != row.FolderId, PreviousOwnerLevel: kept);
         }, cancellationToken);
         permissions.Forget();
-        if (result.Outcome == LibraryOutcome.Done && result.OwnerId != access.Guide.OwnerId)
+        if (result.Outcome == LibraryOutcome.Done && result.OwnerId != access.OwnerId)
         {
-            logger.LogInformation("Guide {GuideId} given to {NewOwnerId} by {ActorId}; moved to their personal space: {Moved}", access.Guide.Id, newOwnerId, access.UserId, result.Moved);
+            logger.LogInformation("{ItemType} {ItemId} given to {NewOwnerId} by {ActorId}; moved to their personal space: {Moved}", item.Type, item.Id, newOwnerId, access.UserId, result.Moved);
         }
 
         return result;
     }
 
     /// <summary>
-    /// People the guide could be given to whose name or email contains <paramref name="query"/>: active editors, admins
+    /// People the item could be given to whose name or email contains <paramref name="query"/>: active editors, admins
     /// and owners of its workspace other than its owner, never an API key. At most <see cref="MaxCandidates"/>.
     /// </summary>
-    public async Task<(OwnershipResult Result, IReadOnlyList<OwnerCandidate> Candidates)> CandidatesAsync(GuideAccess access, string? query, CancellationToken cancellationToken)
+    public async Task<(OwnershipResult Result, IReadOnlyList<OwnerCandidate> Candidates)> CandidatesAsync(IItemAccess access, string? query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(access);
         if (CheckActor(access) is { } refused)
@@ -157,9 +170,9 @@ public sealed class GuideOwnershipService(
 
         var people = from m in db.WorkspaceMembers.AsNoTracking()
                      join u in db.Users.AsNoTracking() on m.UserId equals u.Id
-                     where m.WorkspaceId == access.Guide.WorkspaceId
+                     where m.WorkspaceId == access.WorkspaceId
                          && m.Role >= WorkspaceRole.Editor
-                         && m.UserId != access.Guide.OwnerId
+                         && m.UserId != access.OwnerId
                          && u.DeactivatedUtc == null
                          && !u.IsServiceAccount
                      select new { u.Id, u.DisplayName, u.Email, m.Role };
@@ -173,9 +186,11 @@ public sealed class GuideOwnershipService(
         return (new OwnershipResult(LibraryOutcome.Done), [.. found.Select(p => new OwnerCandidate(p.Id, p.DisplayName, p.Email, p.Role))]);
     }
 
-    /// <summary>Only the guide's owner (<paramref name="ownerId"/>, by default as loaded) and the workspace's owners and admins give a guide away.</summary>
-    private OwnershipResult? CheckActor(GuideAccess access, Guid? ownerId = null) =>
-        (ownerId ?? access.Guide.OwnerId) == access.UserId || access.Role >= WorkspaceRole.Admin
+    /// <summary>Only the item's owner (<paramref name="ownerId"/>, by default as loaded) and the workspace's owners and admins give an item away.</summary>
+    private OwnershipResult? CheckActor(IItemAccess access, Guid? ownerId = null) =>
+        (ownerId ?? access.OwnerId) == access.UserId || access.Role >= WorkspaceRole.Admin
             ? null
-            : new OwnershipResult(LibraryOutcome.Refused, l["Only the guide's owner or a workspace owner or admin can transfer it."], Forbidden: true);
+            : new OwnershipResult(LibraryOutcome.Refused, access.Item.Type == ItemType.Page
+                ? l["Only the page's owner or a workspace owner or admin can transfer it."]
+                : l["Only the guide's owner or a workspace owner or admin can transfer it."], Forbidden: true);
 }

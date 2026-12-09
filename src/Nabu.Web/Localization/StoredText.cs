@@ -25,6 +25,8 @@ public static class StoredText
         l["The export could not be created. Try again."],
         l["You can no longer open this guide."],
         l["This guide is waiting for approval; it can be exported once a version of it is approved."],
+        l["You can no longer open this page."],
+        l["This page is waiting for approval; it can be exported once a version of it is approved."],
         l["PDF export is not available on this server. Ask your administrator to install Chromium for Nabu, or export to Word, HTML or Markdown instead."],
         l["The guide could not be generated. Try recording again."],
         l["You can no longer create guides in this workspace."],

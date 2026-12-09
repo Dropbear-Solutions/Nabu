@@ -25,7 +25,7 @@ internal static class BulkActionEndpoints
         bulk.MapPost("", StartAsync)
             .RequireRateLimiting(RateLimits.BulkAction)
             .WithName("StartBulkAction")
-            .WithSummary("Starts a bulk action on up to 500 guides: Move (folderId), Tag (tag), Delete, Share (userId, permission), Unshare (userId) or Export (format). Answers 202 with its status; 429 while another of yours is waiting or running. With a token, Move, Tag and Delete also need the guides:write scope, Share and Unshare the sharing scope.");
+            .WithSummary("Starts a bulk action on up to 500 guides and pages (guideIds, pageIds): Move (folderId), Tag (tag), Delete, Share (userId, permission), Unshare (userId) or Export (format; guides only, pages are skipped). Answers 202 with its status; 429 while another of yours is waiting or running. With a token, Move, Tag and Delete also need the guides:write scope for guides and pages:write for pages, Share and Unshare the sharing scope.");
         bulk.MapGet("", ListAsync)
             .WithName("ListBulkActions")
             .WithSummary("Your bulk actions in the current workspace from the last day, newest first, without their reports.");
@@ -57,23 +57,28 @@ internal static class BulkActionEndpoints
             return TypedResults.Forbid();
         }
 
-        // SEC-08 (ADR 0037): exporting only reads; moving, tagging and deleting change guides; sharing needs "sharing".
-        var needed = request?.Action switch
+        // SEC-08 (ADR 0037): exporting only reads; moving, tagging and deleting change guides (guides:write) and pages
+        // (pages:write, ADR 0074); sharing needs "sharing".
+        var changes = request?.Action is BulkActionKind.Move or BulkActionKind.Tag or BulkActionKind.Delete;
+        string?[] needed =
+        [
+            changes && request?.GuideIds is { Count: > 0 } ? ApiScopes.GuidesWrite : null,
+            changes && request?.PageIds is { Count: > 0 } ? ApiScopes.PagesWrite : null,
+            request?.Action is BulkActionKind.Share or BulkActionKind.Unshare ? ApiScopes.Sharing : null,
+        ];
+        foreach (var scope in needed.OfType<string>())
         {
-            BulkActionKind.Move or BulkActionKind.Tag or BulkActionKind.Delete => ApiScopes.GuidesWrite,
-            BulkActionKind.Share or BulkActionKind.Unshare => ApiScopes.Sharing,
-            _ => null,
-        };
-        if (needed is not null && ApiScopeEndpointExtensions.InsufficientScope(context, needed, l) is { } refused)
-        {
-            return refused;
+            if (ApiScopeEndpointExtensions.InsufficientScope(context, scope, l) is { } refused)
+            {
+                return refused;
+            }
         }
 
         var result = await bulk.RequestAsync(
             session.WorkspaceId,
             session.UserId,
             session.Role,
-            new BulkActionRequest(request?.Action, request?.GuideIds, request?.FolderId, request?.Tag, request?.UserId, request?.Permission, request?.Format),
+            new BulkActionRequest(request?.Action, request?.GuideIds, request?.FolderId, request?.Tag, request?.UserId, request?.Permission, request?.Format, request?.PageIds),
             cancellationToken);
         if (result.Action is { } action)
         {
@@ -157,7 +162,8 @@ internal static class BulkActionEndpoints
 }
 
 /// <summary>
-/// What to do with which guides. <see cref="GuideIds"/> are done in this order, each once. Move needs
+/// What to do with which guides and pages (ADR 0074). <see cref="GuideIds"/> are done in this order, each once, then
+/// <see cref="PageIds"/> (pages are moved, tagged, deleted, shared and unshared as guides are, and left out of exports). Move needs
 /// <see cref="FolderId"/>; Tag needs <see cref="Tag"/>; Share needs <see cref="UserId"/> and <see cref="Permission"/>;
 /// Unshare needs <see cref="UserId"/>; Export needs <see cref="Format"/>.
 /// </summary>
@@ -168,7 +174,8 @@ internal sealed record StartBulkActionRequest(
     string? Tag,
     Guid? UserId,
     SharePermission? Permission,
-    ExportFormat? Format);
+    ExportFormat? Format,
+    IReadOnlyList<Guid>? PageIds = null);
 
 /// <summary>
 /// A bulk action as the API and the progress hub describe it. <see cref="Processed"/> guides of <see cref="Total"/> have
@@ -219,9 +226,13 @@ internal sealed record BulkActionResponse(
             DateTime.SpecifyKind(action.CreatedUtc, DateTimeKind.Utc),
             action.CompletedUtc is { } completed ? DateTime.SpecifyKind(completed, DateTimeKind.Utc) : null,
             action.ExpiresUtc is { } expires ? DateTime.SpecifyKind(expires, DateTimeKind.Utc) : null,
-            skipped is null ? null : [.. skipped.Select(s => new SkippedGuideResponse(s.GuideId, s.Title, s.Reason))]);
+            skipped is null ? null : [.. skipped.Select(s => new SkippedGuideResponse(s.GuideId, s.Title, s.Reason) { Type = s.Type })]);
     }
 }
 
 /// <summary>A guide the bulk action skipped: its title only while you can still see it, and why, in your language.</summary>
-internal sealed record SkippedGuideResponse(Guid GuideId, string? Title, string Reason);
+internal sealed record SkippedGuideResponse(Guid GuideId, string? Title, string Reason)
+{
+    /// <summary>ADR 0074: Guide, or Page when <see cref="GuideId"/> is a page's ID.</summary>
+    public Nabu.Core.Permissions.ItemType Type { get; init; } = Nabu.Core.Permissions.ItemType.Guide;
+}

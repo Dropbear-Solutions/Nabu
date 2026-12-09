@@ -18,6 +18,9 @@
   <data name="1 area to review" xml:space="preserve">
     <value>1 area to review</value>
   </data>
+  <data name="1 block" xml:space="preserve">
+    <value>1 block</value>
+  </data>
   <data name="1 call" xml:space="preserve">
     <value>1 call</value>
   </data>
@@ -32,6 +35,9 @@
   </data>
   <data name="1 new suggestion." xml:space="preserve">
     <value>1 new suggestion.</value>
+  </data>
+  <data name="1 page selected" xml:space="preserve">
+    <value>1 page selected</value>
   </data>
   <data name="1 recording" xml:space="preserve">
     <value>1 recording</value>
@@ -153,6 +159,9 @@
   <data name="Anyone with the link can read this guide without signing in. Blurred areas stay unreadable, and the original screenshots are never shared." xml:space="preserve">
     <value>Anyone with the link can read this guide without signing in. Blurred areas stay unreadable, and the original screenshots are never shared.</value>
   </data>
+  <data name="Anyone with the link can read this page without signing in. Guides on it show only to people who can open them in Nabu." xml:space="preserve">
+    <value>Anyone with the link can read this page without signing in. Guides on it show only to people who can open them in Nabu.</value>
+  </data>
   <data name="Approved" xml:space="preserve">
     <value>Approved</value>
   </data>
@@ -246,6 +255,9 @@
   <data name="Can't see this guide: won't be notified" xml:space="preserve">
     <value>Can't see this guide: won't be notified</value>
   </data>
+  <data name="Can't see this page: won't be notified" xml:space="preserve">
+    <value>Can't see this page: won't be notified</value>
+  </data>
   <data name="Cancel" xml:space="preserve">
     <value>Cancel</value>
   </data>
@@ -270,8 +282,14 @@
   <data name="Choose at least 1 reviewer. They see the guide as it is now, with what is blurred drawn in." xml:space="preserve">
     <value>Choose at least 1 reviewer. They see the guide as it is now, with what is blurred drawn in.</value>
   </data>
+  <data name="Choose at least 1 reviewer. They see the page as it is now." xml:space="preserve">
+    <value>Choose at least 1 reviewer. They see the page as it is now.</value>
+  </data>
   <data name="Choose at least {0} reviewers. They see the guide as it is now, with what is blurred drawn in." xml:space="preserve">
     <value>Choose at least {0} reviewers. They see the guide as it is now, with what is blurred drawn in.</value>
+  </data>
+  <data name="Choose at least {0} reviewers. They see the page as it is now." xml:space="preserve">
+    <value>Choose at least {0} reviewers. They see the page as it is now.</value>
   </data>
   <data name="Choose at most {0} guides." xml:space="preserve">
     <value>Choose at most {0} guides.</value>
@@ -582,6 +600,9 @@
   <data name="Link revoked. It no longer opens the guide." xml:space="preserve">
     <value>Link revoked. It no longer opens the guide.</value>
   </data>
+  <data name="Link revoked. It no longer opens the page." xml:space="preserve">
+    <value>Link revoked. It no longer opens the page.</value>
+  </data>
   <data name="Links in this workspace work for at most {0} days." xml:space="preserve">
     <value>Links in this workspace work for at most {0} days.</value>
   </data>
@@ -596,6 +617,9 @@
   </data>
   <data name="Members of this workspace can read the guide after signing in, even if it is not shared with them." xml:space="preserve">
     <value>Members of this workspace can read the guide after signing in, even if it is not shared with them.</value>
+  </data>
+  <data name="Members of this workspace can read the page after signing in, even if it is not shared with them." xml:space="preserve">
+    <value>Members of this workspace can read the page after signing in, even if it is not shared with them.</value>
   </data>
   <data name="Merge steps {0} and {1}" xml:space="preserve">
     <value>Merge steps {0} and {1}</value>
@@ -626,6 +650,9 @@
   </data>
   <data name="Move the {0} selected guides to the trash? They can be restored from the trash." xml:space="preserve">
     <value>Move the {0} selected guides to the trash? They can be restored from the trash.</value>
+  </data>
+  <data name="Move the {0} selected items to the trash? They can be restored from the trash." xml:space="preserve">
+    <value>Move the {0} selected items to the trash? They can be restored from the trash.</value>
   </data>
   <data name="Move to trash" xml:space="preserve">
     <value>Move to trash</value>
@@ -696,6 +723,9 @@
   <data name="No site may show this guide yet: list one below, or an admin lists them for every guide in the workspace settings." xml:space="preserve">
     <value>No site may show this guide yet: list one below, or an admin lists them for every guide in the workspace settings.</value>
   </data>
+  <data name="No site may show this page yet: list one below, or an admin lists them for every page in the workspace settings." xml:space="preserve">
+    <value>No site may show this page yet: list one below, or an admin lists them for every page in the workspace settings.</value>
+  </data>
   <data name="No unread notifications" xml:space="preserve">
     <value>No unread notifications</value>
   </data>
@@ -705,8 +735,14 @@
   <data name="Nobody else who can edit this guide matches." xml:space="preserve">
     <value>Nobody else who can edit this guide matches.</value>
   </data>
+  <data name="Nobody else who can edit this page matches." xml:space="preserve">
+    <value>Nobody else who can edit this page matches.</value>
+  </data>
   <data name="Nobody found who can own this guide." xml:space="preserve">
     <value>Nobody found who can own this guide.</value>
+  </data>
+  <data name="Nobody found who can own this page." xml:space="preserve">
+    <value>Nobody found who can own this page.</value>
   </data>
   <data name="Nobody found." xml:space="preserve">
     <value>Nobody found.</value>
@@ -807,6 +843,9 @@
   <data name="Readers cannot see this guide yet: no version of it has been approved." xml:space="preserve">
     <value>Readers cannot see this guide yet: no version of it has been approved.</value>
   </data>
+  <data name="Readers cannot see this page yet: no version of it has been approved." xml:space="preserve">
+    <value>Readers cannot see this page yet: no version of it has been approved.</value>
+  </data>
   <data name="Readers see version {0}, published {1}." xml:space="preserve">
     <value>Readers see version {0}, published {1}.</value>
   </data>
@@ -873,6 +912,9 @@
   <data name="Resolved by {0}" xml:space="preserve">
     <value>Resolved by {0}</value>
   </data>
+  <data name="Restore" xml:space="preserve">
+    <value>Restore</value>
+  </data>
   <data name="Restore this version" xml:space="preserve">
     <value>Restore this version</value>
   </data>
@@ -881,6 +923,9 @@
   </data>
   <data name="Restore version {0}?" xml:space="preserve">
     <value>Restore version {0}?</value>
+  </data>
+  <data name="Restore version {0}? The page as it is now is kept as a version first." xml:space="preserve">
+    <value>Restore version {0}? The page as it is now is kept as a version first.</value>
   </data>
   <data name="Restored version {0}" xml:space="preserve">
     <value>Restored version {0}</value>
@@ -1116,6 +1161,12 @@
   <data name="The link works until it is turned off." xml:space="preserve">
     <value>The link works until it is turned off.</value>
   </data>
+  <data name="The page could not be moved." xml:space="preserve">
+    <value>The page could not be moved.</value>
+  </data>
+  <data name="The page was sent for review." xml:space="preserve">
+    <value>The page was sent for review.</value>
+  </data>
   <data name="The review is finished: what was blurred is now part of the screenshots." xml:space="preserve">
     <value>The review is finished: what was blurred is now part of the screenshots.</value>
   </data>
@@ -1166,6 +1217,12 @@
   </data>
   <data name="This page or one of its blocks no longer exists. Reload to see the page as it is now." xml:space="preserve">
     <value>This page or one of its blocks no longer exists. Reload to see the page as it is now.</value>
+  </data>
+  <data name="This page's folder requires 1 approval before readers get a change." xml:space="preserve">
+    <value>This page's folder requires 1 approval before readers get a change.</value>
+  </data>
+  <data name="This page's folder requires {0} approvals before readers get a change." xml:space="preserve">
+    <value>This page's folder requires {0} approvals before readers get a change.</value>
   </data>
   <data name="This replaces the open review: its approvals were for version {0}." xml:space="preserve">
     <value>This replaces the open review: its approvals were for version {0}.</value>
@@ -1235,6 +1292,9 @@
   </data>
   <data name="Use a PNG, JPEG or WebP image." xml:space="preserve">
     <value>Use a PNG, JPEG or WebP image.</value>
+  </data>
+  <data name="Version saved." xml:space="preserve">
+    <value>Version saved.</value>
   </data>
   <data name="Version {0}" xml:space="preserve">
     <value>Version {0}</value>
@@ -1371,6 +1431,9 @@
   <data name="{0} asked for changes to version {1}." xml:space="preserve">
     <value>{0} asked for changes to version {1}.</value>
   </data>
+  <data name="{0} blocks" xml:space="preserve">
+    <value>{0} blocks</value>
+  </data>
   <data name="{0} calls" xml:space="preserve">
     <value>{0} calls</value>
   </data>
@@ -1379,6 +1442,12 @@
   </data>
   <data name="{0} can't see this guide. A mention doesn't give access." xml:space="preserve">
     <value>{0} can't see this guide. A mention doesn't give access.</value>
+  </data>
+  <data name="{0} can't see this page, so they were not notified. A mention doesn't give access: share the page with them if they should see it." xml:space="preserve">
+    <value>{0} can't see this page, so they were not notified. A mention doesn't give access: share the page with them if they should see it.</value>
+  </data>
+  <data name="{0} can't see this page. A mention doesn't give access." xml:space="preserve">
+    <value>{0} can't see this page. A mention doesn't give access.</value>
   </data>
   <data name="{0} done, {1} skipped." xml:space="preserve">
     <value>{0} done, {1} skipped.</value>
@@ -1401,11 +1470,17 @@
   <data name="{0} is now the owner of this guide." xml:space="preserve">
     <value>{0} is now the owner of this guide.</value>
   </data>
+  <data name="{0} is now the owner of this page." xml:space="preserve">
+    <value>{0} is now the owner of this page.</value>
+  </data>
   <data name="{0} is ready and downloading." xml:space="preserve">
     <value>{0} is ready and downloading.</value>
   </data>
   <data name="{0} items hidden" xml:space="preserve">
     <value>{0} items hidden</value>
+  </data>
+  <data name="{0} items selected" xml:space="preserve">
+    <value>{0} items selected</value>
   </data>
   <data name="{0} matches would be masked." xml:space="preserve">
     <value>{0} matches would be masked.</value>
@@ -1421,6 +1496,9 @@
   </data>
   <data name="{0} of {1} guides" xml:space="preserve">
     <value>{0} of {1} guides</value>
+  </data>
+  <data name="{0} pages selected" xml:space="preserve">
+    <value>{0} pages selected</value>
   </data>
   <data name="{0} ran out of time on this text, so it found nothing. What runs out of time masks nothing: make the pattern simpler." xml:space="preserve">
     <value>{0} ran out of time on this text, so it found nothing. What runs out of time masks nothing: make the pattern simpler.</value>

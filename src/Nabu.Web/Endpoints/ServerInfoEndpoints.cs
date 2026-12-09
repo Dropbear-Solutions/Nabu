@@ -22,7 +22,8 @@ internal static class ServerInfoEndpoints
     /// passwords, expiry and embeds, the members, invitations and teams of a workspace, and webhooks. 4: the Windows
     /// desktop recorder (ADR 0068): <c>source: desktop</c> while <c>Features:DesktopUpload</c> is on, the desktop fields
     /// and events of event format 2, a step's <c>usedApp</c> action, <c>controlNames</c> in the recording policy and the
-    /// <c>ControlName</c> rule kind.
+    /// <c>ControlName</c> rule kind; and pages as guides (ADR 0074): the page scopes, and tags, favourites, moving,
+    /// access, bulk actions and paging for pages.
     /// </summary>
     public const int ApiMinorVersion = 4;
 

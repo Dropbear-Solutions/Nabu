@@ -26,7 +26,7 @@ internal sealed class HtmlToWord(MainDocumentPart main, WordNumbering numbering)
 
     private static readonly HashSet<string> BlockElements = new(StringComparer.OrdinalIgnoreCase)
     {
-        "p", "div", "pre", "blockquote", "ul", "ol", "li", "h1", "h2", "h3", "h4", "h5", "h6", "table", "tr",
+        "p", "div", "pre", "blockquote", "ul", "ol", "li", "h1", "h2", "h3", "h4", "h5", "h6", "table", "tr", "hr",
     };
 
     /// <summary>The paragraphs of <paramref name="html"/>; none for empty HTML.</summary>
@@ -144,6 +144,14 @@ internal sealed class HtmlToWord(MainDocumentPart main, WordNumbering numbering)
             case "pre":
                 output.Add(CodeBlock(element.TextContent, block));
                 break;
+            case "hr":
+            {
+                // ADR 0074: a page's divider, as an empty paragraph ruled underneath.
+                var rule = Properties(block);
+                rule.ParagraphBorders = new ParagraphBorders(new BottomBorder { Val = BorderValues.Single, Size = 6, Space = 1, Color = "ADB5BD" });
+                output.Add(new Paragraph(rule));
+                break;
+            }
             case "blockquote":
                 Blocks(element.ChildNodes, block with { Indent = block.Indent + ListIndent, Style = block.Style ?? WordStyles.Quote }, output);
                 break;

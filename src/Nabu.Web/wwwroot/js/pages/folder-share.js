@@ -1,18 +1,15 @@
 // USR-05 and USR-06: the share dialog of a folder (Pages/Guides/_FolderDialogs.cshtml): people and teams with their
-// access to the folder and everything in it, through access-editor.js. Every change is saved at once.
+// access to it, through access-editor.js. Every change is saved at once. (A page has the guides' share dialog,
+// share-dialog.js, ADR 0074.)
 (function ($) {
   'use strict';
 
   const t = window.nabu.t;
 
-  $(function () {
-    const $dialog = $('#folder-share-dialog');
-    if ($dialog.length === 0) {
-      return;
-    }
-
-    const $error = $('#folder-share-error');
-    const $status = $('#folder-share-status');
+  /** Wires one share dialog: its element IDs start with prefix, and url is the item's /access address. */
+  function wire($dialog, prefix, url) {
+    const $error = $('#' + prefix + '-error');
+    const $status = $('#' + prefix + '-status');
     let statusTimer = null;
 
     function showError(xhr) {
@@ -35,7 +32,7 @@
       statusTimer = setTimeout(function () { $status.text(''); }, 5000);
     }
 
-    const access = window.nabu.accessEditor({ prefix: 'folder-share', notify: notify, showError: showError, clearError: clearError });
+    const access = window.nabu.accessEditor({ prefix: prefix, notify: notify, showError: showError, clearError: clearError });
     let shown = null;
 
     // data-ready marks a dialog that is loaded and fully shown (see share-dialog.js).
@@ -44,11 +41,18 @@
       $status.text('');
       $dialog.removeAttr('data-ready');
       shown = $.Deferred();
-      $.when(access.open('/api/v1/folders/' + $dialog.data('folder-id') + '/access'), shown)
+      $.when(access.open(url), shown)
         .done(function () { $dialog.attr('data-ready', 'true'); })
         .fail(showError);
     }).on('shown.bs.modal', function () {
       shown.resolve();
     });
+  }
+
+  $(function () {
+    const $folder = $('#folder-share-dialog');
+    if ($folder.length) {
+      wire($folder, 'folder-share', '/api/v1/folders/' + $folder.data('folder-id') + '/access');
+    }
   });
 })(jQuery);

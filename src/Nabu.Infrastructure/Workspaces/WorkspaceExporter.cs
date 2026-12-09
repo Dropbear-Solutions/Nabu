@@ -218,6 +218,7 @@ public sealed partial class WorkspaceExporter(NabuDbContext db, IBlobStore blobs
                         Text = block.Text,
                         Level = block.Level,
                         Guide = block.GuideId,
+                        CalloutStyle = block.CalloutStyle,
                         VideoProvider = block.VideoProvider,
                         VideoId = block.VideoId,
                         File = block.FileKey is { } key ? await files.AddAsync(key, cancellationToken) : null,

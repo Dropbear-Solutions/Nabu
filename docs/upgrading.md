@@ -574,7 +574,7 @@ New settings, all off or unchanged unless you set them: `Telemetry:OtlpEndpoint`
 - **Sharing rules.** Admins find two more settings under **Sharing outside the workspace**: a password on every link
   anyone can open, and the most days a link may work. They apply to links made or opened to anyone from then on;
   existing links are left as they are, and the page says how many do not meet the rules. A share link can also list
-  sites of its own that may embed its guide, besides the workspace's.
+  sites of its own that may embed its guide or page, besides the workspace's. The rules cover pages' links too.
 - **Members.** An admin can sign a member out of every browser and the browser extension without deactivating them
   (**Sign out everywhere** on the Members page, or `POST /api/v1/workspace/members/{userId}/sign-out`).
 - **People's data.** The download from the profile is now a zip: the same JSON (`personal-data.json`), the person's
@@ -599,6 +599,35 @@ later. So take the backup in step 2 before you upgrade; to go back to the previo
 previous version's `deploy/sqlserver`. Nothing else changes, and the Express edition still applies when
 `MSSQL_PID=Express`. Once the new image runs, `docker image rm nabu-sqlserver-fts:2022` frees the old one. Installs
 on Windows Server, or with a database you run yourself, are not affected: SQL Server 2019 or later still works.
+
+**Pages as guides (ADR 0074).** The migrations `PageCallouts`, `PageGuideVersions`, `WorkspacePageTemplates` and
+`BulkActionPages` add columns and tables; existing pages, blocks and bulk actions keep what they hold. Pages get
+callouts, dividers, guides pinned to a version, templates of the workspace, tags, favourites, moving between folders,
+access given on the page, and bulk actions. The new setting `Pages__AllowExternalVideos` (true by default) can limit
+video blocks to uploaded files ([install.md](install.md)). API clients: page calls now name the scopes `pages:read`
+and `pages:write`; tokens with `guides:read` and `guides:write` keep reaching pages as before. `GET /api/v1/pages`
+still answers up to 100 pages by default, now with `X-Total-Count` and the `page`, `pageSize`, `sort`, `owner`, `tag`,
+`favourites`, `from`, `to` and `status` parameters of the guide list. `apiMinorVersion` is 4. The migration
+`PageVersions` gives pages a status, set to Published for every existing page (everyone could read them), and adds
+their versions; in a folder that requires approvals, readers get a page's published version. The migration
+`PageReviews` adds the tables of page reviews; guide reviews do not change. The migration `PageShareLinks` lets a
+share link open a page: `ShareLinks.GuideId` may now be empty for a page's link, which has `PageId` instead; existing
+links keep their guide and keep working, and "turn off every link" now covers pages' links too. The migration
+`PageExports` lets an export be of a page: `ExportFiles.GuideId` may now be empty for a page's export, which has
+`PageId` instead; existing exports keep their guide. API clients: an export's answer (and the progress hub's message)
+has `pageId` beside `guideId`, one of them empty, and a bulk export in PDF, Word or HTML now holds the pages it names.
+Webhooks gain the events `page.created`, `page.updated`, `page.published` and `page.deleted`; a webhook receives them
+only once someone ticks them on its page (or names them through the API). A webhook that receives `comment.added` now
+receives comments on pages too: their message has `data.page` where a guide's has `data.guide`.
+
+`PageViews` adds the tables `PageViews`, `PageViewDays` and `PageViewTotals`, where readings of pages are counted as
+those of guides are (ANL-01, ADR 0074). Nothing existing changes, and pages have no readings before the upgrade. In
+the workspace's analytics, the rankings now list pages beside guides; in people's data downloads, `pagesRead` comes
+beside `guidesRead`.
+
+`PageImageRenditions` adds the computed column `PageBlocks.ImageSourceHash` and its index (GEN-07, ADR 0074): SQL
+Server computes it for existing image blocks as the migration runs. Page images then get smaller renditions in
+`srcset`, made the first time each size is asked for.
 
 ## How upgrades are tested
 

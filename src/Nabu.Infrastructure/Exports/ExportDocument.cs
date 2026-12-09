@@ -5,6 +5,8 @@ namespace Nabu.Infrastructure.Exports;
 /// <summary>
 /// A guide as the exporters see it: what a reader of the guide sees, and nothing more. Every image is the flattened
 /// rendition with blur, crop and highlight burnt in (PRV-02), written as a PNG file in <see cref="ImageFolder"/>.
+/// ADR 0074: a page is exported as one too (<see cref="Type"/>, and <see cref="GuideId"/> is the page's): its own
+/// blocks are rows without a number, and each guide on it is a heading followed by its rows, numbered from 1.
 /// </summary>
 public sealed record ExportDocument(
     Guid GuideId,
@@ -28,6 +30,9 @@ public sealed record ExportDocument(
 
     /// <summary>GEN-06 and EDT-07: whether the guide has rows that are not steps (headings or callouts).</summary>
     public bool HasOtherRows => Steps.Any(s => s.Kind != StepKind.Step);
+
+    /// <summary>ADR 0074: whether this is a guide or a page.</summary>
+    public Nabu.Core.Permissions.ItemType Type { get; init; } = Nabu.Core.Permissions.ItemType.Guide;
 
     /// <summary>L10N-03: the language the guide is written in, as a culture name.</summary>
     public string Language { get; init; } = GuideLanguages.Default;
@@ -73,7 +78,8 @@ public sealed record ExportBranding(string? WorkspaceName = null, ExportImage? L
 /// One row of an exported guide: a step, a section heading (GEN-06, <see cref="Kind"/>) whose title is its
 /// <see cref="InstructionText"/>, or a callout (EDT-07) of <see cref="CalloutStyle"/>. Only steps have a
 /// <see cref="Number"/> (1, 2, 3 and on, straight through the sections) and maybe an <see cref="Image"/>; it is null
-/// for a step without a screenshot.
+/// for a step without a screenshot. ADR 0074: in a page's export, a step without a number is a block of the page
+/// itself (its rich text, or an image described by <see cref="InstructionText"/>), shown as it is.
 /// </summary>
 public sealed record ExportStep(
     Guid Id,
@@ -90,6 +96,15 @@ public sealed record ExportStep(
 {
     /// <summary>EDT-11 (ADR 0077): the guide and row this one was copied from, by id only; null when it was not copied.</summary>
     public StepSource? CopiedFrom { get; init; }
+
+    /// <summary>ADR 0074: how deep a section heading is: 1 under the title, 2 under that (a page's smaller headings).</summary>
+    public int Level { get; init; } = 1;
+
+    /// <summary>ADR 0074: which guide of a page a numbered step belongs to (from 1); 0 in a guide's own export.</summary>
+    public int Group { get; init; }
+
+    /// <summary>Whether this is a block of a page shown as it is: rich text or an image, without a number (ADR 0074).</summary>
+    public bool IsContent => Kind == StepKind.Step && Number is null;
 }
 
 /// <summary>

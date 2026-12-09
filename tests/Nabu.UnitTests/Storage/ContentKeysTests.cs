@@ -62,6 +62,24 @@ public sealed class ContentKeysTests
         RenditionSizes.Effective(size, width).Should().Be(expected);
 
     [Theory]
+    [InlineData(400, 1280, -400)]
+    [InlineData(800, 640, -1)]
+    [InlineData(1920, 2560, -1920)]
+    [InlineData(500, 1280, -1)]
+    [InlineData(0, 1280, -1)]
+    public void GEN_07_the_editors_image_has_smaller_copies_for_the_step_cards_ADR_0074(int width, int imageWidth, int expected)
+    {
+        var size = RenditionSizes.EditorAt(width);
+        RenditionSizes.IsEditor(size).Should().BeTrue("a copy of the editors' image is still the editors' image: every blur drawn in, no crop");
+        RenditionSizes.Effective(size, imageWidth).Should().Be(expected);
+        RenditionSizes.IsEditor(RenditionSizes.Full).Should().BeFalse();
+        RenditionSizes.IsEditor(RenditionSizes.Thumbnail).Should().BeFalse();
+        var options = RenditionSizes.Options(RenditionSizes.EditorAt(800));
+        (options.MaxWidth, options.Lossless).Should().Be((800, false));
+        RenditionSizes.Options(RenditionSizes.Editor).Lossless.Should().BeTrue("the image editor draws over exact pixels");
+    }
+
+    [Theory]
     [InlineData(null, 0)]
     [InlineData(0, 0)]
     [InlineData(-5, 0)]

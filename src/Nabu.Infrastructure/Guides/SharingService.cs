@@ -16,6 +16,7 @@ using Nabu.Core.Workspaces;
 using Nabu.Infrastructure.Configuration;
 using Nabu.Infrastructure.Data;
 using Nabu.Infrastructure.Identity;
+using Nabu.Infrastructure.Permissions;
 using Nabu.Infrastructure.Security;
 
 namespace Nabu.Infrastructure.Guides;
@@ -124,12 +125,18 @@ public enum ShareLinkStatus
 }
 
 /// <summary>
-/// What a share link token gives the visitor. <see cref="Guide"/> is set only when <see cref="Status"/> is Open;
-/// <see cref="Access"/> says whether the link was for members of the guide's workspace only.
+/// What a share link token gives the visitor. <see cref="Guide"/> (or, ADR 0074, <see cref="Page"/>) is set only when
+/// <see cref="Status"/> is Open; <see cref="Access"/> says whether the link was for members of the item's workspace
+/// only, and <see cref="Type"/> what the link opens.
 /// </summary>
 public sealed record ShareLinkResolution(ShareLinkStatus Status, Guid LinkId = default, Guide? Guide = null, LinkAccess Access = LinkAccess.Workspace, Guid WorkspaceId = default)
 {
     public static ShareLinkResolution NotFound { get; } = new(ShareLinkStatus.NotFound);
+
+    /// <summary>ADR 0074: the page a link to a page opens.</summary>
+    public Core.Pages.Page? Page { get; init; }
+
+    public ItemType Type { get; init; } = ItemType.Guide;
 }
 
 /// <summary>
@@ -137,8 +144,10 @@ public sealed record ShareLinkResolution(ShareLinkStatus Status, Guid LinkId = d
 /// owner, workspace owners and admins) change either; every command checks that again. Shares go only to members of
 /// the guide's workspace, and a member's role caps them (a Viewer never edits). A guide has at most one active
 /// link; it only ever grants reading, and a reader through a link gets flattened, blur-safe images only (PRV-02).
+/// ADR 0074: a page has a link by the same code (<see cref="IItemAccess"/>), with the same password, expiry, embed
+/// and workspace rules; it opens the page's own blocks, never more of the workspace.
 /// </summary>
-public sealed class GuideSharingService(
+public sealed class SharingService(
     NabuDbContext db,
     IDataProtectionProvider dataProtection,
     IPublicUrls urls,
@@ -146,7 +155,7 @@ public sealed class GuideSharingService(
     ShareLinkPasswordAttempts attempts,
     TimeProvider time,
     IStringLocalizer l,
-    ILogger<GuideSharingService> logger)
+    ILogger<SharingService> logger)
 {
     // NFR-09 (ADR 0073, ASVS 11.4.2): as account passwords; a link's older hash is replaced when it is next unlocked.
     private static readonly PasswordHasher<ShareLink> Hasher = new(Options.Create(new PasswordHasherOptions { IterationCount = PasswordHashing.IterationCount }));
@@ -356,8 +365,8 @@ public sealed class GuideSharingService(
         return OperationResult.Ok;
     }
 
-    /// <summary>The guide's active share link, or null if it has none.</summary>
-    public async Task<ShareLinkView?> GetLinkAsync(GuideAccess access, CancellationToken cancellationToken)
+    /// <summary>The item's active share link, or null if it has none.</summary>
+    public async Task<ShareLinkView?> GetLinkAsync(IItemAccess access, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(access);
         if (!access.CanManage)
@@ -365,10 +374,10 @@ public sealed class GuideSharingService(
             return null;
         }
 
-        var row = await (from l in db.ShareLinks.AsNoTracking()
-                         where l.GuideId == access.Guide.Id && l.RevokedUtc == null
+        var row = await (from l in LinksOf(access.Item).AsNoTracking()
+                         where l.RevokedUtc == null
                          join u in db.Users.AsNoTracking() on l.CreatedByUserId equals u.Id
-                         select new { Link = l, u.DisplayName, AllowPublicLinks = db.Workspaces.Where(w => w.Id == access.Guide.WorkspaceId).Select(w => w.AllowPublicLinks).First() })
+                         select new { Link = l, u.DisplayName, AllowPublicLinks = db.Workspaces.Where(w => w.Id == access.WorkspaceId).Select(w => w.AllowPublicLinks).First() })
             .SingleOrDefaultAsync(cancellationToken);
         if (row is null)
         {
@@ -381,17 +390,17 @@ public sealed class GuideSharingService(
     }
 
     /// <summary>
-    /// Creates the guide's share link with <paramref name="settings"/> (the workspace default access when none is
+    /// Creates the item's share link with <paramref name="settings"/> (the workspace default access when none is
     /// given), or changes the existing one: who can open it, its password (SHR-04) and its expiry (SHR-05).
     /// <c>Created</c> tells which happened.
     /// </summary>
-    public async Task<OperationResult<(ShareLinkView Link, bool Created)>> SetLinkAsync(GuideAccess access, LinkSettings settings, CancellationToken cancellationToken)
+    public async Task<OperationResult<(ShareLinkView Link, bool Created)>> SetLinkAsync(IItemAccess access, LinkSettings settings, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(access);
         ArgumentNullException.ThrowIfNull(settings);
         if (!access.CanManage)
         {
-            return OperationResult<(ShareLinkView, bool)>.Fail(l["Only the guide's owner and workspace admins can share it."]);
+            return OperationResult<(ShareLinkView, bool)>.Fail(CannotShare(access));
         }
 
         if (settings.Access is { } requested && !Enum.IsDefined(requested))
@@ -404,8 +413,8 @@ public sealed class GuideSharingService(
             return OperationResult<(ShareLinkView, bool)>.Fail(refusal);
         }
 
-        var guide = access.Guide;
-        var policy = await db.Workspaces.AsNoTracking().Where(w => w.Id == guide.WorkspaceId)
+        var item = access.Item;
+        var policy = await db.Workspaces.AsNoTracking().Where(w => w.Id == access.WorkspaceId)
             .Select(w => new { w.AllowPublicLinks, w.DefaultLinkAccess, w.RequirePublicLinkPassword, w.MaxLinkExpiryDays }).SingleAsync(cancellationToken);
         var rules = new LinkPolicy(policy.RequirePublicLinkPassword, policy.MaxLinkExpiryDays);
         if (settings.Access == LinkAccess.Anyone && !policy.AllowPublicLinks)
@@ -416,7 +425,7 @@ public sealed class GuideSharingService(
 
         for (var attempt = 0; ; attempt++)
         {
-            var existing = await db.ShareLinks.SingleOrDefaultAsync(l => l.GuideId == guide.Id && l.RevokedUtc == null, cancellationToken);
+            var existing = await LinksOf(item).SingleOrDefaultAsync(l => l.RevokedUtc == null, cancellationToken);
             if (existing is not null)
             {
                 var (refused, allowed) = ApplyPolicy(rules, policy.AllowPublicLinks, existing, settings.Access ?? existing.Access, settings);
@@ -429,17 +438,17 @@ public sealed class GuideSharingService(
                 var changed = false;
                 if (settings.Access is { } newAccess && newAccess != existing.Access)
                 {
-                    events.Raise(new ShareLinkChanged(guide.Id, guide.Title, existing.Id, newAccess.ToString(), existing.Access.ToString()) { WorkspaceId = guide.WorkspaceId, ActorUserId = access.UserId });
+                    events.Raise(new ShareLinkChanged(GuideOf(item), access.Title, existing.Id, newAccess.ToString(), existing.Access.ToString(), PageOf(item)) { WorkspaceId = access.WorkspaceId, ActorUserId = access.UserId });
                     existing.Access = newAccess;
                     changed = true;
                 }
 
-                changed |= Protect(existing, settings, guide, access.UserId);
-                changed |= SetEmbedSites(existing, settings, guide, access.UserId);
+                changed |= Protect(existing, settings, access);
+                changed |= SetEmbedSites(existing, settings, access);
                 if (changed)
                 {
                     await db.SaveChangesAsync(cancellationToken);
-                    logger.LogInformation("Share link {LinkId} of guide {GuideId} changed by {ActorId}: {Access}, password {HasPassword}, expires {ExpiresUtc}", existing.Id, guide.Id, access.UserId, existing.Access, existing.PasswordHash is not null, existing.ExpiresUtc);
+                    logger.LogInformation("Share link {LinkId} of {ItemType} {ItemId} changed by {ActorId}: {Access}, password {HasPassword}, expires {ExpiresUtc}", existing.Id, item.Type, item.Id, access.UserId, existing.Access, existing.PasswordHash is not null, existing.ExpiresUtc);
                 }
 
                 return OperationResult<(ShareLinkView, bool)>.Ok((ToView(existing, await CreatorNameAsync(existing, cancellationToken)), false));
@@ -456,7 +465,8 @@ public sealed class GuideSharingService(
             var (token, hash) = SecretTokens.Create();
             var link = new ShareLink
             {
-                GuideId = guide.Id,
+                GuideId = GuideOf(item),
+                PageId = PageOf(item),
                 TokenHash = hash,
                 TokenProtected = Protector.Protect(token),
                 Access = level,
@@ -464,21 +474,21 @@ public sealed class GuideSharingService(
                 CreatedUtc = Now,
             };
             db.ShareLinks.Add(link);
-            events.Raise(new ShareLinkChanged(guide.Id, guide.Title, link.Id, level.ToString(), PreviousAccess: null) { WorkspaceId = guide.WorkspaceId, ActorUserId = access.UserId });
-            Protect(link, settings, guide, access.UserId);
-            SetEmbedSites(link, settings, guide, access.UserId);
+            events.Raise(new ShareLinkChanged(GuideOf(item), access.Title, link.Id, level.ToString(), PreviousAccess: null, PageOf(item)) { WorkspaceId = access.WorkspaceId, ActorUserId = access.UserId });
+            Protect(link, settings, access);
+            SetEmbedSites(link, settings, access);
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
             }
             catch (DbUpdateException ex) when (attempt == 0 && ex.InnerException is SqlException { Number: 2601 or 2627 })
             {
-                // Someone else created the guide's link at the same moment (one active link per guide): use theirs.
+                // Someone else created the item's link at the same moment (one active link per item): use theirs.
                 db.ChangeTracker.Clear();
                 continue;
             }
 
-            logger.LogInformation("Share link {LinkId} ({Access}) created for guide {GuideId} by {ActorId}", link.Id, level, guide.Id, access.UserId);
+            logger.LogInformation("Share link {LinkId} ({Access}) created for {ItemType} {ItemId} by {ActorId}", link.Id, level, item.Type, item.Id, access.UserId);
             return OperationResult<(ShareLinkView, bool)>.Ok((ToView(link, await CreatorNameAsync(link, cancellationToken)), true));
         }
     }
@@ -529,7 +539,8 @@ public sealed class GuideSharingService(
 
     /// <summary>
     /// ADM-03 and SHR-05 (ADR 0075): the workspace's links that work now but do not meet its rules, because they were
-    /// made before them: links anyone can open without a password, and links that work longer than allowed.
+    /// made before them: links anyone can open without a password, and links that work longer than allowed. Links of
+    /// guides and (ADR 0074) of pages.
     /// </summary>
     public async Task<(int WithoutPassword, int TooLong)> CountLinksOutsidePolicyAsync(Guid workspaceId, CancellationToken cancellationToken)
     {
@@ -542,7 +553,7 @@ public sealed class GuideSharingService(
 
         var now = Now;
         var links = db.ShareLinks.AsNoTracking()
-            .Where(x => x.RevokedUtc == null && (x.ExpiresUtc == null || x.ExpiresUtc > now) && db.Guides.Any(g => g.Id == x.GuideId && g.WorkspaceId == workspaceId));
+            .Where(x => x.RevokedUtc == null && (x.ExpiresUtc == null || x.ExpiresUtc > now) && (db.Guides.Any(g => g.Id == x.GuideId && g.WorkspaceId == workspaceId) || db.Pages.Any(p => p.Id == x.PageId && p.WorkspaceId == workspaceId)));
         var withoutPassword = workspace.RequirePublicLinkPassword && workspace.AllowPublicLinks
             ? await links.CountAsync(x => x.Access == LinkAccess.Anyone && x.PasswordHash == null, cancellationToken)
             : 0;
@@ -550,6 +561,19 @@ public sealed class GuideSharingService(
         var tooLong = latest is { } limit ? await links.CountAsync(x => x.ExpiresUtc == null || x.ExpiresUtc > limit, cancellationToken) : 0;
         return (withoutPassword, tooLong);
     }
+
+    /// <summary>The links, active or not, of a guide or a page.</summary>
+    private IQueryable<ShareLink> LinksOf(ItemRef item) => item.Type == ItemType.Page
+        ? db.ShareLinks.Where(l => l.PageId == item.Id)
+        : db.ShareLinks.Where(l => l.GuideId == item.Id);
+
+    private static Guid? GuideOf(ItemRef item) => item.Type == ItemType.Guide ? item.Id : null;
+
+    private static Guid? PageOf(ItemRef item) => item.Type == ItemType.Page ? item.Id : null;
+
+    private string CannotShare(IItemAccess access) => access.Item.Type == ItemType.Page
+        ? l["Only the page's owner and workspace admins can share it."]
+        : l["Only the guide's owner and workspace admins can share it."];
 
     /// <summary>Why <paramref name="settings"/> cannot be applied to a link, or null.</summary>
     private string? Refusal(LinkSettings settings)
@@ -594,10 +618,10 @@ public sealed class GuideSharingService(
         sites.Any(s => string.IsNullOrWhiteSpace(s)) ? null : EmbedSites.Parse(string.Join('\n', sites));
 
     /// <summary>
-    /// SHR-06 (ADR 0075): replaces the sites that may show the guide through the link, in addition to the workspace's;
-    /// audited when they changed.
+    /// SHR-06 (ADR 0075): replaces the sites that may show the guide or (ADR 0074) the page through the link, in addition
+    /// to the workspace's; audited when they changed.
     /// </summary>
-    private bool SetEmbedSites(ShareLink link, LinkSettings settings, Guide guide, Guid actorId)
+    private bool SetEmbedSites(ShareLink link, LinkSettings settings, IItemAccess access)
     {
         if (settings.EmbedSites is not { } sites || ParseSites(sites) is not { } parsed)
         {
@@ -611,10 +635,10 @@ public sealed class GuideSharingService(
         }
 
         link.EmbedOrigins = value;
-        events.Raise(new ShareLinkEmbedSitesChanged(guide.Id, guide.Title, link.Id, parsed.Count == 0 ? "none" : string.Join(' ', parsed))
+        events.Raise(new ShareLinkEmbedSitesChanged(link.GuideId, access.Title, link.Id, parsed.Count == 0 ? "none" : string.Join(' ', parsed), link.PageId)
         {
-            WorkspaceId = guide.WorkspaceId,
-            ActorUserId = actorId,
+            WorkspaceId = access.WorkspaceId,
+            ActorUserId = access.UserId,
         });
         return true;
     }
@@ -623,7 +647,7 @@ public sealed class GuideSharingService(
     /// SHR-04 and SHR-05: sets or removes the link's password (a new one gets a new stamp, so the old one stops opening
     /// it at once) and its expiry; audited when anything changed, never with the password.
     /// </summary>
-    private bool Protect(ShareLink link, LinkSettings settings, Guide guide, Guid actorId)
+    private bool Protect(ShareLink link, LinkSettings settings, IItemAccess access)
     {
         var password = "unchanged";
         if (settings.Password is { } value)
@@ -656,7 +680,7 @@ public sealed class GuideSharingService(
         }
 
         var expiry = link.ExpiresUtc is { } at ? DateTime.SpecifyKind(at, DateTimeKind.Utc).ToString("O", CultureInfo.InvariantCulture) : "never";
-        events.Raise(new ShareLinkProtectionChanged(guide.Id, guide.Title, link.Id, password, expiry) { WorkspaceId = guide.WorkspaceId, ActorUserId = actorId });
+        events.Raise(new ShareLinkProtectionChanged(link.GuideId, access.Title, link.Id, password, expiry, link.PageId) { WorkspaceId = access.WorkspaceId, ActorUserId = access.UserId });
         return true;
     }
 
@@ -706,8 +730,9 @@ public sealed class GuideSharingService(
     }
 
     /// <summary>
-    /// SHR-11 (ADR 0060), for incident response: turns off every share link of the workspace's guides at once, or only
-    /// those anyone can open. For the workspace's Owners and Admins; audited once, with the count. Returns how many.
+    /// SHR-11 (ADR 0060), for incident response: turns off every share link of the workspace's guides and (ADR 0074)
+    /// pages at once, or only those anyone can open. For the workspace's Owners and Admins; audited once, with the
+    /// count. Returns how many.
     /// </summary>
     public async Task<OperationResult<int>> RevokeAllLinksAsync(Guid workspaceId, Guid actorId, WorkspaceRole role, bool anyoneOnly, CancellationToken cancellationToken)
     {
@@ -719,7 +744,8 @@ public sealed class GuideSharingService(
         var now = Now;
         var count = await db.InTransactionAsync(async ct =>
         {
-            var links = db.ShareLinks.Where(x => x.RevokedUtc == null && db.Guides.IgnoreQueryFilters().Any(g => g.Id == x.GuideId && g.WorkspaceId == workspaceId));
+            var links = db.ShareLinks.Where(x => x.RevokedUtc == null
+                && (db.Guides.Any(g => g.Id == x.GuideId && g.WorkspaceId == workspaceId) || db.Pages.Any(p => p.Id == x.PageId && p.WorkspaceId == workspaceId)));
             if (anyoneOnly)
             {
                 links = links.Where(x => x.Access == LinkAccess.Anyone);
@@ -733,41 +759,41 @@ public sealed class GuideSharingService(
         return OperationResult<int>.Ok(count);
     }
 
-    /// <summary>Revokes the guide's share link: it stops working at once, images included. No link is not an error.</summary>
-    public async Task<OperationResult> RevokeLinkAsync(GuideAccess access, CancellationToken cancellationToken)
+    /// <summary>Revokes the item's share link: it stops working at once, images and files included. No link is not an error.</summary>
+    public async Task<OperationResult> RevokeLinkAsync(IItemAccess access, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(access);
         if (!access.CanManage)
         {
-            return OperationResult.Fail(l["Only the guide's owner and workspace admins can share it."]);
+            return OperationResult.Fail(CannotShare(access));
         }
 
         var now = Now;
-        var guide = access.Guide;
+        var item = access.Item;
         var revoked = await db.InTransactionAsync(async ct =>
         {
-            var active = db.ShareLinks.Where(l => l.GuideId == guide.Id && l.RevokedUtc == null);
+            var active = LinksOf(item).Where(l => l.RevokedUtc == null);
             var linkId = await active.Select(l => (Guid?)l.Id).SingleOrDefaultAsync(ct);
             var count = await active.ExecuteUpdateAsync(s => s.SetProperty(l => l.RevokedUtc, now), ct);
             if (count > 0 && linkId is { } id)
             {
-                events.Raise(new ShareLinkRevoked(guide.Id, guide.Title, id) { WorkspaceId = guide.WorkspaceId, ActorUserId = access.UserId });
+                events.Raise(new ShareLinkRevoked(GuideOf(item), access.Title, id, PageOf(item)) { WorkspaceId = access.WorkspaceId, ActorUserId = access.UserId });
             }
 
             return count;
         }, cancellationToken);
         if (revoked > 0)
         {
-            logger.LogInformation("Share link of guide {GuideId} revoked by {ActorId}", access.Guide.Id, access.UserId);
+            logger.LogInformation("Share link of {ItemType} {ItemId} revoked by {ActorId}", item.Type, item.Id, access.UserId);
         }
 
         return OperationResult.Ok;
     }
 
     /// <summary>
-    /// What a link token gives a visitor, checked on every request so a revoke, an expiry, a deleted guide or a removed
-    /// member takes effect at once. <paramref name="userId"/> is the signed-in visitor, if any; for a link with a
-    /// password (SHR-04), <paramref name="isUnlocked"/> says whether the visitor gave the current one.
+    /// What a link token gives a visitor, checked on every request so a revoke, an expiry, a deleted guide or page or a
+    /// removed member takes effect at once. <paramref name="userId"/> is the signed-in visitor, if any; for a link with
+    /// a password (SHR-04), <paramref name="isUnlocked"/> says whether the visitor gave the current one.
     /// </summary>
     public async Task<ShareLinkResolution> ResolveAsync(string? token, Guid? userId, Func<ShareLinkKey, bool>? isUnlocked, CancellationToken cancellationToken)
     {
@@ -778,27 +804,34 @@ public sealed class GuideSharingService(
 
         var row = await (from l in db.ShareLinks.AsNoTracking()
                          where l.TokenHash == hash
-                         join g in db.Guides.AsNoTracking() on l.GuideId equals g.Id
-                         join w in db.Workspaces.AsNoTracking() on g.WorkspaceId equals w.Id
-                         select new { l.Id, l.Access, l.RevokedUtc, l.ExpiresUtc, l.PasswordStamp, Guide = g, w.AllowPublicLinks }).SingleOrDefaultAsync(cancellationToken);
-        if (row is null || row.RevokedUtc is not null || row.Guide.DeletedUtc is not null || row.ExpiresUtc <= Now)
+                         join g in db.Guides.AsNoTracking() on l.GuideId equals (Guid?)g.Id into guides
+                         from g in guides.DefaultIfEmpty()
+                         join p in db.Pages.AsNoTracking() on l.PageId equals (Guid?)p.Id into pages
+                         from p in pages.DefaultIfEmpty()
+                         select new { l.Id, l.Access, l.RevokedUtc, l.ExpiresUtc, l.PasswordStamp, Guide = g, Page = p }).SingleOrDefaultAsync(cancellationToken);
+        var deleted = row?.Guide is { } linked ? linked.DeletedUtc is not null : row?.Page is not { DeletedUtc: null };
+        if (row is null || row.RevokedUtc is not null || deleted || row.ExpiresUtc <= Now)
         {
             // SHR-05: an expired link is as gone as a revoked one.
             return ShareLinkResolution.NotFound;
         }
 
+        var workspaceId = row.Guide?.WorkspaceId ?? row.Page!.WorkspaceId;
+        var type = row.Guide is null ? ItemType.Page : ItemType.Guide;
+        var allowPublicLinks = await db.Workspaces.AsNoTracking().Where(w => w.Id == workspaceId).Select(w => w.AllowPublicLinks).SingleAsync(cancellationToken);
+
         // ADM-03 (ADR 0044): while the workspace does not allow links for anyone, such a link is for its members only.
-        var access = GuidePermissions.Effective(row.Access, row.AllowPublicLinks);
+        var access = GuidePermissions.Effective(row.Access, allowPublicLinks);
         WorkspaceRole? role = null;
         if (access == LinkAccess.Workspace)
         {
             if (userId is not { } visitor)
             {
-                return new ShareLinkResolution(ShareLinkStatus.SignInRequired, row.Id, Access: access, WorkspaceId: row.Guide.WorkspaceId);
+                return new ShareLinkResolution(ShareLinkStatus.SignInRequired, row.Id, Access: access, WorkspaceId: workspaceId) { Type = type };
             }
 
             role = await db.WorkspaceMembers.AsNoTracking()
-                .Where(m => m.WorkspaceId == row.Guide.WorkspaceId && m.UserId == visitor)
+                .Where(m => m.WorkspaceId == workspaceId && m.UserId == visitor)
                 .Select(m => (WorkspaceRole?)m.Role)
                 .SingleOrDefaultAsync(cancellationToken);
         }
@@ -810,8 +843,8 @@ public sealed class GuideSharingService(
 
         // SHR-04: the password is asked for after sign-in, of everyone, members included.
         return row.PasswordStamp is { } stamp && isUnlocked?.Invoke(new ShareLinkKey(row.Id, stamp)) != true
-            ? new ShareLinkResolution(ShareLinkStatus.PasswordRequired, row.Id, Access: access, WorkspaceId: row.Guide.WorkspaceId)
-            : new ShareLinkResolution(ShareLinkStatus.Open, row.Id, row.Guide, access, row.Guide.WorkspaceId);
+            ? new ShareLinkResolution(ShareLinkStatus.PasswordRequired, row.Id, Access: access, WorkspaceId: workspaceId) { Type = type }
+            : new ShareLinkResolution(ShareLinkStatus.Open, row.Id, row.Guide, access, workspaceId) { Page = row.Page, Type = type };
     }
 
     /// <summary>The grants on a guide to individual people: what the share dialog lists as shares.</summary>

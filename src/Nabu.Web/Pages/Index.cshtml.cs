@@ -28,13 +28,13 @@ public sealed class IndexModel(
     GuideService guides,
     FolderCommands folders,
     PageService pages,
+    PageTemplateService pageTemplates,
     Nabu.Infrastructure.Ai.AiSettingsService ai,
     Microsoft.Extensions.Options.IOptions<Nabu.Infrastructure.Exports.ExportOptions> exportOptions,
     IStringLocalizer<SharedResource> l) : PageModel
 {
     /// <summary>LIB-09: whether this server makes PDFs, for the bulk export.</summary>
     public bool PdfEnabled => exportOptions.Value.PdfEnabled;
-
 
     public const string FavouritesView = "favourites";
 
@@ -96,11 +96,21 @@ public sealed class IndexModel(
     /// <summary>The folders in the open folder, shown above its guides when browsing.</summary>
     public IReadOnlyList<FolderView> Subfolders { get; private set; } = [];
 
+    /// <summary>ADR 0074: which page of the view's pages is shown (they are paged on their own, above the guides).</summary>
+    [BindProperty(SupportsGet = true, Name = "pp")]
+    public int PagesPageNumber { get; set; } = 1;
+
     /// <summary>PAG-01: the pages of this view, listed above its guides.</summary>
-    public IReadOnlyList<PageListItem> PageItems { get; private set; } = [];
+    public IReadOnlyList<PageListItem> PageItems => PageList?.Items ?? [];
+
+    /// <summary>ADR 0074: the view's pages, a page of them at a time.</summary>
+    public PageListPage? PageList { get; private set; }
 
     /// <summary>PAG-05: the templates a new page can start from, in the person's language.</summary>
     public IReadOnlyList<PageTemplate> Templates => PageTemplates.All(l);
+
+    /// <summary>PAG-05 (ADR 0074): the workspace's own templates, shown after the built-in ones.</summary>
+    public IReadOnlyList<WorkspaceTemplateItem> WorkspaceTemplates { get; private set; } = [];
 
     public bool IsFavourites => string.Equals(View, FavouritesView, StringComparison.OrdinalIgnoreCase);
 
@@ -161,8 +171,13 @@ public sealed class IndexModel(
         }
 
         Library = await library.ListAsync(Session.WorkspaceId, Session.UserId, Session.Role, query, cancellationToken);
-        PageItems = await pages.ListAsync(Session.WorkspaceId, Session.UserId, Session.Role, query, cancellationToken);
+        PageList = await pages.ListAsync(Session.WorkspaceId, Session.UserId, Session.Role, query with { Page = PagesPageNumber, PageSize = PageService.DefaultPageSize }, cancellationToken);
         Options = await library.FilterOptionsAsync(Session.WorkspaceId, Session.UserId, Session.Role, cancellationToken);
+        if (CanCreate)
+        {
+            WorkspaceTemplates = await pageTemplates.ListAsync(Session.WorkspaceId, cancellationToken);
+        }
+
         return Page();
     }
 
@@ -259,7 +274,7 @@ public sealed class IndexModel(
     }
 
     /// <summary>The address of this view with some values changed (null removes a value; defaults are left out).</summary>
-    public string? ViewUrl(int? page = null, Guid? folder = null, bool keepFolder = true, string? view = null, bool keepView = true, bool keepFilters = true) =>
+    public string? ViewUrl(int? page = null, Guid? folder = null, bool keepFolder = true, string? view = null, bool keepView = true, bool keepFilters = true, int? pagesPage = null) =>
         Url.Page("/Index", new
         {
             folder = keepFolder ? FolderId : folder,
@@ -273,10 +288,14 @@ public sealed class IndexModel(
             from = keepFilters && From is { } from ? from.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) : null,
             to = keepFilters && To is { } to ? to.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) : null,
             p = page is > 1 ? page : null,
+            pp = pagesPage is > 1 ? pagesPage : null,
         });
 
     /// <summary>The address of another page of the same view.</summary>
-    public string? PageUrl(int number) => ViewUrl(page: number);
+    public string? PageUrl(int number) => ViewUrl(page: number, pagesPage: PagesPageNumber);
+
+    /// <summary>ADR 0074: the address of another page of the view's list of pages, keeping the guides' page.</summary>
+    public string? PagesPageUrl(int number) => ViewUrl(page: Library?.Page, pagesPage: number);
 
     /// <summary>The address of a folder, keeping the order but no search or filters.</summary>
     public string? FolderUrl(Guid folderId) => Url.Page("/Index", new { folder = folderId, sort = Order != LibrarySort.Newest ? Order.ToString().ToLowerInvariant() : null });

@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
 using Nabu.Core.Events;
+using Nabu.Core.Guides;
 using Nabu.Core.Jobs;
 using Nabu.Core.Library;
 using Nabu.Core.Permissions;
@@ -12,6 +13,7 @@ using Nabu.Infrastructure.Data;
 using Nabu.Infrastructure.Exports;
 using Nabu.Infrastructure.Guides;
 using Nabu.Infrastructure.Localization;
+using Nabu.Infrastructure.Pages;
 using Nabu.Infrastructure.Permissions;
 
 namespace Nabu.Infrastructure.Library;
@@ -35,7 +37,7 @@ public sealed record BulkActionJob(Guid BulkActionId, int From) : IJobPayload
 /// <summary>
 /// Works through a bulk action a guide at a time, each in a scope of its own, with the same commands as the single
 /// actions (<see cref="FolderCommands"/>, <see cref="TagService"/>, <see cref="TrashService"/>,
-/// <see cref="GuideSharingService"/>, <see cref="ExportGuideJobHandler.WriteFileAsync"/>). Each guide's permission is checked when its turn
+/// <see cref="SharingService"/>, <see cref="ExportGuideJobHandler.WriteFileAsync"/>). Each guide's permission is checked when its turn
 /// comes; a guide the person cannot see then is "not found". Each guide's outcome is saved with the cursor, so a run
 /// that stops part-way resumes after the last guide it finished. The commands' refusals are written in the requester's
 /// language (L10N-01). A bulk export stores each guide's export, then packs them into one zip in a run of its own.
@@ -157,6 +159,11 @@ internal sealed class BulkActionJobHandler(
         var services = scope.ServiceProvider;
         try
         {
+            if (item.ItemType == ItemType.Page)
+            {
+                return await ProcessPageAsync(action, item, culture, services, cancellationToken);
+            }
+
             // Checked now, when the guide's turn comes, never when the action was asked for.
             var access = await services.GetRequiredService<IPermissionService>().FindGuideAsync(item.GuideId, action.RequestedByUserId, cancellationToken);
             if (access is null || access.Guide.WorkspaceId != action.WorkspaceId)
@@ -171,10 +178,10 @@ internal sealed class BulkActionJobHandler(
                 return action.Action switch
                 {
                     BulkActionKind.Move => Moved(await services.GetRequiredService<FolderCommands>().MoveGuideAsync(access, action.FolderId!.Value, cancellationToken)),
-                    BulkActionKind.Tag => ItemResult.From(await services.GetRequiredService<TagService>().AddGuideTagAsync(access, action.TagName!, cancellationToken)),
+                    BulkActionKind.Tag => ItemResult.From(await services.GetRequiredService<TagService>().AddTagAsync(access, action.TagName!, cancellationToken)),
                     BulkActionKind.Delete => ItemResult.From(await services.GetRequiredService<TrashService>().DeleteGuideAsync(access, cancellationToken)),
-                    BulkActionKind.Share => ItemResult.From(await services.GetRequiredService<GuideSharingService>().ShareAsync(access, action.TargetUserId!.Value, action.Permission!.Value, cancellationToken)),
-                    BulkActionKind.Unshare => ItemResult.From(await services.GetRequiredService<GuideSharingService>().UnshareAsync(access, action.TargetUserId!.Value, cancellationToken)),
+                    BulkActionKind.Share => ItemResult.From(await services.GetRequiredService<SharingService>().ShareAsync(access, action.TargetUserId!.Value, action.Permission!.Value, cancellationToken)),
+                    BulkActionKind.Unshare => ItemResult.From(await services.GetRequiredService<SharingService>().UnshareAsync(access, action.TargetUserId!.Value, cancellationToken)),
                     BulkActionKind.Export => await ExportAsync(action, item, access, services.GetRequiredService<ExportGuideJobHandler>(), cancellationToken),
                     _ => throw new InvalidOperationException($"Bulk action {action.Id} has an unknown action {action.Action}."),
                 };
@@ -190,6 +197,45 @@ internal sealed class BulkActionJobHandler(
         }
     }
 
+    /// <summary>
+    /// ADR 0074: does the action to one page, with the same commands as for a single page, which check the person's
+    /// permission on it now. A bulk export holds pages too, in the formats pages are exported in (PDF, Word and HTML).
+    /// </summary>
+    private async Task<ItemResult> ProcessPageAsync(BulkAction action, BulkActionItem item, string? culture, IServiceProvider services, CancellationToken cancellationToken)
+    {
+        var access = await services.GetRequiredService<IPermissionService>().FindPageAsync(item.GuideId, action.RequestedByUserId, cancellationToken);
+        if (access is null || access.Page.WorkspaceId != action.WorkspaceId)
+        {
+            return action.Action == BulkActionKind.Delete && await DeletedByRequesterAsync(action, item.GuideId, cancellationToken, ItemType.Page)
+                ? ItemResult.Done
+                : ItemResult.NotFound;
+        }
+
+        using (CultureScope.For(culture))
+        {
+            var grants = services.GetRequiredService<GrantService>();
+            return action.Action switch
+            {
+                BulkActionKind.Move => Moved(await services.GetRequiredService<FolderCommands>().MoveItemAsync(access, action.FolderId!.Value, cancellationToken)),
+                BulkActionKind.Tag => ItemResult.From(await services.GetRequiredService<TagService>().AddTagAsync(access, action.TagName!, cancellationToken)),
+                BulkActionKind.Delete => ItemResult.From(await services.GetRequiredService<TrashService>().DeletePageAsync(access, cancellationToken)),
+                BulkActionKind.Share => Granted(await grants.SetAsync(access.UserId, access.Item, PrincipalType.User, action.TargetUserId!.Value, action.Permission == SharePermission.Edit ? AccessLevel.Edit : AccessLevel.View, cancellationToken)),
+                BulkActionKind.Unshare => Granted(await grants.RemoveAsync(access.UserId, access.Item, PrincipalType.User, action.TargetUserId!.Value, cancellationToken)),
+                BulkActionKind.Export when ExportService.PagesExportAs(action.Format!.Value) =>
+                    await ExportAsync(action, item, access, services.GetRequiredService<ExportGuideJobHandler>(), cancellationToken),
+                BulkActionKind.Export => ItemResult.Skipped(l["Pages are exported as PDF, Word or HTML: this export leaves them out."]),
+                _ => throw new InvalidOperationException($"Bulk action {action.Id} has an unknown action {action.Action}."),
+            };
+        }
+    }
+
+    private static ItemResult Granted(AccessResult result) => result.Outcome switch
+    {
+        LibraryOutcome.Done => ItemResult.Done,
+        LibraryOutcome.NotFound => ItemResult.NotFound,
+        _ => ItemResult.Skipped(result.Error),
+    };
+
     private ItemResult Moved(FolderResult result) => result.Outcome switch
     {
         LibraryOutcome.Done => ItemResult.Done,
@@ -197,15 +243,20 @@ internal sealed class BulkActionJobHandler(
         _ => ItemResult.Skipped(result.Error),
     };
 
-    /// <summary>Writes the guide's export and stores it as a part of the bulk export; ADM-04 audits it as a single export.</summary>
-    private async Task<ItemResult> ExportAsync(BulkAction action, BulkActionItem item, GuideAccess access, ExportGuideJobHandler exports, CancellationToken cancellationToken)
+    /// <summary>
+    /// Writes the guide's (or, ADR 0074, the page's) export and stores it as a part of the bulk export; ADM-04 audits it
+    /// as a single export.
+    /// </summary>
+    private async Task<ItemResult> ExportAsync(BulkAction action, BulkActionItem item, IItemAccess access, ExportGuideJobHandler exports, CancellationToken cancellationToken)
     {
         var format = action.Format!.Value;
         var work = Directory.CreateTempSubdirectory("nabu-bulk-");
         try
         {
             var file = Path.Combine(work.FullName, "export.out");
-            var document = await exports.WriteFileAsync(access.Guide, format, action.RequestedByUserId, work.FullName, file, ExportProgress.None, cancellationToken);
+            var document = access is PageAccess page
+                ? await exports.WritePageFileAsync(page.Page, format, action.RequestedByUserId, work.FullName, file, ExportProgress.None, cancellationToken)
+                : await exports.WriteFileAsync(((GuideAccess)access).Guide, format, action.RequestedByUserId, work.FullName, file, ExportProgress.None, cancellationToken);
             var key = BulkExportFiles.PartKey(action.Id, item.Position, format);
             await using (var input = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true))
             {
@@ -217,7 +268,9 @@ internal sealed class BulkActionJobHandler(
                 BulkItemOutcome.Done,
                 PartBlobKey: key,
                 PartName: name.Length > BulkActionItem.PartNameMaxLength ? name[..BulkActionItem.PartNameMaxLength] : name,
-                Event: new ExportRequested(access.Guide.Id, access.Guide.Title, action.Id, format.ToString()) { WorkspaceId = action.WorkspaceId, ActorUserId = action.RequestedByUserId });
+                Event: access is PageAccess
+                    ? new ExportRequested(null, access.Title, action.Id, format.ToString(), access.Item.Id) { WorkspaceId = action.WorkspaceId, ActorUserId = action.RequestedByUserId }
+                    : new ExportRequested(access.Item.Id, access.Title, action.Id, format.ToString()) { WorkspaceId = action.WorkspaceId, ActorUserId = action.RequestedByUserId });
         }
         finally
         {
@@ -229,9 +282,9 @@ internal sealed class BulkActionJobHandler(
     /// After a stop between deleting a guide and saving that it was done, the guide is in the trash and so "not found":
     /// it counts as done if the requester deleted it since the action started.
     /// </summary>
-    private Task<bool> DeletedByRequesterAsync(BulkAction action, Guid guideId, CancellationToken cancellationToken) =>
+    private Task<bool> DeletedByRequesterAsync(BulkAction action, Guid itemId, CancellationToken cancellationToken, ItemType type = ItemType.Guide) =>
         db.TrashEntries.AsNoTracking().AnyAsync(
-            e => e.ItemType == ItemType.Guide && e.ItemId == guideId && e.DeletedByUserId == action.RequestedByUserId && e.DeletedUtc >= action.StartedUtc,
+            e => e.ItemType == type && e.ItemId == itemId && e.DeletedByUserId == action.RequestedByUserId && e.DeletedUtc >= action.StartedUtc,
             cancellationToken);
 
     /// <summary>

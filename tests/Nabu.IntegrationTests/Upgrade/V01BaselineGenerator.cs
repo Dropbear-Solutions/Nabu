@@ -348,7 +348,7 @@ public sealed class V01BaselineGenerator(SqlServerFixture sql) : IAsyncDisposabl
             Access = access,
             Recordings = [.. recordings.Select(r => new BaselineRecording(r.Id, r.UserId, r.Status.ToString(), r.GuideId, events.GetValueOrDefault(r.Id)))],
             Exports = [.. (await db.ExportFiles.AsNoTracking().OrderBy(e => e.CreatedUtc).ToListAsync(token))
-                .Select(e => new BaselineExport(e.Id, e.GuideId, e.RequestedByUserId, e.Format.ToString(), e.Status.ToString(), e.BlobKey))],
+                .Select(e => new BaselineExport(e.Id, e.GuideId!.Value, e.RequestedByUserId, e.Format.ToString(), e.Status.ToString(), e.BlobKey))],
             BlobSha256 = hashes,
             TableRows = new SortedDictionary<string, long>(await Baseline.TableRowsAsync(connection.ConnectionString), StringComparer.Ordinal),
         };

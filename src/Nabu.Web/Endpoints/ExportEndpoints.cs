@@ -3,6 +3,7 @@ using Microsoft.Extensions.Localization;
 using Nabu.Infrastructure.Identity;
 using Nabu.Web.Localization;
 using Nabu.Core.Guides;
+using Nabu.Core.Permissions;
 using Nabu.Infrastructure.Exports;
 using Nabu.Web.Guides;
 using Nabu.Web.Security;
@@ -15,42 +16,56 @@ namespace Nabu.Web.Endpoints;
 /// guide file. An export belongs to the person who asked for it: its status and file answer 404 to everyone else, and
 /// to the requester too once they can no longer view the guide (SEC-15). Progress is also pushed over SignalR
 /// (ExportHub). Files are downloads, never pages: an HTML export is sent with a sandboxing policy that runs nothing.
+/// ADR 0074: the same routes for pages, which anyone who can view a page uses to export it as PDF, Word or HTML.
 /// </summary>
 internal static class ExportEndpoints
 {
     public static RouteGroupBuilder MapExportEndpoints(this RouteGroupBuilder api)
     {
-        var exports = api.MapGroup("/guides/{guideId:guid}/exports").WithTags("Exports").RequireAuthorization(Policies.GuideView).RequireApiScope(ApiScopes.GuidesRead);
-        exports.MapPost("", RequestAsync)
+        var guides = api.MapGroup("/guides/{guideId:guid}/exports").WithTags("Exports").RequireAuthorization(Policies.GuideView).RequireApiScope(ApiScopes.GuidesRead);
+        guides.MapPost("", RequestAsync)
             .RequireRateLimiting(RateLimits.Export)
             .WithName("ExportGuide")
             .WithSummary("Starts an export of the guide as Pdf, Word (docx), Html (one file with its images), Markdown (zip) or Native (the Nabu guide file, zip). Answers 202 with its status.");
-        exports.MapGet("/{exportId:guid}", GetAsync)
+        guides.MapGet("/{exportId:guid}", GetAsync)
             .WithName("GetExport")
             .WithSummary("The status and progress of an export you asked for.");
-        exports.MapGet("/{exportId:guid}/file", DownloadAsync)
+        guides.MapGet("/{exportId:guid}/file", DownloadAsync)
             .WithName("DownloadExport")
             .WithSummary("Downloads a finished export you asked for. Files are kept for a day.");
+
+        var pages = api.MapGroup("/pages/{pageId:guid}/exports").WithTags("Exports").RequireAuthorization(Policies.PageView).RequireApiScope(ApiScopes.PagesRead);
+        pages.MapPost("", RequestAsync)
+            .RequireRateLimiting(RateLimits.Export)
+            .WithName("ExportPage")
+            .WithSummary("Starts an export of the page as Pdf, Word (docx) or Html (one file with its images), with the guides on it that you can read. Answers 202 with its status.");
+        pages.MapGet("/{exportId:guid}", GetAsync)
+            .WithName("GetPageExport")
+            .WithSummary("The status and progress of an export of the page you asked for.");
+        pages.MapGet("/{exportId:guid}/file", DownloadAsync)
+            .WithName("DownloadPageExport")
+            .WithSummary("Downloads a finished export of the page you asked for. Files are kept for a day.");
         return api;
     }
 
     /// <summary>The address of an export's status.</summary>
-    public static string StatusPath(Guid guideId, Guid exportId) => $"/api/v1/guides/{guideId}/exports/{exportId}";
+    public static string StatusPath(ItemRef item, Guid exportId) =>
+        item.Type == ItemType.Page ? $"/api/v1/pages/{item.Id}/exports/{exportId}" : $"/api/v1/guides/{item.Id}/exports/{exportId}";
 
     /// <summary>The address an export's file is downloaded from.</summary>
-    public static string FilePath(Guid guideId, Guid exportId) => StatusPath(guideId, exportId) + "/file";
+    public static string FilePath(ItemRef item, Guid exportId) => StatusPath(item, exportId) + "/file";
 
     private static async Task<Results<Accepted<ExportResponse>, ValidationProblem, ProblemHttpResult>> RequestAsync(
         ExportRequest? request,
         HttpContext context,
-        GuideExportService exports,
+        ExportService exports,
         IStringLocalizer<SharedResource> l,
         CancellationToken cancellationToken)
     {
-        var result = await exports.RequestAsync(context.GetGuideAccess(), request?.Format, cancellationToken);
+        var result = await exports.RequestAsync(context.GetItemAccess(), request?.Format, cancellationToken);
         if (result.Export is { } export)
         {
-            return TypedResults.Accepted(StatusPath(export.GuideId, export.Id), ExportResponse.From(export, l));
+            return TypedResults.Accepted(StatusPath(export.Item, export.Id), ExportResponse.From(export, l));
         }
 
         return result.TooManyPending
@@ -61,24 +76,24 @@ internal static class ExportEndpoints
     private static async Task<Results<Ok<ExportResponse>, NotFound>> GetAsync(
         Guid exportId,
         HttpContext context,
-        GuideExportService exports,
+        ExportService exports,
         IStringLocalizer<SharedResource> l,
         CancellationToken cancellationToken)
     {
-        var access = context.GetGuideAccess();
+        var access = context.GetItemAccess();
         context.Response.Headers.CacheControl = "no-store";
-        var export = await exports.FindAsync(access.Guide.Id, exportId, access.UserId, cancellationToken);
+        var export = await exports.FindAsync(access.Item, exportId, access.UserId, cancellationToken);
         return export is null ? TypedResults.NotFound() : TypedResults.Ok(ExportResponse.From(export, l));
     }
 
     private static async Task<Results<FileStreamHttpResult, NotFound>> DownloadAsync(
         Guid exportId,
         HttpContext context,
-        GuideExportService exports,
+        ExportService exports,
         CancellationToken cancellationToken)
     {
-        var access = context.GetGuideAccess();
-        var file = await exports.OpenAsync(access.Guide.Id, exportId, access.UserId, cancellationToken);
+        var access = context.GetItemAccess();
+        var file = await exports.OpenAsync(access.Item, exportId, access.UserId, cancellationToken);
         if (file is not { } found)
         {
             return TypedResults.NotFound();
@@ -92,10 +107,14 @@ internal static class ExportEndpoints
 
 internal sealed record ExportRequest(ExportFormat? Format);
 
-/// <summary>An export as the API and the progress hub describe it. <see cref="DownloadUrl"/> is set once it has succeeded.</summary>
+/// <summary>
+/// An export as the API and the progress hub describe it. <see cref="DownloadUrl"/> is set once it has succeeded.
+/// ADR 0074: an export of a page has <see cref="PageId"/> and no <see cref="GuideId"/>.
+/// </summary>
 internal sealed record ExportResponse(
     Guid Id,
-    Guid GuideId,
+    Guid? GuideId,
+    Guid? PageId,
     ExportFormat Format,
     ExportStatus Status,
     int Progress,
@@ -113,11 +132,12 @@ internal sealed record ExportResponse(
         return new ExportResponse(
             export.Id,
             export.GuideId,
+            export.PageId,
             export.Format,
             export.Status,
             export.Progress,
             done ? export.FileName : null,
-            done ? ExportEndpoints.FilePath(export.GuideId, export.Id) : null,
+            done ? ExportEndpoints.FilePath(export.Item, export.Id) : null,
             export.Status == ExportStatus.Failed ? l.Translate(export.FailureReason) : null,
             DateTime.SpecifyKind(export.CreatedUtc, DateTimeKind.Utc),
             export.ExpiresUtc is { } expires ? DateTime.SpecifyKind(expires, DateTimeKind.Utc) : null);

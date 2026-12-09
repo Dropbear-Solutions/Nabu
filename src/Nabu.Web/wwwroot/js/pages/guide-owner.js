@@ -2,7 +2,7 @@
 // owner and workspace owners and admins. The owner's row in "People and teams" gets the button (access-editor.js tells
 // when it is shown); the panel finds people who can own the guide (/api/v1/guides/{id}/owner/candidates) and gives it
 // to the one chosen (POST /owner). The dialog says so, and the page reloads when it closes, because what the person may
-// do with the guide has changed.
+// do with the guide has changed. ADR 0074: the same for a page, in the page's share dialog (data-url).
 (function ($) {
   'use strict';
 
@@ -14,7 +14,8 @@
       return;
     }
 
-    const base = '/api/v1/guides/' + $dialog.data('guide-id') + '/owner';
+    const base = $dialog.attr('data-url') + '/owner';
+    const isPage = $dialog.attr('data-item-type') === 'Page';
     const $panel = $('#share-owner-panel');
     const $search = $('#share-owner-search');
     const $people = $('#share-owner-people');
@@ -44,7 +45,7 @@
 
           $people.empty();
           if (!people.length) {
-            $('<p class="small text-body-secondary mb-0"></p>').text(t('Nobody found who can own this guide.')).appendTo($people);
+            $('<p class="small text-body-secondary mb-0"></p>').text(isPage ? t('Nobody found who can own this page.') : t('Nobody found who can own this guide.')).appendTo($people);
             return;
           }
 
@@ -122,7 +123,7 @@
 
           $('#share-people .share-owner .fw-medium').contents().filter(function () { return this.nodeType === 3; }).last()
             .replaceWith(document.createTextNode(result.owner.displayName));
-          $('#share-status').text(t('{0} is now the owner of this guide.', result.owner.displayName));
+          $('#share-status').text(isPage ? t('{0} is now the owner of this page.', result.owner.displayName) : t('{0} is now the owner of this guide.', result.owner.displayName));
           $dialog.find('[data-bs-dismiss="modal"]').last().trigger('focus');
         })
         .fail(function (xhr) {

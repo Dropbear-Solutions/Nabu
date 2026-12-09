@@ -1,18 +1,20 @@
 @page "/s/{token}"
 @model Nabu.Web.Pages.Links.GuideModel
+@using System.Globalization
 @{
-    ViewData["Title"] = Model.Guide?.Title ?? L["This guide is protected"];
+    var isPage = Model.Type == Nabu.Core.Permissions.ItemType.Page;
+    ViewData["Title"] = Model.Guide?.Title ?? Model.Document?.Title ?? (isPage ? L["This page is protected"] : L["This guide is protected"]);
 }
 @section Styles {
     <meta name="robots" content="noindex, nofollow" />
 }
 @if (Model.AsksForPassword)
 {
-    @* SHR-04 (ADR 0060): nothing of the guide shows until the password is given, not even its title. *@
+    @* SHR-04 (ADR 0060): nothing of the guide (or page, ADR 0074) shows until the password is given, not even its title. *@
     <div class="container py-5 share-link-password">
         <div class="card mx-auto">
             <div class="card-body">
-                <h1 class="h4 card-title"><i class="bi bi-lock me-2" aria-hidden="true"></i>@L["This guide is protected"]</h1>
+                <h1 class="h4 card-title"><i class="bi bi-lock me-2" aria-hidden="true"></i>@(isPage ? L["This page is protected"] : L["This guide is protected"])</h1>
                 <p class="text-body-secondary">@L["Enter the password you were given with the link."]</p>
                 <form method="post" id="share-link-password-form" novalidate>
                     <div class="mb-3">
@@ -25,10 +27,36 @@
                             <div class="invalid-feedback" id="share-link-password-error" role="alert">@Model.PasswordError</div>
                         }
                     </div>
-                    <button type="submit" class="btn btn-primary">@L["Open the guide"]</button>
+                    <button type="submit" class="btn btn-primary">@(isPage ? L["Open the page"] : L["Open the guide"])</button>
                 </form>
             </div>
         </div>
+    </div>
+}
+else if (Model.Document is { } document)
+{
+    @* ADR 0074: a page opened through its link, as a reader reads it. *@
+    <div class="container page-viewer py-4" id="shared-page">
+        @if (Model.OpenInNabuUrl is not null)
+        {
+            <div class="d-flex justify-content-end mb-3 d-print-none">
+                <a href="@Model.OpenInNabuUrl" class="btn btn-sm btn-outline-secondary" id="open-in-nabu"><i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>@L["Open in Nabu"]</a>
+            </div>
+        }
+        <article class="page-content" aria-labelledby="page-title">
+            <header class="mb-4">
+                <h1 id="page-title" class="text-break">@document.Title</h1>
+                <p class="small text-body-secondary mb-0 d-flex flex-wrap column-gap-3">
+                    <span><i class="bi bi-person me-1" aria-hidden="true"></i>@document.OwnerName</span>
+                    <span><i class="bi bi-clock me-1" aria-hidden="true"></i><time datetime="@document.UpdatedUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)">@L["Updated {0}", Dates.MediumWithTime(User.ToUserTime(document.UpdatedUtc))]</time></span>
+                </p>
+            </header>
+            @if (document.Blocks.Count == 0)
+            {
+                <p class="text-body-secondary">@L["This page is empty."]</p>
+            }
+            <partial name="/Pages/Pages/_PageBlocks.cshtml" model="document" />
+        </article>
     </div>
 }
 else
@@ -45,4 +73,8 @@ else
 }
 @section Scripts {
     <script src="~/js/guide-viewer.js" asp-append-version="true"></script>
+    @if (Model.Document is not null)
+    {
+        <script src="~/js/pages/page-viewer.js" asp-append-version="true"></script>
+    }
 }

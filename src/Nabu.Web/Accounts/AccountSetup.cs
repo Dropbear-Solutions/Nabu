@@ -123,6 +123,7 @@ internal static class AccountSetup
             .AddPolicy(Policies.GuideEdit, policy => policy.RequireAuthenticatedUser().AddRequirements(new GuidePermissionRequirement(AccessLevel.Edit)))
             .AddPolicy(Policies.GuideManage, policy => policy.RequireAuthenticatedUser().AddRequirements(new GuidePermissionRequirement(AccessLevel.Manage)))
             .AddPolicy(Policies.PageView, policy => policy.RequireAuthenticatedUser().AddRequirements(new PagePermissionRequirement(AccessLevel.View)))
+            .AddPolicy(Policies.PageComment, policy => policy.RequireAuthenticatedUser().AddRequirements(new PagePermissionRequirement(AccessLevel.Comment)))
             .AddPolicy(Policies.PageEdit, policy => policy.RequireAuthenticatedUser().AddRequirements(new PagePermissionRequirement(AccessLevel.Edit)))
             .AddPolicy(Policies.PageManage, policy => policy.RequireAuthenticatedUser().AddRequirements(new PagePermissionRequirement(AccessLevel.Manage)))
             .AddPolicy(Policies.RecordingOwner, policy => policy.RequireAuthenticatedUser().AddRequirements(new RecordingOwnerRequirement()));

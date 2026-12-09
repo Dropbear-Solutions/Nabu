@@ -54,7 +54,7 @@ public sealed class SettingsModel(
     MicrosoftAccountService microsoft,
     IOptions<MicrosoftAuthenticationOptions> microsoftOptions,
     TrashService trash,
-    GuideSharingService sharing,
+    SharingService sharing,
     IOptions<LocalAccountOptions> localAccounts,
     IOptions<Nabu.Infrastructure.Analytics.AnalyticsOptions> analyticsOptions,
     IStringLocalizer<SharedResource> l) : PageModel
@@ -537,7 +537,8 @@ public sealed class SettingsModel(
         Guests = await workspaces.CountGuestsAsync(session.WorkspaceId, cancellationToken);
         var now = DateTime.UtcNow;
         var links = await db.ShareLinks.AsNoTracking()
-            .Where(x => x.RevokedUtc == null && (x.ExpiresUtc == null || x.ExpiresUtc > now) && db.Guides.Any(g => g.Id == x.GuideId && g.WorkspaceId == session.WorkspaceId))
+            .Where(x => x.RevokedUtc == null && (x.ExpiresUtc == null || x.ExpiresUtc > now)
+                && (db.Guides.Any(g => g.Id == x.GuideId && g.WorkspaceId == session.WorkspaceId) || db.Pages.Any(p => p.Id == x.PageId && p.WorkspaceId == session.WorkspaceId)))
             .GroupBy(x => x.Access).Select(g => new { Access = g.Key, Count = g.Count() }).ToListAsync(cancellationToken);
         ActiveLinks = (links.Sum(x => x.Count), links.Where(x => x.Access == LinkAccess.Anyone).Sum(x => x.Count));
         MembersWithoutTwoFactor = localAccounts.Value.Enabled ? await workspaces.CountMembersWithoutTwoFactorAsync(session.WorkspaceId, cancellationToken) : 0;

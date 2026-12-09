@@ -10,7 +10,7 @@ using Nabu.Web.Workspaces;
 namespace Nabu.Web.Endpoints;
 
 /// <summary>
-/// USR-05 and USR-06: who can open a folder or a guide, and at which level (View, Comment, Edit or Manage), for
+/// USR-05 and USR-06: who can open a folder, a guide or a page (ADR 0074), and at which level (View, Comment, Edit or Manage), for
 /// people and teams. Only people who manage the item use these routes: a guide or folder the caller cannot see answers
 /// 404 (SEC-15, the IDOR suites), one they can see but not manage 403. The older <c>/shares</c> routes of a guide
 /// (SHR-01) keep working for people only, with View or Edit.
@@ -21,6 +21,8 @@ internal static class AccessEndpoints
     {
         var guide = api.MapGroup("/guides/{guideId:guid}/access").WithTags("Access").RequireAuthorization(Policies.GuideManage).RequireApiScope(ApiScopes.Sharing);
         Map(guide, "Guide", context => ItemRef.Guide(RouteId(context, "guideId")));
+        var page = api.MapGroup("/pages/{pageId:guid}/access").WithTags("Access").RequireAuthorization(Policies.PageManage).RequireApiScope(ApiScopes.Sharing);
+        Map(page, "Page", context => ItemRef.Page(RouteId(context, "pageId")));
         var folder = api.MapGroup("/folders/{folderId:guid}/access").WithTags("Access").RequireAuthorization(Policies.WorkspaceMember).RequireApiScope(ApiScopes.Sharing);
         Map(folder, "Folder", context => ItemRef.Folder(RouteId(context, "folderId")));
         return api;

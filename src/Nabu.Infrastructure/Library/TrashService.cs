@@ -465,7 +465,7 @@ public sealed class TrashService(
             }
 
             guides = await guideRows.CountAsync(ct);
-            exports = await db.ExportFiles.Where(e => e.BlobKey != null && guideRows.Any(g => g.Id == e.GuideId)).Select(e => e.BlobKey!).ToListAsync(ct);
+            exports = await db.ExportFiles.Where(e => e.BlobKey != null && (guideRows.Any(g => g.Id == e.GuideId) || pageRows.Any(p => p.Id == e.PageId))).Select(e => e.BlobKey!).ToListAsync(ct);
             await db.Recordings.Where(r => guideRows.Any(g => g.Id == r.GuideId)).ExecuteUpdateAsync(set => set.SetProperty(r => r.GuideId, (Guid?)null), ct);
             await db.ItemTags.Where(t => t.ItemType == ItemType.Guide && guideRows.Any(g => g.Id == t.ItemId)).ExecuteDeleteAsync(ct);
             await db.Favourites.Where(f => f.ItemType == ItemType.Guide && guideRows.Any(g => g.Id == f.ItemId)).ExecuteDeleteAsync(ct);
@@ -477,7 +477,11 @@ public sealed class TrashService(
             await db.Notifications.Where(n => n.ItemType == ItemType.Guide && guideRows.Any(g => g.Id == n.ItemId)).ExecuteDeleteAsync(ct);
             await guideRows.ExecuteDeleteAsync(ct);
 
-            // PAG-01: pages go with their blocks (their files are swept once nothing shows them, ADR 0027).
+            // PAG-01: pages go with their blocks (their files are swept once nothing shows them, ADR 0027); ADR 0074:
+            // with their comments, share links and exports, as guides; their versions and reviews go with them (keys to Pages).
+            await db.Comments.Where(c => c.ItemType == ItemType.Page && pageRows.Any(p => p.Id == c.ItemId)).ExecuteDeleteAsync(ct);
+            await db.ShareLinks.Where(l => pageRows.Any(p => p.Id == l.PageId)).ExecuteDeleteAsync(ct);
+            await db.ExportFiles.Where(e => pageRows.Any(p => p.Id == e.PageId)).ExecuteDeleteAsync(ct);
             await db.ItemTags.Where(t => t.ItemType == ItemType.Page && pageRows.Any(p => p.Id == t.ItemId)).ExecuteDeleteAsync(ct);
             await db.Favourites.Where(f => f.ItemType == ItemType.Page && pageRows.Any(p => p.Id == f.ItemId)).ExecuteDeleteAsync(ct);
             await db.Grants.Where(gr => gr.ItemType == ItemType.Page && pageRows.Any(p => p.Id == gr.ItemId)).ExecuteDeleteAsync(ct);

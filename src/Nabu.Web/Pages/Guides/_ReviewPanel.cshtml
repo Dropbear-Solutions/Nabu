@@ -1,10 +1,15 @@
-@model Nabu.Infrastructure.Guides.GuideAccess
+@model Nabu.Infrastructure.Permissions.IItemAccess
 @*
     COL-04 (ADR 0058): reviews of a guide whose folder requires approvals, in a panel beside the editor. reviews.js fills
     it through the API: what readers see, the open review with its reviewers' decisions (a reviewer approves or asks
-    for changes here), the last review closed, and sending the guide as it is for review.
+    for changes here), the last review closed, and sending the guide as it is for review. ADR 0074: the page editor
+    has the same panel for its page.
 *@
-<div class="offcanvas offcanvas-end review-panel" tabindex="-1" id="review-panel" aria-labelledby="review-title" data-guide-id="@Model.Guide.Id">
+@{
+    var isPage = Model.Item.Type == Nabu.Core.Permissions.ItemType.Page;
+}
+<div class="offcanvas offcanvas-end review-panel" tabindex="-1" id="review-panel" aria-labelledby="review-title"
+     data-url="/api/v1/@(isPage ? "pages" : "guides")/@Model.Item.Id/reviews" data-item-type="@Model.Item.Type">
     <div class="offcanvas-header border-bottom">
         <h2 class="offcanvas-title h5" id="review-title">@L["Review and publishing"]</h2>
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="@L["Close"]"></button>
@@ -28,7 +33,7 @@
             </div>
             <form id="review-decision" class="vstack gap-2" novalidate hidden>
                 <label for="review-comment" class="form-label fw-semibold mb-0">@L["Your decision"]</label>
-                <textarea class="form-control form-control-sm" id="review-comment" rows="2" maxlength="@Nabu.Core.Guides.GuideReviewer.CommentMaxLength"
+                <textarea class="form-control form-control-sm" id="review-comment" rows="2" maxlength="@Nabu.Core.Guides.ItemReviewer.CommentMaxLength"
                           placeholder="@L["A comment for the person who sent it (optional)"]"></textarea>
                 <div class="d-flex flex-wrap gap-2">
                     <button type="button" class="btn btn-sm btn-success" data-decision="approve"><i class="bi bi-check2 me-1" aria-hidden="true"></i>@L["Approve"]</button>
@@ -49,12 +54,12 @@
             <fieldset>
                 <legend class="form-label fw-semibold fs-6 mb-1">@L["Reviewers"]</legend>
                 <input type="search" class="form-control form-control-sm mb-2" id="reviewer-filter" autocomplete="off"
-                       placeholder="@L["Find people who can edit this guide"]" aria-label="@L["Find reviewers"]" />
+                       placeholder="@(isPage ? L["Find people who can edit this page"] : L["Find people who can edit this guide"])" aria-label="@L["Find reviewers"]" />
                 <div id="reviewer-options" class="vstack gap-1 reviewer-options" aria-live="polite" aria-busy="false"></div>
             </fieldset>
             <div>
                 <label for="review-message" class="form-label">@L["Message (optional)"]</label>
-                <textarea class="form-control form-control-sm" id="review-message" rows="2" maxlength="@Nabu.Core.Guides.GuideReview.MessageMaxLength"></textarea>
+                <textarea class="form-control form-control-sm" id="review-message" rows="2" maxlength="@Nabu.Core.Guides.ItemReview.MessageMaxLength"></textarea>
             </div>
             <div class="alert alert-danger py-2 mb-0" id="review-request-error" role="alert" hidden></div>
             <div>

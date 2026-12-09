@@ -22,7 +22,10 @@ public enum ExportStatus
     Failed = 3,
 }
 
-/// <summary>An export requested by one person. The file is built by a job, stored as a blob and expires.</summary>
+/// <summary>
+/// An export requested by one person. The file is built by a job, stored as a blob and expires. ADR 0074: the export
+/// of a page has <see cref="PageId"/> and no <see cref="GuideId"/>.
+/// </summary>
 public sealed class ExportFile
 {
     public const int FileNameMaxLength = 200;
@@ -34,7 +37,15 @@ public sealed class ExportFile
 
     public Guid Id { get; set; } = Guid.CreateVersion7();
 
-    public Guid GuideId { get; set; }
+    public Guid? GuideId { get; set; }
+
+    /// <summary>ADR 0074: the page exported, for the export of a page.</summary>
+    public Guid? PageId { get; set; }
+
+    /// <summary>The guide or page exported.</summary>
+    public Nabu.Core.Permissions.ItemRef Item => PageId is { } page
+        ? Nabu.Core.Permissions.ItemRef.Page(page)
+        : Nabu.Core.Permissions.ItemRef.Guide(GuideId ?? Guid.Empty);
 
     public Guid RequestedByUserId { get; set; }
 

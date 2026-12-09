@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Nabu.Core.Events;
 using Nabu.Core.Guides;
 using Nabu.Core.Jobs;
+using Nabu.Core.Permissions;
 using Nabu.Infrastructure.Data;
 using Nabu.Infrastructure.Events;
 
@@ -15,94 +16,120 @@ namespace Nabu.Infrastructure.Guides;
 /// EDT-12 (ADR 0057): every change to a guide's content pushes back when its next automatic version is due, by
 /// <see cref="VersionService.QuietPeriod"/>. One job per guide waits at a time: the first change of a quiet guide
 /// queues it, later ones only move the time. The bookkeeping is its own table, so the guide's row version (which an
-/// open editor holds) does not change.
+/// open editor holds) does not change. ADR 0074: pages the same way, in a table of their own.
 /// </summary>
 internal sealed class VersionSubscriber(NabuDbContext db, IJobQueue jobs) : IOutboxSubscriber
 {
     public async Task HandleAsync(DeliveredEvent delivered, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(delivered);
-        Guid? guideId = delivered.Event switch
+        ItemRef? item = delivered.Event switch
         {
-            StepAdded e => e.GuideId,
-            StepEdited e => e.GuideId,
-            StepDeleted e => e.GuideId,
-            StepRestored e => e.GuideId,
-            StepsReordered e => e.GuideId,
-            GuideUpdated e => e.GuideId,
-            GuideVersionRestored e => e.GuideId,
+            StepAdded e => ItemRef.Guide(e.GuideId),
+            StepEdited e => ItemRef.Guide(e.GuideId),
+            StepDeleted e => ItemRef.Guide(e.GuideId),
+            StepRestored e => ItemRef.Guide(e.GuideId),
+            StepsReordered e => ItemRef.Guide(e.GuideId),
+            GuideUpdated e => ItemRef.Guide(e.GuideId),
+            GuideVersionRestored e => ItemRef.Guide(e.GuideId),
+            PageBlocksChanged e => ItemRef.Page(e.PageId),
+            PageUpdated e when e.Fields.Contains("title") => ItemRef.Page(e.PageId),
+            PageVersionRestored e => ItemRef.Page(e.PageId),
             _ => null,
         };
-        if (guideId is not { } id)
+        if (item is not { } changed)
         {
             return;
         }
 
+        // The table and key names come from this switch, never from input.
+        var (table, key, items) = changed.Type == ItemType.Page
+            ? ("PageSnapshotSchedules", "PageId", "Pages")
+            : ("GuideSnapshotSchedules", "GuideId", "Guides");
         var due = delivered.OccurredUtc + VersionService.QuietPeriod;
+#pragma warning disable EF1002 // Only the fixed names above are put in the SQL; the values are parameters.
         var actions = await db.Database.SqlQueryRaw<string>(
-            """
-            MERGE [GuideSnapshotSchedules] WITH (HOLDLOCK) AS t
-            USING (SELECT @guide AS [GuideId]) AS s ON t.[GuideId] = s.[GuideId]
+            $"""
+            MERGE [{table}] WITH (HOLDLOCK) AS t
+            USING (SELECT @item AS [{key}]) AS s ON t.[{key}] = s.[{key}]
             WHEN MATCHED AND t.[DueUtc] < @due THEN
                 UPDATE SET [DueUtc] = @due, [LastEditorId] = COALESCE(@editor, t.[LastEditorId])
-            WHEN NOT MATCHED AND EXISTS (SELECT 1 FROM [Guides] WHERE [Id] = @guide) THEN
-                INSERT ([GuideId], [DueUtc], [LastEditorId]) VALUES (@guide, @due, @editor)
+            WHEN NOT MATCHED AND EXISTS (SELECT 1 FROM [{items}] WHERE [Id] = @item) THEN
+                INSERT ([{key}], [DueUtc], [LastEditorId]) VALUES (@item, @due, @editor)
             OUTPUT $action AS [Value];
             """,
-            new SqlParameter("@guide", SqlDbType.UniqueIdentifier) { Value = id },
+            new SqlParameter("@item", SqlDbType.UniqueIdentifier) { Value = changed.Id },
             new SqlParameter("@due", SqlDbType.DateTime2) { Value = due },
             new SqlParameter("@editor", SqlDbType.UniqueIdentifier) { Value = (object?)delivered.ActorUserId ?? DBNull.Value })
             .ToListAsync(cancellationToken);
+#pragma warning restore EF1002
         if (actions.Contains("INSERT", StringComparer.Ordinal))
         {
-            jobs.Enqueue(new CreateAutomaticVersionJob(id), due);
+            jobs.Enqueue(new CreateAutomaticVersionJob(changed.Id, changed.Type), due);
             await db.SaveChangesAsync(cancellationToken);
         }
     }
 }
 
-/// <summary>EDT-12 (ADR 0057): makes the automatic version of a guide once its editing has been quiet long enough.</summary>
-public sealed record CreateAutomaticVersionJob(Guid GuideId) : IJobPayload
+/// <summary>
+/// EDT-12 (ADR 0057): makes the automatic version of a guide once its editing has been quiet long enough. ADR 0074:
+/// of a page when <see cref="Type"/> says so (jobs queued before pages had versions name guides).
+/// </summary>
+public sealed record CreateAutomaticVersionJob(Guid GuideId, ItemType Type = ItemType.Guide) : IJobPayload
 {
     public static string JobType => "guide.automatic-version";
 }
 
-internal sealed class CreateAutomaticVersionJobHandler(NabuDbContext db, VersionService versions, IJobQueue jobs, TimeProvider time) : IJobHandler<CreateAutomaticVersionJob>
+internal sealed class CreateAutomaticVersionJobHandler(NabuDbContext db, VersionService versions, Pages.PageVersionService pageVersions, IJobQueue jobs, TimeProvider time) : IJobHandler<CreateAutomaticVersionJob>
 {
     public async Task HandleAsync(CreateAutomaticVersionJob payload, JobContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(payload);
-        var schedule = await db.GuideSnapshotSchedules.AsNoTracking().SingleOrDefaultAsync(s => s.GuideId == payload.GuideId, cancellationToken);
-        if (schedule is null)
+        var id = payload.GuideId;
+        var isPage = payload.Type == ItemType.Page;
+        var dueUtc = isPage
+            ? await db.PageSnapshotSchedules.AsNoTracking().Where(s => s.PageId == id).Select(s => (DateTime?)s.DueUtc).SingleOrDefaultAsync(cancellationToken)
+            : await db.GuideSnapshotSchedules.AsNoTracking().Where(s => s.GuideId == id).Select(s => (DateTime?)s.DueUtc).SingleOrDefaultAsync(cancellationToken);
+        if (dueUtc is not { } due)
         {
             return;
         }
 
-        if (schedule.DueUtc > time.GetUtcNow().UtcDateTime)
+        if (due > time.GetUtcNow().UtcDateTime)
         {
             // Changed since this job was queued: wait for the quiet that follows the last change.
-            await RequeueAsync(payload.GuideId, schedule.DueUtc, cancellationToken);
+            await RequeueAsync(payload, due, cancellationToken);
             return;
         }
 
-        // An unchanged guide gets none (it is equal to the last version). One that changed is announced (EXT-03).
-        await versions.CreateAutomaticAsync(payload.GuideId, schedule.LastEditorId, cancellationToken);
-        var removed = await db.GuideSnapshotSchedules
-            .Where(s => s.GuideId == payload.GuideId && s.DueUtc == schedule.DueUtc)
-            .ExecuteDeleteAsync(cancellationToken);
-        if (removed == 0 && await db.GuideSnapshotSchedules.AsNoTracking()
-                .Where(s => s.GuideId == payload.GuideId)
-                .Select(s => (DateTime?)s.DueUtc)
-                .SingleOrDefaultAsync(cancellationToken) is { } later)
+        // An unchanged guide or page gets none (it is equal to the last version). One that changed is announced (EXT-03).
+        int removed;
+        DateTime? later;
+        if (isPage)
+        {
+            var editor = await db.PageSnapshotSchedules.AsNoTracking().Where(s => s.PageId == id).Select(s => s.LastEditorId).SingleOrDefaultAsync(cancellationToken);
+            await pageVersions.CreateAutomaticAsync(id, editor, cancellationToken);
+            removed = await db.PageSnapshotSchedules.Where(s => s.PageId == id && s.DueUtc == due).ExecuteDeleteAsync(cancellationToken);
+            later = await db.PageSnapshotSchedules.AsNoTracking().Where(s => s.PageId == id).Select(s => (DateTime?)s.DueUtc).SingleOrDefaultAsync(cancellationToken);
+        }
+        else
+        {
+            var editor = await db.GuideSnapshotSchedules.AsNoTracking().Where(s => s.GuideId == id).Select(s => s.LastEditorId).SingleOrDefaultAsync(cancellationToken);
+            await versions.CreateAutomaticAsync(id, editor, cancellationToken);
+            removed = await db.GuideSnapshotSchedules.Where(s => s.GuideId == id && s.DueUtc == due).ExecuteDeleteAsync(cancellationToken);
+            later = await db.GuideSnapshotSchedules.AsNoTracking().Where(s => s.GuideId == id).Select(s => (DateTime?)s.DueUtc).SingleOrDefaultAsync(cancellationToken);
+        }
+
+        if (removed == 0 && later is { } next)
         {
             // A change came in while the version was made: its own version is due later.
-            await RequeueAsync(payload.GuideId, later, cancellationToken);
+            await RequeueAsync(payload, next, cancellationToken);
         }
     }
 
-    private async Task RequeueAsync(Guid guideId, DateTime due, CancellationToken cancellationToken)
+    private async Task RequeueAsync(CreateAutomaticVersionJob payload, DateTime due, CancellationToken cancellationToken)
     {
-        jobs.Enqueue(new CreateAutomaticVersionJob(guideId), due);
+        jobs.Enqueue(payload, due);
         await db.SaveChangesAsync(cancellationToken);
     }
 }
@@ -148,36 +175,42 @@ internal sealed class VersionRetentionTask(NabuDbContext db, TimeProvider time, 
 {
     public async Task RunAsync(CancellationToken cancellationToken)
     {
-        var now = time.GetUtcNow().UtcDateTime;
-        var deleted = await db.Database.ExecuteSqlRawAsync(
-            """
-            WITH newest AS (
-                SELECT [GuideId], MAX([Number]) AS [Number] FROM [GuideVersions] GROUP BY [GuideId]
-            ),
-            ranked AS (
-                SELECT v.[Id], v.[GuideId], v.[Number], v.[CreatedUtc],
-                       ROW_NUMBER() OVER (
-                           PARTITION BY v.[GuideId],
-                               CASE WHEN v.[CreatedUtc] >= @month THEN CAST(CONVERT(date, v.[CreatedUtc]) AS datetime2)
-                                    ELSE CAST(DATEADD(week, DATEDIFF(week, 0, v.[CreatedUtc]), 0) AS datetime2) END
-                           ORDER BY v.[Number] DESC) AS [Rank]
-                FROM [GuideVersions] v
-                WHERE v.[Kind] = 0 AND v.[CreatedUtc] < @day
-            )
-            DELETE v FROM [GuideVersions] v
-            JOIN ranked r ON r.[Id] = v.[Id]
-            JOIN newest n ON n.[GuideId] = r.[GuideId]
-            WHERE (r.[Rank] > 1 OR r.[CreatedUtc] < @year) AND r.[Number] < n.[Number];
-            """,
-            [
-                new SqlParameter("@day", SqlDbType.DateTime2) { Value = now.AddDays(-1) },
-                new SqlParameter("@month", SqlDbType.DateTime2) { Value = now.AddDays(-30) },
-                new SqlParameter("@year", SqlDbType.DateTime2) { Value = now.AddDays(-365) },
-            ],
-            cancellationToken);
-        if (deleted > 0)
+        // ADR 0074: pages' versions are thinned out by the same rule.
+        foreach (var (table, key, what) in new[] { ("GuideVersions", "GuideId", "guides"), ("PageVersions", "PageId", "pages") })
         {
-            logger.LogInformation("{Count} automatic versions of guides thinned out.", deleted);
+            var now = time.GetUtcNow().UtcDateTime;
+#pragma warning disable EF1002 // Only the fixed names above are put in the SQL; the values are parameters.
+            var deleted = await db.Database.ExecuteSqlRawAsync(
+                $"""
+                WITH newest AS (
+                    SELECT [{key}], MAX([Number]) AS [Number] FROM [{table}] GROUP BY [{key}]
+                ),
+                ranked AS (
+                    SELECT v.[Id], v.[{key}], v.[Number], v.[CreatedUtc],
+                           ROW_NUMBER() OVER (
+                               PARTITION BY v.[{key}],
+                                   CASE WHEN v.[CreatedUtc] >= @month THEN CAST(CONVERT(date, v.[CreatedUtc]) AS datetime2)
+                                        ELSE CAST(DATEADD(week, DATEDIFF(week, 0, v.[CreatedUtc]), 0) AS datetime2) END
+                               ORDER BY v.[Number] DESC) AS [Rank]
+                    FROM [{table}] v
+                    WHERE v.[Kind] = 0 AND v.[CreatedUtc] < @day
+                )
+                DELETE v FROM [{table}] v
+                JOIN ranked r ON r.[Id] = v.[Id]
+                JOIN newest n ON n.[{key}] = r.[{key}]
+                WHERE (r.[Rank] > 1 OR r.[CreatedUtc] < @year) AND r.[Number] < n.[Number];
+                """,
+                [
+                    new SqlParameter("@day", SqlDbType.DateTime2) { Value = now.AddDays(-1) },
+                    new SqlParameter("@month", SqlDbType.DateTime2) { Value = now.AddDays(-30) },
+                    new SqlParameter("@year", SqlDbType.DateTime2) { Value = now.AddDays(-365) },
+                ],
+                cancellationToken);
+#pragma warning restore EF1002
+            if (deleted > 0)
+            {
+                logger.LogInformation("{Count} automatic versions of {What} thinned out.", deleted, what);
+            }
         }
     }
 }

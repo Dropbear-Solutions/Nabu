@@ -22,6 +22,8 @@ namespace Nabu.Infrastructure.Exports;
 /// its colour rules the title and colours the step numbers (darkened to 4.5:1 on white if it must be), and its footer
 /// text heads every page's footer, over the title and the page number. The SDK keeps every part it writes in memory,
 /// so the document is built with empty images and then copied into the output with the image files streamed in.
+/// ADR 0074: a page is written the same way: its blocks as they are (smaller headings are Heading 2), and each guide
+/// on it under its own heading, with a list of steps of its own that starts at 1.
 /// </summary>
 internal sealed class WordGuideExporter(IStringLocalizer l) : IGuideExporter
 {
@@ -97,14 +99,17 @@ internal sealed class WordGuideWriter(WordprocessingDocument document, ExportDoc
     private readonly Dictionary<string, string> _images = new(StringComparer.Ordinal);
     private MainDocumentPart _main = null!;
     private HtmlToWord _html = null!;
+    private WordNumbering _numbering = null!;
     private uint _pictures;
+    private int _stepsList = WordNumbering.StepsId;
+    private int _group;
 
     public Dictionary<string, string> Write()
     {
         var brand = guide.Branding;
         var language = CultureInfo.CurrentUICulture.Name is { Length: > 0 } name ? name : "en";
         _main = document.AddMainDocumentPart();
-        var numbering = new WordNumbering(Nabu.Core.Workspaces.Branding.Hex(brand.AccentText), StepIndent);
+        var numbering = _numbering = new WordNumbering(Nabu.Core.Workspaces.Branding.Hex(brand.AccentText), StepIndent);
         _main.AddNewPart<NumberingDefinitionsPart>().Numbering = numbering.Element;
         _main.AddNewPart<StyleDefinitionsPart>().Styles = WordStyles.Create(language, Nabu.Core.Workspaces.Branding.Hex(brand.Accent));
         _main.AddNewPart<DocumentSettingsPart>().Settings = new Settings(new Compatibility(new CompatibilitySetting
@@ -133,7 +138,7 @@ internal sealed class WordGuideWriter(WordprocessingDocument document, ExportDoc
             switch (step.Kind)
             {
                 case StepKind.Section:
-                    body.Append(Paragraph(WordStyles.Heading1, step.InstructionText));
+                    body.Append(Paragraph(step.Level >= 2 ? WordStyles.Heading2 : WordStyles.Heading1, step.InstructionText));
                     break;
                 case StepKind.Callout:
                     var style = step.CalloutStyle ?? CalloutStyle.Note;
@@ -143,6 +148,10 @@ internal sealed class WordGuideWriter(WordprocessingDocument document, ExportDoc
                     if (step.Number is { } number)
                     {
                         body.Append(KeptTogether(Step(step, number)));
+                    }
+                    else
+                    {
+                        body.Append(KeptTogether(Content(step)));
                     }
 
                     break;
@@ -177,8 +186,15 @@ internal sealed class WordGuideWriter(WordprocessingDocument document, ExportDoc
             elements.Insert(0, new Paragraph(HtmlToWord.Properties(new WordBlock(StepIndent))));
         }
 
+        // ADR 0074: each guide on a page numbers its steps from 1.
+        if (step.Group != _group)
+        {
+            _group = step.Group;
+            _stepsList = _numbering.NewStepsList();
+        }
+
         var first = ((Paragraph)elements[0]).ParagraphProperties ??= new ParagraphProperties();
-        first.NumberingProperties = new NumberingProperties(new NumberingLevelReference { Val = 0 }, new NumberingId { Val = WordNumbering.StepsId });
+        first.NumberingProperties = new NumberingProperties(new NumberingLevelReference { Val = 0 }, new NumberingId { Val = _stepsList });
         first.Indentation = new Indentation { Left = StepIndent.ToString(CultureInfo.InvariantCulture), Hanging = StepIndent.ToString(CultureInfo.InvariantCulture) };
 
         if (step.Image is { } image)
@@ -191,6 +207,21 @@ internal sealed class WordGuideWriter(WordprocessingDocument document, ExportDoc
         }
 
         return elements;
+    }
+
+    /// <summary>ADR 0074: a block of a page as it is: its rich text, or its image described by its alternative text.</summary>
+    private List<Paragraph> Content(ExportStep step)
+    {
+        var paragraphs = _html.Convert(step.InstructionHtml, new WordBlock());
+        if (step.Image is { } image)
+        {
+            var (width, height) = Fit(image, ContentWidth * EmuPerTwip, MaxPictureHeight);
+            paragraphs.Add(new Paragraph(
+                HtmlToWord.Properties(new WordBlock(0, WordStyles.Picture)),
+                new Run(Picture(image, width, height, step.InstructionText))));
+        }
+
+        return paragraphs;
     }
 
     /// <summary>

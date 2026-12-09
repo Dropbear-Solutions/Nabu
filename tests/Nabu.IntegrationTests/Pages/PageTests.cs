@@ -5,6 +5,7 @@ using System.Text.Json;
 using AngleSharp.Html.Parser;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Nabu.Core.Guides;
 using Nabu.Core.Pages;
 using Nabu.Core.Storage;
 using Nabu.Infrastructure.Library;
@@ -74,13 +75,45 @@ public sealed class PageTests(PageFixture app) : IClassFixture<PageFixture>
     }
 
     [Fact]
+    public async Task Callouts_and_dividers_show_as_in_guides_PAG_01()
+    {
+        var id = (await Ed.CreatePageAsync("Callouts", app.Handbook.Id)).Id();
+        var tip = await Ed.AddBlockAsync(id, "Callout", new { html = "<p>Keep the <strong>receipt</strong>.</p><script>alert(1)</script>" });
+        (tip.GetProperty("calloutStyle").GetString(), tip.GetProperty("html").GetString()).Should().Be(("Tip", "<p>Keep the <strong>receipt</strong>.</p>"), "a new callout is a tip, its text sanitised");
+        var divider = await Ed.AddBlockAsync(id, "Divider");
+        divider.GetProperty("calloutStyle").ValueKind.Should().Be(JsonValueKind.Null);
+        var danger = await Ed.AddBlockAsync(id, "Callout", new { html = "<p>Never pay twice.</p>", calloutStyle = "Danger" });
+        var warning = await Ed.UpdatedBlockAsync(id, danger, new { calloutStyle = "Warning" });
+        (warning.GetProperty("calloutStyle").GetString(), warning.GetProperty("html").GetString()).Should().Be(("Warning", "<p>Never pay twice.</p>"), "the style changes alone");
+        (await Ed.UpdateBlockAsync(id, warning, new { calloutStyle = 9 }).RefusedAsync()).Should().Contain("Choose tip, note, warning or danger.");
+        (await Ed.GetPageAsync(id)).Kinds().Should().Equal("Callout", "Divider", "Callout");
+
+        // Readers see them as the callouts of guides: labelled in words, not by colour alone, and a line.
+        var document = Parser.ParseDocument(await Vic.HtmlAsync($"/pages/{id}"));
+        var callouts = document.QuerySelectorAll(".page-callout[role=note]");
+        callouts.Select(c => (c.GetAttribute("data-callout-style"), c.QuerySelector(".guide-callout-label")!.TextContent)).Should().Equal(("tip", "Tip"), ("warning", "Warning"));
+        callouts[0].QuerySelector(".guide-callout-text")!.InnerHtml.Should().Be("<p>Keep the <strong>receipt</strong>.</p>");
+        callouts[0].ClassList.Should().Contain("alert-success");
+        document.QuerySelector($"hr.page-divider[data-block-id='{divider.Id()}']").Should().NotBeNull();
+
+        // The editor offers both kinds.
+        var editor = await Ed.OpenAsync($"/pages/{id}/edit");
+        editor.QuerySelector("[data-add=Callout]").Should().NotBeNull();
+        editor.QuerySelector("[data-add=Divider]").Should().NotBeNull();
+        ((AngleSharp.Html.Dom.IHtmlTemplateElement)editor.GetElementById("body-Callout")!).Content.QuerySelectorAll(".block-callout-style option")
+            .Select(o => o.GetAttribute("value")).Should().Equal("Tip", "Note", "Warning", "Danger");
+    }
+
+    [Fact]
     public async Task Each_reader_sees_the_guides_on_a_page_as_they_may_read_them_now()
     {
         var acme = await app.Factory.WorkspaceIdAsync(GuideFixture.Acme);
         var olive = await app.Factory.UserIdAsync(GuideFixture.Olive);
         var travel = await app.Factory.CreateFolderAsync(acme, olive, "Travel");
         var guide = await app.Factory.CreateGuideAsync(GuideFixture.Ed, "Book a trip", travel.Id, uniqueImage: true);
-        var id = (await Ed.CreatePageAsync("Travel", travel.Id)).Id();
+        // The page is in a folder without approvals, so what readers get of the guide is up to the guide's folder; a page's
+        // own approvals are in PageVersionTests (ADR 0074).
+        var id = (await Ed.CreatePageAsync("Travel", app.Handbook.Id)).Id();
         await Ed.AddBlockAsync(id, "Guide", new { guideId = guide.Id });
         await Ed.AddBlockAsync(id, "Guide", new { guideId = app.PayrollGuide.Id });
 
@@ -119,6 +152,74 @@ public sealed class PageTests(PageFixture app) : IClassFixture<PageFixture>
             (await Nia.SendJsonAsync(HttpMethod.Post, $"/api/v1/pages/{notes}/blocks", new { kind = "Guide", guideId }).RefusedAsync())
                 .Should().Contain("Choose a guide of this workspace that you can see.");
         }
+    }
+
+    [Fact]
+    public async Task Updating_a_source_guide_updates_the_page_and_a_pinned_version_does_not_change_PAG_03()
+    {
+        var acme = await app.Factory.WorkspaceIdAsync(GuideFixture.Acme);
+        var olive = await app.Factory.UserIdAsync(GuideFixture.Olive);
+        var policies = await app.Factory.CreateFolderAsync(acme, olive, "Policies");
+        var guide = await app.Factory.CreateGuideAsync(GuideFixture.Ed, "Order a laptop", policies.Id, uniqueImage: true);
+        await EditStepAsync(guide.Id, guide.ImageStepId, "<p>Open the <strong>shop</strong></p>");
+        var launch = await SaveVersionAsync(guide.Id, "Launch");
+
+        // The page is in a folder without approvals, so what readers get of the guide is up to the guide's folder; a page's
+        // own approvals are in PageVersionTests (ADR 0074).
+        var id = (await Ed.CreatePageAsync("Equipment", app.Handbook.Id)).Id();
+        var live = await Ed.AddBlockAsync(id, "Guide", new { guideId = guide.Id });
+        live.GetProperty("guideVersion").ValueKind.Should().Be(JsonValueKind.Null, "a guide block is live until it is pinned");
+        var pinned = await Ed.AddBlockAsync(id, "Guide", new { guideId = guide.Id, guideVersion = launch });
+        pinned.GetProperty("guideVersion").GetInt32().Should().Be(launch);
+        (await JsonAsync(Ed, $"/api/v1/pages/{id}/guides/{guide.Id}/versions"))
+            .EnumerateArray().Select(v => (v.GetProperty("number").GetInt32(), v.GetProperty("name").GetString())).Should().Contain((launch, "Launch"));
+
+        // The source guide changes: the live block follows it, the pinned one stays as it was, images and all.
+        await EditStepAsync(guide.Id, guide.ImageStepId, "<p>Open the <strong>catalogue</strong></p>");
+        var document = Parser.ParseDocument(await Vic.HtmlAsync($"/pages/{id}"));
+        var shown = document.QuerySelectorAll(".page-guide").ToList();
+        shown[0].InnerHtml.Should().Contain("Open the <strong>catalogue</strong>").And.NotContain("shop");
+        shown[1].InnerHtml.Should().Contain("Open the <strong>shop</strong>").And.NotContain("catalogue");
+        shown[1].QuerySelector(".page-guide-pinned")!.TextContent.Should().Contain($"Version {launch} of this guide");
+        var image = shown[1].QuerySelector("img.step-image")!.GetAttribute("src")!;
+        image.Should().Be($"/pages/{id}/blocks/{pinned.Id()}/rows/{guide.ImageStepId}/image");
+        var picture = await Vic.GetAsync(image);
+        (picture.StatusCode, picture.Content.Headers.ContentType?.MediaType).Should().Be((HttpStatusCode.OK, "image/webp"));
+        (await Vic.GetAsync($"/pages/{id}/blocks/{live.Id()}/rows/{guide.ImageStepId}/image")).StatusCode.Should().Be(HttpStatusCode.NotFound, "only a pinned block has version images");
+        (await Vic.GetAsync($"/pages/{id}/blocks/{pinned.Id()}/rows/{Guid.NewGuid()}/image")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // Unpinned, it follows the guide again.
+        var unpinned = await Ed.UpdatedBlockAsync(id, pinned, new { guideVersion = 0 });
+        unpinned.GetProperty("guideVersion").ValueKind.Should().Be(JsonValueKind.Null);
+        (await Vic.HtmlAsync($"/pages/{id}")).Should().NotContain("shop").And.NotContain("page-guide-pinned");
+        pinned = await Ed.UpdatedBlockAsync(id, unpinned, new { guideVersion = launch });
+
+        // Only versions of the guide, and only versions the person may read: Nia can read the guide but not its history.
+        (await Ed.UpdateBlockAsync(id, pinned, new { guideVersion = 999 }).RefusedAsync()).Should().Contain("Choose a version of the guide that you can see.");
+        var nias = (await Nia.CreatePageAsync("Nia's equipment", policies.Id)).Id();
+        (await JsonAsync(Nia, $"/api/v1/pages/{nias}/guides/{guide.Id}/versions")).GetArrayLength().Should().Be(0, "nothing of this guide was published to its readers");
+        (await Nia.SendJsonAsync(HttpMethod.Post, $"/api/v1/pages/{nias}/blocks", new { kind = "Guide", guideId = guide.Id, guideVersion = launch }).RefusedAsync())
+            .Should().Contain("Choose a version of the guide that you can see.");
+
+        // A reader who cannot see the guide sees a note, pinned or not.
+        var payroll = await SaveVersionAsync(app.PayrollGuide.Id, "Year end");
+        var secret = await Ed.AddBlockAsync(id, "Guide", new { guideId = app.PayrollGuide.Id, guideVersion = payroll });
+        (await Vic.HtmlAsync($"/pages/{id}")).Should().Contain("The guide shown here is not available to you.").And.NotContain("Run the payroll");
+        (await Vic.GetAsync($"/pages/{id}/blocks/{secret.Id()}/rows/{app.PayrollGuide.ImageStepId}/image")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // COL-04: once the folder requires approvals, readers get a pinned version only if it was published to them.
+        await GuideData.ExecuteAsync(app.Factory, db => db.Guides.Where(g => g.Id == guide.Id).ExecuteUpdateAsync(set => set.SetProperty(g => g.Status, Core.Guides.GuideStatus.Published), Ct));
+        (await Olive.SendJsonAsync(HttpMethod.Put, $"/api/v1/folders/{policies.Id}/approvals", new { requiredApprovals = 1 })).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        await app.Factory.RunJobsAsync();
+        var html = await Vic.HtmlAsync($"/pages/{id}");
+        html.Should().Contain("The version of the guide shown here is not available to you.").And.NotContain("Open the <strong>shop</strong>");
+        (await Vic.GetAsync(image)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await Ed.HtmlAsync($"/pages/{id}")).Should().Contain("Open the <strong>shop</strong>", "people who edit the guide read any of its versions");
+        var published = (await JsonAsync(Nia, $"/api/v1/pages/{nias}/guides/{guide.Id}/versions")).EnumerateArray().Single();
+        published.GetProperty("published").GetBoolean().Should().BeTrue();
+        var number = published.GetProperty("number").GetInt32();
+        await Ed.UpdatedBlockAsync(id, pinned, new { guideVersion = number });
+        (await Vic.HtmlAsync($"/pages/{id}")).Should().Contain("Open the <strong>catalogue</strong>").And.Contain($"Version {number} of this guide");
     }
 
     [Fact]
@@ -165,6 +266,68 @@ public sealed class PageTests(PageFixture app) : IClassFixture<PageFixture>
         part.StatusCode.Should().Be(HttpStatusCode.PartialContent);
         (await part.Content.ReadAsStringAsync(Ct)).Should().Be("ftyp");
         (await Vic.HtmlAsync($"/pages/{id}")).Should().Contain($"src=\"{upload.GetProperty("fileUrl").GetString()!.Replace("&", "&amp;", StringComparison.Ordinal)}\"");
+    }
+
+    [Fact]
+    public async Task GEN_07_page_images_get_renditions_and_srcset_as_steps_do_ADR_0074()
+    {
+        var id = (await Ed.CreatePageAsync("Wide form", app.Handbook.Id)).Id();
+        var image = await Ed.UploadedAsync(id, await Ed.AddBlockAsync(id, "Image", new { text = "The whole form" }), TestImages.UniquePng(1500, 900), "form.png", "image/png");
+        var width = image.GetProperty("width").GetInt32();
+        width.Should().Be(1500);
+        var url = image.GetProperty("fileUrl").GetString()!;
+        var blockId = image.GetProperty("id").GetGuid();
+
+        // The viewer offers every size narrower than the image, and the image itself at its own width.
+        var img = Parser.ParseDocument(await Vic.HtmlAsync($"/pages/{id}")).QuerySelector(".page-image img")!;
+        img.GetAttribute("src").Should().Be(url);
+        img.GetAttribute("srcset").Should().Be($"{url}&w=400 400w, {url}&w=800 800w, {url}&w=1280 1280w, {url} 1500w");
+        img.GetAttribute("sizes").Should().Be("(min-width: 62rem) 60rem, 100vw");
+
+        // A rendition is made when it is first asked for, and stored by what it shows, as a step's is.
+        (await WidthOfAsync(Vic, $"{url}&w=800")).Should().Be(800);
+        (await WidthOfAsync(Vic, $"{url}&w=401")).Should().Be(800, "the nearest size not smaller");
+        (await WidthOfAsync(Vic, $"{url}&w=5000")).Should().Be(1500, "a size the image does not exceed is the image itself");
+        var block = await GuideData.QueryAsync(app.Factory, db => db.PageBlocks.AsNoTracking().SingleAsync(b => b.Id == blockId, Ct));
+        block.ImageSourceHash.Should().Equal(ImageSource.Hash(block.FileKey!, null), "the database computes the hash the server renders by");
+        var renditions = await GuideData.QueryAsync(app.Factory, db => db.ImageRenditions.AsNoTracking().Where(r => r.SourceHash == block.ImageSourceHash).ToListAsync(Ct));
+        renditions.Select(r => (r.Size, r.Width)).Should().BeEquivalentTo([(800, 800)]);
+        (await app.Browser(GuideFixture.Mallory).GetAsync($"{url}&w=800")).StatusCode.Should().Be(HttpStatusCode.NotFound, "a rendition is no way round the page's permission");
+
+        // The clean-up keeps it while the block shows the image.
+        var now = DateTime.UtcNow;
+        await app.Factory.SweepImagesAsync(now);
+        (await GuideData.QueryAsync(app.Factory, db => db.ImageRenditions.AsNoTracking().SingleAsync(r => r.SourceHash == block.ImageSourceHash, Ct))).OrphanedUtc
+            .Should().BeNull("a page shows it");
+
+        // Through the page's share link, from the link's own addresses.
+        var made = await Ed.SendJsonAsync(HttpMethod.Put, $"/api/v1/pages/{id}/link", new { access = "Anyone" });
+        made.IsSuccessStatusCode.Should().BeTrue(await made.Content.ReadAsStringAsync(Ct));
+        var token = new Uri((await made.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("url").GetString()!).AbsolutePath.Split('/')[^1];
+        using (var visitor = new TestBrowser(app.Factory))
+        {
+            var shared = Parser.ParseDocument(await visitor.HtmlAsync($"/s/{token}")).QuerySelector(".page-image img")!;
+            var candidates = shared.GetAttribute("srcset")!.Split(", ");
+            candidates.Should().HaveCount(4).And.AllSatisfy(c => c.Should().StartWith($"/s/{token}/blocks/{blockId}/image?v="));
+            (await WidthOfAsync(visitor, candidates[0].Split(' ')[0])).Should().Be(400);
+        }
+
+        // Once no block shows the image, its renditions go as a step's do.
+        (await Ed.SendJsonAsync(HttpMethod.Delete, $"/api/v1/pages/{id}/blocks/{blockId}?rowVersion={Uri.EscapeDataString(image.GetProperty("rowVersion").GetString()!)}"))
+            .IsSuccessStatusCode.Should().BeTrue();
+        await app.Factory.SweepImagesAsync(now.AddMinutes(1));
+        (await GuideData.QueryAsync(app.Factory, db => db.ImageRenditions.AsNoTracking().Where(r => r.SourceHash == block.ImageSourceHash).Select(r => r.OrphanedUtc).ToListAsync(Ct)))
+            .Should().AllSatisfy(o => o.Should().NotBeNull());
+    }
+
+    /// <summary>The width of the WebP image an address answers with.</summary>
+    private static async Task<int> WidthOfAsync(TestBrowser browser, string url)
+    {
+        var response = await browser.GetAsync(url);
+        response.StatusCode.Should().Be(HttpStatusCode.OK, url);
+        response.Content.Headers.ContentType!.MediaType.Should().Be("image/webp");
+        using var bitmap = SkiaSharp.SKBitmap.Decode(await response.Content.ReadAsByteArrayAsync(Ct));
+        return bitmap.Width;
     }
 
     [Fact]
@@ -269,7 +432,7 @@ public sealed class PageTests(PageFixture app) : IClassFixture<PageFixture>
         var data = JsonDocument.Parse(editor.GetElementById("editor-data")!.TextContent).RootElement;
         data.GetProperty("blocks").GetArrayLength().Should().Be(2);
         data.GetProperty("guides").EnumerateObject().Select(p => (p.Name, p.Value.GetString())).Should().Equal((app.Guide.Id.ToString(), "How to file an expense"));
-        editor.QuerySelectorAll("#add-blocks [data-add]").Select(b => b.GetAttribute("data-add")).Should().Equal("Heading", "Text", "Guide", "Video", "Image", "File");
+        editor.QuerySelectorAll("#add-blocks [data-add]").Select(b => b.GetAttribute("data-add")).Should().Equal("Heading", "Text", "Callout", "Divider", "Guide", "Video", "Image", "File");
     }
 
     [Fact]
@@ -387,7 +550,11 @@ public sealed class PageTests(PageFixture app) : IClassFixture<PageFixture>
         // Search finds pages by the words of their titles; filters that pages do not have leave them out.
         (await Vic.OpenAsync("/w/acme?q=policy+overview")).QuerySelectorAll("#page-list a").Select(a => a.TextContent.Trim()).Should().Equal("Expense policy overview");
         (await Vic.OpenAsync("/w/acme?q=zzzz")).QuerySelector("#page-list").Should().BeNull();
-        (await Vic.OpenAsync("/w/acme?status=draft")).QuerySelector("#page-list").Should().BeNull();
+        (await Vic.OpenAsync("/w/acme?domain=example.com")).QuerySelector("#page-list").Should().BeNull();
+
+        // EDT-12 (ADR 0074): pages have a status, and the status filter applies to them as to guides; a new page is a draft.
+        (await Vic.OpenAsync("/w/acme?status=draft&q=policy+overview")).QuerySelectorAll("#page-list a").Select(a => a.TextContent.Trim()).Should().Equal("Expense policy overview");
+        (await Vic.OpenAsync("/w/acme?status=published&q=policy+overview")).QuerySelector("#page-list").Should().BeNull();
         (await PageIdsAsync(Vic, app.Handbook.Id)).Should().Contain(id);
         (await PageIdsAsync(app.Browser(GuideFixture.Mallory), null)).Should().NotContain(id);
 
@@ -415,6 +582,22 @@ public sealed class PageTests(PageFixture app) : IClassFixture<PageFixture>
 
     private Task<string> FileKeyAsync(Guid blockId) =>
         GuideData.QueryAsync(app.Factory, db => db.PageBlocks.Where(b => b.Id == blockId).Select(b => b.FileKey!).SingleAsync(Ct));
+
+    /// <summary>EDT-12: Ed keeps the guide as it is now as a named version; answers its number.</summary>
+    private async Task<int> SaveVersionAsync(Guid guideId, string name)
+    {
+        var response = await Ed.SendJsonAsync(HttpMethod.Post, $"/api/v1/guides/{guideId}/versions", new { name });
+        response.StatusCode.Should().Be(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(Ct));
+        return (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("number").GetInt32();
+    }
+
+    /// <summary>The JSON of an API answer that must succeed.</summary>
+    private static async Task<JsonElement> JsonAsync(TestBrowser browser, string url)
+    {
+        var response = await browser.SendJsonAsync(HttpMethod.Get, url, antiforgery: false);
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
+        return await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+    }
 
     private async Task EditStepAsync(Guid guideId, Guid stepId, string html)
     {

@@ -1,0 +1,10 @@
+@page "/pages/{pageId:guid}/analytics"
+@model Nabu.Web.Pages.Pages.AnalyticsModel
+@{
+    ViewData["Title"] = L["Views of {0}", Model.Access.Page.Title].Value;
+}
+<partial name="_ItemAnalytics" model="Model.View" />
+@section Scripts {
+    <script src="~/lib/chart.js/dist/chart.umd.min.js" asp-append-version="true"></script>
+    <script src="~/js/pages/analytics.js" asp-append-version="true"></script>
+}

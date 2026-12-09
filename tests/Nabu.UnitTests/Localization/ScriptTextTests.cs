@@ -32,6 +32,12 @@ public sealed partial class ScriptTextTests
         // ADR 0057: what a version is (GuideVersionKind) and what happened to a row or words between two (RowChange, DiffSpanKind).
         "Automatic", "Named", "BeforeRestore", "Restored", "Same", "Added", "Removed", "Changed", "Moved",
 
+        // ADR 0058 and 0074: the version a review keeps (GuideVersionKind.Review), which the page history names.
+        "Review",
+
+        // ADR 0074: the kind of item a shared panel is about (ItemType).
+        "Page",
+
         // ADR 0058: what a reviewer decided (ReviewDecision).
         "Approved", "ChangesRequested",
 
@@ -41,6 +47,8 @@ public sealed partial class ScriptTextTests
         // ADR 0062: what an AI suggestion would change (AiSuggestionKind), and the versions kept around AI changes and
         // reviews (GuideVersionKind).
         "StepText", "ControlLabel", "Title", "Description", "Summary", "Prerequisite", "BeforeAiChange", "Review",
+        // ADR 0074: the page blocks added in v1.0 (PageBlockKind).
+        "Divider",
 
         // EDT-10: the DOMException a browser raises when the person cancels screen sharing.
         "NotAllowedError",

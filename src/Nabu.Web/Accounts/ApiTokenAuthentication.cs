@@ -31,7 +31,7 @@ public static class ApiTokenClaims
     /// extension's tokens, which scopes do not limit; with a personal access token or an API key, when it has the scope.
     /// </summary>
     public static bool HasApiScope(this ClaimsPrincipal principal, string scope) =>
-        principal.FindApiTokenId() is null || principal.HasClaim(Scope, scope);
+        principal.FindApiTokenId() is null || principal.HasClaim(c => c.Type == Scope && Nabu.Infrastructure.Identity.ApiScopes.Satisfies(c.Value, scope));
 }
 
 /// <summary>
