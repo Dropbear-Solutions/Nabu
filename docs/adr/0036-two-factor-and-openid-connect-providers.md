@@ -139,3 +139,31 @@ settings, since nobody could sign in.
   `RequireVerifiedEmail=false`, and then the admins who invite are the only check on addresses.
 - Microsoft and other providers keep deciding on their own second factor: a workspace that requires two-factor
   sign-in relies on their policies for people who sign in through them.
+
+## Amendment (v1.0, 2026-12-09): issuer in the login key, email domains, joining automatically, the list form
+
+SEC-04 asks for the brief's settings on top of those above:
+
+- **The login key holds the issuer.** The key was the provider's `sub` alone, under the scheme `oidc-{id}`. If an
+  operator pointed an ID at another issuer (a new realm, a new tenant), a person there with the same `sub` would have
+  reached the old account. The key is now `{issuer tag}:{sub}`: the issuer tag is the first 16 hex characters of the
+  SHA-256 of the ID token's `iss` (checked by the handler against the provider's metadata), which keeps the key within
+  the 128 characters of `AspNetUserLogins.ProviderKey` without a schema change; a `sub` too long to fit is hashed.
+- **Existing links move on their own.** A migration cannot know each link's issuer (it is in the configuration and
+  the provider's metadata, not the database), so links are re-keyed when they are used: at a sign-in or a link, a
+  login stored under the plain `sub` of the same scheme is given the new key in place, in one statement that never
+  creates a second login. Nobody is locked out and nothing else changes (no new security stamp). A `sub` shaped like a
+  new key is never treated as an old one. Until its owner signs in once, an old link keeps the old risk.
+- **`AllowedEmailDomains`.** When set, a provider lets in only addresses it has verified (unless
+  `RequireVerifiedEmail=false`) in those exact domains: for new and existing accounts alike, and for linking. A
+  refusal is audited like other refused sign-ins.
+- **`AutoProvisionUsers` (off) and `DefaultRole` (Viewer).** On, a verified address in an allowed domain with no
+  account and no invitation gets an account and joins one workspace with the role (Viewer, Editor or Admin, never
+  Owner), audited as `member.joined` with the provider's scheme. It needs `AllowedEmailDomains`: a public provider
+  (Google, for one) would otherwise let anyone in. The workspace is the provider's `Workspace` (its address name,
+  ADR 0034) or, when empty, the server's only one; with several and none named, nobody joins and the log says why.
+  Microsoft binds a tenant to a workspace in the workspace's settings instead, because a tenant is an organisation;
+  a generic provider has no such identity, so the operator names the workspace.
+- **The list form.** `Authentication:OidcProviders`, an array of objects with a `Name` (the ID), is read as well as
+  `Authentication:OpenIdConnect:Providers:{id}`, so the brief's configuration works as written. A name used twice, in
+  either form, stops the server at start, as does any other setting problem, named by where it was written.

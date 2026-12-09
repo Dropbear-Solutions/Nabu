@@ -28,6 +28,9 @@ public sealed record DeactivationOutcome(string DisplayName, string ReceiverName
 /// <summary>USR-08: what a reactivation did. <see cref="AccountReactivated"/> is true when the person can sign in again.</summary>
 public sealed record ReactivationOutcome(string DisplayName, bool AccountReactivated);
 
+/// <summary>SEC-12 (ADR 0075): what signing a member out did: how many browser sessions ended.</summary>
+public sealed record SignOutOutcome(string DisplayName, int Sessions);
+
 /// <summary>
 /// USR-08 (ADR 0035): deactivating a member of a workspace, and reactivating them. Deactivation ends the person's access
 /// to the workspace at once (the <see cref="QueryFilters.ActiveMembers"/> filter makes their membership count as none
@@ -220,6 +223,65 @@ public sealed class MemberDeactivationService(
         if (result.Succeeded)
         {
             logger.LogInformation("Member {UserId} of workspace {WorkspaceId} reactivated by {ActorId}; account reactivated: {AccountReactivated}", userId, workspaceId, actorId, result.Value!.AccountReactivated);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// SEC-12 (ADR 0075): signs <paramref name="userId"/> out of every browser and browser extension without deactivating
+    /// them, for example after a lost laptop: their sessions are deleted (each browser is signed out at its next request),
+    /// a new security stamp keeps any older cookie out, and their extension authorizations and tokens are revoked (refresh
+    /// tokens with them). A sign-in is to the server, not to a workspace, so this ends their sign-ins everywhere; they can
+    /// sign in again at once. Personal access tokens are not sign-ins and stay. The rules of every member change apply:
+    /// Owners and Admins do it, an Admin never to an Owner, and nobody to themselves (their Sessions page does that).
+    /// </summary>
+    public async Task<OperationResult<SignOutOutcome>> SignOutAsync(Guid workspaceId, Guid actorId, Guid userId, CancellationToken cancellationToken)
+    {
+        if (actorId == userId)
+        {
+            return OperationResult<SignOutOutcome>.Fail(l["To sign yourself out everywhere, use your Sessions page."]);
+        }
+
+        var result = await db.InTransactionAsync(async ct =>
+        {
+            var people = await (from m in db.WorkspaceMembers
+                                join u in db.Users on m.UserId equals u.Id
+                                where m.WorkspaceId == workspaceId && (m.UserId == actorId || m.UserId == userId) && !u.IsServiceAccount
+                                select new Person(m.UserId, m.Role, false, u.DisplayName, u.Email ?? string.Empty)).ToListAsync(ct);
+            var actor = people.SingleOrDefault(p => p.UserId == actorId);
+            var target = people.SingleOrDefault(p => p.UserId == userId);
+            if (actor is null || !WorkspacePermissions.CanManageMembers(actor.Role))
+            {
+                return OperationResult<SignOutOutcome>.Fail(l["You don't have permission to manage members."]);
+            }
+
+            if (target is null)
+            {
+                return OperationResult<SignOutOutcome>.Fail(l["That person is not a member of this workspace."]);
+            }
+
+            if (!WorkspacePermissions.CanManage(actor.Role, target.Role))
+            {
+                return OperationResult<SignOutOutcome>.Fail(l["Only an owner can change another owner."]);
+            }
+
+            await db.Users.Where(u => u.Id == userId)
+                .ExecuteUpdateAsync(
+                    set => set
+                        .SetProperty(u => u.SecurityStamp, Guid.NewGuid().ToString())
+                        .SetProperty(u => u.ConcurrencyStamp, Guid.NewGuid().ToString()),
+                    ct);
+            var sessions = await UserSessionService.EndAllAsync(db, userId, keep: null, ct);
+            var subject = userId.ToString();
+            await authorizations.RevokeBySubjectAsync(subject, ct);
+            await tokens.RevokeBySubjectAsync(subject, ct);
+            events.Raise(new MemberSignedOut(userId, target.Role.ToString(), sessions) { WorkspaceId = workspaceId, ActorUserId = actorId });
+            return OperationResult<SignOutOutcome>.Ok(new SignOutOutcome(target.DisplayName, sessions));
+        }, cancellationToken);
+        if (result.Succeeded)
+        {
+            logger.LogInformation("User {UserId} signed out of every browser and extension by {ActorId} of workspace {WorkspaceId}; {Sessions} sessions ended", userId, actorId, workspaceId, result.Value!.Sessions);
         }
 
         return result;

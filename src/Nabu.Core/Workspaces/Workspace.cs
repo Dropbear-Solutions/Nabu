@@ -60,6 +60,18 @@ public sealed class Workspace
     public bool AllowGuests { get; set; } = true;
 
     /// <summary>
+    /// ADM-03 (ADR 0075): share links that anyone can open must ask for a password. Links made before keep working as
+    /// they are (<see cref="LinkPolicy"/>).
+    /// </summary>
+    public bool RequirePublicLinkPassword { get; set; }
+
+    /// <summary>
+    /// ADM-03 and SHR-05 (ADR 0075): share links stop working at most this many days after the day they are set (1 to
+    /// <see cref="LinkPolicy.MaxDays"/>); null for no limit. Links made before keep their expiry.
+    /// </summary>
+    public int? MaxLinkExpiryDays { get; set; }
+
+    /// <summary>
     /// SHR-06 (ADR 0060): the sites that may show this workspace's guides in a frame, as origins
     /// (<c>https://intranet.example.com</c>, or <c>https://*.example.com</c>), one per line; none when null.
     /// </summary>

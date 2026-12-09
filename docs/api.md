@@ -64,6 +64,7 @@ pages, with the same rules and audit log:
 | `PUT /api/v1/workspace/members/{userId}/role` with `{"role": "Editor"}` | Changes a role. Only Owners make Owners; a workspace keeps an Owner; nobody changes their own role. |
 | `POST /api/v1/workspace/members/{userId}/deactivate` with `{"receiverId": "..."}` | Deactivates someone: they lose access at once, and their guides, pages, folders and personal space go to the receiver. Answers what went. |
 | `POST /api/v1/workspace/members/{userId}/reactivate` | Gives a deactivated member their access back, with their role. |
+| `POST /api/v1/workspace/members/{userId}/sign-out` | Signs a member out of every browser and browser extension without deactivating them; they can sign in again. Answers `{"sessionsEnded": 2}`. Not for yourself (use the Sessions page); an Admin cannot sign out an Owner. |
 | `GET /api/v1/workspace/invitations` | Invitations not yet accepted, revoked or expired. |
 | `POST /api/v1/workspace/invitations` with `{"email": "...", "role": "Viewer"}` | Emails an invitation (201). |
 | `DELETE /api/v1/workspace/invitations/{invitationId}` | Revokes an invitation. |

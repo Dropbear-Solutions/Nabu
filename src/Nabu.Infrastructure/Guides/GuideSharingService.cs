@@ -31,13 +31,26 @@ public sealed record ShareCandidate(Guid UserId, string DisplayName, string Emai
 /// decrypted (the server's Data Protection keys were lost): the link still works for people who have it, but it
 /// can only be revoked and replaced.
 /// </summary>
-public sealed record ShareLinkView(Guid Id, Uri? Url, LinkAccess Access, string CreatedBy, DateTime CreatedUtc, bool HasPassword = false, DateTime? ExpiresUtc = null, bool IsExpired = false, Uri? EmbedUrl = null);
+public sealed record ShareLinkView(Guid Id, Uri? Url, LinkAccess Access, string CreatedBy, DateTime CreatedUtc, bool HasPassword = false, DateTime? ExpiresUtc = null, bool IsExpired = false, Uri? EmbedUrl = null, IReadOnlyList<string>? EmbedSites = null);
 
 /// <summary>
 /// SHR-02, SHR-04 and SHR-05: what to change about a guide's link. Null and false leave a setting as it is: a new
 /// <see cref="Password"/> replaces the old one, and <see cref="ExpiresUtc"/> must be in the future.
 /// </summary>
-public sealed record LinkSettings(LinkAccess? Access = null, string? Password = null, bool RemovePassword = false, DateTime? ExpiresUtc = null, bool RemoveExpiry = false);
+/// <remarks>
+/// ADM-03 and SHR-05 (ADR 0075): <see cref="EndOfDayAfter"/> gives, for the current UTC time and a number of days, the
+/// end of the day that many days after today in the person's time zone; the workspace's longest expiry is counted with
+/// it (in UTC when it is null). SHR-06 (ADR 0075): <see cref="EmbedSites"/> replaces the sites that may show the guide
+/// through the link, in addition to the workspace's (empty for none; null leaves them as they are).
+/// </remarks>
+public sealed record LinkSettings(
+    LinkAccess? Access = null,
+    string? Password = null,
+    bool RemovePassword = false,
+    DateTime? ExpiresUtc = null,
+    bool RemoveExpiry = false,
+    Func<DateTime, int, DateTime>? EndOfDayAfter = null,
+    IReadOnlyList<string>? EmbedSites = null);
 
 /// <summary>SHR-04: a link as a visitor unlocked it: the link, and the password it was unlocked with.</summary>
 public readonly record struct ShareLinkKey(Guid LinkId, Guid PasswordStamp);
@@ -392,7 +405,9 @@ public sealed class GuideSharingService(
         }
 
         var guide = access.Guide;
-        var policy = await db.Workspaces.AsNoTracking().Where(w => w.Id == guide.WorkspaceId).Select(w => new { w.AllowPublicLinks, w.DefaultLinkAccess }).SingleAsync(cancellationToken);
+        var policy = await db.Workspaces.AsNoTracking().Where(w => w.Id == guide.WorkspaceId)
+            .Select(w => new { w.AllowPublicLinks, w.DefaultLinkAccess, w.RequirePublicLinkPassword, w.MaxLinkExpiryDays }).SingleAsync(cancellationToken);
+        var rules = new LinkPolicy(policy.RequirePublicLinkPassword, policy.MaxLinkExpiryDays);
         if (settings.Access == LinkAccess.Anyone && !policy.AllowPublicLinks)
         {
             // ADM-03 (ADR 0044).
@@ -404,6 +419,13 @@ public sealed class GuideSharingService(
             var existing = await db.ShareLinks.SingleOrDefaultAsync(l => l.GuideId == guide.Id && l.RevokedUtc == null, cancellationToken);
             if (existing is not null)
             {
+                var (refused, allowed) = ApplyPolicy(rules, policy.AllowPublicLinks, existing, settings.Access ?? existing.Access, settings);
+                if (refused is not null)
+                {
+                    return OperationResult<(ShareLinkView, bool)>.Fail(refused);
+                }
+
+                settings = allowed;
                 var changed = false;
                 if (settings.Access is { } newAccess && newAccess != existing.Access)
                 {
@@ -413,6 +435,7 @@ public sealed class GuideSharingService(
                 }
 
                 changed |= Protect(existing, settings, guide, access.UserId);
+                changed |= SetEmbedSites(existing, settings, guide, access.UserId);
                 if (changed)
                 {
                     await db.SaveChangesAsync(cancellationToken);
@@ -423,6 +446,13 @@ public sealed class GuideSharingService(
             }
 
             var level = settings.Access ?? GuidePermissions.Effective(policy.DefaultLinkAccess, policy.AllowPublicLinks);
+            var (policyRefusal, applied) = ApplyPolicy(rules, policy.AllowPublicLinks, existing: null, level, settings);
+            if (policyRefusal is not null)
+            {
+                return OperationResult<(ShareLinkView, bool)>.Fail(policyRefusal);
+            }
+
+            settings = applied;
             var (token, hash) = SecretTokens.Create();
             var link = new ShareLink
             {
@@ -436,6 +466,7 @@ public sealed class GuideSharingService(
             db.ShareLinks.Add(link);
             events.Raise(new ShareLinkChanged(guide.Id, guide.Title, link.Id, level.ToString(), PreviousAccess: null) { WorkspaceId = guide.WorkspaceId, ActorUserId = access.UserId });
             Protect(link, settings, guide, access.UserId);
+            SetEmbedSites(link, settings, guide, access.UserId);
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
@@ -450,6 +481,74 @@ public sealed class GuideSharingService(
             logger.LogInformation("Share link {LinkId} ({Access}) created for guide {GuideId} by {ActorId}", link.Id, level, guide.Id, access.UserId);
             return OperationResult<(ShareLinkView, bool)>.Ok((ToView(link, await CreatorNameAsync(link, cancellationToken)), true));
         }
+    }
+
+    /// <summary>
+    /// ADM-03 and SHR-05 (ADR 0075): the workspace's link rules, for a link being made (<paramref name="existing"/>
+    /// null) or changed to <paramref name="access"/>. A link made or opened to anyone must then meet them: a password
+    /// when the workspace asks for one (it cannot be removed either), and an expiry no later than the longest allowed,
+    /// which is given to it when none was chosen. A link made before that only changes its expiry keeps the rest as it
+    /// is. Answers why not, or the settings to apply.
+    /// </summary>
+    private (string? Refusal, LinkSettings Settings) ApplyPolicy(LinkPolicy rules, bool allowPublicLinks, ShareLink? existing, LinkAccess access, LinkSettings settings)
+    {
+        if (rules.IsNone)
+        {
+            return (null, settings);
+        }
+
+        var opening = existing is null || (access == LinkAccess.Anyone && existing.Access != LinkAccess.Anyone);
+        var hasPassword = settings.Password is not null || (!settings.RemovePassword && existing?.PasswordHash is not null);
+        if (rules.NeedsPassword(GuidePermissions.Effective(access, allowPublicLinks)) && !hasPassword && (opening || settings.RemovePassword))
+        {
+            return (opening
+                ? l["This workspace asks for a password on links that anyone can open. Set a password for the link."]
+                : l["This workspace asks for a password on links that anyone can open, so this one keeps its password."], settings);
+        }
+
+        if (rules.MaxExpiryDays is not { } days)
+        {
+            return (null, settings);
+        }
+
+        var latest = settings.EndOfDayAfter?.Invoke(Now, days) ?? Now.Date.AddDays(days + 1);
+        if (settings.RemoveExpiry)
+        {
+            return (l["Links in this workspace stop working within {0} days, so this one needs a last day.", days], settings);
+        }
+
+        if (settings.ExpiresUtc is { } expires && Utc(expires) > latest)
+        {
+            return (l["Links in this workspace work for at most {0} days. Choose an earlier day.", days], settings);
+        }
+
+        return settings.ExpiresUtc is null && (existing is null || (opening && (existing.ExpiresUtc is null || existing.ExpiresUtc > latest)))
+            ? (null, settings with { ExpiresUtc = latest })
+            : (null, settings);
+    }
+
+    /// <summary>
+    /// ADM-03 and SHR-05 (ADR 0075): the workspace's links that work now but do not meet its rules, because they were
+    /// made before them: links anyone can open without a password, and links that work longer than allowed.
+    /// </summary>
+    public async Task<(int WithoutPassword, int TooLong)> CountLinksOutsidePolicyAsync(Guid workspaceId, CancellationToken cancellationToken)
+    {
+        var workspace = await db.Workspaces.AsNoTracking().Where(w => w.Id == workspaceId)
+            .Select(w => new { w.AllowPublicLinks, w.RequirePublicLinkPassword, w.MaxLinkExpiryDays }).SingleOrDefaultAsync(cancellationToken);
+        if (workspace is null)
+        {
+            return (0, 0);
+        }
+
+        var now = Now;
+        var links = db.ShareLinks.AsNoTracking()
+            .Where(x => x.RevokedUtc == null && (x.ExpiresUtc == null || x.ExpiresUtc > now) && db.Guides.Any(g => g.Id == x.GuideId && g.WorkspaceId == workspaceId));
+        var withoutPassword = workspace.RequirePublicLinkPassword && workspace.AllowPublicLinks
+            ? await links.CountAsync(x => x.Access == LinkAccess.Anyone && x.PasswordHash == null, cancellationToken)
+            : 0;
+        var latest = new LinkPolicy(false, workspace.MaxLinkExpiryDays).LatestExpiryUtc(now);
+        var tooLong = latest is { } limit ? await links.CountAsync(x => x.ExpiresUtc == null || x.ExpiresUtc > limit, cancellationToken) : 0;
+        return (withoutPassword, tooLong);
     }
 
     /// <summary>Why <paramref name="settings"/> cannot be applied to a link, or null.</summary>
@@ -470,9 +569,54 @@ public sealed class GuideSharingService(
             return l["Set an expiry or remove it, not both."];
         }
 
-        return settings.ExpiresUtc is { } expires && (Utc(expires) <= Now || Utc(expires) > Now.AddYears(10))
-            ? l["Choose an expiry in the future, at most ten years away."].Value
-            : null;
+        if (settings.ExpiresUtc is { } expires && (Utc(expires) <= Now || Utc(expires) > Now.AddYears(10)))
+        {
+            return l["Choose an expiry in the future, at most ten years away."];
+        }
+
+        if (settings.EmbedSites is { } sites)
+        {
+            if (ParseSites(sites) is not { } parsed)
+            {
+                return l["Write each site as its address, such as https://intranet.example.com, one per line."];
+            }
+
+            if (parsed.Count > EmbedSites.Max)
+            {
+                return l["List at most {0} sites.", EmbedSites.Max];
+            }
+        }
+
+        return null;
+    }
+
+    private static IReadOnlyList<string>? ParseSites(IReadOnlyList<string> sites) =>
+        sites.Any(s => string.IsNullOrWhiteSpace(s)) ? null : EmbedSites.Parse(string.Join('\n', sites));
+
+    /// <summary>
+    /// SHR-06 (ADR 0075): replaces the sites that may show the guide through the link, in addition to the workspace's;
+    /// audited when they changed.
+    /// </summary>
+    private bool SetEmbedSites(ShareLink link, LinkSettings settings, Guide guide, Guid actorId)
+    {
+        if (settings.EmbedSites is not { } sites || ParseSites(sites) is not { } parsed)
+        {
+            return false;
+        }
+
+        var value = parsed.Count == 0 ? null : string.Join('\n', parsed);
+        if (string.Equals(link.EmbedOrigins, value, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        link.EmbedOrigins = value;
+        events.Raise(new ShareLinkEmbedSitesChanged(guide.Id, guide.Title, link.Id, parsed.Count == 0 ? "none" : string.Join(' ', parsed))
+        {
+            WorkspaceId = guide.WorkspaceId,
+            ActorUserId = actorId,
+        });
+        return true;
     }
 
     /// <summary>
@@ -691,8 +835,12 @@ public sealed class GuideSharingService(
             logger.LogWarning(ex, "The token of share link {LinkId} can no longer be decrypted; it can only be revoked", link.Id);
         }
 
-        return new ShareLinkView(link.Id, url, link.Access, createdBy, link.CreatedUtc, link.PasswordHash is not null, link.ExpiresUtc, link.IsExpired(Now), embed);
+        return new ShareLinkView(link.Id, url, link.Access, createdBy, link.CreatedUtc, link.PasswordHash is not null, link.ExpiresUtc, link.IsExpired(Now), embed, LinkSites(link.EmbedOrigins));
     }
+
+    /// <summary>SHR-06 (ADR 0075): a link's own sites, as stored (one per line, already checked).</summary>
+    public static IReadOnlyList<string> LinkSites(string? origins) =>
+        string.IsNullOrEmpty(origins) ? [] : origins.Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
     private Task<string> CreatorNameAsync(ShareLink link, CancellationToken cancellationToken) =>
         db.Users.AsNoTracking().Where(u => u.Id == link.CreatedByUserId).Select(u => u.DisplayName).SingleAsync(cancellationToken);

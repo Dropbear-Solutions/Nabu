@@ -37,7 +37,7 @@ public sealed class EntraCertificateException(string message, Exception? inner =
 /// SEC-19 and ADM-11 (ADR 0039): the credential of the Entra app registration used for Microsoft sign-in and Graph
 /// email. A certificate (a PFX file, or a thumbprint in the Windows certificate store) is loaded once and kept for the
 /// life of the process; replacing it needs a restart. Its expiry is read from the certificate; a client secret's comes
-/// from <see cref="MicrosoftAuthenticationOptions.ClientSecretExpiresOn"/>.
+/// from <see cref="MicrosoftAuthenticationOptions.SecretExpiresUtc"/> (<c>ClientSecretExpiresOn</c> or <c>ClientSecretExpiresUtc</c>).
 /// </summary>
 public sealed class EntraCredentials(IOptions<MicrosoftAuthenticationOptions> options, IOptions<Email.EmailOptions> email, TimeProvider time) : IDisposable
 {
@@ -95,7 +95,7 @@ public sealed class EntraCredentials(IOptions<MicrosoftAuthenticationOptions> op
         }
         else
         {
-            expires = options.Value.ClientSecretExpiresOn is { } day ? new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero) : null;
+            expires = options.Value.SecretExpiresUtc;
         }
 
         if (expires is not { } expiresOn)

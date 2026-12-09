@@ -8,6 +8,7 @@ using Nabu.Infrastructure.Permissions;
 using Nabu.Infrastructure.Workspaces;
 using Nabu.IntegrationTests.Accounts;
 using Nabu.IntegrationTests.Guides;
+using Nabu.IntegrationTests.Infrastructure;
 using Nabu.IntegrationTests.Notifications;
 
 namespace Nabu.IntegrationTests.Workspaces;
@@ -226,5 +227,33 @@ public sealed class MemberApiTests(ApiKeyFixture app) : IClassFixture<ApiKeyFixt
         var gilId = await app.Factory.UserIdAsync(ApiKeyFixture.GilEmail);
         (await app.Factory.ApiAsync(token, HttpMethod.Post, $"/api/v1/workspace/members/{gilId}/deactivate", new { receiverId = app.OwnerId })).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await app.Factory.MembershipAsync(app.GlobexId, gilId))!.DeactivatedUtc.Should().BeNull();
+    }
+
+    /// <summary>SEC-12 (ADR 0075): signing a member out everywhere through the API, as the Members page does.</summary>
+    [Fact]
+    public async Task Members_are_signed_out_everywhere_through_the_api()
+    {
+        var token = await app.Owner.CreateTokenAsync("Offboarding", ["workspace:admin"]);
+        using var member = await app.Owner.AddMemberAsync(app.Factory, "api-signout@example.com", WorkspaceRole.Viewer);
+        var memberId = await app.Factory.UserIdAsync("api-signout@example.com");
+        (await member.GetAsync("/Account/Profile")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var signedOut = await app.Factory.ApiAsync(token, HttpMethod.Post, $"/api/v1/workspace/members/{memberId}/sign-out");
+        signedOut.StatusCode.Should().Be(HttpStatusCode.OK, await signedOut.Content.ReadAsStringAsync(Ct));
+        (await signedOut.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("sessionsEnded").GetInt32().Should().Be(1);
+        TestBrowser.Location(await member.GetAsync("/Account/Profile")).Should().StartWith("/Account/Login");
+        (await app.Factory.MembershipAsync(app.AcmeId, memberId))!.DeactivatedUtc.Should().BeNull();
+        (await app.Factory.AuditAsync(memberId)).Should().Contain(e => e.Action == "member.signed_out" && e.ActorUserId == app.OwnerId);
+
+        var self = await app.Factory.ApiAsync(token, HttpMethod.Post, $"/api/v1/workspace/members/{app.OwnerId}/sign-out");
+        self.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await self.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("errors").GetProperty("userId")[0].GetString().Should().Be("To sign yourself out everywhere, use your Sessions page.");
+        using var admin = await app.Owner.AddMemberAsync(app.Factory, "api-signout-admin@example.com", WorkspaceRole.Admin);
+        var adminToken = await admin.CreateTokenAsync("Admin's script", ["workspace:admin"]);
+        (await app.Factory.ApiAsync(adminToken, HttpMethod.Post, $"/api/v1/workspace/members/{app.OwnerId}/sign-out")).StatusCode.Should().Be(HttpStatusCode.BadRequest, "an admin never signs an owner out");
+        var gilId = await app.Factory.UserIdAsync(ApiKeyFixture.GilEmail);
+        (await app.Factory.ApiAsync(token, HttpMethod.Post, $"/api/v1/workspace/members/{gilId}/sign-out")).StatusCode.Should().Be(HttpStatusCode.NotFound, "Gil is not in Acme");
+        var reader = await app.Owner.CreateTokenAsync("Reader", ["guides:read"]);
+        (await app.Factory.ApiAsync(reader, HttpMethod.Post, $"/api/v1/workspace/members/{memberId}/sign-out")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 }

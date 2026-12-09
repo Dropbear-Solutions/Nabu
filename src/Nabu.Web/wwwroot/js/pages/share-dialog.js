@@ -22,6 +22,9 @@
 
   let link = null;
   let embedSites = 0;
+  // ADM-03 and SHR-05 (ADR 0075): the workspace's rules for links, from the link's state.
+  let requirePassword = false;
+  let maxDays = null;
 
   function problem(xhr) {
     const body = xhr && xhr.responseJSON;
@@ -68,11 +71,18 @@
     return /T[\d:.]+$/.test(value) ? value + 'Z' : value;
   }
 
+  /** ADM-03: whether the link about to be made or opened to anyone needs the password the workspace asks for first. */
+  function passwordFirst() {
+    return requirePassword && $linkAccess.val() === 'Anyone' && (link === null || (link.access !== 'Anyone' && !link.hasPassword));
+  }
+
   function renderLink() {
     const active = link !== null;
     $linkActive.prop('hidden', !active);
     $linkCreateGroup.prop('hidden', active);
     $linkConfirm.prop('hidden', true);
+    $('#share-link-required-password').prop('hidden', !passwordFirst());
+    $('#share-link-open').prop('hidden', !(passwordFirst() && active));
     $linkHelp.text($linkAccess.val() === 'Anyone'
       ? t('Anyone with the link can read this guide without signing in. Blurred areas stay unreadable, and the original screenshots are never shared.')
       : t('Members of this workspace can read the guide after signing in, even if it is not shared with them.'));
@@ -92,7 +102,7 @@
       ? t('Visitors must give the password. A new one replaces it, and visitors give the new one.')
       : t('Anyone who has the link can open it. With a password, they must also give it.'));
     $('#share-link-password-save').text(link.hasPassword ? t('Change password') : t('Set password'));
-    $('#share-link-password-remove').prop('hidden', !link.hasPassword);
+    $('#share-link-password-remove').prop('hidden', !link.hasPassword || (requirePassword && link.access === 'Anyone'));
 
     // SHR-05: the last day the link works, in the person's time zone.
     const $expires = $('#share-link-expires');
@@ -108,15 +118,27 @@
       $('#share-link-expiry-state').text(t('The link works until it is turned off.')).removeClass('text-danger');
     }
 
-    $('#share-link-expiry-remove').prop('disabled', !link.expiresUtc);
+    $('#share-link-expiry-remove').prop('disabled', !link.expiresUtc).prop('hidden', maxDays !== null);
+
+    // SHR-05 (ADR 0075): the workspace's longest expiry, as the latest day the picker offers.
+    if (maxDays !== null) {
+      $expires.attr('max', localDate(new Date(Date.now() + maxDays * 86400000)));
+      $('#share-link-expiry-policy').text(t('Links in this workspace work for at most {0} days.', maxDays)).prop('hidden', false);
+    } else {
+      $expires.removeAttr('max');
+      $('#share-link-expiry-policy').text('').prop('hidden', true);
+    }
 
     // SHR-06: the code other sites paste, for a link anyone can open without a password.
     $('#share-link-embed').prop('hidden', !link.embedUrl);
     if (link.embedUrl) {
       $('#share-link-embed-code').val('<iframe src="' + attribute(link.embedUrl) + '" title="' + attribute($dialog.attr('data-guide-title')) + '" width="100%" height="640" loading="lazy"></iframe>');
-      $('#share-link-embed-help').text(embedSites > 0
-        ? t('Only the sites your workspace lists can show it.')
-        : t('No site may show this workspace\'s guides yet: an admin lists them in the workspace settings.'));
+      // SHR-06 (ADR 0075): the link's own sites, with the workspace's.
+      const ownSites = link.embedSites || [];
+      $('#share-link-embed-sites').val(ownSites.join('\n'));
+      $('#share-link-embed-help').text(embedSites > 0 || ownSites.length > 0
+        ? t('Only the sites listed below or by your workspace can show it.')
+        : t('No site may show this guide yet: list one below, or an admin lists them for every guide in the workspace settings.'));
     }
   }
 
@@ -176,6 +198,21 @@
     }
   });
 
+  $('#share-link-embed-sites-form').on('submit', function (e) {
+    e.preventDefault();
+    const sites = String($('#share-link-embed-sites').val() || '').split(/[\s,;]+/).filter(Boolean);
+    clearError();
+    const $form = $(this).find('textarea, button').prop('disabled', true);
+    window.nabu.api('PUT', base + '/link', { embedSites: sites })
+      .done(function (saved) {
+        link = saved;
+        renderLink();
+        notify(sites.length > 0 ? t('Sites saved.') : t('Only the sites your workspace lists can show it now.'));
+      })
+      .fail(showError)
+      .always(function () { $form.prop('disabled', false); });
+  });
+
   $('#share-link-expiry-remove').on('click', function () {
     protect({ removeExpiry: true }, t('The link now works until it is turned off.'));
   });
@@ -184,6 +221,8 @@
     return window.nabu.api('GET', base + '/link').done(function (data) {
       link = data.link;
       embedSites = data.embedSites || 0;
+      requirePassword = !!data.requirePublicLinkPassword;
+      maxDays = typeof data.maxExpiryDays === 'number' ? data.maxExpiryDays : null;
       $linkAccess.val(link ? link.access : data.defaultAccess);
       renderLink();
     });
@@ -197,12 +236,26 @@
     // people who use the keyboard keep their place in the dialog (and Esc still closes it).
     const had = document.activeElement;
     let created = false;
+    const changes = { access: wanted };
+    if (passwordFirst()) {
+      const $password = $('#share-link-required-password-input');
+      const min = parseInt($password.attr('minlength'), 10);
+      if ($password.val().length < min) {
+        showError({ responseJSON: { title: t('This workspace asks for a password on links that anyone can open. Choose one of {0} to {1} characters.', min, $password.attr('maxlength')) } });
+        $password.trigger('focus');
+        return $.Deferred().reject().promise();
+      }
+
+      changes.password = $password.val();
+    }
+
     $linkAccess.prop('disabled', true);
-    $('#share-link-create').prop('disabled', true);
-    return window.nabu.api('PUT', base + '/link', { access: wanted })
+    $('#share-link-create, #share-link-open').prop('disabled', true);
+    return window.nabu.api('PUT', base + '/link', changes)
       .done(function (saved) {
         created = link === null;
         link = saved;
+        $('#share-link-required-password-input').val('');
         renderLink();
         notify(created ? t('Link created.') : (saved.access === 'Anyone' ? t('Anyone with the link can now open it.') : t('Only workspace members can now open the link.')));
       })
@@ -212,7 +265,7 @@
       })
       .always(function () {
         $linkAccess.prop('disabled', false);
-        $('#share-link-create').prop('disabled', false);
+        $('#share-link-create, #share-link-open').prop('disabled', false);
         const lost = !document.activeElement || document.activeElement === document.body;
         if (!$dialog.hasClass('show') || !lost) {
           return;
@@ -226,10 +279,22 @@
       });
   }
 
-  $('#share-link-create').on('click', saveLink);
+  $('#share-link-create, #share-link-open').on('click', saveLink);
+
+  $('#share-link-required-password-input').on('keydown', function (e) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      saveLink();
+    }
+  });
 
   $linkAccess.on('change', function () {
-    if (link) {
+    if (link && passwordFirst()) {
+      // ADM-03: the link opens to anyone once it has the password the workspace asks for ("Open to anyone").
+      clearError();
+      renderLink();
+      $('#share-link-required-password-input').trigger('focus');
+    } else if (link) {
       saveLink();
     } else {
       renderLink();

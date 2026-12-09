@@ -8,10 +8,15 @@ namespace Nabu.Infrastructure.Workspaces;
 /// <summary>ADM-01: someone who owns guides, and how many.</summary>
 public sealed record DashboardOwner(Guid UserId, string DisplayName, int Guides);
 
+/// <summary>ADM-01: how many of something there were on a day (UTC).</summary>
+public sealed record DailyCount(DateOnly Day, int Count);
+
 /// <summary>
 /// ADM-01 (ADR 0044): a workspace at a glance, for its Owners and Admins: who is in it, what it holds and how much
 /// space its screenshots take. Guides and steps in the trash are counted apart; screenshots are counted once however
-/// many steps (or copies) show them, as they are stored once (ADR 0027).
+/// many steps (or copies) show them, as they are stored once (ADR 0027). ADM-01 (ADR 0075): its pages, the images,
+/// videos and files uploaded to them (<see cref="PageFileBytes"/>), the space everything takes together, each file
+/// once (<see cref="StoredBytes"/>), and the recordings started on each of the last 30 days, today last.
 /// </summary>
 public sealed record WorkspaceDashboard(
     IReadOnlyDictionary<WorkspaceRole, int> MembersByRole,
@@ -26,7 +31,13 @@ public sealed record WorkspaceDashboard(
     int GuidesCreatedLast30Days,
     int RecordingsLast30Days,
     int OpenCommentThreads,
-    IReadOnlyList<DashboardOwner> TopOwners)
+    IReadOnlyList<DashboardOwner> TopOwners,
+    int Pages = 0,
+    int PagesInTrash = 0,
+    int PageFiles = 0,
+    long PageFileBytes = 0,
+    long StoredBytes = 0,
+    IReadOnlyList<DailyCount>? RecordingsByDay = null)
 {
     /// <summary>Active people, API keys left out (they are listed on their own page).</summary>
     public int Members => MembersByRole.Values.Sum();
@@ -38,6 +49,9 @@ public sealed record WorkspaceDashboard(
 public sealed class WorkspaceDashboardService(NabuDbContext db, TimeProvider time)
 {
     public const int TopOwnerCount = 5;
+
+    /// <summary>ADM-01 (ADR 0075): the days of the recordings chart, today included.</summary>
+    public const int ChartDays = 30;
 
     public async Task<WorkspaceDashboard> GetAsync(Guid workspaceId, CancellationToken cancellationToken)
     {
@@ -52,7 +66,8 @@ public sealed class WorkspaceDashboardService(NabuDbContext db, TimeProvider tim
         var deactivated = await db.WorkspaceMembers.IncludingDeactivated().CountAsync(m => m.WorkspaceId == workspaceId && m.DeactivatedUtc != null, cancellationToken);
         var invitations = await db.Invitations.CountAsync(i => i.WorkspaceId == workspaceId && i.AcceptedUtc == null && i.RevokedUtc == null && i.ExpiresUtc > now, cancellationToken);
 
-        var guides = db.Guides.AsNoTracking().Where(g => g.WorkspaceId == workspaceId);
+        // Guides in the trash are counted apart (they have no query filter of their own).
+        var guides = db.Guides.AsNoTracking().Where(g => g.WorkspaceId == workspaceId && g.DeletedUtc == null);
         var byStatus = await guides.GroupBy(g => g.Status).Select(g => new { Status = g.Key, Count = g.Count() }).ToListAsync(cancellationToken);
         var inTrash = await db.Guides.IgnoreQueryFilters().CountAsync(g => g.WorkspaceId == workspaceId && g.DeletedUtc != null, cancellationToken);
         var steps = await db.Steps.AsNoTracking().CountAsync(s => guides.Any(g => g.Id == s.GuideId) && s.Kind == StepKind.Step, cancellationToken);
@@ -62,6 +77,31 @@ public sealed class WorkspaceDashboardService(NabuDbContext db, TimeProvider tim
             .Union(db.Steps.IgnoreQueryFilters().Where(s => s.OriginalBlobKey != null && db.Guides.IgnoreQueryFilters().Any(g => g.Id == s.GuideId && g.WorkspaceId == workspaceId)).Select(s => s.OriginalBlobKey!));
         var stored = await db.Blobs.AsNoTracking().Where(b => keys.Contains(b.Key))
             .GroupBy(b => 1).Select(g => new { Count = g.Count(), Bytes = g.Sum(b => b.Length) }).SingleOrDefaultAsync(cancellationToken);
+
+        // ADM-01 (ADR 0075): pages, and the images, videos and files uploaded to them, trashed pages included.
+        var pages = await db.Pages.AsNoTracking().CountAsync(p => p.WorkspaceId == workspaceId && p.DeletedUtc == null, cancellationToken);
+        var pagesInTrash = await db.Pages.IgnoreQueryFilters().CountAsync(p => p.WorkspaceId == workspaceId && p.DeletedUtc != null, cancellationToken);
+        var pageKeys = db.PageBlocks.IgnoreQueryFilters()
+            .Where(b => b.FileKey != null && db.Pages.IgnoreQueryFilters().Any(p => p.Id == b.PageId && p.WorkspaceId == workspaceId))
+            .Select(b => b.FileKey!);
+        var pageFiles = await db.Blobs.AsNoTracking().Where(b => pageKeys.Contains(b.Key))
+            .GroupBy(b => 1).Select(g => new { Count = g.Count(), Bytes = g.Sum(b => b.Length) }).SingleOrDefaultAsync(cancellationToken);
+        var allKeys = keys.Union(pageKeys);
+        var storedBytes = await db.Blobs.AsNoTracking().Where(b => allKeys.Contains(b.Key)).SumAsync(b => (long?)b.Length, cancellationToken) ?? 0;
+
+        // ADM-01 (ADR 0075): recordings started on each of the last 30 days (UTC), for the chart.
+        var today = DateOnly.FromDateTime(now);
+        var firstDay = today.AddDays(1 - ChartDays).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var started = await db.Recordings.AsNoTracking()
+            .Where(r => r.WorkspaceId == workspaceId && r.StartedUtc >= firstDay)
+            .GroupBy(r => r.StartedUtc.Date)
+            .Select(g => new { Day = g.Key, Count = g.Count() })
+            .ToListAsync(cancellationToken);
+        var perDay = started.ToDictionary(d => DateOnly.FromDateTime(d.Day), d => d.Count);
+        var recordingsByDay = Enumerable.Range(0, ChartDays)
+            .Select(i => today.AddDays(i + 1 - ChartDays))
+            .Select(day => new DailyCount(day, perDay.GetValueOrDefault(day)))
+            .ToList();
 
         var created = await guides.CountAsync(g => g.CreatedUtc >= monthAgo, cancellationToken);
         var recordings = await db.Recordings.AsNoTracking().CountAsync(r => r.WorkspaceId == workspaceId && r.StartedUtc >= monthAgo, cancellationToken);
@@ -87,6 +127,12 @@ public sealed class WorkspaceDashboardService(NabuDbContext db, TimeProvider tim
             created,
             recordings,
             openThreads,
-            owners);
+            owners,
+            pages,
+            pagesInTrash,
+            pageFiles?.Count ?? 0,
+            pageFiles?.Bytes ?? 0,
+            storedBytes,
+            recordingsByDay);
     }
 }

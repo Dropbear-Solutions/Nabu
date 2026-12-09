@@ -102,6 +102,23 @@ public sealed record MemberReactivated(Guid UserId, string Role, string Account)
 }
 
 /// <summary>
+/// SEC-12 (ADR 0075): an Owner or Admin signed a member out of every browser and browser extension, without
+/// deactivating them. <see cref="Sessions"/> is how many browser sessions ended. Their account and membership are
+/// unchanged: they can sign in again at once.
+/// </summary>
+[EventName("member.signed_out")]
+public sealed record MemberSignedOut(Guid UserId, string Role, int Sessions) : DomainEvent, IAuditedEvent
+{
+    public AuditTarget AuditTarget => new("User", UserId);
+
+    public IReadOnlyDictionary<string, string> AuditDetails => new Dictionary<string, string>
+    {
+        ["role"] = Role,
+        ["sessions"] = Sessions.ToString(System.Globalization.CultureInfo.InvariantCulture),
+    };
+}
+
+/// <summary>
 /// ADM-04 (ADR 0044): an Owner or Admin downloaded the workspace's audit log as CSV. Audited, so who copied the log
 /// out is in the log too. The details are the filter's category and dates, never a person.
 /// </summary>

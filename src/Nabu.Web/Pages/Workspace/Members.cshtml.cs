@@ -111,6 +111,20 @@ public sealed class MembersModel(
             : l["{0} was deactivated. {1} now has their guides and personal space.", done.DisplayName, done.ReceiverName]);
     }
 
+    /// <summary>SEC-12 (ADR 0075): signs a member out of every browser and browser extension without deactivating them.</summary>
+    public async Task<IActionResult> OnPostSignOutAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        if (!await LoadAsync(cancellationToken))
+        {
+            return Forbid();
+        }
+
+        var result = await deactivation.SignOutAsync(Session.WorkspaceId, Session.UserId, userId, cancellationToken);
+        return result.Succeeded
+            ? Done(OperationResult.Ok, l["{0} is signed out of every browser and browser extension. They can sign in again.", result.Value!.DisplayName])
+            : Done(OperationResult.Fail(result.Error!), string.Empty);
+    }
+
     /// <summary>USR-08 (ADR 0035): gives a deactivated member their membership back, with their role.</summary>
     public async Task<IActionResult> OnPostReactivateAsync(Guid userId, CancellationToken cancellationToken)
     {

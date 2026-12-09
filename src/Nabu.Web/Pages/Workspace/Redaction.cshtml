@@ -97,6 +97,8 @@
             <section class="card card-body" aria-labelledby="originals-heading" id="originals">
                 <h2 class="h5" id="originals-heading">@L["Original screenshots"]</h2>
                 <p class="text-body-secondary small">@L["What is blurred stays a layer until its review ends; then it is drawn into the screenshot for good. Choose whether the screenshot as it was is kept."]</p>
+                @* ADR 0075: every area waiting for review in the workspace, on one page. *@
+                <p class="small"><a asp-page="/Workspace/RedactionReview" id="review-all-link"><i class="bi bi-list-check me-1" aria-hidden="true"></i>@L["Review every blurred area waiting in the workspace"]</a></p>
                 <form method="post" asp-page-handler="Originals" id="originals-form">
                     <fieldset class="mb-3">
                         <legend class="visually-hidden">@L["What to keep of the original screenshots"]</legend>

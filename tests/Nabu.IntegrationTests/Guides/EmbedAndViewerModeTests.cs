@@ -11,6 +11,7 @@ namespace Nabu.IntegrationTests.Guides;
 /// SHR-06, SHR-07 and SHR-10 (ADR 0060): only the sites a workspace's admins list may frame its guides, and only
 /// through a link anyone can open without a password; every other page stays unframeable. The viewer, share links and
 /// embeds show a guide as one list, one step at a time, or as text only (no screenshots at all), with a print button.
+/// SHR-06 (ADR 0075): a link can list sites of its own, which may frame that guide only.
 /// </summary>
 public sealed class EmbedAndViewerModeTests(GuideFixture app) : IClassFixture<GuideFixture>
 {
@@ -58,6 +59,42 @@ public sealed class EmbedAndViewerModeTests(GuideFixture app) : IClassFixture<Gu
 
         await app.Factory.RunJobsAsync();
         (await app.Factory.EventsAsync("workspace.settings_changed")).Should().Contain(e => e.Contains("https://*.wiki.example.org", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_link_lists_sites_of_its_own_that_may_frame_its_guide_and_no_other()
+    {
+        var guide = await app.Factory.CreateGuideAsync(GuideFixture.Ed, "Claiming mileage");
+        var other = await app.Factory.CreateGuideAsync(GuideFixture.Ed, "Claiming parking");
+        var link = await SetLinkAsync(guide.Id, new { access = "Anyone", embedSites = new[] { "https://Partner.Example.net/", "https://*.help.example.net" } });
+        link.GetProperty("embedSites").EnumerateArray().Select(s => s.GetString()).Should().Equal("https://partner.example.net", "https://*.help.example.net");
+        var otherLink = await SetLinkAsync(other.Id, new { access = "Anyone" });
+        otherLink.GetProperty("embedSites").GetArrayLength().Should().Be(0);
+        using var visitor = new TestBrowser(app.Factory);
+
+        var embed = new Uri(link.GetProperty("embedUrl").GetString()!).PathAndQuery;
+        Csp(await visitor.GetAsync(embed)).Should().MatchRegex("frame-ancestors 'self'[^;]* https://partner\\.example\\.net https://\\*\\.help\\.example\\.net;");
+        Csp(await visitor.GetAsync(new Uri(otherLink.GetProperty("embedUrl").GetString()!).PathAndQuery)).Should().NotContain("partner.example.net", "the sites are for that link only");
+        Csp(await visitor.GetAsync($"/s/{embed[7..]}")).Should().Contain("frame-ancestors 'self';", "the link's own page is never framed");
+
+        // Bad addresses are refused and change nothing; the guide's page shows the sites in its share dialog.
+        foreach (var bad in new object[] { new[] { "http://partner.example.net" }, new[] { "https://partner.example.net/wiki" }, new[] { "" }, Enumerable.Range(1, 21).Select(i => $"https://site{i}.example.net").ToArray() })
+        {
+            var refused = await Ed.SendJsonAsync(HttpMethod.Put, $"/api/v1/guides/{guide.Id}/link", new { embedSites = bad });
+            refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        }
+
+        (await StateAsync(guide.Id)).GetProperty("link").GetProperty("embedSites").GetArrayLength().Should().Be(2);
+        (await Ed.OpenAsync($"/guides/{guide.Id}")).QuerySelector("#share-link-embed-sites-form").Should().NotBeNull();
+
+        // An empty list removes them.
+        (await SetLinkAsync(guide.Id, new { embedSites = Array.Empty<string>() })).GetProperty("embedSites").GetArrayLength().Should().Be(0);
+        Csp(await visitor.GetAsync(embed)).Should().NotContain("partner.example.net");
+
+        await app.Factory.RunJobsAsync();
+        var changes = await app.Factory.EventsAsync("link.embed_sites_changed");
+        changes.Should().Contain(e => e.Contains("https://partner.example.net https://*.help.example.net", StringComparison.Ordinal));
+        changes.Should().Contain(e => e.Contains("\"sites\":\"none\"", StringComparison.Ordinal));
     }
 
     [Fact]

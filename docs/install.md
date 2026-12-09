@@ -371,6 +371,7 @@ example:
 | `Telemetry__Enabled`, `Telemetry__OtlpEndpoint` | `false`, none | Send traces, metrics and logs to an OpenTelemetry collector ([observability.md](observability.md)) |
 | `Identity__Password__RequiredLength` | `12` | Minimum password length for local accounts (at least 8); no upper case, digits or symbols are required, and guessable passwords are turned down ([sign-in.md](sign-in.md#passwords)) |
 | `Identity__Password__BlockListPath` | none | A text file of more passwords and words to turn down, one on each line |
+| `Identity__Password__BreachedPasswordCheck__Enabled` | `false` | Turn down passwords found in Have I Been Pwned's breach list. Sends the first 5 characters of each new password's SHA-1 hash to `api.pwnedpasswords.com`; accepts the password if the service does not answer ([sign-in.md](sign-in.md#breached-passwords)) |
 | `Identity__Sessions__IdleTimeout` | `14.00:00:00` | A sign-in not used for this long ends ([sign-in.md](sign-in.md#sessions-and-signing-in-again)) |
 | `Identity__Sessions__AbsoluteLifetime` | `30.00:00:00` | A sign-in ends this long after it began, however much it is used |
 | `Identity__Sessions__ReauthenticationWindow` | `00:15:00` | Signing other browsers out, creating tokens and changing sign-in methods need a sign-in this recent |

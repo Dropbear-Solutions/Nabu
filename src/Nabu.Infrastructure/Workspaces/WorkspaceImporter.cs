@@ -168,6 +168,8 @@ public sealed partial class WorkspaceImporter(
             workspace.DefaultLinkAccess = settings.DefaultLinkAccess;
             workspace.AllowPublicLinks = settings.AllowPublicLinks;
             workspace.AllowGuests = settings.AllowGuests;
+            workspace.RequirePublicLinkPassword = settings.RequirePublicLinkPassword;
+            workspace.MaxLinkExpiryDays = settings.MaxLinkExpiryDays;
             workspace.TrashRetentionDays = settings.TrashRetentionDays;
             workspace.AutoZoom = settings.AutoZoom;
             workspace.RequireTwoFactor = settings.RequireTwoFactor;
@@ -1193,6 +1195,8 @@ public sealed partial class WorkspaceImporter(
             DefaultLinkAccess = Enum.IsDefined(settings.DefaultLinkAccess) ? settings.DefaultLinkAccess : defaults.DefaultLinkAccess,
             AllowPublicLinks = settings.AllowPublicLinks,
             AllowGuests = settings.AllowGuests,
+            RequirePublicLinkPassword = settings.RequirePublicLinkPassword,
+            MaxLinkExpiryDays = LinkPolicy.IsValidMaxExpiryDays(settings.MaxLinkExpiryDays) ? settings.MaxLinkExpiryDays : null,
             TrashRetentionDays = settings.TrashRetentionDays is { } days and >= Workspace.MinTrashRetentionDays and <= Workspace.MaxTrashRetentionDays ? days : null,
             AutoZoom = settings.AutoZoom,
             RequireTwoFactor = settings.RequireTwoFactor,

@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Nabu.Core.Jobs;
 using Nabu.Infrastructure.Events;
@@ -41,7 +40,7 @@ public sealed class AuditSwitchedOffTests(SqlServerFixture sql)
         await using var scope = factory.Services.CreateAsyncScope();
         using var export = new MemoryStream();
         await scope.ServiceProvider.GetRequiredService<PersonalDataService>().ExportAsync(await factory.UserIdAsync(Owner), export, Ct);
-        using var json = JsonDocument.Parse(export.ToArray());
+        using var json = PersonalDataExport.Json(export.ToArray());
         json.RootElement.GetProperty("auditEntries").GetArrayLength().Should().Be(0);
     }
 }

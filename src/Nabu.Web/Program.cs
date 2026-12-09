@@ -43,11 +43,11 @@ if (args.Length >= 2 && args[0] == "user" && args[1] == "sign-out")
     return await Nabu.Web.Accounts.SignOutCommand.RunAsync(app.Services, args[2..], Console.Out);
 }
 
-// ADM-09 (ADR 0044): "user export <email>" and "user erase <email> --yes", for the server's operator.
+// ADM-09 (ADRs 0044, 0075): "user export <email> [<file>]" and "user erase <email> --yes", for the server's operator.
 if (args.Length >= 2 && args[0] == "user" && args[1] == "export")
 {
     await using var output = Console.OpenStandardOutput();
-    return await Nabu.Web.Accounts.PersonalDataCommands.ExportAsync(app.Services, args.Length >= 3 ? args[2] : null, output, Console.Error);
+    return await Nabu.Web.Accounts.PersonalDataCommands.ExportAsync(app.Services, args.Length >= 3 ? args[2] : null, args.Length >= 4 ? args[3] : null, output, Console.Error);
 }
 
 if (args.Length >= 2 && args[0] == "user" && args[1] == "erase")

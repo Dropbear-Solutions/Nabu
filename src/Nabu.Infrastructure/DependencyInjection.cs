@@ -340,7 +340,8 @@ public static class DependencyInjection
     /// <summary>ADM-10: email through Microsoft Graph or SMTP, always delivered by the job queue.</summary>
     private static void AddEmail(IServiceCollection services, IConfiguration configuration)
     {
-        services.AddOptions<MicrosoftAuthenticationOptions>().Bind(configuration.GetSection(MicrosoftAuthenticationOptions.SectionName));
+        // SEC-19 and ADM-11: the brief's names (ClientCertificate, ClientSecretExpiresUtc) are accepted as well.
+        services.AddOptions<MicrosoftAuthenticationOptions>().Bind(configuration.GetSection(MicrosoftAuthenticationOptions.SectionName)).PostConfigure(options => options.ResolveAliases());
         services.AddOptions<EmailOptions>().Bind(configuration.GetSection(EmailOptions.SectionName)).ValidateOnStart();
         services.AddSingleton<IValidateOptions<EmailOptions>, EmailOptionsValidator>();
         services.AddSingleton<EntraCredentials>();

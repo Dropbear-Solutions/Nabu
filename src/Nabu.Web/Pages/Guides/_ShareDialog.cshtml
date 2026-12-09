@@ -64,6 +64,17 @@
                             <button type="button" class="btn btn-outline-primary w-100" id="share-link-create"><i class="bi bi-link-45deg me-1" aria-hidden="true"></i>@L["Create link"]</button>
                         </div>
                     </div>
+                    @* ADM-03 (ADR 0075): a workspace that asks for a password on links anyone can open gets it before the link opens. *@
+                    <div class="mb-2" id="share-link-required-password" hidden>
+                        <label for="share-link-required-password-input" class="form-label small mb-1">@L["Password for the link"]</label>
+                        <div class="input-group input-group-sm">
+                            <input type="password" class="form-control" id="share-link-required-password-input" autocomplete="new-password"
+                                   minlength="@Nabu.Core.Guides.ShareLink.PasswordMinLength" maxlength="@Nabu.Core.Guides.ShareLink.PasswordMaxLength"
+                                   aria-describedby="share-link-required-password-help" />
+                            <button type="button" class="btn btn-outline-primary" id="share-link-open" hidden>@L["Open to anyone"]</button>
+                        </div>
+                        <div class="form-text" id="share-link-required-password-help">@L["This workspace asks for a password on links that anyone can open. Visitors must give it."]</div>
+                    </div>
                     <p class="form-text mt-0" id="share-link-help"></p>
                     <div id="share-link-active" hidden>
                         <div class="input-group mb-2" id="share-link-url-group">
@@ -95,6 +106,7 @@
                                     <button type="button" class="btn btn-outline-secondary" id="share-link-expiry-remove">@L["No end"]</button>
                                 </div>
                                 <div class="form-text" id="share-link-expiry-state"></div>
+                                <div class="form-text" id="share-link-expiry-policy" hidden></div>
                             </div>
                         </div>
                         @* SHR-06 (ADR 0060): the code other sites paste to show the guide, for a link anyone can open without a password. *@
@@ -105,6 +117,14 @@
                                 <button type="button" class="btn btn-outline-secondary" id="share-link-embed-copy"><i class="bi bi-clipboard me-1" aria-hidden="true"></i>@L["Copy code"]</button>
                             </div>
                             <div class="form-text" id="share-link-embed-help"></div>
+                            @* SHR-06 (ADR 0075): sites for this link only, in addition to the workspace's. *@
+                            <form id="share-link-embed-sites-form" class="mt-2" autocomplete="off" novalidate>
+                                <label for="share-link-embed-sites" class="form-label small mb-1">@L["Other sites that may show this guide"]</label>
+                                <textarea class="form-control form-control-sm font-monospace" id="share-link-embed-sites" rows="2" spellcheck="false"
+                                          aria-describedby="share-link-embed-sites-help"></textarea>
+                                <div class="form-text" id="share-link-embed-sites-help">@L["One address per line, such as https://partner.example.com, at most {0}. They can show this guide only, as well as the sites your workspace lists for every guide.", Nabu.Core.Workspaces.EmbedSites.Max]</div>
+                                <button type="submit" class="btn btn-sm btn-outline-secondary mt-1" id="share-link-embed-sites-save">@L["Save sites"]</button>
+                            </form>
                         </div>
                         <div class="d-flex flex-wrap align-items-center gap-2">
                             <span class="small text-body-secondary flex-grow-1" id="share-link-meta"></span>

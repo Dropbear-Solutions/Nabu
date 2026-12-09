@@ -44,6 +44,14 @@ public sealed class ShareLink
     /// <summary>SHR-05: when the link stops working; null for never.</summary>
     public DateTime? ExpiresUtc { get; set; }
 
+    /// <summary>
+    /// SHR-06 (ADR 0075): sites that may show the guide through this link, in addition to the workspace's
+    /// (<see cref="Workspace.EmbedOrigins"/>), as origins one per line (<see cref="EmbedSites"/>); null for none.
+    /// </summary>
+    public string? EmbedOrigins { get; set; }
+
+    public const int EmbedOriginsMaxLength = Workspace.EmbedOriginsMaxLength;
+
     public bool IsActive => RevokedUtc is null;
 
     public bool IsExpired(DateTime now) => ExpiresUtc is { } expires && expires <= now;

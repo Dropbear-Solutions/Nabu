@@ -58,5 +58,6 @@ cannot tell that it is the same person, by design.
 Single readings are kept 90 days (`Analytics__ViewRetentionDays`), so "who read it" goes back that far. The number of
 views and viewers on each day is kept as long as the guide.
 
-People can download their own data from their profile; where members are named, it lists the guides they read. Erasing
+People can download their own data from their profile; where members are named, its `personal-data.json` lists the
+guides they read. Erasing
 a person deletes their readings.

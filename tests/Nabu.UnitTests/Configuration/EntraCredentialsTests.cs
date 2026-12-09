@@ -234,6 +234,85 @@ public sealed class EntraCredentialsTests : IDisposable
     }
 
     [Fact]
+    public void The_briefs_certificate_names_are_read_as_well_as_nabus()
+    {
+        // SEC-19: Authentication:Microsoft:ClientCertificate with Source File or Store; the Certificate names still work.
+        using var original = Rsa(Now.AddDays(-1), Now.AddYears(1));
+        var path = WritePfx(original, Password);
+        var file = Bind(new()
+        {
+            ["Authentication:Microsoft:ClientCertificate:Source"] = "File",
+            ["Authentication:Microsoft:ClientCertificate:Path"] = path,
+            ["Authentication:Microsoft:ClientCertificate:Password"] = Password,
+        });
+        file.TenantId = "organizations";
+        file.ClientId = ClientId;
+        file.AliasProblems.Should().BeEmpty();
+        (file.Certificate.Path, file.Certificate.Password).Should().Be((path, Password));
+        using (var credentials = Credentials(file))
+        {
+            credentials.Kind.Should().Be(EntraCredentialKind.Certificate);
+            credentials.Status()!.Thumbprint.Should().Be(original.Thumbprint);
+        }
+
+        var store = Bind(new()
+        {
+            ["Authentication:Microsoft:ClientCertificate:Source"] = "Store",
+            ["Authentication:Microsoft:ClientCertificate:Thumbprint"] = "AB CD",
+            ["Authentication:Microsoft:ClientCertificate:StoreLocation"] = "LocalMachine",
+        });
+        (store.Certificate.Thumbprint, store.Certificate.StoreLocation).Should().Be(("AB CD", "LocalMachine"));
+
+        var older = Bind(new() { ["Authentication:Microsoft:Certificate:Path"] = path, ["Authentication:Microsoft:ClientCertificate:Source"] = "None" });
+        (older.Certificate.Path, older.AliasProblems.Count).Should().Be((path, 0), "the older names keep working");
+    }
+
+    [Fact]
+    public void The_same_setting_under_both_names_is_reported()
+    {
+        var validator = new MicrosoftSignInOptionsValidator();
+
+        var both = Bind(new()
+        {
+            ["Authentication:Microsoft:Certificate:Path"] = "/run/secrets/a.pfx",
+            ["Authentication:Microsoft:ClientCertificate:Source"] = "File",
+            ["Authentication:Microsoft:ClientCertificate:Path"] = "/run/secrets/b.pfx",
+        });
+        validator.Validate(null, both).FailureMessage.Should().Contain("ClientCertificate").And.Contain("not both");
+
+        var unknown = Bind(new() { ["Authentication:Microsoft:ClientCertificate:Source"] = "Vault" });
+        validator.Validate(null, unknown).FailureMessage.Should().Contain("use None, File or Store");
+
+        var noPath = Bind(new() { ["Authentication:Microsoft:ClientCertificate:Source"] = "File" });
+        validator.Validate(null, noPath).FailureMessage.Should().Contain("ClientCertificate:Path");
+
+        var twoExpiries = Bind(new()
+        {
+            ["Authentication:Microsoft:ClientSecretExpiresOn"] = "2027-06-30",
+            ["Authentication:Microsoft:ClientSecretExpiresUtc"] = "2027-06-30T00:00:00Z",
+        });
+        validator.Validate(null, twoExpiries).FailureMessage.Should().Contain("ClientSecretExpiresUtc or ClientSecretExpiresOn");
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData("2027-06-30T12:00:00Z", "2027-06-30T12:00:00+00:00")]
+    [InlineData("2027-06-30T14:00:00+02:00", "2027-06-30T12:00:00+00:00")]
+    public void The_briefs_expiry_is_an_exact_utc_time(string? value, string? expected)
+    {
+        // ADM-11: Authentication:Microsoft:ClientSecretExpiresUtc, as well as ClientSecretExpiresOn (a day).
+        var options = Bind(new() { ["Authentication:Microsoft:ClientSecretExpiresUtc"] = value });
+        options.TenantId = "organizations";
+        options.ClientId = ClientId;
+        options.ClientSecret = "from-environment";
+
+        var status = Credentials(options).Status()!;
+
+        status.ExpiresOn.Should().Be(expected is null ? null : DateTimeOffset.Parse(expected, System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
     public void The_daily_notice_has_one_id_per_day_and_expiry()
     {
         var expires = Now.AddDays(3);
@@ -245,6 +324,11 @@ public sealed class EntraCredentialsTests : IDisposable
         EntraCredentialExpiryTask.NoticeId(expires, today.AddDays(1)).Should().NotBe(first);
         EntraCredentialExpiryTask.NoticeId(expires.AddDays(90), today).Should().NotBe(first, "a renewed credential starts its own count");
     }
+
+    /// <summary>Binds the settings as the server does (Nabu.Infrastructure's AddEmail), aliases resolved.</summary>
+    private static MicrosoftAuthenticationOptions Bind(Dictionary<string, string?> settings) =>
+        (new ConfigurationBuilder().AddInMemoryCollection(settings).Build()
+            .GetSection(MicrosoftAuthenticationOptions.SectionName).Get<MicrosoftAuthenticationOptions>() ?? new()).ResolveAliases();
 
     private static MicrosoftAuthenticationOptions Configured() => new()
     {

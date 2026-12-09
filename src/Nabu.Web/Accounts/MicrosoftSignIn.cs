@@ -32,7 +32,7 @@ internal static partial class MicrosoftSignIn
         services.AddScoped<MicrosoftAccountService>();
 
         // The scheme exists only when configured: the handler cannot start without a client ID and tenant.
-        var settings = configuration.GetSection(MicrosoftAuthenticationOptions.SectionName).Get<MicrosoftAuthenticationOptions>() ?? new();
+        var settings = (configuration.GetSection(MicrosoftAuthenticationOptions.SectionName).Get<MicrosoftAuthenticationOptions>() ?? new()).ResolveAliases();
         if (!IsConfigured(settings))
         {
             return services;
@@ -144,12 +144,13 @@ internal sealed class MicrosoftSignInOptionsValidator : IValidateOptions<Microso
 
     public ValidateOptionsResult Validate(string? name, MicrosoftAuthenticationOptions options)
     {
+        // SEC-19 and ADM-11: the same setting under the brief's name and Nabu's, whether or not sign-in is on (Graph email uses it too).
+        var failures = new List<string>(options.AliasProblems);
         if (!MicrosoftSignIn.IsConfigured(options))
         {
-            return ValidateOptionsResult.Success;
+            return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
         }
 
-        var failures = new List<string>();
         if (!Guid.TryParse(options.ClientId, out _))
         {
             failures.Add($"{Section}:ClientId must be the application (client) ID of the Entra app registration (a GUID).");

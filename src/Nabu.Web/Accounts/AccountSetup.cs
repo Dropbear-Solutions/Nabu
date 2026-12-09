@@ -58,6 +58,7 @@ internal static class AccountSetup
             .AddDefaultTokenProviders()
             .AddTokenProvider<NabuAuthenticatorTokenProvider>(NabuAuthenticatorTokenProvider.ProviderName)
             .AddPasswordValidator<GuessablePasswordValidator>() // NFR-09 (ADR 0073)
+            .AddPasswordValidator<BreachedPasswordValidator>() // NFR-09 (Q14): off unless the operator turns it on
             .AddClaimsPrincipalFactory<NabuClaimsPrincipalFactory>()
             .AddErrorDescriber<Localization.LocalizedIdentityErrorDescriber>();
 

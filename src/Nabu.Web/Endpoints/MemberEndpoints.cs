@@ -36,6 +36,10 @@ internal static class MemberEndpoints
             .RequireApiScope(ApiScopes.WorkspaceAdmin)
             .WithName("ReactivateMember")
             .WithSummary("Gives a deactivated member their access back, with their role; what was handed over stays with whoever received it. Audited.");
+        members.MapPost("/{userId:guid}/sign-out", SignOutAsync)
+            .RequireApiScope(ApiScopes.WorkspaceAdmin)
+            .WithName("SignOutMember")
+            .WithSummary("Signs a member out of every browser and browser extension without deactivating them (SEC-12): their sessions end and their extension tokens are revoked; they can sign in again. Not for yourself. Audited.");
 
         var invitations = api.MapGroup("/workspace/invitations").WithTags("Members").RequireAuthorization(Policies.WorkspaceAdmin);
         invitations.MapGet("/", ListInvitationsAsync)
@@ -172,6 +176,30 @@ internal static class MemberEndpoints
 
         var result = await deactivation.ReactivateAsync(session.WorkspaceId, session.UserId, userId, cancellationToken);
         return result.Succeeded ? TypedResults.NoContent() : Invalid("userId", result.Error!);
+    }
+
+    /// <summary>SEC-12 (ADR 0075): ends every sign-in of a member, as the Members page does.</summary>
+    private static async Task<Results<Ok<SignOutResponse>, NotFound, ValidationProblem, ForbidHttpResult>> SignOutAsync(
+        Guid userId,
+        CurrentWorkspace current,
+        WorkspaceService workspaces,
+        MemberDeactivationService deactivation,
+        CancellationToken cancellationToken)
+    {
+        if (await current.GetAsync(cancellationToken) is not { IsAdmin: true } session)
+        {
+            return TypedResults.Forbid();
+        }
+
+        if (!(await workspaces.GetMembersAsync(session.WorkspaceId, cancellationToken)).Any(m => m.UserId == userId))
+        {
+            return TypedResults.NotFound();
+        }
+
+        var result = await deactivation.SignOutAsync(session.WorkspaceId, session.UserId, userId, cancellationToken);
+        return result is { Succeeded: true, Value: { } outcome }
+            ? TypedResults.Ok(new SignOutResponse(outcome.Sessions))
+            : Invalid("userId", result.Error!);
     }
 
     private static async Task<Results<Ok<IReadOnlyList<InvitationResponse>>, ForbidHttpResult>> ListInvitationsAsync(
@@ -327,6 +355,9 @@ internal sealed record DeactivateRequest(Guid? ReceiverId);
 
 /// <summary>What a deactivation handed over.</summary>
 internal sealed record DeactivationResponse(int GuidesHandedOver, int FoldersHandedOver, bool AccountDeactivated);
+
+/// <summary>SEC-12: how many browser sessions a sign-out ended (extension sign-ins are revoked as well).</summary>
+internal sealed record SignOutResponse(int SessionsEnded);
 
 internal sealed record InviteRequest(string? Email, WorkspaceRole? Role);
 

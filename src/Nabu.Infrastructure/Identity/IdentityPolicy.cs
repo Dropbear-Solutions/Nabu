@@ -36,6 +36,13 @@ public static class IdentityPolicy
         services.AddSingleton<IValidateOptions<PasswordCheckOptions>, PasswordCheckOptionsValidator>();
         services.AddSingleton<PasswordBlockList>();
 
+        // NFR-09 (Q14): the breached password check, off unless the operator turns it on. The client logs nothing: its
+        // address holds the start of the password's hash.
+        services.AddOptions<BreachedPasswordCheckOptions>().Bind(configuration.GetSection(BreachedPasswordCheckOptions.SectionName)).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<BreachedPasswordCheckOptions>, BreachedPasswordCheckOptionsValidator>();
+        services.AddHttpClient(BreachedPasswordChecker.ClientName).RemoveAllLoggers();
+        services.AddSingleton<BreachedPasswordChecker>();
+
         // ASVS 11.4.2: PBKDF2-HMAC-SHA512 with OWASP's iteration count. Older hashes are replaced at the next sign-in.
         services.Configure<PasswordHasherOptions>(options => options.IterationCount = PasswordHashing.IterationCount);
         return services;

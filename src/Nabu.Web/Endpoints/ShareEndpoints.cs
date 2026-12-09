@@ -56,7 +56,7 @@ internal static class ShareEndpoints
             .WithSummary("The guide's share link, if it has one, and the workspace's default link access (SHR-02).");
         guide.MapPut("/link", SetLinkAsync)
             .WithName("SetShareLink")
-            .WithSummary("Creates the guide's share link (201) with the given access, or the workspace default; or changes the existing link (200). SHR-04: password sets a password (8 to 128 characters), removePassword removes it. SHR-05: expiresUtc, or expiresOn (the end of that day in the caller's time zone), sets when the link stops working; removeExpiry makes it work until revoked.");
+            .WithSummary("Creates the guide's share link (201) with the given access, or the workspace default; or changes the existing link (200). SHR-04: password sets a password (8 to 128 characters), removePassword removes it. SHR-05: expiresUtc, or expiresOn (the end of that day in the caller's time zone), sets when the link stops working; removeExpiry makes it work until revoked. SHR-06: embedSites lists sites that may show the guide through this link, in addition to the workspace's (an empty list removes them). ADM-03: a workspace can ask for a password on links anyone can open and limit how many days links work; a new link without an expiry then gets the longest allowed.");
         guide.MapDelete("/link", RevokeLinkAsync)
             .WithName("RevokeShareLink")
             .WithSummary("Revokes the guide's share link. It stops working at once, images included; a new link gets a new address.");
@@ -139,9 +139,11 @@ internal static class ShareEndpoints
     {
         var access = context.GetGuideAccess();
         var link = await sharing.GetLinkAsync(access, cancellationToken);
-        var workspace = await db.Workspaces.Where(w => w.Id == access.Guide.WorkspaceId).Select(w => new { w.DefaultLinkAccess, w.EmbedOrigins }).SingleAsync(cancellationToken);
+        var workspace = await db.Workspaces.Where(w => w.Id == access.Guide.WorkspaceId)
+            .Select(w => new { w.DefaultLinkAccess, w.EmbedOrigins, w.RequirePublicLinkPassword, w.MaxLinkExpiryDays }).SingleAsync(cancellationToken);
         var embedSites = Nabu.Core.Workspaces.EmbedSites.Parse(workspace.EmbedOrigins)?.Count ?? 0;
-        return TypedResults.Ok(new ShareLinkStateResponse(link is null ? null : ShareLinkResponse.From(link), workspace.DefaultLinkAccess, embedSites));
+        return TypedResults.Ok(new ShareLinkStateResponse(
+            link is null ? null : ShareLinkResponse.From(link), workspace.DefaultLinkAccess, embedSites, workspace.RequirePublicLinkPassword, workspace.MaxLinkExpiryDays));
     }
 
     private static async Task<Results<Created<ShareLinkResponse>, Ok<ShareLinkResponse>, ValidationProblem>> SetLinkAsync(
@@ -152,7 +154,15 @@ internal static class ShareEndpoints
     {
         var access = context.GetGuideAccess();
         var expires = request?.ExpiresUtc ?? (request?.ExpiresOn is { } day ? context.User.StartOfUserDayUtc(day.AddDays(1)) : null);
-        var settings = new LinkSettings(request?.Access, request?.Password, request?.RemovePassword == true, expires, request?.RemoveExpiry == true);
+        // ADM-03 and SHR-05 (ADR 0075): the workspace's longest expiry ends with a day in the caller's time zone, as expiresOn does.
+        var settings = new LinkSettings(
+            request?.Access,
+            request?.Password,
+            request?.RemovePassword == true,
+            expires,
+            request?.RemoveExpiry == true,
+            (now, days) => context.User.StartOfUserDayUtc(DateOnly.FromDateTime(context.User.ToUserTime(now)).AddDays(days + 1)),
+            request?.EmbedSites);
         var result = await sharing.SetLinkAsync(access, settings, cancellationToken);
         if (!result.Succeeded)
         {
@@ -195,7 +205,8 @@ internal static class ShareEndpoints
 internal sealed record ShareRequest(SharePermission? Permission);
 
 /// <summary>SHR-02, SHR-04 and SHR-05: what to change about the link; a field left out stays as it is.</summary>
-internal sealed record ShareLinkRequest(LinkAccess? Access, string? Password = null, bool? RemovePassword = null, DateTime? ExpiresUtc = null, DateOnly? ExpiresOn = null, bool? RemoveExpiry = null);
+/// <remarks>SHR-06 (ADR 0075): <see cref="EmbedSites"/> replaces the link's own sites (an empty list removes them).</remarks>
+internal sealed record ShareLinkRequest(LinkAccess? Access, string? Password = null, bool? RemovePassword = null, DateTime? ExpiresUtc = null, DateOnly? ExpiresOn = null, bool? RemoveExpiry = null, IReadOnlyList<string>? EmbedSites = null);
 
 internal sealed record RevokeAllLinksRequest(bool? AnyoneOnly);
 
@@ -216,7 +227,7 @@ internal sealed record ShareCandidateResponse(Guid UserId, string DisplayName, s
 /// create a new one. SHR-04: <see cref="HasPassword"/> says whether it asks for one (never what it is). SHR-05:
 /// <see cref="ExpiresUtc"/> is when it stops working, and <see cref="IsExpired"/> whether it has.
 /// </summary>
-internal sealed record ShareLinkResponse(Guid Id, string? Url, LinkAccess Access, string CreatedBy, DateTime CreatedUtc, bool HasPassword, DateTime? ExpiresUtc, bool IsExpired, string? EmbedUrl)
+internal sealed record ShareLinkResponse(Guid Id, string? Url, LinkAccess Access, string CreatedBy, DateTime CreatedUtc, bool HasPassword, DateTime? ExpiresUtc, bool IsExpired, string? EmbedUrl, IReadOnlyList<string> EmbedSites)
 {
     /// <summary>Times are marked as UTC (they are read back from the database without a zone), so clients do not take them as local time.</summary>
     public static ShareLinkResponse From(ShareLinkView link) =>
@@ -229,8 +240,13 @@ internal sealed record ShareLinkResponse(Guid Id, string? Url, LinkAccess Access
             link.HasPassword,
             link.ExpiresUtc is { } expires ? DateTime.SpecifyKind(expires, DateTimeKind.Utc) : null,
             link.IsExpired,
-            link.EmbedUrl?.ToString());
+            link.EmbedUrl?.ToString(),
+            link.EmbedSites ?? []);
 }
 
 /// <summary>SHR-06: <see cref="EmbedSites"/> is how many sites may show the workspace's guides (the embed code works only there).</summary>
-internal sealed record ShareLinkStateResponse(ShareLinkResponse? Link, LinkAccess DefaultAccess, int EmbedSites);
+/// <remarks>
+/// ADM-03 and SHR-05 (ADR 0075): <see cref="RequirePublicLinkPassword"/> and <see cref="MaxExpiryDays"/> are the
+/// workspace's rules for links, which a change to the link must meet.
+/// </remarks>
+internal sealed record ShareLinkStateResponse(ShareLinkResponse? Link, LinkAccess DefaultAccess, int EmbedSites, bool RequirePublicLinkPassword = false, int? MaxExpiryDays = null);

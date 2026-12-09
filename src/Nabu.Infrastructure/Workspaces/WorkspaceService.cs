@@ -24,6 +24,12 @@ public sealed record MembershipInfo(Guid WorkspaceId, string WorkspaceName, Work
 
 public sealed record MemberView(Guid UserId, string DisplayName, string Email, WorkspaceRole Role, DateTime JoinedUtc);
 
+/// <summary>
+/// ADM-03 (ADR 0044 and 0075): a workspace's sharing policies: links for anyone, guests, a password on links anyone
+/// can open, and the most days a link works (null for no limit).
+/// </summary>
+public sealed record SharingPolicy(bool AllowPublicLinks, bool AllowGuests, bool RequirePublicLinkPassword = false, int? MaxLinkExpiryDays = null);
+
 public sealed record InvitationView(Guid Id, string Email, WorkspaceRole Role, string InvitedBy, DateTime CreatedUtc, DateTime ExpiresUtc);
 
 public enum InvitationState
@@ -291,8 +297,11 @@ public sealed class WorkspaceService(
         return OperationResult<Guid>.Ok(invitation.WorkspaceId);
     }
 
-    /// <summary>Adds a user to a workspace directly (Microsoft auto-provisioning, SEC-16). No-op if already a member.</summary>
-    public async Task AddMemberAsync(Guid workspaceId, Guid userId, WorkspaceRole role, CancellationToken cancellationToken)
+    /// <summary>
+    /// Adds a user to a workspace directly (Microsoft auto-provisioning, SEC-16; another provider's, SEC-04, with its
+    /// scheme as <paramref name="via"/>). No-op if already a member.
+    /// </summary>
+    public async Task AddMemberAsync(Guid workspaceId, Guid userId, WorkspaceRole role, CancellationToken cancellationToken, string via = MemberJoined.ViaMicrosoft)
     {
         var now = Now;
         await db.InTransactionAsync(async ct =>
@@ -306,7 +315,7 @@ public sealed class WorkspaceService(
                 ct);
             if (joined == 1)
             {
-                events.Raise(new MemberJoined(userId, role.ToString(), MemberJoined.ViaMicrosoft) { WorkspaceId = workspaceId, ActorUserId = userId });
+                events.Raise(new MemberJoined(userId, role.ToString(), via) { WorkspaceId = workspaceId, ActorUserId = userId });
             }
 
             return joined;
@@ -383,18 +392,38 @@ public sealed class WorkspaceService(
     /// <summary>
     /// ADM-03 (ADR 0044): the workspace's sharing policies. Turning links for anyone off makes the existing ones work for
     /// members only (and the default link access becomes members if it was anyone); turning guests off takes their
-    /// access away. Nothing is deleted, so turning either back on restores what there was. Audited.
+    /// access away. Nothing is deleted, so turning either back on restores what there was. ADM-03 and SHR-05 (ADR 0075):
+    /// the rules for links, a password on links anyone can open and the most days a link works, apply to links made or
+    /// changed from then on. Audited.
     /// </summary>
-    public async Task<OperationResult> SetSharingPolicyAsync(Guid workspaceId, Guid actorId, bool allowPublicLinks, bool allowGuests, CancellationToken cancellationToken)
+    public async Task<OperationResult> SetSharingPolicyAsync(Guid workspaceId, Guid actorId, SharingPolicy policy, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(policy);
+        var (allowPublicLinks, allowGuests, requirePassword, maxLinkExpiryDays) = policy;
         var actor = await GetActorAsync(workspaceId, actorId, cancellationToken);
         if (actor is null || !WorkspacePermissions.CanManageSettings(actor.Value.Role))
         {
             return OperationResult.Fail(l["You don't have permission to change this workspace's settings."]);
         }
 
-        var current = await db.Workspaces.AsNoTracking().Where(w => w.Id == workspaceId).Select(w => new { w.AllowPublicLinks, w.AllowGuests, w.DefaultLinkAccess }).SingleAsync(cancellationToken);
+        if (!LinkPolicy.IsValidMaxExpiryDays(maxLinkExpiryDays))
+        {
+            return OperationResult.Fail(l["Choose how many days links can work: 1 to {0}, or leave it empty for no limit.", LinkPolicy.MaxDays]);
+        }
+
+        var current = await db.Workspaces.AsNoTracking().Where(w => w.Id == workspaceId)
+            .Select(w => new { w.AllowPublicLinks, w.AllowGuests, w.DefaultLinkAccess, w.RequirePublicLinkPassword, w.MaxLinkExpiryDays }).SingleAsync(cancellationToken);
         var changes = new Dictionary<string, string>();
+        if (requirePassword != current.RequirePublicLinkPassword)
+        {
+            changes["publicLinkPassword"] = requirePassword ? "required" : "not required";
+        }
+
+        if (maxLinkExpiryDays != current.MaxLinkExpiryDays)
+        {
+            changes["maxLinkExpiryDays"] = maxLinkExpiryDays is { } days ? days.ToString(System.Globalization.CultureInfo.InvariantCulture) : "none";
+        }
+
         if (current.AllowPublicLinks != allowPublicLinks)
         {
             changes["publicLinks"] = allowPublicLinks ? "allowed" : "not allowed";
@@ -419,7 +448,11 @@ public sealed class WorkspaceService(
         await db.InTransactionAsync(async ct =>
         {
             var updated = await db.Workspaces.Where(w => w.Id == workspaceId).ExecuteUpdateAsync(
-                s => s.SetProperty(w => w.AllowPublicLinks, allowPublicLinks).SetProperty(w => w.AllowGuests, allowGuests).SetProperty(w => w.DefaultLinkAccess, defaultLinkAccess),
+                s => s.SetProperty(w => w.AllowPublicLinks, allowPublicLinks)
+                    .SetProperty(w => w.AllowGuests, allowGuests)
+                    .SetProperty(w => w.DefaultLinkAccess, defaultLinkAccess)
+                    .SetProperty(w => w.RequirePublicLinkPassword, requirePassword)
+                    .SetProperty(w => w.MaxLinkExpiryDays, maxLinkExpiryDays),
                 ct);
             events.Raise(new WorkspaceSettingsChanged(changes) { WorkspaceId = workspaceId, ActorUserId = actorId });
             return updated;
@@ -693,6 +726,23 @@ public sealed class WorkspaceService(
     }
 
     /// <summary>SEC-16: the workspace that people from this Microsoft tenant join automatically, if any.</summary>
+    /// <summary>
+    /// SEC-04: the workspace people who sign in with an OpenID Connect provider join automatically: the one whose
+    /// address name is <paramref name="slug"/>, or, when it is empty, the server's only workspace. Null when there is
+    /// no such workspace, or several and none is named.
+    /// </summary>
+    public async Task<Guid?> FindWorkspaceForProviderAsync(string? slug, CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrWhiteSpace(slug))
+        {
+            var name = slug.Trim().ToLowerInvariant();
+            return await db.Workspaces.Where(w => w.Slug == name).Select(w => (Guid?)w.Id).SingleOrDefaultAsync(cancellationToken);
+        }
+
+        var first = await db.Workspaces.OrderBy(w => w.Id).Select(w => w.Id).Take(2).ToListAsync(cancellationToken);
+        return first.Count == 1 ? first[0] : null;
+    }
+
     public async Task<Guid?> FindWorkspaceForTenantAsync(string tenantId, CancellationToken cancellationToken)
     {
         var normalized = EntraTenants.Normalize(tenantId);

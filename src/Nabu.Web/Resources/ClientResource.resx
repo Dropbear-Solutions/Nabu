@@ -30,6 +30,9 @@
   <data name="1 new suggestion." xml:space="preserve">
     <value>1 new suggestion.</value>
   </data>
+  <data name="1 recording" xml:space="preserve">
+    <value>1 recording</value>
+  </data>
   <data name="1 row changed." xml:space="preserve">
     <value>1 row changed.</value>
   </data>
@@ -558,6 +561,9 @@
   <data name="Link revoked. It no longer opens the guide." xml:space="preserve">
     <value>Link revoked. It no longer opens the guide.</value>
   </data>
+  <data name="Links in this workspace work for at most {0} days." xml:space="preserve">
+    <value>Links in this workspace work for at most {0} days.</value>
+  </data>
   <data name="Loading…" xml:space="preserve">
     <value>Loading…</value>
   </data>
@@ -663,8 +669,8 @@
   <data name="No other guide matches." xml:space="preserve">
     <value>No other guide matches.</value>
   </data>
-  <data name="No site may show this workspace's guides yet: an admin lists them in the workspace settings." xml:space="preserve">
-    <value>No site may show this workspace's guides yet: an admin lists them in the workspace settings.</value>
+  <data name="No site may show this guide yet: list one below, or an admin lists them for every guide in the workspace settings." xml:space="preserve">
+    <value>No site may show this guide yet: list one below, or an admin lists them for every guide in the workspace settings.</value>
   </data>
   <data name="No unread notifications" xml:space="preserve">
     <value>No unread notifications</value>
@@ -714,8 +720,11 @@
   <data name="Only a step followed by another step can be merged with it." xml:space="preserve">
     <value>Only a step followed by another step can be merged with it.</value>
   </data>
-  <data name="Only the sites your workspace lists can show it." xml:space="preserve">
-    <value>Only the sites your workspace lists can show it.</value>
+  <data name="Only the sites listed below or by your workspace can show it." xml:space="preserve">
+    <value>Only the sites listed below or by your workspace can show it.</value>
+  </data>
+  <data name="Only the sites your workspace lists can show it now." xml:space="preserve">
+    <value>Only the sites your workspace lists can show it now.</value>
   </data>
   <data name="Only workspace members can now open the link." xml:space="preserve">
     <value>Only workspace members can now open the link.</value>
@@ -914,6 +923,9 @@
   </data>
   <data name="Sharing stopped." xml:space="preserve">
     <value>Sharing stopped.</value>
+  </data>
+  <data name="Sites saved." xml:space="preserve">
+    <value>Sites saved.</value>
   </data>
   <data name="Someone else added or deleted steps in this guide. Reload to see their changes." xml:space="preserve">
     <value>Someone else added or deleted steps in this guide. Reload to see their changes.</value>
@@ -1130,6 +1142,9 @@
   </data>
   <data name="This step already has an image. Use “Replace image” in its menu to change it." xml:space="preserve">
     <value>This step already has an image. Use “Replace image” in its menu to change it.</value>
+  </data>
+  <data name="This workspace asks for a password on links that anyone can open. Choose one of {0} to {1} characters." xml:space="preserve">
+    <value>This workspace asks for a password on links that anyone can open. Choose one of {0} to {1} characters.</value>
   </data>
   <data name="Thread reopened." xml:space="preserve">
     <value>Thread reopened.</value>
@@ -1373,6 +1388,9 @@
   </data>
   <data name="{0} ready: {1}" xml:space="preserve">
     <value>{0} ready: {1}</value>
+  </data>
+  <data name="{0} recordings" xml:space="preserve">
+    <value>{0} recordings</value>
   </data>
   <data name="{0} rows changed." xml:space="preserve">
     <value>{0} rows changed.</value>

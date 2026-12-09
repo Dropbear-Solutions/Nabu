@@ -139,6 +139,12 @@ public sealed class WorkspaceSettingsRecord
 
     public bool AllowGuests { get; init; } = true;
 
+    /// <summary>ADM-03 (ADR 0075): links anyone can open must have a password.</summary>
+    public bool RequirePublicLinkPassword { get; init; }
+
+    /// <summary>ADM-03 and SHR-05 (ADR 0075): the most days a link works; left out for no limit.</summary>
+    public int? MaxLinkExpiryDays { get; init; }
+
     public int? TrashRetentionDays { get; init; }
 
     public bool AutoZoom { get; init; } = true;

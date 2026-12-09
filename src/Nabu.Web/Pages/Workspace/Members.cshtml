@@ -71,6 +71,11 @@
                                 {
                                     <div class="d-inline-flex flex-wrap justify-content-end gap-2">
                                         @* USR-08: opens the dialog below, which asks who receives their content. *@
+                                        @* SEC-12 (ADR 0075): ends their sign-ins, for a lost laptop, without deactivating them. *@
+                                        <form method="post" asp-page-handler="SignOut" data-confirm="@L["Sign {0} out of every browser and browser extension? They stay a member and can sign in again.", member.DisplayName]">
+                                            <input type="hidden" name="userId" value="@member.UserId" />
+                                            <button type="submit" class="btn btn-sm btn-outline-secondary" aria-label="@L["Sign {0} out everywhere", member.DisplayName]">@L["Sign out everywhere"]</button>
+                                        </form>
                                         <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#deactivate-dialog"
                                                 data-member-id="@member.UserId" data-member-name="@member.DisplayName" aria-label="@L["Deactivate {0}", member.DisplayName]">@L["Deactivate"]</button>
                                         <form method="post" asp-page-handler="Remove" data-confirm="@L["Remove {0} from this workspace? They will lose access to its guides.", member.DisplayName]">

@@ -43,6 +43,18 @@ public sealed record ShareLinkProtectionChanged(Guid GuideId, string Title, Guid
     public IReadOnlyDictionary<string, string> AuditDetails => new Dictionary<string, string> { ["guideId"] = GuideId.ToString(), ["password"] = Password, ["expires"] = Expires };
 }
 
+/// <summary>
+/// SHR-06 (ADR 0075): the sites that may show a guide through its share link, in addition to the workspace's, changed.
+/// <see cref="Sites"/> is the new list, separated by spaces, or <c>none</c>.
+/// </summary>
+[EventName("link.embed_sites_changed")]
+public sealed record ShareLinkEmbedSitesChanged(Guid GuideId, string Title, Guid LinkId, string Sites) : DomainEvent, IAuditedEvent
+{
+    public AuditTarget AuditTarget => new("ShareLink", LinkId, Title);
+
+    public IReadOnlyDictionary<string, string> AuditDetails => new Dictionary<string, string> { ["guideId"] = GuideId.ToString(), ["sites"] = Sites };
+}
+
 /// <summary>SHR-11 (ADR 0060): an admin turned off every share link of the workspace (or every link anyone could open) at once.</summary>
 [EventName("link.revoked_all")]
 public sealed record ShareLinksRevokedAll(int Count, string Scope) : DomainEvent, IAuditedEvent
