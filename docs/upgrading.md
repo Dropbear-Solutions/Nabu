@@ -277,6 +277,17 @@ records into that workspace in strict mode. Firefox 142 or later is supported: a
 (or the address the extension's settings show for your own build). A workspace file exported with site rules cannot be
 imported into an older server.
 
+**Frames, blocked sites, side panel addresses and Capture for a step (ADR 0076).** Nothing to do on the server: no
+database change and no new setting. While recording, the updated extension also records in frames that load later and
+frames a page makes itself; a click into a frame it cannot reach becomes a step marked for review (`frameNotReached` on
+recording API events and on steps in the guide API), and Enter that submits a form is a step (`submits`). On a site
+Nabu never records, recording pauses itself and the page shows a banner saying why. `GET /api/v1/guides` takes `site`
+(a host name or a page's address) and marks guides with a step on that page (`onPage`); the side panel sends the
+page's address only when the person chooses it in the extension's settings. The editor's step menu gains **Capture
+for step N**, which needs the updated extension, signed in to this server; without it, the menu item explains how to
+get it. The extension asks for no new permission. Older extensions keep working with this server, and the updated
+extension with an older one.
+
 **Annotations (ADR 0055).** Nothing to do. The image editor gains a toolbar for arrows, rectangles, ellipses, lines,
 freehand drawing, text labels, numbered badges and spotlights, with colours, three sizes and high-contrast presets.
 Annotations are stored with the step's other layers; existing screenshots, views and renditions do not change. Their

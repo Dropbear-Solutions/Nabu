@@ -123,6 +123,55 @@ export interface FrameHelloMessage {
 /** The service worker's answer to a {@link FrameHelloMessage}: record, with these settings, or do nothing. */
 export type FrameHelloReply = { record: true; config: ContentConfig; frameId: number } | { record: false };
 
+/**
+ * EDT-10 (ADR 0076): "Capture for step N" in the guide editor of the person's Nabu server. The page and the bridge
+ * (the extension's content script on the server's own pages) talk with window.postMessage, within the page's window
+ * and origin only.
+ */
+export const PAGE_SOURCE = 'nabu-page';
+export const EXTENSION_SOURCE = 'nabu-extension';
+
+/** The editor page → the bridge: is the extension here, and capture a tab for a step. */
+export type PageToExtension =
+  | { source: typeof PAGE_SOURCE; type: 'hello' }
+  | { source: typeof PAGE_SOURCE; type: 'capture'; requestId: string; workspaceId: string; step: number };
+
+/** The bridge → the editor page. `image` is a PNG data URL, already blurred as the workspace's rules ask. */
+export type ExtensionToPage =
+  | { source: typeof EXTENSION_SOURCE; type: 'ready'; signedIn: boolean }
+  | { source: typeof EXTENSION_SOURCE; type: 'captured'; requestId: string; image: string }
+  | { source: typeof EXTENSION_SOURCE; type: 'capture-failed'; requestId: string; reason: 'cancelled' | 'refused'; message?: string };
+
+/** The bridge → the service worker: whether the extension is signed in to the page's server. */
+export interface BridgeHelloMessage {
+  kind: 'nabu/bridge-hello';
+}
+
+/** The bridge → the service worker, after a click on "Capture for step N": open the tab chooser. */
+export interface BridgeCaptureMessage {
+  kind: 'nabu/bridge-capture';
+  requestId: string;
+  workspaceId: string;
+  step: number;
+}
+
+/** The service worker → the bridge in the editor's tab: the screenshot, or why there is none. */
+export interface BridgeResultMessage {
+  kind: 'nabu/bridge-result';
+  requestId: string;
+  image?: string;
+  failed?: 'cancelled' | 'refused';
+  message?: string;
+}
+
+/** EDT-10: the tabs the chooser offers for a step's screenshot. */
+export interface CaptureChoices {
+  /** The Nabu server asking, as a host. */
+  server: string;
+  step: number;
+  tabs: { id: number; title: string; host: string; allowed: boolean }[];
+}
+
 /** Service worker → content script. */
 export interface DetachMessage {
   kind: 'nabu/detach';
@@ -216,9 +265,13 @@ export type CommandMessage =
   | { kind: 'nabu/personal' }
   | { kind: 'nabu/save-personal'; strictMode: boolean; blockedSites: string[]; allowedSites: string[]; sidePanelAddress?: SidePanelAddress }
   | { kind: 'nabu/guides-for-site'; url: string }
-  | { kind: 'nabu/search-guides'; query: string };
+  | { kind: 'nabu/search-guides'; query: string }
+  | { kind: 'nabu/capture-choices'; token: string }
+  | { kind: 'nabu/capture-choose'; token: string; tabId: number }
+  | { kind: 'nabu/capture-cancel'; token: string };
 
-export type Message = CapturedMessage | OverlayActionMessage | FrameHelloMessage | DetachMessage | IndicatorMessage | ConcealMessage | RevealMessage | MeasureMessage | CommandMessage;
+export type Message = CapturedMessage | OverlayActionMessage | FrameHelloMessage | BridgeHelloMessage | BridgeCaptureMessage | BridgeResultMessage
+  | DetachMessage | IndicatorMessage | ConcealMessage | RevealMessage | MeasureMessage | CommandMessage;
 
 /**
  * Where a recording is. While it is being made: countdown, recording or paused (one at a time). Then it waits on this

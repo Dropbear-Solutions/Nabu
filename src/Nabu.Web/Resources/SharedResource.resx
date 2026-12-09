@@ -720,6 +720,12 @@
   <data name="Caption (optional)" xml:space="preserve">
     <value>Caption (optional)</value>
   </data>
+  <data name="Capture a tab with the browser extension" xml:space="preserve">
+    <value>Capture a tab with the browser extension</value>
+  </data>
+  <data name="Capture for this step" xml:space="preserve">
+    <value>Capture for this step</value>
+  </data>
   <data name="Card number" xml:space="preserve">
     <value>Card number</value>
   </data>
@@ -1857,6 +1863,9 @@
   <data name="In the editor, outside text boxes" xml:space="preserve">
     <value>In the editor, outside text boxes</value>
   </data>
+  <data name="In the extension's settings, add this server, {0}, and sign in." xml:space="preserve">
+    <value>In the extension's settings, add this server, {0}, and sign in.</value>
+  </data>
   <data name="In the image editor" xml:space="preserve">
     <value>In the image editor</value>
   </data>
@@ -1880,6 +1889,9 @@
   </data>
   <data name="Insert steps from another guide below" xml:space="preserve">
     <value>Insert steps from another guide below</value>
+  </data>
+  <data name="Install the Nabu browser extension for Chrome, Edge or Firefox. Your administrator can tell you where to find it." xml:space="preserve">
+    <value>Install the Nabu browser extension for Chrome, Edge or Firefox. Your administrator can tell you where to find it.</value>
   </data>
   <data name="Introduction" xml:space="preserve">
     <value>Introduction</value>
@@ -1910,6 +1922,9 @@
   </data>
   <data name="It has expired. Invitations last seven days." xml:space="preserve">
     <value>It has expired. Invitations last seven days.</value>
+  </data>
+  <data name="It is not installed in this browser, or this page was opened before it was. To use it:" xml:space="preserve">
+    <value>It is not installed in this browser, or this page was opened before it was. To use it:</value>
   </data>
   <data name="It was withdrawn, or a newer invitation replaced it." xml:space="preserve">
     <value>It was withdrawn, or a newer invitation replaced it.</value>
@@ -2994,6 +3009,9 @@
   <data name="Reload the page and try again." xml:space="preserve">
     <value>Reload the page and try again.</value>
   </data>
+  <data name="Reload this page and try again." xml:space="preserve">
+    <value>Reload this page and try again.</value>
+  </data>
   <data name="Reload to see their changes, then make yours again." xml:space="preserve">
     <value>Reload to see their changes, then make yours again.</value>
   </data>
@@ -3924,6 +3942,9 @@
   <data name="The Microsoft account could not be unlinked. Try again." xml:space="preserve">
     <value>The Microsoft account could not be unlinked. Try again.</value>
   </data>
+  <data name="The Nabu browser extension can take this step's screenshot from any tab you choose, blurred as your workspace's redaction rules ask." xml:space="preserve">
+    <value>The Nabu browser extension can take this step's screenshot from any tab you choose, blurred as your workspace's redaction rules ask.</value>
+  </data>
   <data name="The OpenAPI document" xml:space="preserve">
     <value>The OpenAPI document</value>
   </data>
@@ -3998,6 +4019,9 @@
   </data>
   <data name="The export could not be created. Try again." xml:space="preserve">
     <value>The export could not be created. Try again.</value>
+  </data>
+  <data name="The extension is installed but not signed in to this server. In its settings, add {0} if it is not there, sign in, and try again." xml:space="preserve">
+    <value>The extension is installed but not signed in to this server. In its settings, add {0} if it is not there, sign in, and try again.</value>
   </data>
   <data name="The field must be a number." xml:space="preserve">
     <value>The field must be a number.</value>
@@ -5069,6 +5093,9 @@
   </data>
   <data name="You are seeing the guide as it is now. Its folder requires approvals, so readers see version {0}, published {1}." xml:space="preserve">
     <value>You are seeing the guide as it is now. Its folder requires approvals, so readers see version {0}, published {1}.</value>
+  </data>
+  <data name="You can also paste or drop an image on the step, or take a new screenshot with your browser's screen sharing." xml:space="preserve">
+    <value>You can also paste or drop an image on the step, or take a new screenshot with your browser's screen sharing.</value>
   </data>
   <data name="You can no longer create guides in this workspace." xml:space="preserve">
     <value>You can no longer create guides in this workspace.</value>

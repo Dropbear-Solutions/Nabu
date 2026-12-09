@@ -443,6 +443,41 @@ You choose in the extension's **Settings**, under **Privacy**, what the panel se
   that very page come first, marked **On this page**. A server older than this version ignores the address and lists
   the site's guides as before.
 
+## Capture for a step
+
+EDT-10 (ADR 0076). In the guide editor, each step's **⋯** menu has **Capture for step N**. It asks the extension for a
+new screenshot of that step from a tab you choose:
+
+1. Open the page you want in a tab of the same browser, as you want it to look.
+2. In the editor, choose **Capture for step N** in the step's menu.
+3. The extension opens a small window of its own that lists your tabs (all but the editor's). Choose one with the
+   mouse or the arrow keys and press **Capture this tab**. Cancel, Esc or closing the window gives the editor nothing.
+4. The tab comes to the front for a moment and is captured; then the editor is back in front and the screenshot
+   replaces the step's, as a pasted image would. The step's blurs, crop and annotations start again, as they do when
+   you replace an image.
+
+The screenshot is taken with your workspace's rules, as a recording is: strict mode when the workspace or you ask for
+it (sensitive data blurred on your computer before upload), the CSS selector rules, and frames of blocked sites
+blurred. A tab of a site the [site lists](#site-lists) keep Nabu off is shown in the list but cannot be chosen. The
+server then checks the new screenshot for personal data as it does every screenshot added in the editor
+([redaction.md](redaction.md)). It cannot be used while you are recording: finish the recording first.
+
+It needs the extension installed in the browser you edit in and signed in to the server the guide is on. If it is not,
+the button opens a dialog that says how to get it: install the extension, add the server in its settings, sign in, and
+reload the editor. The extension asks for access to all sites before the first capture, as before the first recording,
+if it does not have it yet.
+
+How the page and the extension talk:
+
+- The extension adds a small bridge script only to the pages of servers you added in its settings (it has their
+  access since you added them), and only to the top page, not to frames. No other site can talk to the extension.
+- The bridge answers two questions from the page: whether the extension is there and signed in to this server, and
+  "capture for step N". It takes them only from the page's own window and address, and a capture only within moments
+  of a click on the page (the browser's user activation); it never runs anything for the page.
+- Nothing is captured until you choose the tab in the extension's own window, which no web page can reach. The
+  screenshot goes back only to the editor tab that asked, and only if it still shows the same server; the extension
+  does not keep it.
+
 ## Language and colours
 
 The extension shows its text in the browser's language when it has it, and in English otherwise (only English so
@@ -454,8 +489,9 @@ device), and follow the device until you sign in.
 - The recorder runs only in the tabs you record in (the one you started in, tabs opened from it, and tabs you move to
   while recording), in the frames of those tabs that show sites Nabu may record, and only while recording. It is
   removed when you stop. While a recording runs, a page that loads in another tab starts the recorder too, only to ask
-  whether its tab is recorded; it is not, so it stops there and records nothing. Nothing of Nabu runs in any page
-  while nothing is recorded.
+  whether its tab is recorded; it is not, so it stops there and records nothing. Nothing of Nabu's recorder runs in
+  any page while nothing is recorded. The pages of your own Nabu server get the small bridge of
+  [Capture for a step](#capture-for-a-step), which reads nothing of them.
 - For each step it keeps the kind of action, the page address and title, the element's role, label and position,
   and a screenshot of the visible part of the tab. A screenshot is taken only while the recorded tab is the one on
   screen: a step that happens while you are looking at another tab, or with the window minimised, is kept without
@@ -477,8 +513,8 @@ device), and follow the device until you sign in.
 
 | Permission | Why |
 |---|---|
-| Access to all sites (asked for before the first recording) | Recording the pages you work in, and taking screenshots of them |
-| `activeTab`, `scripting`, `tabs` | Starting the recorder in the tab you record and in its frames as they load, and following you to other tabs |
+| Access to all sites (asked for before the first recording or capture) | Recording the pages you work in, and taking screenshots of them |
+| `activeTab`, `scripting`, `tabs` | Starting the recorder in the tab you record and in its frames as they load, and following you to other tabs; the bridge in your server's pages and the list of tabs for [Capture for a step](#capture-for-a-step) |
 | `webNavigation` | Listing a recorded tab's frames, and noticing when one loads, so the recorder runs in them |
 | `storage`, `unlimitedStorage` | Settings, the sign-in, and recordings waiting to upload |
 | `identity` | Signing in on your server's own page |

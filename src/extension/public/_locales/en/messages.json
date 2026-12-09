@@ -541,5 +541,54 @@
   "siteBannerHide": {
     "message": "Hide",
     "description": "CAP-16: closes the banner."
+  },
+  "captureWindowTitle": {
+    "message": "Nabu: choose a tab",
+    "description": "EDT-10: the title of the window in which the person chooses the tab to capture for a step."
+  },
+  "captureHeading": {
+    "message": "Capture for step $P1$",
+    "description": "EDT-10: the step's number.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "captureIntro": {
+    "message": "Choose the tab whose screenshot replaces step $P1$ of your guide on $P2$. The tab comes to the front for a moment; the workspace's rules blur what they always blur.",
+    "description": "EDT-10: the step's number and the Nabu server's host.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      },
+      "p2": {
+        "content": "$2"
+      }
+    }
+  },
+  "captureTabsLegend": {
+    "message": "Your tabs"
+  },
+  "captureNoTabs": {
+    "message": "There is no other tab to capture. Open the page you want in a tab, then come back to this window."
+  },
+  "captureBlockedSite": {
+    "message": "$P1$: Nabu never takes screenshots of this site",
+    "description": "EDT-10: a tab of a site on a list of sites never recorded (CAP-16); the site's host.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "captureButton": {
+    "message": "Capture this tab"
+  },
+  "capturing": {
+    "message": "Taking the screenshot…"
+  },
+  "captureChooseTab": {
+    "message": "Choose a tab first."
   }
 }

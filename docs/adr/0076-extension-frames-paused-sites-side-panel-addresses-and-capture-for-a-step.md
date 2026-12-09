@@ -130,6 +130,52 @@ when the browser clicks the form's default button for it (a click with no pointe
 click step. A page that handles Enter itself and submits no form gets no step. Version 2 events carry `submits` on such
 a key press; the server keeps it only for Enter without modifiers.
 
+### Capture for step N (EDT-10)
+
+The guide editor can already take a new screenshot with the browser's screen sharing (EDT-03); the brief asks for the
+extension to capture a tab instead, with the workspace's redaction rules, through the editor's existing image upload,
+asked for safely from the page.
+
+**The bridge.** The service worker registers a small content script, the bridge (`bridge.js`, `document_idle`, top
+frame only, `persistAcrossSessions: false`), for the origins of the servers the person added and granted access to,
+and for no other site; it re-registers it when servers are added or removed and when the service worker starts, and
+puts it into pages of those servers already open. The bridge runs in the extension's isolated world and passes on two
+`window.postMessage` messages (source `nabu-page`) and their answers (source `nabu-extension`), only from the page's own
+window and origin:
+
+- `hello`, answered with `ready` and whether the extension is signed in to this origin (also sent once on load);
+- `capture` with a request id, the guide's workspace and the step's number, passed on only while the page has the
+  browser's transient user activation (`navigator.userActivation.isActive`), that is, within moments of a click. A
+  browser without that API relies on the chooser alone.
+
+A page could also have been let in with `externally_connectable`, but Firefox does not support it, and a content script
+lets the service worker check the sender's tab, frame and origin itself.
+
+**The service worker** takes a capture request only from the top frame of a tab of a server it knows and is signed in
+to, with a valid request id, workspace id and step number, and not while a recording runs (its captures, queue and
+screenshot rate would compete; the person is told to finish it first). A new request ends an earlier one. The request
+is kept in session storage, so it survives the service worker stopping, and is never written to disk.
+
+**The person chooses.** The service worker opens an extension page in a popup window, listing the person's tabs other
+than the editor's (web pages only, of the same incognito state), each named by its title and site, with tabs of sites
+the lists keep Nabu off (CAP-16) shown but disabled. No web page can reach that window, so nothing is captured until
+the person chooses there. Choosing brings the tab to the front, waits a moment for it to paint, and captures it with
+the same guarded capture as a recording (ADR 0047): the rules of the guide's workspace (fetched again when the server
+can be reached), with strict mode, CSS selector rules and frames of blocked sites blurred. The access to all sites is
+asked for there, at the person's click, if the extension does not have it yet. Cancel, Esc, closing the window or
+closing the editor ends the request with nothing.
+
+**Back to the editor.** The screenshot goes, as a PNG data URL, to the bridge in the editor tab that asked, and only if
+that tab still shows the same origin; the editor is brought back to the front and the chooser closes. The editor
+uploads it with `POST /guides/{id}/steps/{stepId}/image`, as a pasted image, so the server checks it for personal data
+(PRV-02, PRV-03) and the step's layers start again (ADR 0056). No new endpoint, no migration, no new permission: the
+bridge uses `scripting` and the access the person granted to their server when adding it.
+
+**Without the extension** (or with it signed out of this server), the editor's button opens a dialog that says how to
+get it: install it, add the server (named by its public address, never by the request's Host header), sign in, and
+reload the page. There is no setting for a store address: organisations install the extension in their own way
+(see "For everyone in an organisation" in `docs/extension.md`).
+
 ## Consequences
 
 - Clicks in frames that load during a recording, and in frames a page makes itself, are recorded from the frame's first
@@ -138,8 +184,13 @@ a key press; the server keeps it only for Enter without modifiers.
   stop. Outside recordings, nothing of Nabu runs in pages, as before; the install prompt is unchanged.
 - A click into a frame that cannot be reached is a step the person is asked to check, instead of a missing step.
 - The person always knows when a blocked site stops the recording, and nothing runs or is captured on a blocked site
-  but the banner. Some pages of blocked sites lay out content at the very top: the banner covers it until it is hidden.
+  but the banner. Some pages of blocked sites lay out content at the very top: the banner covers it until it is hidden
+  (beside the banner, the page takes clicks as usual).
 - People who choose to send the page's address get the guides about that page first; their server sees the addresses
   (without query and fragment) of the pages they view while the panel is open. The default sends host names only.
 - A step's recorded target can now hold `frameNotReached`; anything that reads `TargetJson` must ignore fields it does
   not know, as the workspace file already does.
+- The pages of the person's own Nabu servers run the extension's bridge. It reads nothing of them and listens only to
+  messages from the page itself; a script in a Nabu page can at most open the chooser during a click, and only the
+  person can choose what is captured.
+- "Capture for step N" cannot be used during a recording, and it captures only tabs of the browser the editor is in.
