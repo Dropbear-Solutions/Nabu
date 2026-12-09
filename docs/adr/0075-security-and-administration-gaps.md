@@ -82,3 +82,20 @@ ADR 0044's dashboard counted guides and the space their screenshots take. It now
 
 Guides in the trash were counted among the guides as well as in the trash (guides have no query filter for it); they
 are now counted only in the trash, as ADR 0044 meant.
+
+### A person's data comes as a zip, with their own files (ADM-09)
+
+ADR 0044's export was one JSON file. It is now a zip (`nabu-my-data-yyyyMMdd.zip`, and the same zip from
+`dotnet Nabu.Web.dll user export <email> data.zip`, which now takes a file: Windows PowerShell 5.1 turns a program's
+output into text, which spoils a zip; without a file the zip still goes to the standard output):
+
+- `personal-data.json`: the JSON as before, unchanged (format `nabu-personal-data`, version 1);
+- `avatar.webp` (or the picture's type): their profile picture, if they have one;
+- `recordings/{recording id}/step-001.png` and so on: the screenshots they uploaded in recordings that never became
+  guides, numbered in the order the extension sent the steps. The recording ids are those in the JSON's `recordings`.
+
+These are the files that are only theirs, the same ones erasing them deletes. The screenshots in guides and the
+images, videos and files on pages are the workspace's content, which other people edit and which a page or guide
+keeps when its owner leaves (ADR 0035); they leave with the guide's own exports and the workspace's export, as the JSON
+lists the guides and pages the person owns without their content. A file the storage clean-up already removed is left
+out. The download is still audited once (`user.data_exported`).

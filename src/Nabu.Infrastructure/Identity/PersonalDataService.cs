@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
@@ -8,6 +9,7 @@ using Nabu.Core.Comments;
 using Nabu.Core.Common;
 using Nabu.Core.Events;
 using Nabu.Core.Permissions;
+using Nabu.Core.Storage;
 using Nabu.Core.Workspaces;
 using Nabu.Infrastructure.Audit;
 using Nabu.Infrastructure.Data;
@@ -22,7 +24,8 @@ public sealed record ErasureCheck(IReadOnlyList<string> Blockers)
 }
 
 /// <summary>
-/// ADM-09 (ADR 0044): a person's own data. <see cref="ExportAsync"/> writes everything Nabu holds about them as JSON;
+/// ADM-09 (ADR 0044): a person's own data. <see cref="ExportAsync"/> writes everything Nabu holds about them as a zip of
+/// JSON and their own files (ADR 0075);
 /// <see cref="EraseAsync"/> anonymises the account, which stays because guides, grants and the audit log refer to it,
 /// and deletes or clears everything that is only theirs. A person must not own guides or folders when erased:
 /// deactivating them first hands those to someone else (ADR 0035).
@@ -34,11 +37,15 @@ public sealed partial class PersonalDataService(
     IOpenIddictAuthorizationManager authorizations,
     IOpenIddictTokenManager tokens,
     IDomainEvents events,
+    IBlobStore blobs,
     TimeProvider time,
     IStringLocalizer l,
     ILogger<PersonalDataService> logger)
 {
     public const int FormatVersion = 1;
+
+    /// <summary>The JSON document in the zip <see cref="ExportAsync"/> writes.</summary>
+    public const string DataFileName = "personal-data.json";
 
     /// <summary>What an erased person's mentions in other people's comments become.</summary>
     public const string ErasedMention = "@Deleted user";
@@ -50,16 +57,102 @@ public sealed partial class PersonalDataService(
     /// <summary>The name an erased person's account is left with: no part of who they were, but the start of their ID.</summary>
     public static string ErasedName(Guid userId) => "Deleted user #" + userId.ToString("N")[..8];
 
-    /// <summary>Writes everything Nabu holds about the person as one JSON document, and audits the download.</summary>
+    /// <summary>
+    /// Writes everything Nabu holds about the person as a zip, and audits the download (ADR 0075): the JSON document
+    /// (<see cref="DataFileName"/>), their avatar, and the screenshots they uploaded in recordings that never became
+    /// guides. Those are the files that are only theirs, the ones erasing them deletes; screenshots in guides and files
+    /// on pages belong to the workspace's content and leave it with the guide or the workspace's export.
+    /// </summary>
     public async Task ExportAsync(Guid userId, Stream output, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(output);
+        if (!output.CanSeek)
+        {
+            // A zip written to a stream that cannot seek (a response, the standard output) makes synchronous writes,
+            // which a response refuses; it is written to a temporary file first, which also means a failure sends no
+            // half-written zip.
+            await using var buffer = new FileStream(
+                Path.Combine(Path.GetTempPath(), "nabu-my-data-" + Guid.NewGuid().ToString("N") + ".zip"),
+                FileMode.CreateNew,
+                FileAccess.ReadWrite,
+                FileShare.None,
+                bufferSize: 81920,
+                FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+            await ExportAsync(userId, buffer, cancellationToken);
+            buffer.Position = 0;
+            await buffer.CopyToAsync(output, cancellationToken);
+            return;
+        }
+
         var user = await db.Users.AsNoTracking().SingleAsync(u => u.Id == userId, cancellationToken);
+        var exportedUtc = Now;
+        var files = await OwnFilesAsync(user, exportedUtc, cancellationToken);
+        await using (var zip = await ZipArchive.CreateAsync(output, ZipArchiveMode.Create, leaveOpen: true, entryNameEncoding: null, cancellationToken))
+        {
+            await using (var data = await NewEntry(zip, DataFileName, CompressionLevel.Optimal, exportedUtc).OpenAsync(cancellationToken))
+            {
+                await WriteDataAsync(user, data, exportedUtc, cancellationToken);
+            }
+
+            foreach (var file in files)
+            {
+                // A file the storage clean-up already removed is left out.
+                await using var source = await blobs.OpenReadAsync(file.Key, cancellationToken);
+                if (source is null)
+                {
+                    continue;
+                }
+
+                await using var target = await NewEntry(zip, file.Path, CompressionLevel.NoCompression, file.ModifiedUtc).OpenAsync(cancellationToken);
+                await source.CopyToAsync(target, cancellationToken);
+            }
+        }
+
+        await events.PublishAsync(new UserDataExported(userId) { ActorUserId = userId }, cancellationToken);
+    }
+
+    /// <summary>
+    /// The person's own files and where they go in the zip: <c>avatar.webp</c>, and
+    /// <c>recordings/{recording id}/step-001.png</c> by the order the extension sent the steps.
+    /// </summary>
+    private async Task<List<(string Key, string Path, DateTime ModifiedUtc)>> OwnFilesAsync(NabuUser user, DateTime exportedUtc, CancellationToken cancellationToken)
+    {
+        var files = new List<(string Key, string Path, DateTime ModifiedUtc)>();
+        if (user.AvatarBlobKey is { } avatar && BlobKeys.IsValid(avatar))
+        {
+            files.Add((avatar, "avatar" + Path.GetExtension(avatar), exportedUtc));
+        }
+
+        var screenshots = await (from r in db.Recordings
+                                 join e in db.RecordingEvents on r.Id equals e.RecordingId
+                                 where r.UserId == user.Id && r.GuideId == null && e.ImageBlobKey != null
+                                 orderby r.StartedUtc, r.Id, e.Sequence
+                                 select new { r.Id, e.Sequence, e.ImageBlobKey, e.ReceivedUtc }).AsNoTracking().ToListAsync(cancellationToken);
+        foreach (var screenshot in screenshots.Where(s => BlobKeys.IsValid(s.ImageBlobKey)))
+        {
+            var path = string.Create(CultureInfo.InvariantCulture, $"recordings/{screenshot.Id}/step-{screenshot.Sequence:D3}{Path.GetExtension(screenshot.ImageBlobKey)}");
+            files.Add((screenshot.ImageBlobKey!, path, DateTime.SpecifyKind(screenshot.ReceivedUtc, DateTimeKind.Utc)));
+        }
+
+        return files;
+    }
+
+    private static ZipArchiveEntry NewEntry(ZipArchive zip, string path, CompressionLevel compression, DateTime modifiedUtc)
+    {
+        var entry = zip.CreateEntry(path, compression);
+        entry.LastWriteTime = new DateTimeOffset(DateTime.SpecifyKind(modifiedUtc, DateTimeKind.Utc));
+        return entry;
+    }
+
+    /// <summary>The JSON document: everything Nabu holds about the person, as it was before the export became a zip.</summary>
+    private async Task WriteDataAsync(NabuUser user, Stream output, DateTime exportedUtc, CancellationToken cancellationToken)
+    {
+        var userId = user.Id;
         await using var json = new Utf8JsonWriter(output, Indented);
         json.WriteStartObject();
         json.WriteString("format", "nabu-personal-data");
         json.WriteNumber("version", FormatVersion);
-        json.WriteString("exportedUtc", Now);
+        json.WriteString("exportedUtc", exportedUtc);
 
         json.WriteStartObject("profile");
         json.WriteString("id", user.Id);
@@ -280,7 +373,6 @@ public sealed partial class PersonalDataService(
         json.WriteEndArray();
         json.WriteEndObject();
         await json.FlushAsync(cancellationToken);
-        await events.PublishAsync(new UserDataExported(userId) { ActorUserId = userId }, cancellationToken);
     }
 
     /// <summary>

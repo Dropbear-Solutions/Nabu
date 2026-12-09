@@ -1275,8 +1275,8 @@
   <data name="Download CSV" xml:space="preserve">
     <value>Download CSV</value>
   </data>
-  <data name="Download everything Nabu holds about you as one file: your profile, workspaces, the guides you own, your comments, notifications, signed-in devices, tokens and what you did." xml:space="preserve">
-    <value>Download everything Nabu holds about you as one file: your profile, workspaces, the guides you own, your comments, notifications, signed-in devices, tokens and what you did.</value>
+  <data name="Download everything Nabu holds about you as a zip file: your profile, workspaces, the guides and pages you own, your comments, notifications, signed-in devices, tokens and what you did, with your profile picture and the screenshots of recordings that did not become guides." xml:space="preserve">
+    <value>Download everything Nabu holds about you as a zip file: your profile, workspaces, the guides and pages you own, your comments, notifications, signed-in devices, tokens and what you did, with your profile picture and the screenshots of recordings that did not become guides.</value>
   </data>
   <data name="Download your data" xml:space="preserve">
     <value>Download your data</value>

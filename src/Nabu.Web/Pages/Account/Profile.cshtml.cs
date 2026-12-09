@@ -58,7 +58,7 @@ public sealed class ProfileModel(
     /// <summary>ADM-09: what stands in the way of deleting the account, if anything.</summary>
     public IReadOnlyList<string> ErasureBlockers { get; private set; } = [];
 
-    /// <summary>ADM-09 (ADR 0044): the person's own data, as one JSON file.</summary>
+    /// <summary>ADM-09 (ADRs 0044, 0075): the person's own data, as a zip of one JSON file and their own files.</summary>
     public async Task<IActionResult> OnGetDownloadDataAsync(CancellationToken cancellationToken)
     {
         // NFR-09 (ADR 0073, ASVS 7.5): this needs a recent sign-in.
@@ -72,8 +72,8 @@ public sealed class ProfileModel(
             return Challenge();
         }
 
-        Response.ContentType = "application/json; charset=utf-8";
-        Response.Headers.ContentDisposition = $"attachment; filename=\"nabu-my-data-{DateTime.UtcNow:yyyyMMdd}.json\"";
+        Response.ContentType = "application/zip";
+        Response.Headers.ContentDisposition = $"attachment; filename=\"nabu-my-data-{DateTime.UtcNow:yyyyMMdd}.zip\"";
         Response.Headers.CacheControl = "no-store";
         await personalData.ExportAsync(userId, Response.Body, cancellationToken);
         return new EmptyResult();

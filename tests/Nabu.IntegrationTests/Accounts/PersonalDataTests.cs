@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -5,13 +6,16 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Nabu.Core.Comments;
 using Nabu.Core.Permissions;
+using Nabu.Core.Storage;
 using Nabu.Core.Workspaces;
+using Nabu.Infrastructure.Data;
 using Nabu.Infrastructure.Identity;
 using Nabu.Infrastructure.Workspaces;
 using Nabu.IntegrationTests.Guides;
 using Nabu.IntegrationTests.Infrastructure;
 using Nabu.IntegrationTests.Library;
 using Nabu.IntegrationTests.Pages;
+using Nabu.IntegrationTests.Recordings;
 using Nabu.Web.Accounts;
 
 namespace Nabu.IntegrationTests.Accounts;
@@ -44,6 +48,7 @@ public sealed class PersonalDataTests(SqlServerFixture sql) : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         _factory = new NabuAppFactory(sql.NewDatabaseConnectionString()) { CaptureEmail = true };
+        _factory.AllowExtension();
         _olive = new TestBrowser(_factory);
         await _olive.SetupOwnerAsync(_factory);
         _acme = await _factory.WorkspaceIdAsync("Acme");
@@ -74,10 +79,26 @@ public sealed class PersonalDataTests(SqlServerFixture sql) : IAsyncLifetime
         (await _ed.SendJsonAsync(HttpMethod.Post, $"/api/v1/guides/{_guide.Id}/comments", new { body = "Remember the paper size." })).StatusCode.Should().Be(HttpStatusCode.Created);
         await _factory.RunJobsAsync();
 
+        // ADR 0075: the zip has their own files too: their picture, and the screenshots of a recording not yet a guide.
+        await _ed.OpenAsync("/Account/Profile");
+        (await _ed.SubmitAsync("form[action*='handler=Avatar']", file: ("avatar", "me.png", TestImages.Png(300, 300), "image/png"))).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        using var extension = _factory.BearerClient(await _factory.AccessTokenAsync(_ed));
+        var recording = await Recorder.StartAsync(extension);
+        await Recorder.UploadAllAsync(extension, recording, Recorder.Navigate(1), Recorder.Click(2, "Timesheets", "#timesheets", "a"));
+
         var response = await _ed.GetAsync("/Account/Profile?handler=DownloadData");
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        response.Content.Headers.ContentDisposition!.FileName!.Trim('"').Should().StartWith("nabu-my-data-");
-        var data = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        response.Content.Headers.ContentType!.MediaType.Should().Be("application/zip");
+        response.Content.Headers.ContentDisposition!.FileName!.Trim('"').Should().StartWith("nabu-my-data-").And.EndWith(".zip");
+        using var zip = new ZipArchive(new MemoryStream(await response.Content.ReadAsByteArrayAsync(Ct)));
+        var files = await OwnFilesAsync(_edId, recording);
+        zip.Entries.Select(e => e.FullName).Should().Equal([PersonalDataService.DataFileName, .. files.Keys]);
+        foreach (var (path, bytes) in files)
+        {
+            (await ReadAsync(zip.GetEntry(path)!)).Should().Equal(bytes, path + " is the stored file");
+        }
+
+        var data = JsonDocument.Parse(await ReadAsync(zip.GetEntry(PersonalDataService.DataFileName)!)).RootElement;
         data.GetProperty("format").GetString().Should().Be("nabu-personal-data");
         data.GetProperty("profile").GetProperty("email").GetString().Should().Be(Ed);
         data.GetProperty("workspaces").EnumerateArray().Select(w => w.GetProperty("workspace").GetString()).Should().Equal("Acme");
@@ -89,8 +110,67 @@ public sealed class PersonalDataTests(SqlServerFixture sql) : IAsyncLifetime
         data.GetProperty("signedInDevices").GetArrayLength().Should().BePositive();
         data.GetProperty("auditEntries").EnumerateArray().Should().Contain(e => e.GetProperty("action").GetString() == "user.signed_in");
 
+        data.GetProperty("recordings").EnumerateArray().Select(r => r.GetProperty("id").GetGuid()).Should().Equal(recording);
+
         await _factory.RunJobsAsync();
         (await _factory.EventsAsync("user.data_exported")).Should().ContainSingle().Which.Should().Contain(_edId.ToString());
+
+        // The operator's command writes the same zip, to a file or to the standard output, and never over a file.
+        var folder = Directory.CreateTempSubdirectory("nabu-test-");
+        try
+        {
+            var file = Path.Combine(folder.FullName, "ed.zip");
+            (await PersonalDataCommands.ExportAsync(_factory.Services, Ed, file, Stream.Null, TextWriter.Null)).Should().Be(PersonalDataCommands.Done);
+            using (var operatorZip = ZipFile.OpenRead(file))
+            {
+                operatorZip.Entries.Select(e => e.FullName).Should().Equal([PersonalDataService.DataFileName, .. files.Keys]);
+            }
+
+            (await PersonalDataCommands.ExportAsync(_factory.Services, Ed, file, Stream.Null, TextWriter.Null)).Should().Be(PersonalDataCommands.Usage);
+            Directory.GetFiles(folder.FullName).Should().Equal(file);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+
+        using var written = new MemoryStream();
+        (await PersonalDataCommands.ExportAsync(_factory.Services, Ed, file: null, written, TextWriter.Null)).Should().Be(PersonalDataCommands.Done);
+        PersonalDataExport.Json(written.ToArray()).RootElement.GetProperty("profile").GetProperty("email").GetString().Should().Be(Ed);
+    }
+
+    /// <summary>The person's avatar and the recording's screenshots, as the zip names them, with what the store holds.</summary>
+    private async Task<Dictionary<string, byte[]>> OwnFilesAsync(Guid userId, Guid recordingId)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<NabuDbContext>();
+        var blobs = scope.ServiceProvider.GetRequiredService<IBlobStore>();
+        var avatar = await db.Users.Where(u => u.Id == userId).Select(u => u.AvatarBlobKey).SingleAsync(Ct);
+        var screenshots = await db.RecordingEvents.Where(e => e.RecordingId == recordingId).OrderBy(e => e.Sequence).Select(e => new { e.Sequence, e.ImageBlobKey }).ToListAsync(Ct);
+        screenshots.Should().HaveCount(2).And.OnlyContain(s => s.ImageBlobKey != null);
+        var files = new Dictionary<string, byte[]> { ["avatar" + Path.GetExtension(avatar!)] = await BytesAsync(blobs, avatar!) };
+        foreach (var s in screenshots)
+        {
+            files[$"recordings/{recordingId}/step-{s.Sequence:D3}{Path.GetExtension(s.ImageBlobKey!)}"] = await BytesAsync(blobs, s.ImageBlobKey!);
+        }
+
+        return files;
+    }
+
+    private static async Task<byte[]> BytesAsync(IBlobStore blobs, string key)
+    {
+        await using var stream = (await blobs.OpenReadAsync(key, Ct))!;
+        using var copy = new MemoryStream();
+        await stream.CopyToAsync(copy, Ct);
+        return copy.ToArray();
+    }
+
+    private static async Task<byte[]> ReadAsync(ZipArchiveEntry entry)
+    {
+        await using var stream = await entry.OpenAsync(Ct);
+        using var copy = new MemoryStream();
+        await stream.CopyToAsync(copy, Ct);
+        return copy.ToArray();
     }
 
     [Fact]

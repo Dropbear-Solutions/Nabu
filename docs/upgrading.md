@@ -226,7 +226,7 @@ back when it is turned on again.
 **People's data (ADR 0044).** Nothing to do. Everyone can download their own data, and delete their account once they
 own no guides, from their profile. A workspace's owner can erase the data of a member who was deactivated there and
 belongs to no other workspace. The server's operator can do both from the command line:
-`dotnet Nabu.Web.dll user export someone@example.com > data.json` and
+`dotnet Nabu.Web.dll user export someone@example.com data.zip` and
 `dotnet Nabu.Web.dll user erase someone@example.com --yes` (with Docker Compose, `docker compose exec web dotnet
 Nabu.Web.dll ...`). Erasing cannot be undone: the account is kept, anonymised and locked, because guides and the audit
 log refer to it.

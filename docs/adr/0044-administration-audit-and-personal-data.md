@@ -88,7 +88,8 @@ Exports are not sharing: a person who can read a guide can still export it.
 
 **Export.**
 
-- Anyone downloads their own data from their profile, as one JSON file:
+- Anyone downloads their own data from their profile, as one JSON file (since ADR 0075, a zip of that JSON with their
+  avatar and the screenshots of their recordings that never became guides):
   - their profile and settings;
   - workspaces and roles;
   - the guides they own (titles and dates; the guides themselves are exported as guides);
