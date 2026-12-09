@@ -1,0 +1,66 @@
+<dx:ThemedWindow x:Class="Nabu.Recorder.App.MainWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+                 xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                 xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
+                 xmlns:dxb="http://schemas.devexpress.com/winfx/2008/xaml/bars"
+                 xmlns:dxmvvm="http://schemas.devexpress.com/winfx/2008/xaml/mvvm"
+                 xmlns:local="clr-namespace:Nabu.Recorder.App"
+                 mc:Ignorable="d"
+                 d:DataContext="{d:DesignInstance Type=local:MainViewModel}"
+                 Title="Nabu recorder"
+                 Icon="Assets/nabu.ico"
+                 Width="460"
+                 Height="560"
+                 WindowStartupLocation="CenterScreen">
+  <dxmvvm:Interaction.Behaviors>
+    <!-- DSK-01: the tray icon and its menu. -->
+    <dx:NotifyIconService Icon="pack://application:,,,/Nabu.Recorder;component/Assets/nabu.ico" Tooltip="Nabu recorder" LeftClickCommand="{Binding ShowCommand}">
+      <dx:NotifyIconService.ContextMenu>
+        <dxb:PopupMenu>
+          <dxb:BarButtonItem Content="{Binding StartStopText}" Command="{Binding StartStopCommand}" />
+          <dxb:BarButtonItem Content="{Binding PauseText}" Command="{Binding PauseCommand}" />
+          <dxb:BarButtonItem Content="Take a screenshot" Command="{Binding ScreenshotCommand}" />
+          <dxb:BarItemSeparator />
+          <dxb:BarButtonItem Content="Show the recorder" Command="{Binding ShowCommand}" />
+          <dxb:BarButtonItem Content="Settings" Command="{Binding SettingsCommand}" />
+          <dxb:BarItemSeparator />
+          <dxb:BarButtonItem Content="Exit" Command="{Binding ExitCommand}" />
+        </dxb:PopupMenu>
+      </dx:NotifyIconService.ContextMenu>
+    </dx:NotifyIconService>
+  </dxmvvm:Interaction.Behaviors>
+
+  <DockPanel Margin="12">
+    <StackPanel DockPanel.Dock="Top">
+      <TextBlock FontSize="16" FontWeight="SemiBold" Text="{Binding ServerText, TargetNullValue='No Nabu server set'}" />
+      <StackPanel Margin="0,8,0,0" Orientation="Horizontal">
+        <dx:SimpleButton Content="{Binding StartStopText}" Command="{Binding StartStopCommand}" MinWidth="130" />
+        <dx:SimpleButton Content="{Binding PauseText}" Command="{Binding PauseCommand}" Margin="8,0,0,0" />
+        <dx:SimpleButton Content="Screenshot" Command="{Binding ScreenshotCommand}" Margin="8,0,0,0" />
+      </StackPanel>
+      <StackPanel Margin="0,8,0,0" Orientation="Horizontal">
+        <dx:SimpleButton Content="Sign in" Command="{Binding SignInCommand}" />
+        <dx:SimpleButton Content="Sign out" Command="{Binding SignOutCommand}" Margin="8,0,0,0" />
+        <dx:SimpleButton Content="Settings" Command="{Binding SettingsCommand}" Margin="8,0,0,0" />
+      </StackPanel>
+      <TextBlock Margin="0,8,0,8" Text="{Binding Status}" TextWrapping="Wrap" />
+    </StackPanel>
+
+    <!-- The step preview: each step with its screenshot; a step can be deleted before it is uploaded. -->
+    <ListBox ItemsSource="{Binding Steps}" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Recorded steps">
+      <ListBox.ItemTemplate>
+        <DataTemplate DataType="{x:Type local:StepItem}">
+          <DockPanel Margin="4">
+            <dx:SimpleButton DockPanel.Dock="Right" Content="Delete" VerticalAlignment="Center"
+                             Command="{Binding DataContext.DeleteStepCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                             CommandParameter="{Binding}" />
+            <Image DockPanel.Dock="Left" Source="{Binding Thumbnail}" Width="120" Margin="0,0,8,0" Stretch="Uniform" />
+            <TextBlock Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Center" />
+          </DockPanel>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </DockPanel>
+</dx:ThemedWindow>

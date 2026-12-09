@@ -2,15 +2,14 @@
   <!--
     Central package management for the desktop recorder only (OSS-13): the server's Directory.Packages.props is not
     imported. Every package here is MIT or Apache-2.0, except DevExpress, which is commercial and used only by
-    Nabu.Recorder.App (DSK-14, ADR 0068). Its feed and licence key come from repository secrets in CI; see
-    docs/desktop-recorder.md.
+    Nabu.Recorder.App (DSK-14, ADR 0068). Its packages are on nuget.org; building the app needs a licence key, which CI
+    takes from a repository secret (docs/desktop-recorder.md).
   -->
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
-    <!-- DSK-14: DevExpress v26.1, the latest fix of it; pin an exact one with -p:DevExpressVersion=26.1.x. -->
-    <DevExpressVersion Condition="'$(DevExpressVersion)' == ''">26.1.*</DevExpressVersion>
-    <CentralPackageFloatingVersionsEnabled>true</CentralPackageFloatingVersionsEnabled>
+    <!-- DSK-14: DevExpress v26.1, one fix for all its packages; -p:DevExpressVersion=26.1.x builds with another. -->
+    <DevExpressVersion Condition="'$(DevExpressVersion)' == ''">26.1.7</DevExpressVersion>
   </PropertyGroup>
   <ItemGroup Label="Recorder core">
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
@@ -26,7 +25,7 @@
     <!-- DSK-06: the refresh token, encrypted for the Windows account (DPAPI). MIT. -->
     <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="10.0.15" />
   </ItemGroup>
-  <ItemGroup Label="User interface (DSK-14): commercial, built only where the DevExpress feed is configured">
+  <ItemGroup Label="User interface (DSK-14): commercial, built only where a DevExpress licence key is configured">
     <PackageVersion Include="DevExpress.Wpf.Core" Version="$(DevExpressVersion)" />
     <PackageVersion Include="DevExpress.Wpf.Themes.Win11Light" Version="$(DevExpressVersion)" />
     <PackageVersion Include="DevExpress.Wpf.Themes.Win11Dark" Version="$(DevExpressVersion)" />

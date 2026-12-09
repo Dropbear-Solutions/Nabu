@@ -17,6 +17,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nabu.Recorder.TestApp", "te
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nabu.Recorder.UiTests", "tests\Nabu.Recorder.UiTests\Nabu.Recorder.UiTests.csproj", "{D388F9A8-ACB2-43F4-9074-83491530A3D9}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nabu.Recorder.App", "src\Nabu.Recorder.App\Nabu.Recorder.App.csproj", "{958C775B-7B11-42C1-A54C-72CB6CA2A55D}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -87,6 +89,18 @@ Global
 		{D388F9A8-ACB2-43F4-9074-83491530A3D9}.Release|x64.Build.0 = Release|Any CPU
 		{D388F9A8-ACB2-43F4-9074-83491530A3D9}.Release|x86.ActiveCfg = Release|Any CPU
 		{D388F9A8-ACB2-43F4-9074-83491530A3D9}.Release|x86.Build.0 = Release|Any CPU
+		{958C775B-7B11-42C1-A54C-72CB6CA2A55D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{958C775B-7B11-42C1-A54C-72CB6CA2A55D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{958C775B-7B11-42C1-A54C-72CB6CA2A55D}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{958C775B-7B11-42C1-A54C-72CB6CA2A55D}.Debug|x64.Build.0 = Debug|Any CPU
+		{958C775B-7B11-42C1-A54C-72CB6CA2A55D}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{958C775B-7B11-42C1-A54C-72CB6CA2A55D}.Debug|x86.Build.0 = Debug|Any CPU
+		{958C775B-7B11-42C1-A54C-72CB6CA2A55D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{958C775B-7B11-42C1-A54C-72CB6CA2A55D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{958C775B-7B11-42C1-A54C-72CB6CA2A55D}.Release|x64.ActiveCfg = Release|Any CPU
+		{958C775B-7B11-42C1-A54C-72CB6CA2A55D}.Release|x64.Build.0 = Release|Any CPU
+		{958C775B-7B11-42C1-A54C-72CB6CA2A55D}.Release|x86.ActiveCfg = Release|Any CPU
+		{958C775B-7B11-42C1-A54C-72CB6CA2A55D}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -97,5 +111,6 @@ Global
 		{B7B7689D-0A3E-44D8-8D54-64BD88B673B1} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{3C29FFF1-D9E5-4F23-AD50-B05718E39028} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{D388F9A8-ACB2-43F4-9074-83491530A3D9} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{958C775B-7B11-42C1-A54C-72CB6CA2A55D} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal
