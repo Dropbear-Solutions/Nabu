@@ -99,7 +99,7 @@ section of its `policies.json`, and the extension checks each value's type itsel
 
 | Setting | Type | Effect |
 |---|---|---|
-| `serverUrl` | string | The only server. The options page shows it as set by the organisation; no other can be added or chosen. The person still connects to it (which grants access to it) and signs in. |
+| `serverUrl` | string | The only server. The options page shows it as set by the organisation; no other can be added or chosen. The person still connects to it (which grants access to it) and signs in. *Amended by ADR 0082 (ADM-08): with `lockServerUrl` false it is only suggested, and other servers can be added and chosen.* |
 | `strictMode` | boolean | `true`: every recording is in strict mode. `false` or not set: the workspace and the person decide. |
 | `blockedSites` | strings | Added to the workspace's and the person's blocked sites. |
 | `allowedSites` | strings | When set, Nabu records only on these sites, whatever the workspace and the person allow. |

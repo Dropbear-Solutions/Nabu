@@ -385,8 +385,10 @@ export interface Status {
   recording?: RecordingStatus;
   uploads: UploadStatus[];
   redirectUri: string;
-  /** ADM-08: the server the organisation set, which the person cannot change. */
+  /** ADM-08: the server the organisation set, which the person cannot change unless `managedServerUnlocked`. */
   managedServer?: string;
+  /** ADM-08 (ADR 0082): the organisation's server is only suggested (`lockServerUrl` false): any server may be used. */
+  managedServerUnlocked?: true;
 }
 
 export type Reply<T = undefined> = { ok: true; value: T } | { ok: false; error: string };

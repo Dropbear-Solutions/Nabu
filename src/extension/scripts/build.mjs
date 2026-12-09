@@ -99,8 +99,13 @@ const managedSchema = {
   properties: {
     serverUrl: {
       title: 'Nabu server',
-      description: 'The address of the Nabu server, for example https://nabu.example.com. People cannot add or choose another one.',
+      description: 'The address of the Nabu server, for example https://nabu.example.com. People cannot add or choose another one, unless lockServerUrl is false.',
       type: 'string',
+    },
+    lockServerUrl: {
+      title: 'Lock the Nabu server',
+      description: 'False: the server is only suggested, and people can add and choose other servers. True or not set: the server is the only one.',
+      type: 'boolean',
     },
     strictMode: {
       title: 'Strict mode',

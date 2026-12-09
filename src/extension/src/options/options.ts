@@ -8,8 +8,8 @@ import { applyColourMode } from '../shared/theme';
 
 /**
  * CAP-25 and SEC-09: choose the server, sign in with PKCE, choose the workspace. ADM-08: a server the organisation set
- * cannot be changed. CAP-16 and PRV-04: the person's own blocked and allowed sites and strict mode, next to what the
- * organisation and the workspace already require.
+ * cannot be changed, unless the organisation unlocked it. CAP-16 and PRV-04: the person's own blocked and allowed sites
+ * and strict mode, next to what the organisation and the workspace already require.
  */
 
 localise(document);
@@ -22,6 +22,8 @@ function message(text: string | undefined, kind: 'danger' | 'success' = 'danger'
 
 function render(status: Status): void {
   const managed = status.managedServer;
+  // ADM-08 (ADR 0082): with lockServerUrl false the organisation's server is only suggested, and nothing is locked.
+  const locked = managed !== undefined && status.managedServerUnlocked !== true;
   const list = element('servers');
   list.replaceChildren(...status.servers.map((origin) => {
     const item = document.createElement('li');
@@ -32,14 +34,14 @@ function render(status: Status): void {
     radio.className = 'form-check-input mt-0';
     radio.id = `server-${btoa(origin)}`;
     radio.checked = status.server?.origin === origin;
-    radio.disabled = managed !== undefined && origin !== managed;
+    radio.disabled = locked && origin !== managed;
     radio.addEventListener('change', () => void run({ kind: 'nabu/use-server', origin }));
     const label = document.createElement('label');
     label.htmlFor = radio.id;
     label.className = 'flex-fill';
     label.textContent = origin;
     item.append(radio, label);
-    if (!managed) {
+    if (!locked) {
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.className = 'btn btn-link btn-sm text-danger p-0';
@@ -52,10 +54,13 @@ function render(status: Status): void {
     return item;
   }));
 
-  // ADM-08: the organisation's server is the only one; it is connected once the browser lets Nabu reach it.
+  // ADM-08: the organisation's server is the only one (or, unlocked, the one suggested); it is connected once the
+  // browser lets Nabu reach it.
   show('managed-server', managed !== undefined);
-  show('server-help', managed === undefined);
-  show('add-server', managed === undefined);
+  element('managed-badge').textContent = locked ? t('managedBadge') : t('suggestedBadge');
+  element('managed-server-note').textContent = locked ? t('managedServerNote') : t('suggestedServerNote');
+  show('server-help', !locked);
+  show('add-server', !locked);
   const connect = element<HTMLButtonElement>('connect-managed');
   show('connect-managed', managed !== undefined && !status.servers.includes(managed));
   if (managed) {

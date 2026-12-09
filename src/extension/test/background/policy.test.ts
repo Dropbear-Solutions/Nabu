@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe as group, expect, it } from 'vitest';
-import { NO_MANAGED, NO_PERSONAL, maskEvent, mergeRules, parseManaged, parseWorkspacePolicy, type WorkspacePolicy } from '../../src/background/policy';
+import { NO_MANAGED, NO_PERSONAL, lockedServer, managedServerToUse, maskEvent, mergeRules, parseManaged, parseWorkspacePolicy, type ManagedSettings, type WorkspacePolicy } from '../../src/background/policy';
 import { DEFAULT_DETECTION } from '../../src/shared/detectors';
 import type { CapturedEvent } from '../../src/shared/protocol';
 import { isRecordable } from '../../src/shared/sites';
@@ -79,6 +79,45 @@ group('parseManaged (ADM-08)', () => {
   it('lets a server address it cannot use, strict mode that is not true or no policy at all change nothing', () => {
     expect(parseManaged({ serverUrl: 'http://nabu.example.com', strictMode: 'yes' })).toEqual(NO_MANAGED);
     expect(parseManaged(undefined)).toEqual(NO_MANAGED);
+  });
+
+  it('unlocks the organisation’s server only when lockServerUrl is false (ADR 0082)', () => {
+    expect(parseManaged({ serverUrl: 'https://nabu.example.com', lockServerUrl: false })).toEqual({ ...NO_MANAGED, serverUrl: 'https://nabu.example.com', lockServerUrl: false });
+    // Not set, true or of the wrong type: locked, as before the setting existed.
+    for (const lockServerUrl of [undefined, true, 'false', 0, null]) {
+      expect(parseManaged({ serverUrl: 'https://nabu.example.com', lockServerUrl })).toEqual({ ...NO_MANAGED, serverUrl: 'https://nabu.example.com' });
+    }
+
+    // Without a server there is nothing to lock or unlock.
+    expect(parseManaged({ lockServerUrl: false })).toEqual(NO_MANAGED);
+    expect(parseManaged({ serverUrl: 'http://nabu.example.com', lockServerUrl: false })).toEqual(NO_MANAGED);
+  });
+});
+
+group('the organisation’s server (ADM-08, ADR 0082)', () => {
+  const server = 'https://nabu.example.com';
+  const other = 'https://other.example.com';
+  const locked: ManagedSettings = { ...NO_MANAGED, serverUrl: server };
+  const suggested: ManagedSettings = { ...locked, lockServerUrl: false };
+
+  it('is the only server the person may add or choose when locked, and none is locked when it is only suggested', () => {
+    expect(lockedServer(locked)).toBe(server);
+    expect(lockedServer(suggested)).toBeUndefined();
+    expect(lockedServer(NO_MANAGED)).toBeUndefined();
+  });
+
+  it('is put in use once connected: always when locked, and when suggested only while no other server is in use', () => {
+    expect(managedServerToUse(locked, [server, other], other)).toBe(server);
+    expect(managedServerToUse(locked, [server], undefined)).toBe(server);
+    expect(managedServerToUse(suggested, [server, other], other)).toBeUndefined();
+    expect(managedServerToUse(suggested, [server], undefined)).toBe(server);
+  });
+
+  it('is not put in use before the person connected to it, or when it already is', () => {
+    expect(managedServerToUse(locked, [other], other)).toBeUndefined();
+    expect(managedServerToUse(suggested, [], undefined)).toBeUndefined();
+    expect(managedServerToUse(locked, [server], server)).toBeUndefined();
+    expect(managedServerToUse(NO_MANAGED, [server], undefined)).toBeUndefined();
   });
 });
 

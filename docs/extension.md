@@ -75,7 +75,8 @@ Browser management installs the extension on every computer, and keeps its ID th
 
 You can add several servers and switch between them. **Sign out** revokes the extension's token on the server. When
 your organisation has set the server (see [Managed configuration](#managed-configuration)), Settings shows it as **Set
-by your organisation**: choose **Connect to …** with its address, then sign in; no other server can be added.
+by your organisation**: choose **Connect to …** with its address, then sign in; no other server can be added. If your
+organisation only suggests the server, it is marked **Suggested by your organisation**, and you can still add others.
 
 ## Recording (CAP-01 to CAP-17, CAP-26)
 
@@ -251,12 +252,13 @@ policy last seen. It reads the policy again when a recording starts, when you si
 
 ## Managed configuration
 
-ADM-08 (ADR 0047). IT can set the extension up for everyone through browser policy. These settings only ever make
-recording stricter: none can turn strict mode off, unblock a site or remove a selector rule.
+ADM-08 (ADR 0047, ADR 0082). IT can set the extension up for everyone through browser policy. These settings only
+ever make recording stricter: none can turn strict mode off, unblock a site or remove a selector rule.
 
 | Setting | Type | What it does |
 |---|---|---|
-| `serverUrl` | string | The Nabu server, for example `https://nabu.example.com`. People cannot add or choose another one. They still connect to it in Settings (which lets the extension reach it) and sign in. |
+| `serverUrl` | string | The Nabu server, for example `https://nabu.example.com`. People cannot add or choose another one, unless `lockServerUrl` is `false`. They still connect to it in Settings (which lets the extension reach it) and sign in. |
+| `lockServerUrl` | boolean | `false`: `serverUrl` is only suggested. Settings offers it, and it is used until the person chooses another, but people can add, choose and remove servers. `true` or not set: `serverUrl` is the only server. The desktop recorder's `LockServerUrl` policy works the same way. |
 | `strictMode` | boolean | `true`: every recording is in strict mode. `false` or not set: the workspace and the person decide. |
 | `blockedSites` | list of strings | Sites never recorded, added to the workspace's and the person's. |
 | `allowedSites` | list of strings | When set, Nabu records only on these sites, whatever the workspace and the person allow. |
@@ -275,14 +277,16 @@ Firefox it is `nabu@benringrose.github.io`, unless you built the package with yo
 Chrome reads an extension's policy from
 `HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Google\Chrome\3rdparty\extensions\<extension ID>\policy`, and Edge from
 `HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Edge\3rdparty\extensions\<extension ID>\policy`. Text is a string
-value, `strictMode` a DWORD (1 for true), and each list a subkey whose values are named `1`, `2`, `3` and so on. For
-Chrome, as a `.reg` file:
+value, `strictMode` and `lockServerUrl` a DWORD (1 for true, 0 for false), and each list a subkey whose values are
+named `1`, `2`, `3` and so on. For Chrome, as a `.reg` file (with `lockServerUrl` 0, people may choose another server;
+1, or leaving it out, locks the server):
 
 ```reg
 Windows Registry Editor Version 5.00
 
 [HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Google\Chrome\3rdparty\extensions\abcdefghijklmnopabcdefghijklmnop\policy]
 "serverUrl"="https://nabu.example.com"
+"lockServerUrl"=dword:00000001
 "strictMode"=dword:00000001
 
 [HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Google\Chrome\3rdparty\extensions\abcdefghijklmnopabcdefghijklmnop\policy\blockedSites]
@@ -322,6 +326,7 @@ $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\3rdparty\extensions\abcdefghij
 if (Test-Path $policy) { Remove-Item -Path $policy -Recurse -Force }
 New-Item -Path $policy -Force | Out-Null
 New-ItemProperty -Path $policy -Name serverUrl -Value 'https://nabu.example.com' -PropertyType String | Out-Null
+New-ItemProperty -Path $policy -Name lockServerUrl -Value 1 -PropertyType DWord | Out-Null   # 0: people may choose another server
 New-ItemProperty -Path $policy -Name strictMode -Value 1 -PropertyType DWord | Out-Null
 $lists = @{ blockedSites = @('*.bank.example', 'hr.example.com'); selectorRules = @('#account-number', '.salary') }
 foreach ($name in $lists.Keys) {
@@ -352,6 +357,8 @@ it with your device management as a configuration profile for that domain, with 
 <dict>
   <key>serverUrl</key>
   <string>https://nabu.example.com</string>
+  <key>lockServerUrl</key>
+  <true/>
   <key>strictMode</key>
   <true/>
   <key>blockedSites</key>
@@ -380,6 +387,7 @@ Chrome reads every `.json` file in `/etc/opt/chrome/policies/managed/`, Chromium
     "extensions": {
       "abcdefghijklmnopabcdefghijklmnop": {
         "serverUrl": "https://nabu.example.com",
+        "lockServerUrl": true,
         "strictMode": true,
         "blockedSites": ["*.bank.example", "hr.example.com"],
         "selectorRules": ["#account-number", ".salary"]
@@ -408,6 +416,7 @@ Firefox\distribution\` on Windows, `Firefox.app/Contents/Resources/distribution/
       "Extensions": {
         "nabu@benringrose.github.io": {
           "serverUrl": "https://nabu.example.com",
+          "lockServerUrl": true,
           "strictMode": true,
           "blockedSites": ["*.bank.example", "hr.example.com"],
           "selectorRules": ["#account-number", ".salary"]
@@ -421,8 +430,9 @@ Firefox\distribution\` on Windows, `Firefox.app/Contents/Resources/distribution/
 ### Checking a policy
 
 Open `chrome://policy` (`edge://policy` in Edge, `about:policies` in Firefox): the extension's settings are listed with
-its ID. In the extension's Settings, a server the organisation set is marked **Set by your organisation**, and the
-**Privacy** section says which sites the organisation blocks or allows and whether it requires strict mode.
+its ID. In the extension's Settings, a server the organisation set is marked **Set by your organisation** (or
+**Suggested by your organisation** with `lockServerUrl` false), and the **Privacy** section says which sites the
+organisation blocks or allows and whether it requires strict mode.
 
 ## The side panel
 

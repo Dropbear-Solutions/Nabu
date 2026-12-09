@@ -10,7 +10,7 @@ import { CaptureQueue, dataUrlToBlob, guardedCapture } from './capture';
 import { RecordingStore } from './db';
 import { composeMeasurements, frameReach, recordableFrames, type FrameInfo, type FrameLevel } from './frames';
 import { guidesForSite, searchGuides, type GuideApi } from './guides';
-import { NO_RULES, type ManagedSettings, type RecordingRules } from './policy';
+import { NO_RULES, lockedServer, managedServerToUse, type ManagedSettings, type RecordingRules } from './policy';
 import { redactScreenshot } from './redact';
 import { UploadQueue } from './queue';
 import { Recorder, RecorderError, type BrowserPort, type TabInfo } from './recorder';
@@ -502,16 +502,19 @@ async function ensureWorkspace(origin: string, me: Me): Promise<void> {
 const POLICY_MAX_AGE_MS = 10 * 60_000;
 const policyRefreshing = new Set<string>();
 
-/** ADM-08: the organisation's server, if it set one. */
+/** ADM-08: the organisation's server, if it set one and locked it (no other can be added or chosen). */
 async function managedServer(): Promise<string | undefined> {
-  return (await rulesSource.managed()).serverUrl;
+  return lockedServer(await rulesSource.managed());
 }
 
 async function status(): Promise<Status> {
   const result: Status = { servers: await settings.servers(), uploads: await (await uploads()).statuses(), redirectUri };
-  const managed = await managedServer();
-  if (managed) {
-    result.managedServer = managed;
+  const managed = await rulesSource.managed();
+  if (managed.serverUrl) {
+    result.managedServer = managed.serverUrl;
+    if (managed.lockServerUrl === false) {
+      result.managedServerUnlocked = true;
+    }
   }
 
   const origin = await settings.activeServer();
@@ -787,12 +790,13 @@ async function requireServer(): Promise<string> {
 
 /**
  * ADM-08: the server the organisation set is the one in use, once the person connected to it (which asks the browser
- * to let Nabu reach it); no other server can be added or chosen.
+ * to let Nabu reach it); no other server can be added or chosen. With `lockServerUrl` false (ADR 0082) it is only
+ * suggested: it is used while no other server is.
  */
 async function applyManagedServer(): Promise<void> {
-  const managed = await managedServer();
-  if (managed && (await settings.servers()).includes(managed)) {
-    await settings.useServer(managed);
+  const server = managedServerToUse(await rulesSource.managed(), await settings.servers(), await settings.activeServer());
+  if (server) {
+    await settings.useServer(server);
   }
 }
 

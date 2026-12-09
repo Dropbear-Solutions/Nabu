@@ -2,8 +2,10 @@
 
 - Status: Accepted
 - Date: 2026-12-09
-- Requirement: DSK-03, DSK-04, CAP-13
-- Builds on: ADR 0068 (desktop recorder architecture), ADR 0069 (desktop installer and enterprise policy)
+- Requirement: DSK-03, DSK-04, CAP-13, ADM-08
+- Builds on: ADR 0068 (desktop recorder architecture), ADR 0069 (desktop installer and enterprise policy), ADR 0047
+  (the extension's managed configuration)
+- Amends: ADR 0047 (the managed server can be only suggested)
 
 ## Region capture (DSK-03)
 
@@ -38,6 +40,24 @@ region. A shortcut or a switch of window takes the region when the focused contr
 again next time. It is not a setting or a policy: organisations can set region mode (`CaptureMode`), not a region,
 because the right region depends on each person's screens.
 
+## A managed server people may change (ADM-08)
+
+### Context
+
+ADR 0047 made the extension's managed `serverUrl` the only server: none can be added or chosen. ADM-08 asks for an
+organisation to be able to lock the server, which implies it can also leave it unlocked, for example to set the
+company's server for everyone while a team also uses a test server. The desktop recorder already has this: its
+`LockServerUrl` policy, when 0, makes `ServerUrl` only the starting value (ADR 0069).
+
+### Decision
+
+A boolean managed setting, `lockServerUrl`, next to `serverUrl` in the Chrome and Edge schema and in Firefox's
+`3rdparty` policy. Only `false` unlocks: `true`, not set, or a value of another type keeps today's behaviour, so every
+existing policy stays locked. Unlocked, the organisation's server is suggested: Settings marks it **Suggested by your
+organisation** and offers **Connect to …**; the person can add, choose and remove servers as without a policy; when
+the policy is read the server is put in use only if no other is. The other managed settings are unchanged and still
+only add strictness.
+
 ## Consequences
 
 - Region mode records only what the person drew. A recording with many clicks outside the region has steps that a
@@ -45,6 +65,7 @@ because the right region depends on each person's screens.
 - The recorder window is not hidden while the picker shows; it is excluded from capture like the picker.
 - The UI tests drive the picker with synthetic input (a drag, Enter, Esc) and check that it is not in a screenshot;
   the coordinate maths is unit-tested at 100 %, 125 %, 150 %, 175 % and 200 %.
+- The extension and the desktop recorder lock the organisation's server the same way, with the same default.
 
 ## Alternatives considered
 
@@ -54,3 +75,5 @@ because the right region depends on each person's screens.
 - **Capturing the monitor for a click outside the region.** It shows what the person chose not to record.
 - **A region across monitors.** Monitors can have different scales; one screenshot with one scale could not place
   highlights exactly on both.
+- **`lockServerUrl` true by default only in new policies.** A missing value cannot tell an old policy from a new one;
+  locked when not set keeps what administrators already deployed.

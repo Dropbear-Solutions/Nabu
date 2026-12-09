@@ -35,6 +35,12 @@
   "managedServerNote": {
     "message": "Your organisation chose the server this extension uses."
   },
+  "suggestedBadge": {
+    "message": "Suggested by your organisation"
+  },
+  "suggestedServerNote": {
+    "message": "Your organisation suggests this server. You can add another and choose which one to use."
+  },
   "serverAddressLabel": {
     "message": "Server address"
   },
