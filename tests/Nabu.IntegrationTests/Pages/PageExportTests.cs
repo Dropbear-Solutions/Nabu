@@ -58,6 +58,7 @@ public sealed partial class PageExportTests(PageFixture app) : IClassFixture<Pag
             .And.Contain("alt=\"The expenses form\"")
             .And.Contain("Video: The form, start to end<br><a href=\"https://www.youtube.com/watch?v=dQw4w9WgXcQ\">")
             .And.Contain("Attached file: policy.txt. Download it from the page in Nabu.")
+            .And.Contain("<p class=\"nabu-credit\">Made with Nabu</p></footer>", "BRD-04 (ADR 0080): pages say it as guides do")
             .And.NotContain("<script");
         var sources = ImageSource().Matches(html).Select(m => m.Groups[1].Value).ToList();
         sources.Should().HaveCount(2, "the guide's screenshot and the page's image").And.OnlyContain(s => s.StartsWith("data:image/webp;base64,", StringComparison.Ordinal));
@@ -93,12 +94,13 @@ public sealed partial class PageExportTests(PageFixture app) : IClassFixture<Pag
             body.Descendants<DocumentFormat.OpenXml.Drawing.Wordprocessing.DocProperties>().Select(d => d.Description!.Value)
                 .Should().Equal("Screenshot of step 1: Click New expense", "The expenses form");
             word.MainDocumentPart.ImageParts.Should().HaveCount(2).And.OnlyContain(p => p.ContentType == "image/png");
+            word.MainDocumentPart.FooterParts.Single().Footer!.InnerText.Should().EndWith("Made with Nabu", "BRD-04 (ADR 0080)");
         }
 
         var (pdfExport, _, pdf) = await Exports.ExportAsync(app.Factory, Vic.Client, () => Vic.RequestPageExportAsync(id, "Pdf"));
         pdfExport.FileName.Should().Be("Travel binder.pdf");
         Exports.PdfText(pdf).Should().Contain("Travel binder").And.Contain("Before you start").And.Contain("Click New expense")
-            .And.Contain("Never pay twice.").And.NotContain("Run the payroll");
+            .And.Contain("Never pay twice.").And.NotContain("Run the payroll").And.Contain("Made with Nabu");
         Exports.PdfImages(pdf).Should().HaveCount(2);
     }
 

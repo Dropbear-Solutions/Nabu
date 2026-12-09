@@ -64,6 +64,7 @@ public static class GuidePrintView
     private const string PageStyles = """
         body { max-width: 52rem; margin: 2rem auto; padding: 0 1.25rem 2rem; }
         .brand-footer { margin: 16pt 0 0; padding-top: 6pt; border-top: 1px solid #dee2e6; color: #6c757d; font-size: 9pt; overflow-wrap: anywhere; }
+        .brand-footer p { margin: 0 0 2pt; }
         @media print { body { max-width: none; margin: 0; padding: 0; } }
         """;
 
@@ -199,9 +200,21 @@ public static class GuidePrintView
             html.Append("</ol>\n");
         }
 
-        if (page && brand.Footer is { } footer)
+        // BRD-04 (ADR 0080): the credit, unless the workspace turned it off; printed, it is in every page's footer.
+        if (page && (brand.Footer is not null || brand.Credit))
         {
-            html.Append("<footer class=\"brand-footer\"><p>").Append(Encode(footer)).Append("</p></footer>\n");
+            html.Append("<footer class=\"brand-footer\">");
+            if (brand.Footer is { } footer)
+            {
+                html.Append("<p>").Append(Encode(footer)).Append("</p>");
+            }
+
+            if (brand.Credit)
+            {
+                html.Append("<p class=\"nabu-credit\">").Append(Encode(l["Made with Nabu"])).Append("</p>");
+            }
+
+            html.Append("</footer>\n");
         }
 
         return html.Append("</body>\n</html>\n").ToString();
@@ -209,9 +222,10 @@ public static class GuidePrintView
 
     /// <summary>
     /// The page footer: the guide's title and the page number, under the workspace's footer text if it has one
-    /// (BRD-02). Chromium fills in the page numbers.
+    /// (BRD-02), with <paramref name="credit"/> ("Made with Nabu", BRD-04) between them if given. Chromium fills in the
+    /// page numbers.
     /// </summary>
-    public static string Footer(string title, string? text = null)
+    public static string Footer(string title, string? text = null, string? credit = null)
     {
         var footer = new StringBuilder("<div style=\"box-sizing:border-box;width:100%;padding:0 14mm;font:8px Arial,'Liberation Sans',sans-serif;color:#6c757d\">");
         if (!string.IsNullOrWhiteSpace(text))
@@ -221,6 +235,7 @@ public static class GuidePrintView
 
         return footer.Append("<div style=\"display:flex;justify-content:space-between;gap:12px\">")
             .Append("<span style=\"overflow:hidden;white-space:nowrap;text-overflow:ellipsis\">").Append(Encode(title)).Append("</span>")
+            .Append(string.IsNullOrWhiteSpace(credit) ? string.Empty : "<span style=\"white-space:nowrap\">" + Encode(credit) + "</span>")
             .Append("<span style=\"white-space:nowrap\"><span class=\"pageNumber\"></span> / <span class=\"totalPages\"></span></span></div></div>")
             .ToString();
     }

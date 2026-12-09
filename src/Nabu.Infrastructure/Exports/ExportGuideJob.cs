@@ -203,12 +203,13 @@ internal sealed partial class ExportGuideJobHandler(
 
     /// <summary>
     /// BRD-02 (ADR 0061): the workspace's name, colour and footer text, and its logo written as a PNG in
-    /// <paramref name="folder"/>. A logo that cannot be read is left out rather than failing the export.
+    /// <paramref name="folder"/>. A logo that cannot be read is left out rather than failing the export. BRD-04
+    /// (ADR 0080): and whether the export says "Made with Nabu".
     /// </summary>
     private async Task<ExportBranding> LoadBrandingAsync(Guid workspaceId, string folder, CancellationToken cancellationToken)
     {
         var workspace = await db.Workspaces.AsNoTracking().Where(w => w.Id == workspaceId)
-            .Select(w => new { w.Name, w.LogoBlobKey, w.BrandColour, w.ExportFooter }).SingleAsync(cancellationToken);
+            .Select(w => new { w.Name, w.LogoBlobKey, w.BrandColour, w.ExportFooter, w.ShowNabuCredit }).SingleAsync(cancellationToken);
         ExportImage? logo = null;
         if (workspace.LogoBlobKey is { } key)
         {
@@ -228,7 +229,7 @@ internal sealed partial class ExportGuideJobHandler(
             }
         }
 
-        return new ExportBranding(workspace.Name, logo, workspace.BrandColour, workspace.ExportFooter);
+        return new ExportBranding(workspace.Name, logo, workspace.BrandColour, workspace.ExportFooter, workspace.ShowNabuCredit);
     }
 
     /// <summary>

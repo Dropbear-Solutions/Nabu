@@ -3816,8 +3816,8 @@
   <data name="Saved. Leave empty to keep it." xml:space="preserve">
     <value>Saved. Leave empty to keep it.</value>
   </data>
-  <data name="Say “Made with Nabu” on shared guides" xml:space="preserve">
-    <value>Say “Made with Nabu” on shared guides</value>
+  <data name="Say “Made with Nabu” on shared guides and pages, and in exports" xml:space="preserve">
+    <value>Say “Made with Nabu” on shared guides and pages, and in exports</value>
   </data>
   <data name="Scope" xml:space="preserve">
     <value>Scope</value>
@@ -5496,8 +5496,8 @@
   <data name="Uncheck {0}" xml:space="preserve">
     <value>Uncheck {0}</value>
   </data>
-  <data name="Under guides opened through a share link or embedded in another site. The link to Nabu's source code stays either way, as its licence asks." xml:space="preserve">
-    <value>Under guides opened through a share link or embedded in another site. The link to Nabu's source code stays either way, as its licence asks.</value>
+  <data name="Under guides and pages opened through a share link or embedded in another site, and at the foot of PDF, Word and HTML exports. The link to Nabu's source code stays either way, as its licence asks." xml:space="preserve">
+    <value>Under guides and pages opened through a share link or embedded in another site, and at the foot of PDF, Word and HTML exports. The link to Nabu's source code stays either way, as its licence asks.</value>
   </data>
   <data name="Undo" xml:space="preserve">
     <value>Undo</value>

@@ -145,7 +145,7 @@ public sealed class SettingsModel(
     /// <summary>BRD-01 (ADR 0075): what the page says when text in the colour is hard to read on white; null when it reads.</summary>
     public string? BrandContrastWarning { get; private set; }
 
-    /// <summary>BRD-04 (ADR 0066): whether shared guides say "Made with Nabu".</summary>
+    /// <summary>BRD-04 (ADR 0066, 0080): whether shared guides and exports say "Made with Nabu".</summary>
     [BindProperty]
     public bool ShowNabuCredit { get; set; } = true;
 

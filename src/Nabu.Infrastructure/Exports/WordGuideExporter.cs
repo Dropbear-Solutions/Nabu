@@ -295,7 +295,10 @@ internal sealed class WordGuideWriter(WordprocessingDocument document, ExportDoc
         return list;
     }
 
-    /// <summary>The footer of every page: the footer text, if the workspace has one, over the title and "page / pages".</summary>
+    /// <summary>
+    /// The footer of every page: the footer text, if the workspace has one, over the title and "page / pages", over
+    /// "Made with Nabu" unless the workspace turned it off (BRD-04, ADR 0080).
+    /// </summary>
     private string AddFooter()
     {
         var footer = new Footer();
@@ -318,6 +321,13 @@ internal sealed class WordGuideWriter(WordprocessingDocument document, ExportDoc
             new SimpleField(new Run(Text("1"))) { Instruction = " PAGE " },
             new Run(Text(" / ")),
             new SimpleField(new Run(Text("1"))) { Instruction = " NUMPAGES " }));
+        if (guide.Branding.Credit)
+        {
+            footer.Append(new Paragraph(
+                new ParagraphProperties { ParagraphStyleId = new ParagraphStyleId { Val = WordStyles.Footer }, Justification = new Justification { Val = JustificationValues.Center } },
+                new Run(Text(l["Made with Nabu"]))));
+        }
+
         var part = _main.AddNewPart<FooterPart>();
         part.Footer = footer;
         return _main.GetIdOfPart(part);

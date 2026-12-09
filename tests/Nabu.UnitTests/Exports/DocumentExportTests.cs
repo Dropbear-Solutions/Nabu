@@ -240,6 +240,37 @@ public sealed partial class DocumentExportTests : IDisposable
     }
 
     [Fact]
+    public async Task BRD04_exports_say_made_with_nabu_at_their_foot_only_when_the_workspace_says_so_ADR_0080()
+    {
+        var credited = Guide() with { Branding = Contoso with { Credit = true } };
+
+        // HTML: after the footer text, at the end of the page.
+        (await HtmlAsync(credited)).Should().Contain("<footer class=\"brand-footer\"><p>Contoso &amp; Co. For internal use only.</p><p class=\"nabu-credit\">Made with Nabu</p></footer>\n</body>");
+        (await HtmlAsync(Guide() with { Branding = ExportBranding.None with { Credit = true } })).Should().Contain("<footer class=\"brand-footer\"><p class=\"nabu-credit\">Made with Nabu</p></footer>");
+        (await HtmlAsync(Guide() with { Branding = Contoso })).Should().NotContain("Made with Nabu");
+
+        // PDF: in every page's footer, between the title and the page number.
+        GuidePrintView.Render(credited, "https://export.nabu.invalid", English).Should().NotContain("Made with Nabu", "it is printed in the page footer");
+        var footer = GuidePrintView.Footer("Order a laptop", Contoso.Footer, "Made with Nabu");
+        footer.IndexOf("Order a laptop", StringComparison.Ordinal).Should().BeLessThan(footer.IndexOf("Made with Nabu", StringComparison.Ordinal));
+        footer.IndexOf("Made with Nabu", StringComparison.Ordinal).Should().BeLessThan(footer.IndexOf("pageNumber", StringComparison.Ordinal));
+        GuidePrintView.Footer("Order a laptop", Contoso.Footer).Should().NotContain("Made with Nabu");
+
+        // Word: its own line under the title and page numbers.
+        using (var word = await WordAsync(credited))
+        {
+            var paragraphs = word.MainDocumentPart!.FooterParts.Single().Footer!.Elements<Paragraph>().ToList();
+            paragraphs.Select(p => Text(p)).Should().HaveCount(3).And.EndWith("Made with Nabu");
+            paragraphs[2].ParagraphProperties!.Justification!.Val!.Value.Should().Be(JustificationValues.Center);
+        }
+
+        using (var word = await WordAsync(Guide() with { Branding = Contoso }))
+        {
+            word.MainDocumentPart!.FooterParts.Single().Footer!.InnerText.Should().NotContain("Made with Nabu");
+        }
+    }
+
+    [Fact]
     public async Task Word_export_without_branding_has_no_logo_and_a_footer_of_title_and_pages()
     {
         using var word = await WordAsync(Guide());

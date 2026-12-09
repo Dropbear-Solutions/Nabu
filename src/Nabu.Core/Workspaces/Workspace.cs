@@ -36,7 +36,8 @@ public sealed class Workspace
     public string? ExportFooter { get; set; }
 
     /// <summary>
-    /// BRD-04 (ADR 0066): whether shared guides (share links, embeds) say "Made with Nabu". A setting, not a paywall;
+    /// BRD-04 (ADR 0066): whether shared guides (share links, embeds) and (ADR 0080) PDF, Word and HTML exports say
+    /// "Made with Nabu". A setting, not a paywall;
     /// the link to Nabu's source code stays whatever it says (AGPL-3.0, ADR 0002).
     /// </summary>
     public bool ShowNabuCredit { get; set; } = true;

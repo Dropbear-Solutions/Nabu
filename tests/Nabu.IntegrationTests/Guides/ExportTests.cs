@@ -189,7 +189,7 @@ public sealed partial class ExportTests(GuideFixture app) : IClassFixture<GuideF
         var guide = await app.Factory.CreateGuideAsync(GuideFixture.Mallory, "Ordering toner");
 
         var (_, _, pdf) = await Exports.ExportAsync(app.Factory, mallory.Client, () => mallory.RequestExportAsync(guide.Id, "Pdf"));
-        Exports.PdfText(pdf).Should().Contain("Globex Corp. Internal use only.");
+        Exports.PdfText(pdf).Should().Contain("Globex Corp. Internal use only.").And.Contain("Made with Nabu", "BRD-04 (ADR 0080): the credit is on by default");
         var images = Exports.PdfImages(pdf);
         images.Should().HaveCount(2, "the logo heads the guide");
         using (var logo = SkiaSharp.SKBitmap.Decode(images[0]))
@@ -205,7 +205,7 @@ public sealed partial class ExportTests(GuideFixture app) : IClassFixture<GuideF
             var main = word.MainDocumentPart!;
             main.Document!.Body!.Descendants<DocumentFormat.OpenXml.Drawing.Wordprocessing.DocProperties>().Select(d => d.Description!.Value)
                 .Should().Equal("Globex", "Screenshot of step 1: Click New expense");
-            main.FooterParts.Single().Footer!.InnerText.Should().StartWith("Globex Corp. Internal use only.");
+            main.FooterParts.Single().Footer!.InnerText.Should().StartWith("Globex Corp. Internal use only.").And.EndWith("Made with Nabu");
             main.StyleDefinitionsPart!.Styles!.InnerXml.Should().Contain("w:color=\"8A2BE2\"");
         }
 
@@ -214,11 +214,25 @@ public sealed partial class ExportTests(GuideFixture app) : IClassFixture<GuideF
         html.Should().Contain(":root { --accent: #8a2be2; --on-accent: #ffffff; }")
             .And.Contain("<img class=\"logo\" src=\"data:image/png;base64,")
             .And.Contain("alt=\"Globex\"")
-            .And.Contain("<footer class=\"brand-footer\"><p>Globex Corp. Internal use only.</p></footer>");
+            .And.Contain("<footer class=\"brand-footer\"><p>Globex Corp. Internal use only.</p><p class=\"nabu-credit\">Made with Nabu</p></footer>");
 
         var (_, _, markdown) = await Exports.ExportAsync(app.Factory, mallory.Client, () => mallory.RequestExportAsync(guide.Id, "Markdown"));
         Exports.ZipEntries(markdown).Select(e => e.Key).Should().Equal("guide.md", "images/step-001.png");
-        Exports.ReadableText(markdown).Should().NotContain("Globex Corp.", "Markdown carries the content alone");
+        Exports.ReadableText(markdown).Should().NotContain("Globex Corp.", "Markdown carries the content alone").And.NotContain("Made with Nabu");
+
+        // BRD-04 (ADR 0080): turned off, as for shared guides, no export says it.
+        await mallory.OpenAsync("/w/globex/settings");
+        await mallory.SubmitAsync("#branding-form", new Dictionary<string, string?> { ["BrandColour"] = "#8a2be2", ["ExportFooter"] = "Globex Corp. Internal use only.", ["ShowNabuCredit"] = "false" });
+        (_, _, pdf) = await Exports.ExportAsync(app.Factory, mallory.Client, () => mallory.RequestExportAsync(guide.Id, "Pdf"));
+        Exports.PdfText(pdf).Should().Contain("Globex Corp. Internal use only.").And.NotContain("Made with Nabu");
+        (_, _, docx) = await Exports.ExportAsync(app.Factory, mallory.Client, () => mallory.RequestExportAsync(guide.Id, "Word"));
+        using (var word = WordprocessingDocument.Open(new MemoryStream(docx), isEditable: false))
+        {
+            word.MainDocumentPart!.FooterParts.Single().Footer!.InnerText.Should().NotContain("Made with Nabu");
+        }
+
+        (_, _, page) = await Exports.ExportAsync(app.Factory, mallory.Client, () => mallory.RequestExportAsync(guide.Id, "Html"));
+        Encoding.UTF8.GetString(page).Should().Contain("<footer class=\"brand-footer\"><p>Globex Corp. Internal use only.</p></footer>").And.NotContain("Made with Nabu");
     }
 
     [Fact]
