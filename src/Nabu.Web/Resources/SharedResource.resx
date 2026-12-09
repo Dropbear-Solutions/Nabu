@@ -564,8 +564,8 @@
   <data name="Alternative text" xml:space="preserve">
     <value>Alternative text</value>
   </data>
-  <data name="An API key is a Viewer or an Editor of the workspace." xml:space="preserve">
-    <value>An API key is a Viewer or an Editor of the workspace.</value>
+  <data name="An API key is a Viewer, an Editor or an Admin of the workspace." xml:space="preserve">
+    <value>An API key is a Viewer, an Editor or an Admin of the workspace.</value>
   </data>
   <data name="An API key lets another system use the Nabu API in this workspace. It acts as a member of its own, with the role you choose, and keeps working when people leave. Give it access to Restricted folders and guides from their share dialogs, as you would a person." xml:space="preserve">
     <value>An API key lets another system use the Nabu API in this workspace. It acts as a member of its own, with the role you choose, and keeps working when people leave. Give it access to Restricted folders and guides from their share dialogs, as you would a person.</value>
@@ -4892,6 +4892,9 @@
   </data>
   <data name="The review is finished: what was blurred becomes part of the screenshots in a moment." xml:space="preserve">
     <value>The review is finished: what was blurred becomes part of the screenshots in a moment.</value>
+  </data>
+  <data name="The scopes audit:read and workspace:admin work only for an Admin key." xml:space="preserve">
+    <value>The scopes audit:read and workspace:admin work only for an Admin key.</value>
   </data>
   <data name="The screenshot continues from byte {0}." xml:space="preserve">
     <value>The screenshot continues from byte {0}.</value>

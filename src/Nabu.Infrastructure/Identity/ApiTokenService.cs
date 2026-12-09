@@ -87,8 +87,11 @@ public sealed partial class ApiTokenService(NabuDbContext db, IDomainEvents even
     /// <summary>How long a token can be made to work, in days (a workspace key can also be made to never expire).</summary>
     public static readonly IReadOnlyList<int> Lifetimes = [30, 90, 180, 365];
 
-    /// <summary>The roles a workspace key can have.</summary>
-    public static readonly IReadOnlyList<WorkspaceRole> KeyRoles = [WorkspaceRole.Viewer, WorkspaceRole.Editor];
+    /// <summary>
+    /// The roles a workspace key can have. SEC-08 (ADR 0037, amended): Admin too, so that the <c>workspace:admin</c> and
+    /// <c>audit:read</c> scopes can work for a key; never Owner.
+    /// </summary>
+    public static readonly IReadOnlyList<WorkspaceRole> KeyRoles = [WorkspaceRole.Viewer, WorkspaceRole.Editor, WorkspaceRole.Admin];
 
     /// <summary><see cref="ApiToken.LastUsedUtc"/> is written at most this often for a token, not on every request.</summary>
     public static readonly TimeSpan LastUsedInterval = TimeSpan.FromMinutes(1);
@@ -261,7 +264,11 @@ public sealed partial class ApiTokenService(NabuDbContext db, IDomainEvents even
         int? days,
         CancellationToken cancellationToken)
     {
-        if (!await IsAdminAsync(workspaceId, actorId, cancellationToken))
+        var actorRole = await db.WorkspaceMembers.AsNoTracking()
+            .Where(m => m.WorkspaceId == workspaceId && m.UserId == actorId && m.DeactivatedUtc == null)
+            .Select(m => (WorkspaceRole?)m.Role)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (actorRole is not >= WorkspaceRole.Admin)
         {
             return (ApiKeyOutcome.Refused, l["Only owners and admins can manage API keys."], null);
         }
@@ -271,9 +278,10 @@ public sealed partial class ApiTokenService(NabuDbContext db, IDomainEvents even
             return (ApiKeyOutcome.Refused, invalid, null);
         }
 
-        if (!KeyRoles.Contains(role))
+        // SEC-08: never an Owner, and never more than the person making it.
+        if (!KeyRoles.Contains(role) || role > actorRole)
         {
-            return (ApiKeyOutcome.Refused, l["An API key is a Viewer or an Editor of the workspace."], null);
+            return (ApiKeyOutcome.Refused, l["An API key is a Viewer, an Editor or an Admin of the workspace."], null);
         }
 
         var creator = await db.Users.AsNoTracking().Where(u => u.Id == actorId).Select(u => new { u.Culture, u.TimeZone }).SingleAsync(cancellationToken);

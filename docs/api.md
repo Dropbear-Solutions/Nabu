@@ -21,8 +21,10 @@ There are two kinds (ADR 0037):
 - **Personal access tokens** (`nabu_pat_...`), made on **your name → Personal access tokens**. A token acts as you, with
   your role and access, within the scopes you give it; it can be limited to one workspace. Use it for your own scripts.
 - **Workspace API keys** (`nabu_key_...`), made by Owners and Admins on **Administration → API keys**. A key is a
-  service account of its own, a Viewer or an Editor in one workspace, given access to folders and guides like a person.
-  Use it for integrations that should not stop working when someone leaves.
+  service account of its own, a Viewer, an Editor or an Admin in one workspace, given access to folders and guides like
+  a person. Use it for integrations that should not stop working when someone leaves. Only an Admin key can use the
+  `workspace:admin` and `audit:read` scopes (for example, a security tool that collects the audit log); a key is never
+  an Owner.
 
 A token is shown once; Nabu keeps only its hash. Revoke it on the same page as soon as you no longer need it.
 

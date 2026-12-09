@@ -116,6 +116,17 @@ method, per token: `RateLimiting:ApiTokenPermitLimit` (600) per `RateLimiting:Ap
 with `Retry-After`. The endpoints' own policies (uploads, exports, bulk actions, recording) apply as well. Requests
 with the cookie or the extension's tokens are not counted per token.
 
+## Amendment (2026-12-09): Admin keys
+
+A key could only be a Viewer or an Editor, so the `workspace:admin` and `audit:read` scopes, which need an Owner or an
+Admin, never worked for a key: a security tool could not collect the audit log without a person's token. Owners and
+Admins can now make a key with the role **Admin** too, never Owner and never above their own role. The scopes still
+decide what it reaches: an Admin key with only `guides:read` reads guides, nothing more. Hiding the admin scopes for
+keys was the other choice; it would have left integrations such as audit collection tied to a person. An Admin key is
+still never a person: it is left out of the members list, cannot make Owners (only an Owner can), and the audit log
+names it as the actor. The rest of this record stands; where it says a key's role is "Viewer or Editor", read "Viewer,
+Editor or Admin".
+
 ## Consequences
 
 - API clients send `Authorization: Bearer nabu_pat_…` or `nabu_key_…` to `/api`; a copy of the database reveals no
