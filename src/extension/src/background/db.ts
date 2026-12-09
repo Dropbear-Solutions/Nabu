@@ -35,6 +35,11 @@ export interface LocalRecording {
    * and kept with it, so a service worker that restarts goes on with the same ones.
    */
   rules?: RecordingRules;
+  /**
+   * CAP-16 (ADR 0076): the recording paused itself because the person is on a site Nabu never records, in this tab. It
+   * resumes by itself when they leave the site; a pause the person chose has none.
+   */
+  pausedOnSite?: { tabId: number };
   /** The server's id once uploading started. */
   serverId?: string;
   /** The id this computer gave the recording on the server (recording API v1.1), so that starting it again is safe. */

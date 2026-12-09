@@ -260,6 +260,14 @@
   "statePaused": {
     "message": "Paused"
   },
+  "statePausedOnSite": {
+    "message": "Paused on a blocked site",
+    "description": "CAP-16: the popup's state while recording paused itself on a site Nabu never records."
+  },
+  "pausedOnSiteHelp": {
+    "message": "Nabu never records this site. Recording carries on by itself when you leave it.",
+    "description": "CAP-16: under the state in the popup."
+  },
   "stepWord": {
     "message": "step",
     "description": "After the number 1."
@@ -497,5 +505,21 @@
   },
   "openSettings": {
     "message": "Open settings"
+  },
+  "siteBannerTitle": {
+    "message": "Nabu paused recording",
+    "description": "CAP-16: the banner in a page of a site Nabu never records, while recording."
+  },
+  "siteBannerWhy": {
+    "message": "This site is on a list of sites Nabu never records, or is not on a list of the only sites it records. Nothing here is captured.",
+    "description": "CAP-16: why the recording is paused."
+  },
+  "siteBannerHow": {
+    "message": "To carry on, go back to the page you were recording or on to another site: recording resumes by itself. To finish, stop the recording with the Nabu button in the browser toolbar.",
+    "description": "CAP-16: how to carry on."
+  },
+  "siteBannerHide": {
+    "message": "Hide",
+    "description": "CAP-16: closes the banner."
   }
 }

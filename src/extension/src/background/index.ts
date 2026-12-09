@@ -1,9 +1,11 @@
 import '../shared/browser';
+import { t } from '../shared/i18n';
 import { ALL_SITES } from '../shared/messaging';
 import type { CommandMessage, ConcealReply, ContentConfig, FrameHelloReply, ManagedStatus, MeasureMessage, MeasureReply, Message, PersonalStatus, Reply, ServerStatus, Status } from '../shared/protocol';
 import { ApiError, NabuApi, NotSignedInError, type Me } from './api';
 import { Auth, SignInError, type KeyValueStore } from './auth';
 import { badgeFor } from './badge';
+import { hideSiteBanner, showSiteBanner, type SiteBannerText } from './banner';
 import { CaptureQueue, dataUrlToBlob, guardedCapture } from './capture';
 import { RecordingStore } from './db';
 import { composeMeasurements, frameReach, recordableFrames, type FrameInfo, type FrameLevel } from './frames';
@@ -327,6 +329,16 @@ const browserPort: BrowserPort = {
   },
   async indicate(tabId, message) {
     await send(tabId, message).catch(() => undefined);
+  },
+  async siteBanner(tabId, show) {
+    // CAP-16 (ADR 0076): only the banner goes into a page of a blocked site, never the recorder.
+    const target = { tabId, frameIds: [0] };
+    if (show) {
+      const text: SiteBannerText = { title: t('siteBannerTitle'), why: t('siteBannerWhy'), how: t('siteBannerHow'), hide: t('siteBannerHide') };
+      await chrome.scripting.executeScript({ target, func: showSiteBanner, args: [text] });
+    } else {
+      await chrome.scripting.executeScript({ target, func: hideSiteBanner });
+    }
   },
   refreshBadge,
   toBlob: dataUrlToBlob,

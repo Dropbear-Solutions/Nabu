@@ -18,7 +18,11 @@ page makes) cannot be injected at all: only a content script the browser loads c
 of a few sites, other extensions' pages, and sites an organisation blocks for extensions) was simply lost: the page
 around a frame never hears about clicks inside it, and the step vanished without a word.
 
-The brief asks for the manifest's `all_frames` and `match_origin_as_fallback`.
+ADR 0046 also left a tab that went on to a blocked site (CAP-16) and carried on recording elsewhere. Nothing in the
+page said so, and the recording went on running while the person worked on a site it must not record.
+
+The brief asks for the manifest's `all_frames` and `match_origin_as_fallback`, and for recording to pause itself on a
+blocked site with a banner in the page.
 
 ## Decision
 
@@ -31,12 +35,12 @@ After a restart of the service worker it registers or unregisters it to match th
 know `matchOriginAsFallback` (Chrome before 119) gets the script without it. The injection of ADR 0046 stays: it puts
 the recorder into the pages and frames that were already open when recording started, and serves as a fallback.
 
-The content script is **not declared in the manifest**, as the brief asks. In Chrome and Edge a declared content script's
-`matches` are host permissions granted at install, with the "Read and change all your data on all websites" warning:
-the extension would have access to every site from the start, while it asks for it only when the person starts their
-first recording (CAP-25, ADR 0013), and every page the person visits would run Nabu's code, recording or not. Registered
-at run time, the script has the same `all_frames` and `match_origin_as_fallback` behaviour, within the access the
-person granted, and only while a recording runs.
+The content script is **not declared in the manifest**, although the brief asks for that. In Chrome and Edge a declared
+content script's `matches` are host permissions granted at install, with the "Read and change all your data on all
+websites" warning: the extension would have access to every site from the start, while it asks for it only when the
+person starts their first recording (CAP-25, ADR 0013), and every page the person visits would run Nabu's code,
+recording or not. Registered at run time, the script has the same `all_frames` and `match_origin_as_fallback` behaviour,
+within the access the person granted, and only while a recording runs.
 
 A content script the browser loads cannot know whether its tab is being recorded. It has no settings, so it asks the
 service worker (`nabu/frame-hello`): the service worker answers with the recording's settings and the frame's id when
@@ -65,6 +69,35 @@ shows the step's review note in a form of its own: "Check this step: it happened
 the extension could not reach, so what was done there was not recorded." It goes when the step's text is edited, as
 the review note does. Readers never see it.
 
+### Pausing on a blocked site (CAP-16)
+
+While the person is on a page of a site the lists keep Nabu off (ADR 0046), because the recorded tab went there or
+they moved to a tab of one, the recording **pauses itself**. It is paused like a pause the person chose, and marked as
+paused for that site, with the tab (`pausedOnSite`).
+
+- **Nothing is captured while paused.** Events are dropped as before. The screenshot of a click is no longer asked for
+  before the recorder looks at the phase: it is asked for only while recording, so a paused recording takes no
+  screenshot at all, for a pause the person chose too. **Take screenshot** says the site is never recorded.
+- **The banner.** Once the page has loaded, the service worker adds a banner at the top of it: "Nabu paused recording",
+  why (the site is on a list of sites Nabu never records, or is not on a list of the only sites it records), and how to
+  carry on (go back to the page being recorded or on to another site; stop with the toolbar button), with **Hide**. The
+  recorder is never put into the page: the banner is a function of its own (`scripting.executeScript`) that adds a
+  closed shadow root, reads nothing of the page and listens only to its own button. It is first in the page for the
+  keyboard, a polite live region for screen readers, and follows the light or dark colour scheme. It does not say which
+  list blocks the site: a recording's rules hold the lists combined (ADR 0047), and the extension's Settings show all
+  three.
+- **The popup** shows "Paused on a blocked site", with no Resume button. Resume asked for in another way (the indicator
+  in another recorded page) says why it cannot while the person is on the blocked site.
+- **Leaving resumes.** When the tab goes on to a site Nabu may record, recording resumes and follows that tab (a tab of a
+  blocked site the person moved to becomes a recorded tab), and the page is a navigation step. When the person moves
+  to another tab, recording resumes, and that tab is followed as before (CAP-11), with a "Switch to tab" step when it is
+  a page Nabu may record. The banner is removed.
+- **A pause the person chose stays theirs.** A blocked site does not mark it, and leaving does not resume it. Pressing
+  Pause while paused on a blocked site makes the pause theirs, and the banner, which says recording carries on by
+  itself, goes.
+- **Rules that change while recording** (ADR 0046): new rules that block the page the person is on pause the recording
+  there; rules that allow it again resume it.
+
 ### Enter that submits a form (CAP-26)
 
 Enter in a text field belonged to the typing (ADR 0045). Enter that submits the field's form is now a step of its own,
@@ -81,5 +114,7 @@ a key press; the server keeps it only for Enter without modifiers.
 - While a recording runs, every page that loads in the browser runs a few lines of Nabu's code that ask one question and
   stop. Outside recordings, nothing of Nabu runs in pages, as before; the install prompt is unchanged.
 - A click into a frame that cannot be reached is a step the person is asked to check, instead of a missing step.
+- The person always knows when a blocked site stops the recording, and nothing runs or is captured on a blocked site
+  but the banner. Some pages of blocked sites lay out content at the very top: the banner covers it until it is hidden.
 - A step's recorded target can now hold `frameNotReached`; anything that reads `TargetJson` must ignore fields it does
   not know, as the workspace file already does.

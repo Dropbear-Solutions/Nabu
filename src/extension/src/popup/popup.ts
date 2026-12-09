@@ -50,14 +50,17 @@ function render(status: Status): void {
   if (recording) {
     showOnly('recording');
     const paused = recording.phase === 'paused';
+    // CAP-16 (ADR 0076): paused by itself on a blocked site, it resumes when the person leaves: no Resume to press.
+    const onSite = paused && recording.pausedOnSite === true;
     const state = element('state');
-    state.textContent = paused ? t('statePaused') : t('stateRecording');
+    state.textContent = onSite ? t('statePausedOnSite') : paused ? t('statePaused') : t('stateRecording');
     state.className = `badge me-2 ${paused ? 'text-bg-secondary' : 'text-bg-danger'}`;
     element('steps').textContent = String(recording.steps);
     element('steps-word').textContent = recording.steps === 1 ? t('stepWord') : t('stepsWord');
-    element('last').textContent = recording.lastAction ?? ' ';
+    element('last').textContent = onSite ? t('pausedOnSiteHelp') : recording.lastAction ?? ' ';
+    element('last').classList.toggle('text-truncate', !onSite);
     show('pause', !paused);
-    show('resume', paused);
+    show('resume', paused && !onSite);
     element<HTMLButtonElement>('delete-last').disabled = recording.steps === 0;
     element<HTMLButtonElement>('screenshot').disabled = paused;
     return;

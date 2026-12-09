@@ -293,6 +293,8 @@ export interface RecordingStatus {
   phase: 'countdown' | 'recording' | 'paused';
   steps: number;
   lastAction?: string;
+  /** CAP-16 (ADR 0076): paused by itself on a site Nabu never records; it resumes when the person leaves the site. */
+  pausedOnSite?: boolean;
 }
 
 /** CAP-09: a recording waiting on this computer for the server to confirm its guide. */

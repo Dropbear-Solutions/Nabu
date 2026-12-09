@@ -92,8 +92,9 @@ by your organisation**: choose **Connect to …** with its address, then sign in
 4. Clicks and typing inside embedded frames (a payment form, a report) and inside web components count as steps too,
    highlighted where they are on the page. See [Frames and web components](#frames-and-web-components).
 5. Moving to another tab or window of the browser is a step too ("Switch to tab: …"), and the recording follows you
-   there. Tabs that show the browser's own pages, Nabu's pages, protected sites or sites Nabu does not record (see
-   [Site lists](#site-lists)) are not followed or captured.
+   there. Tabs that show the browser's own pages, Nabu's pages, protected sites or sites Nabu does not record are not
+   followed or captured. On a site Nabu does not record, recording pauses by itself until you leave it (see
+   [Site lists](#site-lists)).
 6. Use **Pause** and **Resume** to leave something out, **Take screenshot** (**Alt+Shift+S**) for a step that shows the
    page as it is, and **Delete last step** (**Alt+Shift+Z**) to remove a mistake.
 7. Choose **Stop and upload** (or press **Alt+Shift+R** again). The recording uploads, the server writes the guide, and
@@ -161,6 +162,13 @@ An address such as `https://online.bank.example/login` is read as its host. Port
 part. On a blocked site, Nabu never records, follows a tab or takes a screenshot; when a blocked site is shown in a
 frame of another page, that frame is blurred whole in every screenshot, and nothing in it is recorded. Starting a
 recording on a blocked site says why it cannot.
+
+When you go to a blocked site while recording, in the recorded tab or by moving to a tab of one, recording **pauses by
+itself** (ADR 0076). A banner at the top of the page says why and how to carry on, and the popup shows **Paused on a
+blocked site**. Nothing is captured while recording is paused. Go back to the page you were recording, or on to another
+site, and recording carries on by itself; the banner goes. **Hide** closes the banner, and stopping the recording from
+the toolbar button works as always. If you had paused recording yourself, it stays paused until you resume it. The
+banner is the only thing Nabu puts in a page of a blocked site: it reads nothing of the page.
 
 There are three lists, and each can only make recording stricter:
 
