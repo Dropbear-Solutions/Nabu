@@ -170,6 +170,37 @@ def is_from_nabu(secret: str, headers, body: bytes) -> bool:
     return any(hmac.compare_digest(expected, s) for s in headers["webhook-signature"].split(" "))
 ```
 
+**Or check `X-Nabu-Signature`.** Each message also carries one more header, signed with the same key, for receivers
+that do without the Standard Webhooks libraries:
+
+```http
+X-Nabu-Signature: t=1796979600,v1=5257a869e7ecebeda32affa62cdca3fa51cad7e77a0e56ff536d0ce8e108d8bd
+```
+
+`t` is the same Unix time as `webhook-timestamp`, and `v1` is the HMAC-SHA256, as lower-case hex, of `{t}.{body}`
+under the same key bytes (the base64 after `whsec_`), with the body exactly as it arrived. While a new key and the old
+one both sign, there is a `v1` for each. To check a message:
+
+1. Split the header at the commas. Take `t`, and refuse the message unless it is a whole number within five minutes
+   of now. This stops someone sending an old message again.
+2. Work out the HMAC of `{t}.{body}` and compare it with each `v1`, in constant time. One must match.
+
+```python
+import base64, hashlib, hmac, time
+
+def is_from_nabu(secret: str, header: str, body: bytes, tolerance: int = 300) -> bool:
+    parts = [p.strip().partition("=")[::2] for p in header.split(",")]
+    t = next((v for k, v in parts if k == "t"), "")
+    if not t.isdigit() or abs(time.time() - int(t)) > tolerance:
+        return False
+    key = base64.b64decode(secret.removeprefix("whsec_"))
+    expected = hmac.new(key, t.encode() + b"." + body, hashlib.sha256).hexdigest()
+    return any(hmac.compare_digest(expected, v) for k, v in parts if k == "v1")
+```
+
+Both signatures say the same thing; check either. Drop a message whose `webhook-id` you have had already, whichever
+you check.
+
 **Answering and retries.** Answer with any 2xx within 10 seconds; do slow work afterwards. Anything else (another
 status, a redirect, no answer) is a failure, and the message is tried again 1 minute, 5 minutes, 30 minutes, 2, 6, 12
 and 24 hours later, then given up. Messages can arrive out of order, and more than once. The webhook's page (or

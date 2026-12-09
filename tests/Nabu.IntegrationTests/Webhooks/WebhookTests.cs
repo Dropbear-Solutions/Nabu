@@ -101,9 +101,10 @@ public sealed class WebhookFixture(SqlServerFixture sql) : IAsyncLifetime
 /// <summary>
 /// EXT-03 and INT-08 (ADR 0065): webhooks. Owners and Admins add them on the Webhooks page or through the API with the
 /// events they want; each gets a signing key shown once. Guides made, changed, published and deleted, and comments, are
-/// sent as JSON, signed as Standard Webhooks sign them; a receiver that fails is tried again for a day, then given up
-/// on; tests go at once. They reach public addresses only, unless the operator allows a host, checked when connecting,
-/// and follow no redirect. Every change is audited; another workspace's webhooks answer 404.
+/// sent as JSON, signed as Standard Webhooks sign them and in <c>X-Nabu-Signature</c>; a receiver that fails is tried
+/// again for a day, then given up on; tests go at once. They reach public addresses only, unless the operator allows a
+/// host, checked when connecting, and follow no redirect. Every change is audited; another workspace's webhooks answer
+/// 404.
 /// </summary>
 public sealed class WebhookTests(WebhookFixture app) : IClassFixture<WebhookFixture>
 {
@@ -176,6 +177,9 @@ public sealed class WebhookTests(WebhookFixture app) : IClassFixture<WebhookFixt
         created.Header("user-agent").Should().StartWith("Nabu-Webhooks/");
         created.Header("webhook-timestamp").Should().Be(app.Clock.GetUtcNow().ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture));
         created.IsSignedWith(secret).Should().BeTrue("the signature is the Standard Webhooks one, under the webhook's key");
+        created.Header("x-nabu-signature").Should().MatchRegex("^t=[0-9]+,v1=[0-9a-f]{64}$");
+        created.IsNabuSignedWith(secret).Should().BeTrue("X-Nabu-Signature is the hex HMAC of the timestamp and body, under the same key");
+        created.IsNabuSignedWith(WebhookSignatures.NewSecret()).Should().BeFalse();
         var body = created.Json;
         body.GetProperty("type").GetString().Should().Be("guide.created");
         body.GetProperty("timestamp").GetDateTime().Should().Be(app.Clock.GetUtcNow().UtcDateTime);
@@ -208,7 +212,7 @@ public sealed class WebhookTests(WebhookFixture app) : IClassFixture<WebhookFixt
         await app.Factory.RunJobsAsync();
 
         var messages = app.Receiver.At(path);
-        messages.Should().HaveCount(6).And.OnlyContain(m => m.IsSignedWith(secret));
+        messages.Should().HaveCount(6).And.OnlyContain(m => m.IsSignedWith(secret) && m.IsNabuSignedWith(secret));
         messages.Select(m => m.Header("webhook-id")).Should().OnlyHaveUniqueItems();
         var updates = messages.Where(m => m.Header("x-nabu-event") == "guide.updated").Select(m => m.Json.GetProperty("data")).ToList();
         updates.Select(u => string.Join(',', u.GetProperty("changes").EnumerateArray().Select(c => c.GetString()))).Should().BeEquivalentTo(["title", "status"]);
@@ -416,6 +420,9 @@ public sealed class WebhookTests(WebhookFixture app) : IClassFixture<WebhookFixt
         both.Header("webhook-signature").Split(' ').Should().HaveCount(2);
         both.IsSignedWith(newSecret).Should().BeTrue();
         both.IsSignedWith(oldSecret).Should().BeTrue("receivers still on the old key keep working for a day");
+        both.Header("x-nabu-signature").Split(',').Should().HaveCount(3, "a timestamp and a v1 for each key");
+        both.IsNabuSignedWith(newSecret).Should().BeTrue();
+        both.IsNabuSignedWith(oldSecret).Should().BeTrue();
 
         app.Clock.Advance(TimeSpan.FromHours(25));
         await PingAsync(webhookId);
@@ -423,6 +430,8 @@ public sealed class WebhookTests(WebhookFixture app) : IClassFixture<WebhookFixt
         after.Header("webhook-signature").Split(' ').Should().ContainSingle();
         after.IsSignedWith(newSecret).Should().BeTrue();
         after.IsSignedWith(oldSecret).Should().BeFalse();
+        after.IsNabuSignedWith(newSecret).Should().BeTrue();
+        after.IsNabuSignedWith(oldSecret).Should().BeFalse();
 
         var api = await app.Factory.ApiAsync(app.OwnerToken, HttpMethod.Post, $"/api/v1/workspace/webhooks/{webhookId}/secret");
         var answer = await api.Content.ReadFromJsonAsync<JsonElement>(Ct);

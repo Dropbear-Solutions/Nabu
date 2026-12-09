@@ -117,6 +117,27 @@ public sealed class WebhookTests
     }
 
     [Fact]
+    public void The_x_nabu_signature_is_the_hex_hmac_of_the_timestamp_and_body()
+    {
+        // EXT-03: worked out apart from Nabu, with Python's hmac module and with openssl, from the same example:
+        //   python3 -c 'import base64,hmac,hashlib; print(hmac.new(base64.b64decode("MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"),
+        //     b"1614265330.{\"test\": 2432232314}", hashlib.sha256).hexdigest())'
+        const string key = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw";
+        const string expected = "e96203c6de850e7dc1fde7489ef6140b402d3a5a64fe250cd2eef9830fac1cef";
+        WebhookSignatures.NabuSignature([key], 1614265330, "{\"test\": 2432232314}")
+            .Should().Be("t=1614265330,v1=" + expected);
+
+        // While a new key and the old one both sign (ADR 0065), the header has a v1 for each, the current key first.
+        var other = WebhookSignatures.NewSecret();
+        var both = WebhookSignatures.NabuSignature([other, key], 1614265330, "{\"test\": 2432232314}").Split(',');
+        both.Should().HaveCount(3);
+        both[0].Should().Be("t=1614265330");
+        both[1].Should().MatchRegex("^v1=[0-9a-f]{64}$").And.NotBe("v1=" + expected);
+        both[2].Should().Be("v1=" + expected);
+        FluentActions.Invoking(() => WebhookSignatures.NabuSignature(["not-a-key"], 1, "{}")).Should().Throw<ArgumentException>();
+    }
+
+    [Fact]
     public void New_keys_are_random_256_bit_keys_in_the_standard_format()
     {
         var first = WebhookSignatures.NewSecret();

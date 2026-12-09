@@ -32,6 +32,27 @@ public sealed record ReceivedWebhook(string Path, IReadOnlyDictionary<string, st
         var expected = "v1," + Convert.ToBase64String(HMACSHA256.HashData(key, signed));
         return Header("webhook-signature").Split(' ').Contains(expected);
     }
+
+    /// <summary>
+    /// EXT-03: whether <c>X-Nabu-Signature</c> (<c>t=&lt;unix seconds&gt;,v1=&lt;hex&gt;[,v1=...]</c>) holds the
+    /// lower-case hex HMAC-SHA256 of "{t}.{body}" under <paramref name="secret"/>'s key, worked out here as a receiver
+    /// would, with <c>t</c> a whole number equal to the message's <c>webhook-timestamp</c>.
+    /// </summary>
+    public bool IsNabuSignedWith(string secret)
+    {
+        ArgumentNullException.ThrowIfNull(secret);
+        var parts = Header("x-nabu-signature").Split(',');
+        var t = parts.FirstOrDefault(p => p.StartsWith("t=", StringComparison.Ordinal))?[2..];
+        if (t is null || !long.TryParse(t, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _) || t != Header("webhook-timestamp"))
+        {
+            return false;
+        }
+
+        var key = Convert.FromBase64String(secret["whsec_".Length..]);
+        var expected = Convert.ToHexStringLower(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes($"{t}.{Body}")));
+        return parts.Where(p => p.StartsWith("v1=", StringComparison.Ordinal))
+            .Any(p => CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(p[3..]), Encoding.ASCII.GetBytes(expected)));
+    }
 }
 
 /// <summary>
