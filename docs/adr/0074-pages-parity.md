@@ -86,6 +86,18 @@ an air-gapped server refuses, and templates that admins save from their own page
   starts requiring approvals has `PublishExistingGuidesJob` keep its published pages as their readers saw them, and the
   status cannot be set to Published or In review there; going back to Draft takes the page from its readers. Elsewhere
   everyone reads the page itself, as before.
+- **Reviews (COL-04, ADR 0058).** In such a folder a review publishes a page, as it does a guide: the same routes under
+  `/api/v1/pages/{id}/reviews`, the same panel in the page editor, the same rules (reviewers who can edit the page, at
+  least as many as the folder requires, a newer request replacing the open one, one request for changes closing it)
+  and the same notifications to reviewers and to the person who asked. It is one `ReviewService`: a review and a
+  reviewer are `ItemReview` and `ItemReviewer`, kept for guides in `GuideReviews` and `GuideReviewers` as before and for
+  pages in the new `PageReviews` and `PageReviewers`, each with a key to its items; what differs by kind (the version a
+  review keeps, with blurs drawn in for a guide; the item's status row; its events `page.review_requested`,
+  `page.review_decided` and `page.review_withdrawn`; its texts) is given to the shared code by the kind. A page sent for
+  review must hold a block.
+- **Notifications about pages (COL-06, ADR 0041).** Comments, access given, ownership and reviews notify about pages as
+  about guides: notifications name the page and link to it (or to its editor's review panel), and nobody is told about
+  a page they cannot open.
 
 ## Consequences
 

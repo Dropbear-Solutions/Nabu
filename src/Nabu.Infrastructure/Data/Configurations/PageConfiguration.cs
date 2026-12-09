@@ -138,3 +138,15 @@ internal sealed class PageSnapshotScheduleConfiguration : IEntityTypeConfigurati
         builder.HasOne<Page>().WithOne().HasForeignKey<PageSnapshotSchedule>(s => s.PageId).OnDelete(DeleteBehavior.Cascade);
     }
 }
+
+/// <summary>COL-04 for pages (ADR 0074): reviews of pages, in tables like the guides'.</summary>
+internal sealed class PageReviewConfiguration : IEntityTypeConfiguration<PageReview>
+{
+    public void Configure(EntityTypeBuilder<PageReview> builder) => ReviewTables.Configure<PageReview, Page>(builder, "PageReviews", "PageId");
+}
+
+/// <summary>COL-04 for pages (ADR 0074).</summary>
+internal sealed class PageReviewerConfiguration : IEntityTypeConfiguration<PageReviewer>
+{
+    public void Configure(EntityTypeBuilder<PageReviewer> builder) => ReviewTables.Configure<PageReviewer, PageReview>(builder, "PageReviewers");
+}

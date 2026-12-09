@@ -30,6 +30,14 @@
                     <span class="visually-hidden" id="page-status-help">@L["Its folder requires approvals: a review publishes the page."]</span>
                 }
             </div>
+            @if (Model.RequiredApprovals > 0)
+            {
+                @* COL-04 for pages (ADR 0074): reviews and what readers see, in the guides' panel. *@
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="open-review" aria-controls="review-panel">
+                    <i class="bi bi-patch-check me-1" aria-hidden="true"></i>@L["Review"]
+                    <span class="badge rounded-pill text-bg-warning ms-1" id="review-badge" hidden></span>
+                </button>
+            }
             <button type="button" class="btn btn-sm btn-outline-secondary" id="open-page-history" data-bs-toggle="offcanvas" data-bs-target="#page-history-panel" aria-controls="page-history-panel">
                 <i class="bi bi-clock-history me-1" aria-hidden="true"></i>@L["History"]
             </button>
@@ -75,6 +83,11 @@
         }
     </div>
 </div>
+
+@if (Model.RequiredApprovals > 0)
+{
+    <partial name="/Pages/Guides/_ReviewPanel.cshtml" model="Model.Access" />
+}
 
 @* EDT-12 for pages (ADR 0074): the page's versions, a name for the page as it is, and restoring one. *@
 <div class="offcanvas offcanvas-end" tabindex="-1" id="page-history-panel" aria-labelledby="page-history-title" data-url="/api/v1/pages/@Model.Access.Page.Id/versions">
@@ -252,6 +265,10 @@
     <script src="~/js/pages/guide-tags.js" asp-append-version="true"></script>
     <script src="~/js/pages/page-editor.js" asp-append-version="true"></script>
     <script src="~/js/pages/page-history.js" asp-append-version="true"></script>
+    @if (Model.RequiredApprovals > 0)
+    {
+        <script src="~/js/pages/reviews.js" asp-append-version="true"></script>
+    }
 }
 @functions {
     /// <summary>PAG-01: the kinds of block, in the order the editor offers them: text first, then what is shown.</summary>

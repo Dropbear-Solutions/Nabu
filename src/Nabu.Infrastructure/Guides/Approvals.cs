@@ -187,7 +187,7 @@ public sealed class GuideReaders(NabuDbContext db, ApprovalPolicy policy)
         var numbers = new HashSet<int>(await db.GuideVersions.AsNoTracking()
             .Where(v => v.GuideId == guide.Id && v.Kind == GuideVersionKind.Published)
             .Select(v => v.Number)
-            .Union(db.GuideReviews.AsNoTracking().Where(r => r.GuideId == guide.Id && r.State == GuideReviewState.Approved).Select(r => r.VersionNumber))
+            .Union(db.GuideReviews.AsNoTracking().Where(r => r.ItemId == guide.Id && r.State == GuideReviewState.Approved).Select(r => r.VersionNumber))
             .ToListAsync(cancellationToken));
         if (guide.PublishedVersionNumber is { } current)
         {
@@ -233,12 +233,15 @@ public sealed record ReviewerCandidate(Guid Id, string Name, string? Email);
 /// COL-04 (ADR 0058): reviews. Someone who edits a guide sends the guide as it is, with what is blurred drawn in, to
 /// people who can edit it too; each approves or asks for changes. The approval that brings the count to what the folder
 /// requires publishes that version for the guide's readers, whatever happened to the guide since; one request for
-/// changes closes the review. A newer request replaces the open one.
+/// changes closes the review. A newer request replaces the open one. ADR 0074: pages are reviewed by the same code, in
+/// tables of their own (<see cref="ItemReview"/>); what differs (the version kept, the item's row, its events and
+/// texts) is a <see cref="Subject{TReview, TReviewer}"/>.
 /// </summary>
 public sealed class ReviewService(
     NabuDbContext db,
     ApprovalPolicy policy,
     VersionService versions,
+    Pages.PageVersionService pageVersions,
     GuideMediaService media,
     ContentStore content,
     IPermissionService permissions,
@@ -252,49 +255,22 @@ public sealed class ReviewService(
 
     private DateTime Now => time.GetUtcNow().UtcDateTime;
 
-    public async Task<ApprovalState> StateAsync(GuideAccess access, CancellationToken cancellationToken)
+    public Task<ApprovalState> StateAsync(IItemAccess access, CancellationToken cancellationToken) => access switch
     {
-        ArgumentNullException.ThrowIfNull(access);
-        var guide = access.Guide;
-        var required = await policy.RequiredForFolderAsync(guide.FolderId, cancellationToken);
-        var reviews = await db.GuideReviews.AsNoTracking()
-            .Where(r => r.GuideId == guide.Id)
-            .OrderByDescending(r => r.RequestedUtc)
-            .Take(2)
-            .ToListAsync(cancellationToken);
-        var open = reviews.FirstOrDefault(r => r.State == GuideReviewState.Open);
-        var closed = reviews.FirstOrDefault(r => r.State != GuideReviewState.Open);
-        return new ApprovalState(
-            required,
-            guide.PublishedVersionNumber,
-            guide.PublishedUtc,
-            open is null ? null : await ViewAsync(open, cancellationToken),
-            closed is null ? null : await ViewAsync(closed, cancellationToken));
-    }
+        Pages.PageAccess page => StateAsync(Of(page), cancellationToken),
+        GuideAccess guide => StateAsync(Of(guide), cancellationToken),
+        _ => throw new ArgumentException("Guides and pages are reviewed.", nameof(access)),
+    };
 
-    private async Task<ReviewView> ViewAsync(GuideReview review, CancellationToken cancellationToken)
-    {
-        var reviewers = await (from r in db.GuideReviewers.AsNoTracking()
-                               join u in db.Users.AsNoTracking() on r.UserId equals u.Id
-                               where r.ReviewId == review.Id
-                               orderby u.DisplayName
-                               select new ReviewerView(r.UserId, u.DisplayName, r.Decision, r.DecidedUtc, r.Comment))
-            .ToListAsync(cancellationToken);
-        var requester = review.RequestedById is { } id
-            ? await db.Users.AsNoTracking().Where(u => u.Id == id).Select(u => u.DisplayName).SingleOrDefaultAsync(cancellationToken)
-            : null;
-        return new ReviewView(review.Id, review.VersionNumber, review.State, review.RequestedById, requester, review.RequestedUtc, review.RequiredApprovals, review.Message, review.ClosedUtc, reviewers);
-    }
-
-    /// <summary>People who could review the guide: members who can edit it, except the person asking.</summary>
-    public async Task<IReadOnlyList<ReviewerCandidate>> CandidatesAsync(GuideAccess access, string? query, CancellationToken cancellationToken)
+    /// <summary>People who could review the item: members who can edit it, except the person asking.</summary>
+    public async Task<IReadOnlyList<ReviewerCandidate>> CandidatesAsync(IItemAccess access, string? query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(access);
         var text = (query ?? string.Empty).Trim();
         text = text.Length > 100 ? text[..100] : text;
         var people = from m in db.WorkspaceMembers.AsNoTracking()
                      join u in db.Users.AsNoTracking() on m.UserId equals u.Id
-                     where m.WorkspaceId == access.Guide.WorkspaceId
+                     where m.WorkspaceId == access.WorkspaceId
                          && m.Role >= WorkspaceRole.Viewer
                          && m.UserId != access.UserId
                          && u.DeactivatedUtc == null
@@ -310,7 +286,7 @@ public sealed class ReviewService(
         var result = new List<ReviewerCandidate>();
         foreach (var person in found)
         {
-            if (await permissions.GetLevelAsync(person.Id, ItemRef.Guide(access.Guide.Id), cancellationToken) >= AccessLevel.Edit)
+            if (await permissions.GetLevelAsync(person.Id, access.Item, cancellationToken) >= AccessLevel.Edit)
             {
                 result.Add(new ReviewerCandidate(person.Id, person.DisplayName, person.Email));
             }
@@ -325,225 +301,34 @@ public sealed class ReviewService(
     }
 
     /// <summary>
-    /// Sends the guide as it is to <paramref name="reviewerIds"/>. They must be able to edit it, the person asking is
+    /// Sends the item as it is to <paramref name="reviewerIds"/>. They must be able to edit it, the person asking is
     /// not one of them, and there must be at least as many as the folder requires approvals.
     /// </summary>
-    public async Task<ReviewResult> RequestAsync(GuideAccess access, IReadOnlyCollection<Guid> reviewerIds, string? message, CancellationToken cancellationToken)
+    public Task<ReviewResult> RequestAsync(IItemAccess access, IReadOnlyCollection<Guid> reviewerIds, string? message, CancellationToken cancellationToken) => access switch
     {
-        ArgumentNullException.ThrowIfNull(access);
-        ArgumentNullException.ThrowIfNull(reviewerIds);
-        if (!access.CanEdit)
-        {
-            return Invalid(l["You cannot edit this guide."]);
-        }
-
-        var guide = access.Guide;
-        var required = await policy.RequiredForFolderAsync(guide.FolderId, cancellationToken);
-        if (required == 0)
-        {
-            return Invalid(l["This guide's folder does not require approvals: set its status to Published instead."]);
-        }
-
-        var reviewers = reviewerIds.Distinct().ToList();
-        if (reviewers.Contains(access.UserId))
-        {
-            return Invalid(l["You cannot review your own request."]);
-        }
-
-        if (reviewers.Count < required)
-        {
-            return Invalid(required == 1 ? l["Choose a reviewer."] : l["Choose at least {0} reviewers.", required]);
-        }
-
-        if (reviewers.Count > GuideReview.MaxReviewers)
-        {
-            return Invalid(l["Choose at most {0} reviewers.", GuideReview.MaxReviewers]);
-        }
-
-        var people = await db.Users.AsNoTracking()
-            .Where(u => reviewers.Contains(u.Id) && u.DeactivatedUtc == null && !u.IsServiceAccount)
-            .Select(u => new { u.Id, u.DisplayName })
-            .ToListAsync(cancellationToken);
-        foreach (var id in reviewers)
-        {
-            var person = people.FirstOrDefault(p => p.Id == id);
-            if (person is null || await permissions.GetLevelAsync(id, ItemRef.Guide(guide.Id), cancellationToken) < AccessLevel.Edit)
-            {
-                return Invalid(person is null ? l["Choose reviewers from the people who can edit this guide."] : l["{0} cannot edit this guide, so cannot review it.", person.DisplayName]);
-            }
-        }
-
-        var note = Clean(message);
-        if (note?.Length > GuideReview.MessageMaxLength)
-        {
-            return Invalid(l["The message is too long."]);
-        }
-
-        var snapshot = await BakedSnapshotAsync(guide.Id, cancellationToken);
-        if (snapshot is null || snapshot.Rows.Count == 0)
-        {
-            return Invalid(l["Add a step before sending the guide for review."]);
-        }
-
-        // The version the reviewers see and approve, whatever happens to the guide meanwhile.
-        var version = await versions.CreateAsync(guide.Id, GuideVersionKind.Review, null, access.UserId, null, snapshot, cancellationToken);
-        if (version is null)
-        {
-            return Invalid(l["Add a step before sending the guide for review."]);
-        }
-
-        var review = new GuideReview
-        {
-            GuideId = guide.Id,
-            VersionNumber = version.Number,
-            RequestedById = access.UserId,
-            RequestedUtc = Now,
-            RequiredApprovals = required,
-            Message = note,
-            State = GuideReviewState.Open,
-        };
-        try
-        {
-            var rowVersion = await InTransactionAsync(async ct =>
-            {
-                // A newer request replaces the open one: its approvals were for another version.
-                await db.GuideReviews.Where(r => r.GuideId == guide.Id && r.State == GuideReviewState.Open)
-                    .ExecuteUpdateAsync(
-                        set => set.SetProperty(r => r.State, GuideReviewState.Superseded)
-                            .SetProperty(r => r.ClosedUtc, review.RequestedUtc)
-                            .SetProperty(r => r.ClosedById, access.UserId),
-                        ct);
-                db.GuideReviews.Add(review);
-                db.GuideReviewers.AddRange(reviewers.Select(id => new GuideReviewer { ReviewId = review.Id, UserId = id }));
-                events.Raise(new GuideReviewRequested(guide.Id, guide.Title, review.Id, version.Number, reviewers) { WorkspaceId = guide.WorkspaceId, ActorUserId = access.UserId });
-                return await SetStatusAsync(access, GuideStatus.InReview, published: null, ct);
-            }, cancellationToken);
-            logger.LogInformation("Version {Number} of guide {GuideId} sent for review to {Count} people by {UserId}.", version.Number, guide.Id, reviewers.Count, access.UserId);
-            return new ReviewResult(StepOutcome.Saved, ReviewId: review.Id, Status: GuideStatus.InReview, GuideRowVersion: rowVersion);
-        }
-        catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
-        {
-            db.ChangeTracker.Clear();
-            return new ReviewResult(StepOutcome.Conflict, l["Someone else sent this guide for review at the same moment."]);
-        }
-    }
+        Pages.PageAccess page => RequestAsync(Of(page), reviewerIds, message, cancellationToken),
+        GuideAccess guide => RequestAsync(Of(guide), reviewerIds, message, cancellationToken),
+        _ => throw new ArgumentException("Guides and pages are reviewed.", nameof(access)),
+    };
 
     /// <summary>
     /// A reviewer approves the version under review or asks for changes (and can change their mind while it is open).
     /// The approval that brings the count to what the review needs publishes the version; asking for changes closes it.
     /// </summary>
-    public async Task<ReviewResult> DecideAsync(GuideAccess access, Guid reviewId, ReviewDecision decision, string? comment, CancellationToken cancellationToken)
+    public Task<ReviewResult> DecideAsync(IItemAccess access, Guid reviewId, ReviewDecision decision, string? comment, CancellationToken cancellationToken) => access switch
     {
-        ArgumentNullException.ThrowIfNull(access);
-        if (!access.CanEdit)
-        {
-            return Invalid(l["You cannot edit this guide."]);
-        }
+        Pages.PageAccess page => DecideAsync(Of(page), reviewId, decision, comment, cancellationToken),
+        GuideAccess guide => DecideAsync(Of(guide), reviewId, decision, comment, cancellationToken),
+        _ => throw new ArgumentException("Guides and pages are reviewed.", nameof(access)),
+    };
 
-        var note = Clean(comment);
-        if (note?.Length > GuideReviewer.CommentMaxLength)
-        {
-            return Invalid(l["The comment is too long."]);
-        }
-
-        var guide = access.Guide;
-        var now = Now;
-        return await InTransactionAsync(async ct =>
-        {
-            var review = await LockAsync(guide.Id, reviewId, ct);
-            if (review is null)
-            {
-                return new ReviewResult(StepOutcome.NotFound);
-            }
-
-            if (review.State != GuideReviewState.Open)
-            {
-                return new ReviewResult(StepOutcome.Conflict, l["This review is closed."]);
-            }
-
-            var reviewer = await db.GuideReviewers.SingleOrDefaultAsync(r => r.ReviewId == reviewId && r.UserId == access.UserId, ct);
-            if (reviewer is null)
-            {
-                return Invalid(l["You were not asked to review this version."]);
-            }
-
-            reviewer.Decision = decision;
-            reviewer.DecidedUtc = now;
-            reviewer.Comment = note;
-            var published = false;
-            GuideStatus? status = null;
-            if (decision == ReviewDecision.ChangesRequested)
-            {
-                Close(review, GuideReviewState.ChangesRequested, access.UserId, now);
-                status = guide.PublishedVersionNumber is null ? GuideStatus.Draft : GuideStatus.Published;
-            }
-            else
-            {
-                var others = await db.GuideReviewers.CountAsync(r => r.ReviewId == reviewId && r.UserId != access.UserId && r.Decision == ReviewDecision.Approved, ct);
-                if (others + 1 >= review.RequiredApprovals)
-                {
-                    Close(review, GuideReviewState.Approved, access.UserId, now);
-                    published = true;
-                    status = GuideStatus.Published;
-                }
-            }
-
-            byte[]? rowVersion = null;
-            if (status is { } newStatus)
-            {
-                rowVersion = await SetStatusAsync(access, newStatus, published ? review.VersionNumber : null, ct);
-            }
-
-            events.Raise(new GuideReviewDecided(guide.Id, guide.Title, review.Id, review.VersionNumber, decision.ToString(), published, review.RequestedById)
-            {
-                WorkspaceId = guide.WorkspaceId,
-                ActorUserId = access.UserId,
-            });
-            if (published)
-            {
-                events.Raise(new GuidePublished(guide.Id, guide.Title) { WorkspaceId = guide.WorkspaceId, ActorUserId = access.UserId });
-
-                // PRV-07 (ADR 0043): publishing ends the redaction review of the guide's screenshots, as it does
-                // without approvals. The published version has what was blurred drawn in already.
-                redactions.EndReviewOnPublish(guide.Id);
-                logger.LogInformation("Version {Number} of guide {GuideId} published by the approval of {UserId}.", review.VersionNumber, guide.Id, access.UserId);
-            }
-
-            return new ReviewResult(StepOutcome.Saved, ReviewId: review.Id, Published: published, Status: status, GuideRowVersion: rowVersion);
-        }, cancellationToken);
-    }
-
-    /// <summary>Someone who edits the guide takes its open review back.</summary>
-    public async Task<ReviewResult> WithdrawAsync(GuideAccess access, Guid reviewId, CancellationToken cancellationToken)
+    /// <summary>Someone who edits the item takes its open review back.</summary>
+    public Task<ReviewResult> WithdrawAsync(IItemAccess access, Guid reviewId, CancellationToken cancellationToken) => access switch
     {
-        ArgumentNullException.ThrowIfNull(access);
-        if (!access.CanEdit)
-        {
-            return Invalid(l["You cannot edit this guide."]);
-        }
-
-        var guide = access.Guide;
-        var now = Now;
-        return await InTransactionAsync(async ct =>
-        {
-            var review = await LockAsync(guide.Id, reviewId, ct);
-            if (review is null)
-            {
-                return new ReviewResult(StepOutcome.NotFound);
-            }
-
-            if (review.State != GuideReviewState.Open)
-            {
-                return new ReviewResult(StepOutcome.Conflict, l["This review is closed."]);
-            }
-
-            Close(review, GuideReviewState.Withdrawn, access.UserId, now);
-            var status = guide.PublishedVersionNumber is null ? GuideStatus.Draft : GuideStatus.Published;
-            var rowVersion = await SetStatusAsync(access, status, published: null, ct);
-            events.Raise(new GuideReviewWithdrawn(guide.Id, guide.Title, review.Id, review.VersionNumber) { WorkspaceId = guide.WorkspaceId, ActorUserId = access.UserId });
-            return new ReviewResult(StepOutcome.Saved, ReviewId: review.Id, Status: status, GuideRowVersion: rowVersion);
-        }, cancellationToken);
-    }
+        Pages.PageAccess page => WithdrawAsync(Of(page), reviewId, cancellationToken),
+        GuideAccess guide => WithdrawAsync(Of(guide), reviewId, cancellationToken),
+        _ => throw new ArgumentException("Guides and pages are reviewed.", nameof(access)),
+    };
 
     /// <summary>
     /// COL-04: when a folder starts to require approvals, a guide its readers could see stays as they saw it: its
@@ -573,6 +358,320 @@ public sealed class ReviewService(
         await db.Guides.Where(g => g.Id == guideId && g.PublishedVersionNumber == null)
             .ExecuteUpdateAsync(set => set.SetProperty(g => g.PublishedVersionNumber, version.Number).SetProperty(g => g.PublishedUtc, now), cancellationToken);
         return version;
+    }
+
+    private async Task<ApprovalState> StateAsync<TReview, TReviewer>(Subject<TReview, TReviewer> subject, CancellationToken cancellationToken)
+        where TReview : ItemReview, new()
+        where TReviewer : ItemReviewer, new()
+    {
+        var required = await policy.RequiredForFolderAsync(subject.Access.FolderId, cancellationToken);
+        var id = subject.Access.Item.Id;
+        var reviews = await subject.Reviews.AsNoTracking()
+            .Where(r => r.ItemId == id)
+            .OrderByDescending(r => r.RequestedUtc)
+            .Take(2)
+            .ToListAsync(cancellationToken);
+        var open = reviews.FirstOrDefault(r => r.State == GuideReviewState.Open);
+        var closed = reviews.FirstOrDefault(r => r.State != GuideReviewState.Open);
+        return new ApprovalState(
+            required,
+            subject.PublishedNumber,
+            subject.PublishedUtc,
+            open is null ? null : await ViewAsync(subject, open, cancellationToken),
+            closed is null ? null : await ViewAsync(subject, closed, cancellationToken));
+    }
+
+    private async Task<ReviewView> ViewAsync<TReview, TReviewer>(Subject<TReview, TReviewer> subject, TReview review, CancellationToken cancellationToken)
+        where TReview : ItemReview, new()
+        where TReviewer : ItemReviewer, new()
+    {
+        var reviewers = await (from r in subject.Reviewers.AsNoTracking()
+                               join u in db.Users.AsNoTracking() on r.UserId equals u.Id
+                               where r.ReviewId == review.Id
+                               orderby u.DisplayName
+                               select new ReviewerView(r.UserId, u.DisplayName, r.Decision, r.DecidedUtc, r.Comment))
+            .ToListAsync(cancellationToken);
+        var requester = review.RequestedById is { } id
+            ? await db.Users.AsNoTracking().Where(u => u.Id == id).Select(u => u.DisplayName).SingleOrDefaultAsync(cancellationToken)
+            : null;
+        return new ReviewView(review.Id, review.VersionNumber, review.State, review.RequestedById, requester, review.RequestedUtc, review.RequiredApprovals, review.Message, review.ClosedUtc, reviewers);
+    }
+
+    private async Task<ReviewResult> RequestAsync<TReview, TReviewer>(Subject<TReview, TReviewer> subject, IReadOnlyCollection<Guid> reviewerIds, string? message, CancellationToken cancellationToken)
+        where TReview : ItemReview, new()
+        where TReviewer : ItemReviewer, new()
+    {
+        ArgumentNullException.ThrowIfNull(reviewerIds);
+        var access = subject.Access;
+        var texts = subject.Texts;
+        if (!access.CanEdit)
+        {
+            return Invalid(texts.CannotEdit);
+        }
+
+        var item = access.Item;
+        var required = await policy.RequiredForFolderAsync(access.FolderId, cancellationToken);
+        if (required == 0)
+        {
+            return Invalid(texts.NotRequired);
+        }
+
+        var reviewers = reviewerIds.Distinct().ToList();
+        if (reviewers.Contains(access.UserId))
+        {
+            return Invalid(l["You cannot review your own request."]);
+        }
+
+        if (reviewers.Count < required)
+        {
+            return Invalid(required == 1 ? l["Choose a reviewer."] : l["Choose at least {0} reviewers.", required]);
+        }
+
+        if (reviewers.Count > ItemReview.MaxReviewers)
+        {
+            return Invalid(l["Choose at most {0} reviewers.", ItemReview.MaxReviewers]);
+        }
+
+        var people = await db.Users.AsNoTracking()
+            .Where(u => reviewers.Contains(u.Id) && u.DeactivatedUtc == null && !u.IsServiceAccount)
+            .Select(u => new { u.Id, u.DisplayName })
+            .ToListAsync(cancellationToken);
+        foreach (var id in reviewers)
+        {
+            var person = people.FirstOrDefault(p => p.Id == id);
+            if (person is null || await permissions.GetLevelAsync(id, item, cancellationToken) < AccessLevel.Edit)
+            {
+                return Invalid(person is null ? texts.ChooseEditors : texts.CannotReview(person.DisplayName));
+            }
+        }
+
+        var note = Clean(message);
+        if (note?.Length > ItemReview.MessageMaxLength)
+        {
+            return Invalid(l["The message is too long."]);
+        }
+
+        // The version the reviewers see and approve, whatever happens to the item meanwhile.
+        if (await subject.KeepVersionAsync(access.UserId, cancellationToken) is not { } number)
+        {
+            return Invalid(texts.Empty);
+        }
+
+        var review = new TReview
+        {
+            ItemId = item.Id,
+            VersionNumber = number,
+            RequestedById = access.UserId,
+            RequestedUtc = Now,
+            RequiredApprovals = required,
+            Message = note,
+            State = GuideReviewState.Open,
+        };
+        try
+        {
+            var rowVersion = await InTransactionAsync(async ct =>
+            {
+                // A newer request replaces the open one: its approvals were for another version.
+                await subject.Reviews.Where(r => r.ItemId == item.Id && r.State == GuideReviewState.Open)
+                    .ExecuteUpdateAsync(
+                        set => set.SetProperty(r => r.State, GuideReviewState.Superseded)
+                            .SetProperty(r => r.ClosedUtc, review.RequestedUtc)
+                            .SetProperty(r => r.ClosedById, access.UserId),
+                        ct);
+                subject.Reviews.Add(review);
+                subject.Reviewers.AddRange(reviewers.Select(id => new TReviewer { ReviewId = review.Id, UserId = id }));
+                subject.Requested(review, reviewers);
+                return await subject.SetStatusAsync(GuideStatus.InReview, null, ct);
+            }, cancellationToken);
+            logger.LogInformation("Version {Number} of {ItemType} {ItemId} sent for review to {Count} people by {UserId}.", number, item.Type, item.Id, reviewers.Count, access.UserId);
+            return new ReviewResult(StepOutcome.Saved, ReviewId: review.Id, Status: GuideStatus.InReview, GuideRowVersion: rowVersion);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
+        {
+            db.ChangeTracker.Clear();
+            return new ReviewResult(StepOutcome.Conflict, texts.SameMoment);
+        }
+    }
+
+    private async Task<ReviewResult> DecideAsync<TReview, TReviewer>(Subject<TReview, TReviewer> subject, Guid reviewId, ReviewDecision decision, string? comment, CancellationToken cancellationToken)
+        where TReview : ItemReview, new()
+        where TReviewer : ItemReviewer, new()
+    {
+        var access = subject.Access;
+        if (!access.CanEdit)
+        {
+            return Invalid(subject.Texts.CannotEdit);
+        }
+
+        var note = Clean(comment);
+        if (note?.Length > ItemReviewer.CommentMaxLength)
+        {
+            return Invalid(l["The comment is too long."]);
+        }
+
+        var now = Now;
+        return await InTransactionAsync(async ct =>
+        {
+            var review = await subject.Lock(reviewId).SingleOrDefaultAsync(ct);
+            if (review is null)
+            {
+                return new ReviewResult(StepOutcome.NotFound);
+            }
+
+            if (review.State != GuideReviewState.Open)
+            {
+                return new ReviewResult(StepOutcome.Conflict, l["This review is closed."]);
+            }
+
+            var reviewer = await subject.Reviewers.SingleOrDefaultAsync(r => r.ReviewId == reviewId && r.UserId == access.UserId, ct);
+            if (reviewer is null)
+            {
+                return Invalid(l["You were not asked to review this version."]);
+            }
+
+            reviewer.Decision = decision;
+            reviewer.DecidedUtc = now;
+            reviewer.Comment = note;
+            var published = false;
+            GuideStatus? status = null;
+            if (decision == ReviewDecision.ChangesRequested)
+            {
+                Close(review, GuideReviewState.ChangesRequested, access.UserId, now);
+                status = subject.PublishedNumber is null ? GuideStatus.Draft : GuideStatus.Published;
+            }
+            else
+            {
+                var others = await subject.Reviewers.CountAsync(r => r.ReviewId == reviewId && r.UserId != access.UserId && r.Decision == ReviewDecision.Approved, ct);
+                if (others + 1 >= review.RequiredApprovals)
+                {
+                    Close(review, GuideReviewState.Approved, access.UserId, now);
+                    published = true;
+                    status = GuideStatus.Published;
+                }
+            }
+
+            byte[]? rowVersion = null;
+            if (status is { } newStatus)
+            {
+                rowVersion = await subject.SetStatusAsync(newStatus, published ? review.VersionNumber : null, ct);
+            }
+
+            subject.Decided(review, decision, published);
+            if (published)
+            {
+                subject.Published(review);
+                logger.LogInformation("Version {Number} of {ItemType} {ItemId} published by the approval of {UserId}.", review.VersionNumber, access.Item.Type, access.Item.Id, access.UserId);
+            }
+
+            return new ReviewResult(StepOutcome.Saved, ReviewId: review.Id, Published: published, Status: status, GuideRowVersion: rowVersion);
+        }, cancellationToken);
+    }
+
+    private async Task<ReviewResult> WithdrawAsync<TReview, TReviewer>(Subject<TReview, TReviewer> subject, Guid reviewId, CancellationToken cancellationToken)
+        where TReview : ItemReview, new()
+        where TReviewer : ItemReviewer, new()
+    {
+        var access = subject.Access;
+        if (!access.CanEdit)
+        {
+            return Invalid(subject.Texts.CannotEdit);
+        }
+
+        var now = Now;
+        return await InTransactionAsync(async ct =>
+        {
+            var review = await subject.Lock(reviewId).SingleOrDefaultAsync(ct);
+            if (review is null)
+            {
+                return new ReviewResult(StepOutcome.NotFound);
+            }
+
+            if (review.State != GuideReviewState.Open)
+            {
+                return new ReviewResult(StepOutcome.Conflict, l["This review is closed."]);
+            }
+
+            Close(review, GuideReviewState.Withdrawn, access.UserId, now);
+            var status = subject.PublishedNumber is null ? GuideStatus.Draft : GuideStatus.Published;
+            var rowVersion = await subject.SetStatusAsync(status, null, ct);
+            subject.Withdrawn(review);
+            return new ReviewResult(StepOutcome.Saved, ReviewId: review.Id, Status: status, GuideRowVersion: rowVersion);
+        }, cancellationToken);
+    }
+
+    /// <summary>A guide under review: its tables, the version a review keeps (blurs drawn in), its row and its events.</summary>
+    private Subject<GuideReview, GuideReviewer> Of(GuideAccess access)
+    {
+        var guide = access.Guide;
+        return new Subject<GuideReview, GuideReviewer>(
+            access,
+            db.GuideReviews,
+            db.GuideReviewers,
+            reviewId => db.GuideReviews.FromSql($"SELECT * FROM [GuideReviews] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {reviewId} AND [GuideId] = {guide.Id}"),
+            () => guide.PublishedVersionNumber,
+            () => guide.PublishedUtc,
+            async (userId, ct) =>
+            {
+                var snapshot = await BakedSnapshotAsync(guide.Id, ct);
+                return snapshot is null || snapshot.Rows.Count == 0
+                    ? null
+                    : (await versions.CreateAsync(guide.Id, GuideVersionKind.Review, null, userId, null, snapshot, ct))?.Number;
+            },
+            (status, published, ct) => SetGuideStatusAsync(access, status, published, ct),
+            (review, reviewers) => events.Raise(new GuideReviewRequested(guide.Id, guide.Title, review.Id, review.VersionNumber, reviewers) { WorkspaceId = guide.WorkspaceId, ActorUserId = access.UserId }),
+            (review, decision, published) => events.Raise(new GuideReviewDecided(guide.Id, guide.Title, review.Id, review.VersionNumber, decision.ToString(), published, review.RequestedById)
+            {
+                WorkspaceId = guide.WorkspaceId,
+                ActorUserId = access.UserId,
+            }),
+            review =>
+            {
+                events.Raise(new GuidePublished(guide.Id, guide.Title) { WorkspaceId = guide.WorkspaceId, ActorUserId = access.UserId });
+
+                // PRV-07 (ADR 0043): publishing ends the redaction review of the guide's screenshots, as it does
+                // without approvals. The published version has what was blurred drawn in already.
+                redactions.EndReviewOnPublish(guide.Id);
+            },
+            review => events.Raise(new GuideReviewWithdrawn(guide.Id, guide.Title, review.Id, review.VersionNumber) { WorkspaceId = guide.WorkspaceId, ActorUserId = access.UserId }),
+            new ReviewTexts(
+                l["You cannot edit this guide."],
+                l["This guide's folder does not require approvals: set its status to Published instead."],
+                l["Add a step before sending the guide for review."],
+                l["Choose reviewers from the people who can edit this guide."],
+                name => l["{0} cannot edit this guide, so cannot review it.", name],
+                l["Someone else sent this guide for review at the same moment."]));
+    }
+
+    /// <summary>ADR 0074: a page under review: its tables, the version a review keeps, its row and its events.</summary>
+    private Subject<Core.Pages.PageReview, Core.Pages.PageReviewer> Of(Pages.PageAccess access)
+    {
+        var page = access.Page;
+        return new Subject<Core.Pages.PageReview, Core.Pages.PageReviewer>(
+            access,
+            db.PageReviews,
+            db.PageReviewers,
+            reviewId => db.PageReviews.FromSql($"SELECT * FROM [PageReviews] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {reviewId} AND [PageId] = {page.Id}"),
+            () => page.PublishedVersionNumber,
+            () => page.PublishedUtc,
+            async (userId, ct) => await db.PageBlocks.AnyAsync(b => b.PageId == page.Id, ct)
+                ? (await pageVersions.CreateAsync(page.Id, GuideVersionKind.Review, null, userId, ct))?.Number
+                : null,
+            (status, published, ct) => SetPageStatusAsync(access, status, published, ct),
+            (review, reviewers) => events.Raise(new PageReviewRequested(page.Id, page.Title, review.Id, review.VersionNumber, reviewers) { WorkspaceId = page.WorkspaceId, ActorUserId = access.UserId }),
+            (review, decision, published) => events.Raise(new PageReviewDecided(page.Id, page.Title, review.Id, review.VersionNumber, decision.ToString(), published, review.RequestedById)
+            {
+                WorkspaceId = page.WorkspaceId,
+                ActorUserId = access.UserId,
+            }),
+            review => events.Raise(new PagePublished(page.Id, page.Title, review.VersionNumber) { WorkspaceId = page.WorkspaceId, ActorUserId = access.UserId }),
+            review => events.Raise(new PageReviewWithdrawn(page.Id, page.Title, review.Id, review.VersionNumber) { WorkspaceId = page.WorkspaceId, ActorUserId = access.UserId }),
+            new ReviewTexts(
+                l["You cannot edit this page."],
+                l["This page's folder does not require approvals: set its status to Published instead."],
+                l["Add a block before sending the page for review."],
+                l["Choose reviewers from the people who can edit this page."],
+                name => l["{0} cannot edit this page, so cannot review it.", name],
+                l["Someone else sent this page for review at the same moment."]));
     }
 
     /// <summary>
@@ -609,12 +708,7 @@ public sealed class ReviewService(
         return snapshot with { Rows = rows };
     }
 
-    private async Task<GuideReview?> LockAsync(Guid guideId, Guid reviewId, CancellationToken cancellationToken) =>
-        await db.GuideReviews
-            .FromSql($"SELECT * FROM [GuideReviews] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {reviewId} AND [GuideId] = {guideId}")
-            .SingleOrDefaultAsync(cancellationToken);
-
-    private static void Close(GuideReview review, GuideReviewState state, Guid userId, DateTime now)
+    private static void Close(ItemReview review, GuideReviewState state, Guid userId, DateTime now)
     {
         review.State = state;
         review.ClosedUtc = now;
@@ -625,7 +719,7 @@ public sealed class ReviewService(
     /// The guide's status (and published version) as the review decides them, without the guide's row version check:
     /// these fields belong to the review, not to the editor. Audited as any status change. Returns the new row version.
     /// </summary>
-    private async Task<byte[]> SetStatusAsync(GuideAccess access, GuideStatus status, int? published, CancellationToken cancellationToken)
+    private async Task<byte[]> SetGuideStatusAsync(GuideAccess access, GuideStatus status, int? published, CancellationToken cancellationToken)
     {
         var guide = access.Guide;
         var previous = await db.Guides.AsNoTracking().Where(g => g.Id == guide.Id).Select(g => g.Status).SingleAsync(cancellationToken);
@@ -659,6 +753,39 @@ public sealed class ReviewService(
         return guide.RowVersion;
     }
 
+    /// <summary>ADR 0074: the page's status (and published version) as the review decides them, as for a guide.</summary>
+    private async Task<byte[]> SetPageStatusAsync(Pages.PageAccess access, GuideStatus status, int? published, CancellationToken cancellationToken)
+    {
+        var page = access.Page;
+        var previous = await db.Pages.AsNoTracking().Where(p => p.Id == page.Id).Select(p => p.Status).SingleAsync(cancellationToken);
+        var now = Now;
+        var rowVersion = published is { } number
+            ? await db.Database.SqlQuery<byte[]>($"""
+                DECLARE @changed TABLE ([Value] binary(8));
+                UPDATE [Pages] SET [Status] = {(int)status}, [PublishedVersionNumber] = {number}, [PublishedUtc] = {now} OUTPUT inserted.[RowVersion] INTO @changed WHERE [Id] = {page.Id};
+                SELECT [Value] FROM @changed;
+                """).ToListAsync(cancellationToken)
+            : await db.Database.SqlQuery<byte[]>($"""
+                DECLARE @changed TABLE ([Value] binary(8));
+                UPDATE [Pages] SET [Status] = {(int)status} OUTPUT inserted.[RowVersion] INTO @changed WHERE [Id] = {page.Id};
+                SELECT [Value] FROM @changed;
+                """).ToListAsync(cancellationToken);
+        if (previous != status)
+        {
+            events.Raise(new PageStatusChanged(page.Id, page.Title, previous.ToString(), status.ToString()) { WorkspaceId = page.WorkspaceId, ActorUserId = access.UserId });
+        }
+
+        page.Status = status;
+        if (published is { } publishedNumber)
+        {
+            page.PublishedVersionNumber = publishedNumber;
+            page.PublishedUtc = now;
+        }
+
+        page.RowVersion = rowVersion.Single();
+        return page.RowVersion;
+    }
+
     /// <summary>Runs <paramref name="work"/> and saves what it staged in one transaction; a retry starts afresh.</summary>
     private Task<T> InTransactionAsync<T>(Func<CancellationToken, Task<T>> work, CancellationToken cancellationToken) =>
         db.Database.CreateExecutionStrategy().ExecuteAsync(async ct =>
@@ -678,6 +805,36 @@ public sealed class ReviewService(
     }
 
     private static ReviewResult Invalid(string error) => new(StepOutcome.Invalid, error);
+
+    /// <summary>What a review says of the kind of item it is about (ADR 0074).</summary>
+    private sealed record ReviewTexts(string CannotEdit, string NotRequired, string Empty, string ChooseEditors, Func<string, string> CannotReview, string SameMoment);
+
+    /// <summary>
+    /// What reviews need of the kind of item they are about (ADR 0074): its review tables, the review locked for a
+    /// decision, the version its readers get, keeping the version to review (null when there is nothing to review), its
+    /// status and published version, and its events.
+    /// </summary>
+    private sealed record Subject<TReview, TReviewer>(
+        IItemAccess Access,
+        DbSet<TReview> Reviews,
+        DbSet<TReviewer> Reviewers,
+        Func<Guid, IQueryable<TReview>> Lock,
+        Func<int?> PublishedNumberOf,
+        Func<DateTime?> PublishedUtcOf,
+        Func<Guid, CancellationToken, Task<int?>> KeepVersionAsync,
+        Func<GuideStatus, int?, CancellationToken, Task<byte[]>> SetStatusAsync,
+        Action<TReview, IReadOnlyList<Guid>> Requested,
+        Action<TReview, ReviewDecision, bool> Decided,
+        Action<TReview> Published,
+        Action<TReview> Withdrawn,
+        ReviewTexts Texts)
+        where TReview : ItemReview, new()
+        where TReviewer : ItemReviewer, new()
+    {
+        public int? PublishedNumber => PublishedNumberOf();
+
+        public DateTime? PublishedUtc => PublishedUtcOf();
+    }
 }
 
 /// <summary>

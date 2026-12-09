@@ -60,3 +60,45 @@ public sealed record PageVersionRestored(Guid PageId, string Title, int Number, 
         ["version"] = Number.ToString(System.Globalization.CultureInfo.InvariantCulture),
     };
 }
+
+/// <summary>COL-04 for pages (ADR 0074): someone sent version <see cref="Number"/> of a page to the named reviewers.</summary>
+[EventName("page.review_requested")]
+public sealed record PageReviewRequested(Guid PageId, string Title, Guid ReviewId, int Number, IReadOnlyList<Guid> ReviewerIds) : DomainEvent, IAuditedEvent
+{
+    public AuditTarget AuditTarget => new("Page", PageId, Title);
+
+    public IReadOnlyDictionary<string, string> AuditDetails => new Dictionary<string, string>
+    {
+        ["version"] = Number.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        ["reviewers"] = ReviewerIds.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+    };
+}
+
+/// <summary>
+/// COL-04 for pages: a reviewer approved the version under review or asked for changes. <see cref="Published"/> is true
+/// for the approval that published it.
+/// </summary>
+[EventName("page.review_decided")]
+public sealed record PageReviewDecided(Guid PageId, string Title, Guid ReviewId, int Number, string Decision, bool Published, Guid? RequestedById) : DomainEvent, IAuditedEvent
+{
+    public AuditTarget AuditTarget => new("Page", PageId, Title);
+
+    public IReadOnlyDictionary<string, string> AuditDetails => new Dictionary<string, string>
+    {
+        ["version"] = Number.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        ["decision"] = Decision,
+        ["published"] = Published ? "true" : "false",
+    };
+}
+
+/// <summary>COL-04 for pages: someone who edits the page took its review back.</summary>
+[EventName("page.review_withdrawn")]
+public sealed record PageReviewWithdrawn(Guid PageId, string Title, Guid ReviewId, int Number) : DomainEvent, IAuditedEvent
+{
+    public AuditTarget AuditTarget => new("Page", PageId, Title);
+
+    public IReadOnlyDictionary<string, string> AuditDetails => new Dictionary<string, string>
+    {
+        ["version"] = Number.ToString(System.Globalization.CultureInfo.InvariantCulture),
+    };
+}

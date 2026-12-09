@@ -65,6 +65,14 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
         ["GET /api/v1/pages/{pageId}/versions/{number}"] = () => null,
         ["PATCH /api/v1/pages/{pageId}/versions/{number}"] = () => new { name = "pwned" },
         ["POST /api/v1/pages/{pageId}/versions/{number}/restore"] = () => null,
+
+        // COL-04 (ADR 0074): reviews.
+        ["GET /api/v1/pages/{pageId}/reviews/current"] = () => null,
+        ["GET /api/v1/pages/{pageId}/reviews/candidates"] = () => null,
+        ["POST /api/v1/pages/{pageId}/reviews"] = () => new { reviewerIds = new[] { Guid.NewGuid() }, message = "pwned" },
+        ["POST /api/v1/pages/{pageId}/reviews/{reviewId}/approve"] = () => new { comment = "pwned" },
+        ["POST /api/v1/pages/{pageId}/reviews/{reviewId}/request-changes"] = () => new { comment = "pwned" },
+        ["POST /api/v1/pages/{pageId}/reviews/{reviewId}/withdraw"] = () => null,
     };
 
     public static TheoryData<string> Routes => [.. RouteBodies.Keys];
@@ -254,7 +262,7 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
         var path = parts[1].Replace("{pageId}", pageId.ToString(), StringComparison.Ordinal).Replace("{blockId}", block.ToString(), StringComparison.Ordinal)
             .Replace("{guideId}", app.Guide.Id.ToString(), StringComparison.Ordinal).Replace("{rowId}", app.Guide.ImageStepId.ToString(), StringComparison.Ordinal)
             .Replace("{userId}", Guid.NewGuid().ToString(), StringComparison.Ordinal).Replace("{teamId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
-            .Replace("{number}", "1", StringComparison.Ordinal);
+            .Replace("{number}", "1", StringComparison.Ordinal).Replace("{reviewId}", Guid.NewGuid().ToString(), StringComparison.Ordinal);
         if (route == "DELETE /api/v1/pages/{pageId}/blocks/{blockId}")
         {
             path += "?rowVersion=" + Uri.EscapeDataString(Stale);
@@ -299,5 +307,6 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
         page.FolderId.Should().Be(space!.Id, "nobody here may move the page");
         (await GuideData.QueryAsync(app.Factory, db => db.PageVersions.AnyAsync(v => v.Kind != GuideVersionKind.Automatic || v.Name != null, ct)))
             .Should().BeFalse("nobody here may save, name or restore a version of the page");
+        (await GuideData.QueryAsync(app.Factory, db => db.PageReviews.AnyAsync(ct))).Should().BeFalse("nobody here may send the page for review");
     }
 }

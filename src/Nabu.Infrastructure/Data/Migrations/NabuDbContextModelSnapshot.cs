@@ -467,8 +467,9 @@ namespace Nabu.Infrastructure.Data.Migrations
                     b.Property<DateTime?>("ClosedUtc")
                         .HasColumnType("datetime2");
 
-                    b.Property<Guid>("GuideId")
-                        .HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("GuideId");
 
                     b.Property<string>("Message")
                         .HasMaxLength(1000)
@@ -491,14 +492,14 @@ namespace Nabu.Infrastructure.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("GuideId")
+                    b.HasIndex("ItemId")
                         .IsUnique()
                         .HasDatabaseName("IX_GuideReviews_Open")
                         .HasFilter("[State] = 0");
 
                     b.HasIndex("RequestedById");
 
-                    b.HasIndex("GuideId", "RequestedUtc");
+                    b.HasIndex("ItemId", "RequestedUtc");
 
                     b.ToTable("GuideReviews", null, t =>
                         {
@@ -1485,6 +1486,83 @@ namespace Nabu.Infrastructure.Data.Migrations
 
                             t.HasCheckConstraint("CK_PageBlocks_Level", "[Level] IS NULL OR [Level] IN (2, 3)");
                         });
+                });
+
+            modelBuilder.Entity("Nabu.Core.Pages.PageReview", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ClosedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("ClosedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("PageId");
+
+                    b.Property<string>("Message")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<Guid?>("RequestedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("RequestedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("RequiredApprovals")
+                        .HasColumnType("int");
+
+                    b.Property<int>("State")
+                        .HasColumnType("int");
+
+                    b.Property<int>("VersionNumber")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ItemId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_PageReviews_Open")
+                        .HasFilter("[State] = 0");
+
+                    b.HasIndex("RequestedById");
+
+                    b.HasIndex("ItemId", "RequestedUtc");
+
+                    b.ToTable("PageReviews", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PageReviews_RequiredApprovals", "[RequiredApprovals] >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("Nabu.Core.Pages.PageReviewer", b =>
+                {
+                    b.Property<Guid>("ReviewId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTime?>("DecidedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("Decision")
+                        .HasColumnType("int");
+
+                    b.HasKey("ReviewId", "UserId");
+
+                    b.HasIndex("UserId", "Decision");
+
+                    b.ToTable("PageReviewers", (string)null);
                 });
 
             modelBuilder.Entity("Nabu.Core.Pages.PageSnapshotSchedule", b =>
@@ -2859,7 +2937,7 @@ namespace Nabu.Infrastructure.Data.Migrations
                 {
                     b.HasOne("Nabu.Core.Guides.Guide", null)
                         .WithMany()
-                        .HasForeignKey("GuideId")
+                        .HasForeignKey("ItemId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -3078,6 +3156,35 @@ namespace Nabu.Infrastructure.Data.Migrations
                     b.HasOne("Nabu.Core.Pages.Page", null)
                         .WithMany()
                         .HasForeignKey("PageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nabu.Core.Pages.PageReview", b =>
+                {
+                    b.HasOne("Nabu.Core.Pages.Page", null)
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Nabu.Infrastructure.Identity.NabuUser", null)
+                        .WithMany()
+                        .HasForeignKey("RequestedById")
+                        .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("Nabu.Core.Pages.PageReviewer", b =>
+                {
+                    b.HasOne("Nabu.Core.Pages.PageReview", null)
+                        .WithMany()
+                        .HasForeignKey("ReviewId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Nabu.Infrastructure.Identity.NabuUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

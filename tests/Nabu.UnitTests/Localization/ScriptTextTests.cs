@@ -35,6 +35,9 @@ public sealed partial class ScriptTextTests
         // ADR 0058 and 0074: the version a review keeps (GuideVersionKind.Review), which the page history names.
         "Review",
 
+        // ADR 0074: the kind of item a shared panel is about (ItemType).
+        "Page",
+
         // ADR 0058: what a reviewer decided (ReviewDecision).
         "Approved", "ChangesRequested",
 

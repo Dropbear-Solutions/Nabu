@@ -15,14 +15,15 @@ using Nabu.IntegrationTests.Library;
 namespace Nabu.IntegrationTests.Pages;
 
 /// <summary>
-/// Class fixture for <see cref="PageVersionTests"/>: workspace "Page versions" with Olive (Owner), Ed (Editor) and Vic
-/// (Viewer), a shared folder everyone can read, and a clock the tests move on.
+/// Class fixture for <see cref="PageVersionTests"/> and <see cref="PageReviewTests"/>: workspace "Page versions" with
+/// Olive (Owner), Ed and Eve (Editors) and Vic (Viewer), a shared folder everyone can read, and a clock the tests move on.
 /// </summary>
 public sealed class PageVersionFixture(SqlServerFixture sql) : IAsyncLifetime
 {
     public const string Workspace = "Page versions";
     public const string Olive = "olive@pageversions.example";
     public const string Ed = "ed@pageversions.example";
+    public const string Eve = "eve@pageversions.example";
     public const string Vic = "vic@pageversions.example";
 
     private readonly Dictionary<string, TestBrowser> _browsers = [];
@@ -46,6 +47,7 @@ public sealed class PageVersionFixture(SqlServerFixture sql) : IAsyncLifetime
         await owner.SetupOwnerAsync(Factory, Olive, Workspace);
         _browsers[Olive] = owner;
         _browsers[Ed] = await owner.AddMemberAsync(Factory, Ed, WorkspaceRole.Editor);
+        _browsers[Eve] = await owner.AddMemberAsync(Factory, Eve, WorkspaceRole.Editor);
         _browsers[Vic] = await owner.AddMemberAsync(Factory, Vic, WorkspaceRole.Viewer);
         WorkspaceId = await Factory.WorkspaceIdAsync(Workspace);
         OliveId = await Factory.UserIdAsync(Olive);

@@ -217,32 +217,45 @@ internal sealed class GuideVersionImageConfiguration : IEntityTypeConfiguration<
 /// <summary>COL-04 (ADR 0058).</summary>
 internal sealed class GuideReviewConfiguration : IEntityTypeConfiguration<GuideReview>
 {
-    public void Configure(EntityTypeBuilder<GuideReview> builder)
-    {
-        builder.ToTable("GuideReviews", t => t.HasCheckConstraint("CK_GuideReviews_RequiredApprovals", "[RequiredApprovals] >= 1"));
-        builder.HasKey(r => r.Id);
-        builder.Property(r => r.Message).HasMaxLength(GuideReview.MessageMaxLength);
-
-        // At most one open review per guide: a new request replaces the open one in the same transaction.
-        builder.HasIndex(r => r.GuideId).IsUnique().HasFilter("[State] = 0").HasDatabaseName("IX_GuideReviews_Open");
-        builder.HasIndex(r => new { r.GuideId, r.RequestedUtc });
-        builder.HasOne<Guide>().WithMany().HasForeignKey(r => r.GuideId).OnDelete(DeleteBehavior.Cascade);
-        builder.HasOne<NabuUser>().WithMany().HasForeignKey(r => r.RequestedById).OnDelete(DeleteBehavior.SetNull);
-    }
+    public void Configure(EntityTypeBuilder<GuideReview> builder) => ReviewTables.Configure<GuideReview, Guide>(builder, "GuideReviews", "GuideId");
 }
 
 /// <summary>COL-04 (ADR 0058).</summary>
 internal sealed class GuideReviewerConfiguration : IEntityTypeConfiguration<GuideReviewer>
 {
-    public void Configure(EntityTypeBuilder<GuideReviewer> builder)
+    public void Configure(EntityTypeBuilder<GuideReviewer> builder) => ReviewTables.Configure<GuideReviewer, GuideReview>(builder, "GuideReviewers");
+}
+
+/// <summary>COL-04 (ADR 0058, 0074): the tables of reviews and their reviewers, alike for guides and pages.</summary>
+internal static class ReviewTables
+{
+    public static void Configure<TReview, TItem>(EntityTypeBuilder<TReview> builder, string table, string itemColumn)
+        where TReview : ItemReview
+        where TItem : class
     {
-        builder.ToTable("GuideReviewers");
+        builder.ToTable(table, t => t.HasCheckConstraint($"CK_{table}_RequiredApprovals", "[RequiredApprovals] >= 1"));
+        builder.HasKey(r => r.Id);
+        builder.Property(r => r.ItemId).HasColumnName(itemColumn);
+        builder.Property(r => r.Message).HasMaxLength(ItemReview.MessageMaxLength);
+
+        // At most one open review per item: a new request replaces the open one in the same transaction.
+        builder.HasIndex(r => r.ItemId).IsUnique().HasFilter("[State] = 0").HasDatabaseName($"IX_{table}_Open");
+        builder.HasIndex(r => new { r.ItemId, r.RequestedUtc });
+        builder.HasOne<TItem>().WithMany().HasForeignKey(r => r.ItemId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<NabuUser>().WithMany().HasForeignKey(r => r.RequestedById).OnDelete(DeleteBehavior.SetNull);
+    }
+
+    public static void Configure<TReviewer, TReview>(EntityTypeBuilder<TReviewer> builder, string table)
+        where TReviewer : ItemReviewer
+        where TReview : ItemReview
+    {
+        builder.ToTable(table);
         builder.HasKey(r => new { r.ReviewId, r.UserId });
-        builder.Property(r => r.Comment).HasMaxLength(GuideReviewer.CommentMaxLength);
+        builder.Property(r => r.Comment).HasMaxLength(ItemReviewer.CommentMaxLength);
 
         // "Reviews waiting for me".
         builder.HasIndex(r => new { r.UserId, r.Decision });
-        builder.HasOne<GuideReview>().WithMany().HasForeignKey(r => r.ReviewId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<TReview>().WithMany().HasForeignKey(r => r.ReviewId).OnDelete(DeleteBehavior.Cascade);
 
         // A person erased for good (ADM-09) leaves the review; nobody else's decision changes.
         builder.HasOne<NabuUser>().WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);

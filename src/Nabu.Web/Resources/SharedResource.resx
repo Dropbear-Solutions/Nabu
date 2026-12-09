@@ -189,11 +189,11 @@
   <data name="A reply to a common request, with the guide that solves it." xml:space="preserve">
     <value>A reply to a common request, with the guide that solves it.</value>
   </data>
-  <data name="A reviewer approves a guide you sent for review." xml:space="preserve">
-    <value>A reviewer approves a guide you sent for review.</value>
+  <data name="A reviewer approves a guide or a page you sent for review." xml:space="preserve">
+    <value>A reviewer approves a guide or a page you sent for review.</value>
   </data>
-  <data name="A reviewer asks for changes to a guide you sent for review." xml:space="preserve">
-    <value>A reviewer asks for changes to a guide you sent for review.</value>
+  <data name="A reviewer asks for changes to a guide or a page you sent for review." xml:space="preserve">
+    <value>A reviewer asks for changes to a guide or a page you sent for review.</value>
   </data>
   <data name="A screenshot can be at most {0} MB." xml:space="preserve">
     <value>A screenshot can be at most {0} MB.</value>
@@ -317,6 +317,9 @@
   </data>
   <data name="Add" xml:space="preserve">
     <value>Add</value>
+  </data>
+  <data name="Add a block before sending the page for review." xml:space="preserve">
+    <value>Add a block before sending the page for review.</value>
   </data>
   <data name="Add a block below" xml:space="preserve">
     <value>Add a block below</value>
@@ -570,8 +573,8 @@
   <data name="Approvals" xml:space="preserve">
     <value>Approvals</value>
   </data>
-  <data name="Approvals of your guides" xml:space="preserve">
-    <value>Approvals of your guides</value>
+  <data name="Approvals of your guides and pages" xml:space="preserve">
+    <value>Approvals of your guides and pages</value>
   </data>
   <data name="Approve" xml:space="preserve">
     <value>Approve</value>
@@ -759,8 +762,8 @@
   <data name="Change your password" xml:space="preserve">
     <value>Change your password</value>
   </data>
-  <data name="Changes asked for in your guides" xml:space="preserve">
-    <value>Changes asked for in your guides</value>
+  <data name="Changes asked for in your guides and pages" xml:space="preserve">
+    <value>Changes asked for in your guides and pages</value>
   </data>
   <data name="Check the checkbox" xml:space="preserve">
     <value>Check the checkbox</value>
@@ -897,6 +900,9 @@
   <data name="Choose reviewers from the people who can edit this guide." xml:space="preserve">
     <value>Choose reviewers from the people who can edit this guide.</value>
   </data>
+  <data name="Choose reviewers from the people who can edit this page." xml:space="preserve">
+    <value>Choose reviewers from the people who can edit this page.</value>
+  </data>
   <data name="Choose someone else to receive their guides and personal space." xml:space="preserve">
     <value>Choose someone else to receive their guides and personal space.</value>
   </data>
@@ -996,8 +1002,8 @@
   <data name="Comments" xml:space="preserve">
     <value>Comments</value>
   </data>
-  <data name="Comments on your guides" xml:space="preserve">
-    <value>Comments on your guides</value>
+  <data name="Comments on your guides and pages" xml:space="preserve">
+    <value>Comments on your guides and pages</value>
   </data>
   <data name="Confirm email" xml:space="preserve">
     <value>Confirm email</value>
@@ -1572,6 +1578,9 @@
   <data name="Find people who can edit this guide" xml:space="preserve">
     <value>Find people who can edit this guide</value>
   </data>
+  <data name="Find people who can edit this page" xml:space="preserve">
+    <value>Find people who can edit this page</value>
+  </data>
   <data name="Find reviewers" xml:space="preserve">
     <value>Find reviewers</value>
   </data>
@@ -1740,8 +1749,8 @@
   <data name="Guides" xml:space="preserve">
     <value>Guides</value>
   </data>
-  <data name="Guides given to you" xml:space="preserve">
-    <value>Guides given to you</value>
+  <data name="Guides and pages given to you" xml:space="preserve">
+    <value>Guides and pages given to you</value>
   </data>
   <data name="Guides made in the last 30 days" xml:space="preserve">
     <value>Guides made in the last 30 days</value>
@@ -2729,6 +2738,9 @@
   </data>
   <data name="Open the guide" xml:space="preserve">
     <value>Open the guide</value>
+  </data>
+  <data name="Open the page" xml:space="preserve">
+    <value>Open the page</value>
   </data>
   <data name="Open the review" xml:space="preserve">
     <value>Open the review</value>
@@ -3726,11 +3738,11 @@
   <data name="Someone asked to reset the password for your Nabu account. Use the button below to choose a new password. The link works for 3 hours." xml:space="preserve">
     <value>Someone asked to reset the password for your Nabu account. Use the button below to choose a new password. The link works for 3 hours.</value>
   </data>
-  <data name="Someone asks you to review a guide before readers get it." xml:space="preserve">
-    <value>Someone asks you to review a guide before readers get it.</value>
+  <data name="Someone asks you to review a guide or a page before readers get it." xml:space="preserve">
+    <value>Someone asks you to review a guide or a page before readers get it.</value>
   </data>
-  <data name="Someone comments on a guide you own." xml:space="preserve">
-    <value>Someone comments on a guide you own.</value>
+  <data name="Someone comments on a guide or a page you own." xml:space="preserve">
+    <value>Someone comments on a guide or a page you own.</value>
   </data>
   <data name="Someone comments on a guide." xml:space="preserve">
     <value>Someone comments on a guide.</value>
@@ -3762,11 +3774,14 @@
   <data name="Someone else sent this guide for review at the same moment." xml:space="preserve">
     <value>Someone else sent this guide for review at the same moment.</value>
   </data>
-  <data name="Someone gives you access to a guide or a folder." xml:space="preserve">
-    <value>Someone gives you access to a guide or a folder.</value>
+  <data name="Someone else sent this page for review at the same moment." xml:space="preserve">
+    <value>Someone else sent this page for review at the same moment.</value>
   </data>
-  <data name="Someone makes you the owner of a guide." xml:space="preserve">
-    <value>Someone makes you the owner of a guide.</value>
+  <data name="Someone gives you access to a guide, a page or a folder." xml:space="preserve">
+    <value>Someone gives you access to a guide, a page or a folder.</value>
+  </data>
+  <data name="Someone makes you the owner of a guide or a page." xml:space="preserve">
+    <value>Someone makes you the owner of a guide or a page.</value>
   </data>
   <data name="Someone mentions you in a comment." xml:space="preserve">
     <value>Someone mentions you in a comment.</value>
@@ -4404,8 +4419,8 @@
   <data name="They own {0} pages (in the trash too). Deactivate them and choose who receives their guides and pages." xml:space="preserve">
     <value>They own {0} pages (in the trash too). Deactivate them and choose who receives their guides and pages.</value>
   </data>
-  <data name="Things that happened in Nabu that concern you: mentions, replies, comments on your guides, access given to you and guides given to you." xml:space="preserve">
-    <value>Things that happened in Nabu that concern you: mentions, replies, comments on your guides, access given to you and guides given to you.</value>
+  <data name="Things that happened in Nabu that concern you: mentions, replies, comments on your guides and pages, access given to you and what was given to you." xml:space="preserve">
+    <value>Things that happened in Nabu that concern you: mentions, replies, comments on your guides and pages, access given to you and what was given to you.</value>
   </data>
   <data name="This Microsoft account is already linked to another Nabu account." xml:space="preserve">
     <value>This Microsoft account is already linked to another Nabu account.</value>
@@ -4499,6 +4514,9 @@
   </data>
   <data name="This page is waiting for approval. You can read it once a version of it is approved." xml:space="preserve">
     <value>This page is waiting for approval. You can read it once a version of it is approved.</value>
+  </data>
+  <data name="This page's folder does not require approvals: set its status to Published instead." xml:space="preserve">
+    <value>This page's folder does not require approvals: set its status to Published instead.</value>
   </data>
   <data name="This page's folder requires approvals: send the page for review to publish it." xml:space="preserve">
     <value>This page's folder requires approvals: send the page for review to publish it.</value>
@@ -5523,6 +5541,9 @@
   <data name="a guide you can no longer open" xml:space="preserve">
     <value>a guide you can no longer open</value>
   </data>
+  <data name="a page you can no longer open" xml:space="preserve">
+    <value>a page you can no longer open</value>
+  </data>
   <data name="by {0}" xml:space="preserve">
     <value>by {0}</value>
   </data>
@@ -5588,6 +5609,9 @@
   </data>
   <data name="{0} cannot edit this guide, so cannot review it." xml:space="preserve">
     <value>{0} cannot edit this guide, so cannot review it.</value>
+  </data>
+  <data name="{0} cannot edit this page, so cannot review it." xml:space="preserve">
+    <value>{0} cannot edit this page, so cannot review it.</value>
   </data>
   <data name="{0} commented on {1}" xml:space="preserve">
     <value>{0} commented on {1}</value>

@@ -509,7 +509,8 @@ and `pages:write`; tokens with `guides:read` and `guides:write` keep reaching pa
 still answers up to 100 pages by default, now with `X-Total-Count` and the `page`, `pageSize`, `sort`, `owner`, `tag`,
 `favourites`, `from`, `to` and `status` parameters of the guide list. `apiMinorVersion` is 4. The migration
 `PageVersions` gives pages a status, set to Published for every existing page (everyone could read them), and adds
-their versions; in a folder that requires approvals, readers get a page's published version.
+their versions; in a folder that requires approvals, readers get a page's published version. The migration
+`PageReviews` adds the tables of page reviews; guide reviews do not change.
 
 ## How upgrades are tested
 

@@ -1,7 +1,8 @@
 // COL-04 (ADR 0058): reviews of a guide whose folder requires approvals, in a panel beside the editor. Where the guide
 // stands comes from the API, and every text in it is inserted as text. A reviewer approves or asks for changes here;
 // anyone who edits the guide sends it as it is for review, or withdraws the open review. When a review changes the
-// guide's status, the editor is told, so its next save is no conflict.
+// guide's status, the editor is told, so its next save is no conflict. ADR 0074: the page editor uses the same panel
+// (data-item-type="Page"), which then speaks of the page.
 (function ($) {
   'use strict';
 
@@ -11,8 +12,8 @@
     return;
   }
 
-  const guideId = $panel.attr('data-guide-id');
-  const base = '/api/v1/guides/' + guideId + '/reviews';
+  const base = $panel.attr('data-url');
+  const isPage = $panel.attr('data-item-type') === 'Page';
   const panel = bootstrap.Offcanvas.getOrCreateInstance($panel[0]);
   const $announcer = $('#review-announcer');
   let state = null;
@@ -44,8 +45,8 @@
   }
 
   function guideChanged(result) {
-    if (window.nabu.editor && result) {
-      window.nabu.editor.guideChanged({ rowVersion: result.rowVersion, status: result.status });
+    if (window.nabu.editor && window.nabu.editor.itemChanged && result) {
+      window.nabu.editor.itemChanged({ rowVersion: result.rowVersion, status: result.status });
     }
   }
 
@@ -58,15 +59,22 @@
 
   function render() {
     const required = state.requiredApprovals;
-    $('#review-policy').text(required === 1
-      ? t('This guide\'s folder requires 1 approval before readers get a change.')
-      : t('This guide\'s folder requires {0} approvals before readers get a change.', number(required)));
+    if (isPage) {
+      $('#review-policy').text(required === 1
+        ? t('This page\'s folder requires 1 approval before readers get a change.')
+        : t('This page\'s folder requires {0} approvals before readers get a change.', number(required)));
+    } else {
+      $('#review-policy').text(required === 1
+        ? t('This guide\'s folder requires 1 approval before readers get a change.')
+        : t('This guide\'s folder requires {0} approvals before readers get a change.', number(required)));
+    }
+
     $('#review-published').text(state.publishedNumber
       ? t('Readers see version {0}, published {1}.', number(state.publishedNumber), when(state.publishedUtc))
-      : t('Readers cannot see this guide yet: no version of it has been approved.'));
+      : (isPage ? t('Readers cannot see this page yet: no version of it has been approved.') : t('Readers cannot see this guide yet: no version of it has been approved.')));
     $('#review-compare-published')
       .text(t('Compare version {0} with the guide now', number(state.publishedNumber || 0)))
-      .prop('hidden', !state.publishedNumber);
+      .prop('hidden', !state.publishedNumber || !window.nabu.versions);
 
     const open = state.open;
     $('#review-open').prop('hidden', !open);
@@ -94,7 +102,7 @@
       $('#review-compare').text(state.publishedNumber
         ? t('Compare with version {0}, which readers see', number(state.publishedNumber))
         : t('See what changed since version {0}', number(open.versionNumber)))
-        .prop('hidden', !state.publishedNumber);
+        .prop('hidden', !state.publishedNumber || !window.nabu.versions);
       $('#review-decision').prop('hidden', !open.youReview);
     }
 
@@ -116,11 +124,20 @@
     }
 
     $('#review-request-title').text(open ? t('Send again for review') : t('Send for review'));
-    $('#review-request-help').text(open
-      ? t('This replaces the open review: its approvals were for version {0}.', number(open.versionNumber))
-      : (required === 1
+    let help;
+    if (open) {
+      help = t('This replaces the open review: its approvals were for version {0}.', number(open.versionNumber));
+    } else if (isPage) {
+      help = required === 1
+        ? t('Choose at least 1 reviewer. They see the page as it is now.')
+        : t('Choose at least {0} reviewers. They see the page as it is now.', number(required));
+    } else {
+      help = required === 1
         ? t('Choose at least 1 reviewer. They see the guide as it is now, with what is blurred drawn in.')
-        : t('Choose at least {0} reviewers. They see the guide as it is now, with what is blurred drawn in.', number(required))));
+        : t('Choose at least {0} reviewers. They see the guide as it is now, with what is blurred drawn in.', number(required));
+    }
+
+    $('#review-request-help').text(help);
   }
 
   function load() {
@@ -138,7 +155,7 @@
   function renderCandidates() {
     const $options = $('#reviewer-options').empty().attr('aria-busy', 'false');
     if (candidates.length === 0) {
-      $('<p class="small text-body-secondary mb-0"></p>').text(t('Nobody else who can edit this guide matches.')).appendTo($options);
+      $('<p class="small text-body-secondary mb-0"></p>').text(isPage ? t('Nobody else who can edit this page matches.') : t('Nobody else who can edit this guide matches.')).appendTo($options);
       return;
     }
 
@@ -188,7 +205,7 @@
         guideChanged(result);
         chosen.clear();
         $('#review-message').val('');
-        announce(t('The guide was sent for review.'));
+        announce(isPage ? t('The page was sent for review.') : t('The guide was sent for review.'));
         renderCandidates();
         return load();
       }, function (xhr) {
@@ -238,7 +255,7 @@
   // ---- opening the panel -------------------------------------------------------------------------------------------
 
   $('#open-review').on('click', function () {
-    ['comments-panel', 'history-panel'].forEach(function (id) {
+    ['comments-panel', 'history-panel', 'page-history-panel'].forEach(function (id) {
       const element = document.getElementById(id);
       const open = element && bootstrap.Offcanvas.getInstance(element);
       if (open) {

@@ -962,8 +962,24 @@
     });
   });
 
-  /** For the history panel (page-history.js): saves pending changes before it acts on the page. */
+  /**
+   * COL-04 (ADR 0074): a review changed the page's status (and row version), so the next save is no conflict. While
+   * the folder requires approvals, a review publishes the page: the status follows it.
+   */
+  function itemChanged(change) {
+    if (change.rowVersion) {
+      page.rowVersion = change.rowVersion;
+    }
+
+    if (change.status) {
+      savedStatus = change.status;
+      $pageStatus.val(change.status);
+    }
+  }
+
+  /** For the history panel (page-history.js) and the review panel (reviews.js): saves pending changes first. */
   window.nabu.pageEditor = { flush: flushAll };
+  window.nabu.editor = { flush: flushAll, itemChanged: itemChanged };
 
   update();
   render();

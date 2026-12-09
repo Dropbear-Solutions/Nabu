@@ -1876,7 +1876,10 @@
   window.nabu.editor = {
     flush: flushAll,
     hasUnsaved: hasUnsaved,
-    guideChanged: guideChanged
+    guideChanged: guideChanged,
+
+    // COL-04 (ADR 0074): what reviews.js tells the editor of the guide or page it is in.
+    itemChanged: guideChanged
   };
 
   render();

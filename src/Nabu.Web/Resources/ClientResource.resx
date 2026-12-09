@@ -246,8 +246,14 @@
   <data name="Choose at least 1 reviewer. They see the guide as it is now, with what is blurred drawn in." xml:space="preserve">
     <value>Choose at least 1 reviewer. They see the guide as it is now, with what is blurred drawn in.</value>
   </data>
+  <data name="Choose at least 1 reviewer. They see the page as it is now." xml:space="preserve">
+    <value>Choose at least 1 reviewer. They see the page as it is now.</value>
+  </data>
   <data name="Choose at least {0} reviewers. They see the guide as it is now, with what is blurred drawn in." xml:space="preserve">
     <value>Choose at least {0} reviewers. They see the guide as it is now, with what is blurred drawn in.</value>
+  </data>
+  <data name="Choose at least {0} reviewers. They see the page as it is now." xml:space="preserve">
+    <value>Choose at least {0} reviewers. They see the page as it is now.</value>
   </data>
   <data name="Clear formatting" xml:space="preserve">
     <value>Clear formatting</value>
@@ -657,6 +663,9 @@
   <data name="Nobody else who can edit this guide matches." xml:space="preserve">
     <value>Nobody else who can edit this guide matches.</value>
   </data>
+  <data name="Nobody else who can edit this page matches." xml:space="preserve">
+    <value>Nobody else who can edit this page matches.</value>
+  </data>
   <data name="Nobody found who can own this guide." xml:space="preserve">
     <value>Nobody found who can own this guide.</value>
   </data>
@@ -755,6 +764,9 @@
   </data>
   <data name="Readers cannot see this guide yet: no version of it has been approved." xml:space="preserve">
     <value>Readers cannot see this guide yet: no version of it has been approved.</value>
+  </data>
+  <data name="Readers cannot see this page yet: no version of it has been approved." xml:space="preserve">
+    <value>Readers cannot see this page yet: no version of it has been approved.</value>
   </data>
   <data name="Readers see version {0}, published {1}." xml:space="preserve">
     <value>Readers see version {0}, published {1}.</value>
@@ -1041,6 +1053,9 @@
   <data name="The page could not be moved." xml:space="preserve">
     <value>The page could not be moved.</value>
   </data>
+  <data name="The page was sent for review." xml:space="preserve">
+    <value>The page was sent for review.</value>
+  </data>
   <data name="The review is finished: what was blurred is now part of the screenshots." xml:space="preserve">
     <value>The review is finished: what was blurred is now part of the screenshots.</value>
   </data>
@@ -1085,6 +1100,12 @@
   </data>
   <data name="This page or one of its blocks no longer exists. Reload to see the page as it is now." xml:space="preserve">
     <value>This page or one of its blocks no longer exists. Reload to see the page as it is now.</value>
+  </data>
+  <data name="This page's folder requires 1 approval before readers get a change." xml:space="preserve">
+    <value>This page's folder requires 1 approval before readers get a change.</value>
+  </data>
+  <data name="This page's folder requires {0} approvals before readers get a change." xml:space="preserve">
+    <value>This page's folder requires {0} approvals before readers get a change.</value>
   </data>
   <data name="This replaces the open review: its approvals were for version {0}." xml:space="preserve">
     <value>This replaces the open review: its approvals were for version {0}.</value>

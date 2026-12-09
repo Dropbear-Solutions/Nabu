@@ -362,7 +362,7 @@ public sealed class GuideIdorTests(GuideFixture app) : IClassFixture<GuideFixtur
         comments.Should().OnlyContain(c => c.AuthorId == ed && c.Body == GuideFixture.CommentOfEdBody && c.EditedUtc == null && c.DeletedUtc == null && c.ResolvedUtc == null, "nobody here may comment");
 
         // COL-04: nobody here may send the guide for review, decide or withdraw.
-        (await GuideData.QueryAsync(app.Factory, db => db.GuideReviews.AnyAsync(r => r.GuideId == app.Guide.Id, TestContext.Current.CancellationToken)))
+        (await GuideData.QueryAsync(app.Factory, db => db.GuideReviews.AnyAsync(r => r.ItemId == app.Guide.Id, TestContext.Current.CancellationToken)))
             .Should().BeFalse("nobody here may send the guide for review");
 
         // EDT-12: nobody here may save, name or restore a version.

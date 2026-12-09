@@ -110,6 +110,11 @@ public class NabuDbContext(DbContextOptions<NabuDbContext> options) : IdentityUs
     /// <summary>COL-04 (ADR 0058).</summary>
     public DbSet<GuideReviewer> GuideReviewers => Set<GuideReviewer>();
 
+    /// <summary>COL-04 for pages (ADR 0074).</summary>
+    public DbSet<Core.Pages.PageReview> PageReviews => Set<Core.Pages.PageReview>();
+
+    public DbSet<Core.Pages.PageReviewer> PageReviewers => Set<Core.Pages.PageReviewer>();
+
     /// <summary>PAG-01 (ADR 0059).</summary>
     public DbSet<Core.Pages.Page> Pages => Set<Core.Pages.Page>();
 
