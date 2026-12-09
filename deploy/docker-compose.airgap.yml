@@ -2,6 +2,11 @@
 # internal, so nothing in it has a route outside Docker. Mailpit stands in for the organisation's own mail server, and
 # the test runs in a container on the same network, where the TLS proxy in front of Nabu would be.
 services:
+  # PAG-02 (ADR 0074): with no route out, pages offer uploaded videos only; YouTube and Vimeo addresses are refused.
+  web:
+    environment:
+      Pages__AllowExternalVideos: "false"
+
   mailpit:
     image: axllent/mailpit:latest
     restart: "no"
