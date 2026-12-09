@@ -1032,6 +1032,9 @@
   <data name="Code to show the guide in another site" xml:space="preserve">
     <value>Code to show the guide in another site</value>
   </data>
+  <data name="Collapse section" xml:space="preserve">
+    <value>Collapse section</value>
+  </data>
   <data name="Colour" xml:space="preserve">
     <value>Colour</value>
   </data>
@@ -3956,6 +3959,9 @@
   </data>
   <data name="Steps" xml:space="preserve">
     <value>Steps</value>
+  </data>
+  <data name="Steps of this section" xml:space="preserve">
+    <value>Steps of this section</value>
   </data>
   <data name="Steps to insert" xml:space="preserve">
     <value>Steps to insert</value>

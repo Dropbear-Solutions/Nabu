@@ -266,6 +266,15 @@ body.modal-open .toast-container {
   border-color: var(--bs-form-invalid-border-color);
 }
 
+/* EDT-08: a collapsed section: its toggle points right and its rows are hidden; a dashed line says there is more. */
+.section-card .section-toggle {
+  line-height: 1;
+}
+
+.section-card.section-collapsed {
+  border-bottom-style: dashed;
+}
+
 .step-media {
   border-radius: var(--bs-border-radius);
 }

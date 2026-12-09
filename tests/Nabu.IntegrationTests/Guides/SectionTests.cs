@@ -118,6 +118,11 @@ public sealed class SectionTests(GuideFixture app) : IClassFixture<GuideFixture>
         data.Select(Number).Should().Equal(null, 1, 2, null, 3);
         var template = editor.QuerySelector("template#section-template") as AngleSharp.Html.Dom.IHtmlTemplateElement;
         template!.Content.QuerySelector("h2 input.section-title")!.GetAttribute("maxlength").Should().Be(Step.SectionTitleMaxLength.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        // EDT-08: and a toggle that collapses the section: a named button that says whether its rows are shown.
+        var toggle = template.Content.QuerySelector("button.section-toggle")!;
+        (toggle.GetAttribute("type"), toggle.GetAttribute("aria-expanded"), toggle.GetAttribute("data-action")).Should().Be(("button", "true", "toggle-section"));
+        toggle.TextContent.Trim().Should().Be("Steps of this section");
     }
 
     [Fact]

@@ -522,6 +522,7 @@
     step.text = field(
       function () { return quillHtml(step.quill); },
       function (html) {
+        reveal($card[0]); // EDT-08: an undone or redone edit shows where it happens
         setHtml(step.quill, html);
         step.quill.history.clear();
         scheduleStep(step);
@@ -704,6 +705,7 @@
     callout.text = field(
       function () { return quillHtml(callout.quill); },
       function (html) {
+        reveal($card[0]);
         setHtml(callout.quill, html);
         callout.quill.history.clear();
         scheduleStep(callout);
@@ -809,6 +811,7 @@
       }
     });
     $('#no-steps').prop('hidden', number > 0);
+    applyCollapse();
   }
 
   function placeCard(step, positions) {
@@ -825,7 +828,128 @@
     }
 
     $list[0].insertBefore(step.$card[0], before);
+    reveal(step.$card[0]); // EDT-08: a row added or brought back is never hidden in a collapsed section
     renumber();
+  }
+
+  // ---------------------------------------------------------------- collapsed sections (EDT-08)
+
+  // A heading's toggle hides the rows under it, up to the next heading. Which sections are collapsed is the person's
+  // own preference for this guide, kept in this browser (localStorage) and never sent to the server. A row that is
+  // added, restored, moved or undone into a collapsed section, or that has the focus, opens it again.
+  const COLLAPSED_KEY = 'nabu.editor.collapsed.' + data.id;
+  const collapsed = new Set(readCollapsed());
+
+  function readCollapsed() {
+    try {
+      const ids = JSON.parse(window.localStorage.getItem(COLLAPSED_KEY) || '[]');
+      return Array.isArray(ids) ? ids.filter(function (id) { return typeof id === 'string'; }) : [];
+    } catch (e) {
+      return []; // storage turned off, or not what this script wrote
+    }
+  }
+
+  function writeCollapsed() {
+    try {
+      if (collapsed.size === 0) {
+        window.localStorage.removeItem(COLLAPSED_KEY);
+      } else {
+        window.localStorage.setItem(COLLAPSED_KEY, JSON.stringify(Array.from(collapsed)));
+      }
+    } catch (e) {
+      // Without storage, sections stay as they are until the page is left.
+    }
+  }
+
+  /** The heading a row is under, or null for a row before the first heading. */
+  function headingOf(card) {
+    let previous = card.previousElementSibling;
+    while (previous && !previous.classList.contains('section-card')) {
+      previous = previous.previousElementSibling;
+    }
+
+    return previous ? steps.get(previous.getAttribute('data-step-id')) || null : null;
+  }
+
+  /** The rows the person can see now. */
+  function shownRows() {
+    return Array.prototype.filter.call($list[0].children, function (card) { return !card.hidden; });
+  }
+
+  /**
+   * After rows moved: a row that could be seen before is never hidden by the move (a heading moved above it, or it
+   * moved under a collapsed heading); its section opens instead.
+   */
+  function keepShown(shown) {
+    applyCollapse();
+    shown.forEach(function (card) {
+      if (card.hidden) {
+        reveal(card);
+      }
+    });
+  }
+
+  /** Opens the collapsed section a row of the list is in, if any, so the row can be seen. */
+  function reveal(card) {
+    if (!card || card.parentNode !== $list[0] || card.classList.contains('section-card')) {
+      return;
+    }
+
+    const heading = headingOf(card);
+    if (heading && collapsed.has(heading.id)) {
+      collapsed.delete(heading.id);
+      writeCollapsed();
+      applyCollapse();
+    }
+  }
+
+  function toggleSection(section) {
+    if (collapsed.has(section.id)) {
+      collapsed.delete(section.id);
+    } else {
+      collapsed.add(section.id);
+    }
+
+    writeCollapsed();
+    applyCollapse();
+  }
+
+  /** Hides the rows of collapsed sections and shows the others; each heading's toggle says which it is. */
+  function applyCollapse() {
+    const focused = document.activeElement && $list[0].contains(document.activeElement) ? $(document.activeElement).closest('.step-card')[0] : null;
+    if (focused) {
+      reveal(focused); // never hide what the person is in
+    }
+
+    let heading = null;
+    let rows = 0;
+    function showToggle() {
+      if (!heading) {
+        return;
+      }
+
+      const shut = collapsed.has(heading.id);
+      heading.$card.toggleClass('section-collapsed', shut);
+      heading.$card.find('.section-toggle').attr('aria-expanded', shut ? 'false' : 'true')
+        .attr('title', shut ? t('Expand section') : t('Collapse section'))
+        .find('.bi').attr('class', 'bi ' + (shut ? 'bi-chevron-right' : 'bi-chevron-down'));
+      heading.$card.find('.section-hidden-count').prop('hidden', !shut || rows === 0)
+        .text(rows === 1 ? t('1 item hidden') : t('{0} items hidden', rows));
+    }
+
+    Array.prototype.forEach.call($list[0].children, function (card) {
+      if (card.classList.contains('section-card')) {
+        showToggle();
+        heading = steps.get(card.getAttribute('data-step-id')) || null;
+        rows = 0;
+        card.hidden = false;
+        return;
+      }
+
+      rows++;
+      card.hidden = !!heading && collapsed.has(heading.id);
+    });
+    showToggle();
   }
 
   // ---------------------------------------------------------------- media (IMG-01 to IMG-03, EDT-03)
@@ -1289,14 +1413,23 @@
     const card = step.$card[0];
     const before = visibleIds();
     const label = labelOf(step, t('Move step {0}', numberOf(step)), t('Move section heading'), t('Move callout'));
-    if (offset < 0 && card.previousElementSibling) {
-      $list[0].insertBefore(card.previousElementSibling, card.nextElementSibling);
-    } else if (offset > 0 && card.nextElementSibling) {
-      $list[0].insertBefore(card.nextElementSibling, card);
-    } else {
+    const passed = offset < 0 ? card.previousElementSibling : card.nextElementSibling;
+    if (!passed) {
       return;
     }
 
+    if (passed.hidden) {
+      reveal(passed); // EDT-08: never move past a row the person cannot see
+    }
+
+    const shown = shownRows();
+    if (offset < 0) {
+      $list[0].insertBefore(passed, card.nextElementSibling);
+    } else {
+      $list[0].insertBefore(passed, card);
+    }
+
+    keepShown(shown.concat([card]));
     saveOrder();
     recordOrder(label, before);
     card.scrollIntoView({ block: 'nearest' });
@@ -1343,7 +1476,9 @@
     }
 
     const before = visibleIds();
+    const shown = shownRows();
     cards.forEach(function (card) { $list[0].insertBefore(card, anchor); });
+    keepShown(shown);
     saveOrder();
     recordOrder(t('Move section with its steps'), before);
     // The menu that was used has gone with the move; its button keeps the place for the keyboard.
@@ -1720,6 +1855,13 @@
   data.steps.forEach(function (model) {
     $list.append(createStep(model).$card);
   });
+  collapsed.forEach(function (id) {
+    const row = steps.get(id);
+    if (!row || row.kind !== SECTION) {
+      collapsed.delete(id); // a heading removed since, here or elsewhere
+    }
+  });
+  writeCollapsed();
   renumber();
   renderReview();
 
@@ -1790,6 +1932,7 @@
       case 'move-group-down': moveGroup(step, 1); break;
       case 'move-up': move(step, -1); break;
       case 'move-down': move(step, 1); break;
+      case 'toggle-section': toggleSection(step); break;
       case 'edit-image': editImage(step); break;
       case 'replace-image':
       case 'choose-image':
@@ -1850,9 +1993,23 @@
     fallbackOnBody: true,
     onStart: function (e) {
       const step = steps.get(e.item.getAttribute('data-step-id'));
-      dragged = { before: visibleIds(), label: step ? labelOf(step, t('Move step {0}', numberOf(step)), t('Move section heading'), t('Move callout')) : t('Move a step') };
+      dragged = { before: visibleIds(), shown: shownRows(), label: step ? labelOf(step, t('Move step {0}', numberOf(step)), t('Move section heading'), t('Move callout')) : t('Move a step') };
+      if (step && step.kind === SECTION && collapsed.has(step.id)) {
+        // EDT-08: a collapsed heading is dragged with the rows it hides, which go where it is dropped.
+        dragged.rows = groupOf(step).slice(1);
+        dragged.label = t('Move section with its steps');
+      }
     },
     onEnd: function (e) {
+      if (dragged && dragged.rows && dragged.rows.length && dragged.rows.indexOf(e.item.nextElementSibling) < 0) {
+        const anchor = e.item.nextElementSibling;
+        dragged.rows.forEach(function (card) { $list[0].insertBefore(card, anchor); });
+      }
+
+      if (dragged) {
+        keepShown(dragged.shown);
+      }
+
       if (e.oldIndex !== e.newIndex) {
         saveOrder();
         if (dragged) {

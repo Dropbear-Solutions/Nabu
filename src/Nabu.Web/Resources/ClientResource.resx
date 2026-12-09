@@ -24,6 +24,9 @@
   <data name="1 guide selected" xml:space="preserve">
     <value>1 guide selected</value>
   </data>
+  <data name="1 item hidden" xml:space="preserve">
+    <value>1 item hidden</value>
+  </data>
   <data name="1 match would be masked." xml:space="preserve">
     <value>1 match would be masked.</value>
   </data>
@@ -282,6 +285,9 @@
   <data name="Code copied." xml:space="preserve">
     <value>Code copied.</value>
   </data>
+  <data name="Collapse section" xml:space="preserve">
+    <value>Collapse section</value>
+  </data>
   <data name="Comment added." xml:space="preserve">
     <value>Comment added.</value>
   </data>
@@ -440,6 +446,9 @@
   </data>
   <data name="Enter link:" xml:space="preserve">
     <value>Enter link:</value>
+  </data>
+  <data name="Expand section" xml:space="preserve">
+    <value>Expand section</value>
   </data>
   <data name="Expiry saved." xml:space="preserve">
     <value>Expiry saved.</value>
@@ -1355,6 +1364,9 @@
   </data>
   <data name="{0} is ready and downloading." xml:space="preserve">
     <value>{0} is ready and downloading.</value>
+  </data>
+  <data name="{0} items hidden" xml:space="preserve">
+    <value>{0} items hidden</value>
   </data>
   <data name="{0} matches would be masked." xml:space="preserve">
     <value>{0} matches would be masked.</value>

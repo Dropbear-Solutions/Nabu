@@ -292,7 +292,9 @@ for the list of shortcuts. In the image editor the arrow keys move the selected 
 **Callouts, and headings added and moved (EDT-07, EDT-08).** The migration `Callouts` adds a nullable `CalloutStyle`
 column to `Steps`, with a check that only callouts have one; no existing row changes. Editors find **Add section
 heading** and **Add callout** under the steps and in each step's menu; a heading's menu moves it alone or with its
-steps. A guide file with callouts is schema version 2, like one with headings (`docs/guide-format.md`). A step's text
+steps, and its toggle collapses the section, hiding its rows in the editor (`aria-expanded` says which). Which sections
+are collapsed is each person's own: the browser keeps it per guide (`localStorage`) until they sign out, and nothing is
+sent to the server. A guide file with callouts is schema version 2, like one with headings (`docs/guide-format.md`). A step's text
 can also hold callouts of its own (the **Callout** list in its toolbar; ADR 0077), with no migration: they are kept in
 the step's rich text, shown by readers and shared links, and in every export (in Word, as a shaded table).
 
