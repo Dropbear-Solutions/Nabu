@@ -82,9 +82,12 @@ The Windows desktop recorder is a separate solution in `desktop/` ([docs/desktop
 
 ```bash
 dotnet build desktop/Nabu.Recorder.Oss.slnf                  # everything but the DevExpress app, on any OS
-dotnet test desktop/tests/Nabu.Recorder.Core.Tests
-dotnet test desktop/tests/Nabu.Recorder.UiTests --filter Category=Desktop   # Windows desktop only; skipped elsewhere
+dotnet test --project desktop/tests/Nabu.Recorder.Core.Tests
+dotnet test --project desktop/tests/Nabu.Recorder.UiTests --filter Category=Desktop   # Windows desktop only; skipped elsewhere
 ```
+
+To test the recorder at 150 % and 200 % display scale, or on two monitors, see "Every scale" in
+[docs/desktop-recorder.md](docs/desktop-recorder.md#every-scale).
 
 `desktop/src/Nabu.Recorder.App` uses DevExpress WPF, a commercial component: building it needs a DevExpress licence
 key. You do not need one to work on the recorder's core, its Windows layer or its tests. Never commit a DevExpress

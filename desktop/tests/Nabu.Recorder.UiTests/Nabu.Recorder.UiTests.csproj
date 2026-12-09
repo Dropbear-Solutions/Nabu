@@ -1,9 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    DSK-01 to DSK-04, CAP-13: the recorder on a real Windows desktop. The tests start Nabu.Recorder.TestApp, click and
-    type in it with synthetic input, record with the real hooks, UI Automation and capture, and check the steps. They
-    need an interactive Windows session (the windows-latest runner has one) and are skipped anywhere else. Traits:
-    Category=Desktop for all of them, Category=MultiMonitor for those that need a second monitor.
+    DSK-01 to DSK-04, DSK-07, CAP-13, WP-18: the recorder on a real Windows desktop. The tests start
+    Nabu.Recorder.TestApp (and Notepad), click and type in them with synthetic input, record with the real hooks, UI
+    Automation and capture, and check the steps. They need an interactive Windows session (the windows-latest runner has
+    one) and are skipped anywhere else. Traits: Category=Desktop for all of them, Category=MultiMonitor for those that
+    need a second monitor. NABU_UI_SCALE names the display scale a run is for (docs/desktop-recorder.md, "Every scale").
   -->
   <PropertyGroup>
     <TargetFramework>$(NabuWindowsTargetFramework)</TargetFramework>

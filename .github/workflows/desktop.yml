@@ -1,7 +1,8 @@
 # DSK-01 to DSK-14, OSS-13 (ADR 0068, ADR 0069): the Windows desktop recorder, its own solution under desktop/.
 # Linux builds everything that needs no DevExpress and runs the core tests. Windows builds that too, runs the UI tests
-# on the runner's desktop, and, when the DEVEXPRESS_LICENSE secret is set, builds the DevExpress app and packs the MSIX,
-# signed only when the signing secrets are set. Forks and outside pull requests get no secrets: those steps are skipped.
+# on the runner's desktop (a failure fails the job), and, when the DEVEXPRESS_LICENSE secret is set, builds the
+# DevExpress app and packs the MSIX, signed only when the signing secrets are set. Forks and outside pull requests get
+# no secrets: those steps are skipped. Releases attach the signed MSIX and .appinstaller in release.yml (DSK-10).
 #
 # Secrets: DEVEXPRESS_LICENSE (licence key), DEVEXPRESS_NUGET_FEED (optional private feed; nuget.org has the packages),
 # WINDOWS_SIGNING_PFX_BASE64 and WINDOWS_SIGNING_PFX_PASSWORD (code-signing certificate).
@@ -90,11 +91,28 @@ jobs:
       - name: Core tests
         run: dotnet test --project desktop/tests/Nabu.Recorder.Core.Tests --no-build -c Release --report-xunit-trx --report-xunit-trx-filename desktop-core-windows.trx
 
-      # The UI tests drive a real desktop with synthetic input. They have not yet run on a hosted runner; until they have
-      # been green for a while they report without failing the job. Remove continue-on-error then.
+      # WP-18: the UI tests drive the runner's desktop with synthetic input (the test app, Notepad, the region picker). A
+      # failure fails the job. What a runner cannot test is skipped with the reason, listed in the run's summary below:
+      # display scales other than the runner's 100 %, and a second monitor (docs/desktop-recorder.md, "Every scale").
       - name: UI tests (hooks, UI Automation, capture)
-        continue-on-error: true
-        run: dotnet test --project desktop/tests/Nabu.Recorder.UiTests --no-build -c Release --filter "Category=Desktop&Category!=MultiMonitor" --report-xunit-trx --report-xunit-trx-filename desktop-ui.trx
+        run: dotnet test --project desktop/tests/Nabu.Recorder.UiTests --no-build -c Release --filter "Category=Desktop" --report-xunit-trx --report-xunit-trx-filename desktop-ui.trx
+
+      - name: List the UI tests skipped, and why
+        if: always()
+        shell: pwsh
+        run: |
+          $trx = Get-ChildItem desktop/tests -Recurse -Filter desktop-ui.trx | Select-Object -First 1
+          if (-not $trx) { exit 0 }
+          [xml] $results = Get-Content $trx.FullName
+          $ns = @{ t = 'http://microsoft.com/schemas/VisualStudio/TeamTest/2010' }
+          $skipped = @(Select-Xml -Xml $results -XPath '//t:UnitTestResult[@outcome="NotExecuted"]' -Namespace $ns)
+          $lines = @("## Desktop UI tests skipped on this runner ($($skipped.Count))", '')
+          foreach ($result in $skipped) {
+            $reason = $result.Node.Output.ErrorInfo.Message
+            if (-not $reason) { $reason = $result.Node.Output.StdOut }
+            $lines += "- $($result.Node.testName): $reason"
+          }
+          $lines | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
 
       - name: Upload test results
         if: always()
