@@ -152,6 +152,72 @@ public sealed class PageTests(PageFixture app) : IClassFixture<PageFixture>
     }
 
     [Fact]
+    public async Task Updating_a_source_guide_updates_the_page_and_a_pinned_version_does_not_change_PAG_03()
+    {
+        var acme = await app.Factory.WorkspaceIdAsync(GuideFixture.Acme);
+        var olive = await app.Factory.UserIdAsync(GuideFixture.Olive);
+        var policies = await app.Factory.CreateFolderAsync(acme, olive, "Policies");
+        var guide = await app.Factory.CreateGuideAsync(GuideFixture.Ed, "Order a laptop", policies.Id, uniqueImage: true);
+        await EditStepAsync(guide.Id, guide.ImageStepId, "<p>Open the <strong>shop</strong></p>");
+        var launch = await SaveVersionAsync(guide.Id, "Launch");
+
+        var id = (await Ed.CreatePageAsync("Equipment", policies.Id)).Id();
+        var live = await Ed.AddBlockAsync(id, "Guide", new { guideId = guide.Id });
+        live.GetProperty("guideVersion").ValueKind.Should().Be(JsonValueKind.Null, "a guide block is live until it is pinned");
+        var pinned = await Ed.AddBlockAsync(id, "Guide", new { guideId = guide.Id, guideVersion = launch });
+        pinned.GetProperty("guideVersion").GetInt32().Should().Be(launch);
+        (await JsonAsync(Ed, $"/api/v1/pages/{id}/guides/{guide.Id}/versions"))
+            .EnumerateArray().Select(v => (v.GetProperty("number").GetInt32(), v.GetProperty("name").GetString())).Should().Contain((launch, "Launch"));
+
+        // The source guide changes: the live block follows it, the pinned one stays as it was, images and all.
+        await EditStepAsync(guide.Id, guide.ImageStepId, "<p>Open the <strong>catalogue</strong></p>");
+        var document = Parser.ParseDocument(await Vic.HtmlAsync($"/pages/{id}"));
+        var shown = document.QuerySelectorAll(".page-guide").ToList();
+        shown[0].InnerHtml.Should().Contain("Open the <strong>catalogue</strong>").And.NotContain("shop");
+        shown[1].InnerHtml.Should().Contain("Open the <strong>shop</strong>").And.NotContain("catalogue");
+        shown[1].QuerySelector(".page-guide-pinned")!.TextContent.Should().Contain($"Version {launch} of this guide");
+        var image = shown[1].QuerySelector("img.step-image")!.GetAttribute("src")!;
+        image.Should().Be($"/pages/{id}/blocks/{pinned.Id()}/rows/{guide.ImageStepId}/image");
+        var picture = await Vic.GetAsync(image);
+        (picture.StatusCode, picture.Content.Headers.ContentType?.MediaType).Should().Be((HttpStatusCode.OK, "image/webp"));
+        (await Vic.GetAsync($"/pages/{id}/blocks/{live.Id()}/rows/{guide.ImageStepId}/image")).StatusCode.Should().Be(HttpStatusCode.NotFound, "only a pinned block has version images");
+        (await Vic.GetAsync($"/pages/{id}/blocks/{pinned.Id()}/rows/{Guid.NewGuid()}/image")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // Unpinned, it follows the guide again.
+        var unpinned = await Ed.UpdatedBlockAsync(id, pinned, new { guideVersion = 0 });
+        unpinned.GetProperty("guideVersion").ValueKind.Should().Be(JsonValueKind.Null);
+        (await Vic.HtmlAsync($"/pages/{id}")).Should().NotContain("shop").And.NotContain("page-guide-pinned");
+        pinned = await Ed.UpdatedBlockAsync(id, unpinned, new { guideVersion = launch });
+
+        // Only versions of the guide, and only versions the person may read: Nia can read the guide but not its history.
+        (await Ed.UpdateBlockAsync(id, pinned, new { guideVersion = 999 }).RefusedAsync()).Should().Contain("Choose a version of the guide that you can see.");
+        var nias = (await Nia.CreatePageAsync("Nia's equipment", policies.Id)).Id();
+        (await JsonAsync(Nia, $"/api/v1/pages/{nias}/guides/{guide.Id}/versions")).GetArrayLength().Should().Be(0, "nothing of this guide was published to its readers");
+        (await Nia.SendJsonAsync(HttpMethod.Post, $"/api/v1/pages/{nias}/blocks", new { kind = "Guide", guideId = guide.Id, guideVersion = launch }).RefusedAsync())
+            .Should().Contain("Choose a version of the guide that you can see.");
+
+        // A reader who cannot see the guide sees a note, pinned or not.
+        var payroll = await SaveVersionAsync(app.PayrollGuide.Id, "Year end");
+        var secret = await Ed.AddBlockAsync(id, "Guide", new { guideId = app.PayrollGuide.Id, guideVersion = payroll });
+        (await Vic.HtmlAsync($"/pages/{id}")).Should().Contain("The guide shown here is not available to you.").And.NotContain("Run the payroll");
+        (await Vic.GetAsync($"/pages/{id}/blocks/{secret.Id()}/rows/{app.PayrollGuide.ImageStepId}/image")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // COL-04: once the folder requires approvals, readers get a pinned version only if it was published to them.
+        await GuideData.ExecuteAsync(app.Factory, db => db.Guides.Where(g => g.Id == guide.Id).ExecuteUpdateAsync(set => set.SetProperty(g => g.Status, Core.Guides.GuideStatus.Published), Ct));
+        (await Olive.SendJsonAsync(HttpMethod.Put, $"/api/v1/folders/{policies.Id}/approvals", new { requiredApprovals = 1 })).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        await app.Factory.RunJobsAsync();
+        var html = await Vic.HtmlAsync($"/pages/{id}");
+        html.Should().Contain("The version of the guide shown here is not available to you.").And.NotContain("Open the <strong>shop</strong>");
+        (await Vic.GetAsync(image)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await Ed.HtmlAsync($"/pages/{id}")).Should().Contain("Open the <strong>shop</strong>", "people who edit the guide read any of its versions");
+        var published = (await JsonAsync(Nia, $"/api/v1/pages/{nias}/guides/{guide.Id}/versions")).EnumerateArray().Single();
+        published.GetProperty("published").GetBoolean().Should().BeTrue();
+        var number = published.GetProperty("number").GetInt32();
+        await Ed.UpdatedBlockAsync(id, pinned, new { guideVersion = number });
+        (await Vic.HtmlAsync($"/pages/{id}")).Should().Contain("Open the <strong>catalogue</strong>").And.Contain($"Version {number} of this guide");
+    }
+
+    [Fact]
     public async Task Videos_come_from_YouTube_Vimeo_or_an_upload_and_nothing_loads_from_a_video_site_until_asked()
     {
         var id = (await Ed.CreatePageAsync("Videos", app.Handbook.Id)).Id();
@@ -445,6 +511,22 @@ public sealed class PageTests(PageFixture app) : IClassFixture<PageFixture>
 
     private Task<string> FileKeyAsync(Guid blockId) =>
         GuideData.QueryAsync(app.Factory, db => db.PageBlocks.Where(b => b.Id == blockId).Select(b => b.FileKey!).SingleAsync(Ct));
+
+    /// <summary>EDT-12: Ed keeps the guide as it is now as a named version; answers its number.</summary>
+    private async Task<int> SaveVersionAsync(Guid guideId, string name)
+    {
+        var response = await Ed.SendJsonAsync(HttpMethod.Post, $"/api/v1/guides/{guideId}/versions", new { name });
+        response.StatusCode.Should().Be(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(Ct));
+        return (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("number").GetInt32();
+    }
+
+    /// <summary>The JSON of an API answer that must succeed.</summary>
+    private static async Task<JsonElement> JsonAsync(TestBrowser browser, string url)
+    {
+        var response = await browser.SendJsonAsync(HttpMethod.Get, url, antiforgery: false);
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
+        return await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+    }
 
     private async Task EditStepAsync(Guid guideId, Guid stepId, string html)
     {

@@ -41,6 +41,9 @@ internal sealed class PageBlockConfiguration : IEntityTypeConfiguration<PageBloc
 
             // PAG-01 (ADR 0074): a callout always has its style, and nothing else has one.
             t.HasCheckConstraint("CK_PageBlocks_Callout", "([Kind] = 6 AND [CalloutStyle] IS NOT NULL) OR ([Kind] <> 6 AND [CalloutStyle] IS NULL)");
+
+            // PAG-03 (ADR 0074): only a guide block is pinned to a version of its guide.
+            t.HasCheckConstraint("CK_PageBlocks_GuideVersion", "[GuideVersionNumber] IS NULL OR ([Kind] = 2 AND [GuideVersionNumber] > 0)");
         });
         builder.Property(b => b.Html).HasMaxLength(PageBlock.TextMaxLength * 2).IsRequired();
         builder.Property(b => b.Text).HasMaxLength(PageBlock.TextMaxLength).IsRequired();

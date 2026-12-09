@@ -23,6 +23,17 @@ an air-gapped server refuses, and templates that admins save from their own page
   callouts, so both say what they are in words as well as in colour. A divider holds nothing and is shown as a line.
   The workspace file carries both (`callout` with its `calloutStyle`, `divider`); a callout without a style is imported
   as a tip, as a guide's callout is.
+- **Pinned guides (PAG-03).** A guide block is live by default: each reader gets the guide as they may read it now
+  (ADR 0059). It can instead be pinned to one of the guide's versions (EDT-12, ADR 0057), kept in the block's new
+  `GuideVersionNumber`; a pinned block shows that version and never follows the guide. What a reader gets is still
+  decided by their level on the guide: nothing without View; any version for people who can edit the guide; and in a
+  folder that requires approvals (COL-04), only a version that was published to its readers (the current published
+  version, one made when the folder started to require approvals, or one a review approved), with a note otherwise.
+  The same rule decides who may pin: someone who can edit the guide pins any version, someone who can only read it
+  pins only a published one, so a page never shows a version its editor could not read. The screenshots of a pinned
+  version are served from the page's own address (`/pages/{id}/blocks/{blockId}/rows/{rowId}/image`), which checks
+  the page and the guide on every request and never serves a screenshot blurs were flattened into since (PRV-07). The
+  workspace file carries guides without their versions, so a pinned block is imported live.
 
 ## Consequences
 

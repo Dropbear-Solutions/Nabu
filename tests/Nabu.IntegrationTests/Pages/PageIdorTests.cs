@@ -36,6 +36,10 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
         ["GET /pages/{pageId}/blocks/{blockId}/image"] = () => null,
         ["GET /pages/{pageId}/blocks/{blockId}/video"] = () => null,
         ["GET /pages/{pageId}/blocks/{blockId}/file"] = () => null,
+
+        // PAG-03 (ADR 0074): the versions a guide block can be pinned to, and the screenshots of a pinned version.
+        ["GET /api/v1/pages/{pageId}/guides/{guideId}/versions"] = () => null,
+        ["GET /pages/{pageId}/blocks/{blockId}/rows/{rowId}/image"] = () => null,
     };
 
     public static TheoryData<string> Routes => [.. RouteBodies.Keys];
@@ -58,9 +62,7 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
         foreach (var endpoint in endpoints)
         {
             var methods = endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? ["GET"];
-            var template = "/" + endpoint.RoutePattern.RawText!.Trim('/')
-                .Replace("{pageId:guid}", "{pageId}", StringComparison.Ordinal)
-                .Replace("{blockId:guid}", "{blockId}", StringComparison.Ordinal);
+            var template = "/" + endpoint.RoutePattern.RawText!.Trim('/').Replace(":guid}", "}", StringComparison.Ordinal);
             foreach (var method in methods)
             {
                 RouteBodies.Should().ContainKey($"{method} {template}", "every page route needs a cross-workspace test");
@@ -219,7 +221,13 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
         var block = parts[1].EndsWith("/video", StringComparison.Ordinal) ? app.Page.VideoId
             : parts[1].EndsWith("/file", StringComparison.Ordinal) && !IsApi(route) ? app.Page.FileId
             : app.Page.ImageId;
-        var path = parts[1].Replace("{pageId}", pageId.ToString(), StringComparison.Ordinal).Replace("{blockId}", block.ToString(), StringComparison.Ordinal);
+        if (parts[1].Contains("/rows/", StringComparison.Ordinal))
+        {
+            block = app.Page.GuideBlockId;
+        }
+
+        var path = parts[1].Replace("{pageId}", pageId.ToString(), StringComparison.Ordinal).Replace("{blockId}", block.ToString(), StringComparison.Ordinal)
+            .Replace("{guideId}", app.Guide.Id.ToString(), StringComparison.Ordinal).Replace("{rowId}", app.Guide.ImageStepId.ToString(), StringComparison.Ordinal);
         if (route == "DELETE /api/v1/pages/{pageId}/blocks/{blockId}")
         {
             path += "?rowVersion=" + Uri.EscapeDataString(Stale);

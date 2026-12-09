@@ -825,6 +825,9 @@
   <data name="Choose a time zone from the list." xml:space="preserve">
     <value>Choose a time zone from the list.</value>
   </data>
+  <data name="Choose a version of the guide that you can see." xml:space="preserve">
+    <value>Choose a version of the guide that you can see.</value>
+  </data>
   <data name="Choose an active editor, admin or owner of this workspace to receive their guides and personal space." xml:space="preserve">
     <value>Choose an active editor, admin or owner of this workspace to receive their guides and personal space.</value>
   </data>
@@ -2925,8 +2928,8 @@
   <data name="Read the audit log: what happened in the workspace, for its owners and admins." xml:space="preserve">
     <value>Read the audit log: what happened in the workspace, for its owners and admins.</value>
   </data>
-  <data name="Readers see the guide as it is now, as each of them may read it. Those who cannot see it see a note instead." xml:space="preserve">
-    <value>Readers see the guide as it is now, as each of them may read it. Those who cannot see it see a note instead.</value>
+  <data name="Readers see the guide as it is now, as each of them may read it, or the version you pin. Those who cannot see it see a note instead." xml:space="preserve">
+    <value>Readers see the guide as it is now, as each of them may read it, or the version you pin. Those who cannot see it see a note instead.</value>
   </data>
   <data name="Reading screenshots" xml:space="preserve">
     <value>Reading screenshots</value>
@@ -4014,6 +4017,9 @@
   <data name="The form part 'event' with the event JSON is missing or too large." xml:space="preserve">
     <value>The form part 'event' with the event JSON is missing or too large.</value>
   </data>
+  <data name="The guide as it is now" xml:space="preserve">
+    <value>The guide as it is now</value>
+  </data>
   <data name="The guide becomes as it was in this version: its title, description, steps, headings and callouts. Nabu first keeps the guide as it is now as a version, so you can go back." xml:space="preserve">
     <value>The guide becomes as it was in this version: its title, description, steps, headings and callouts. Nabu first keeps the guide as it is now as a version, so you can go back.</value>
   </data>
@@ -4211,6 +4217,9 @@
   </data>
   <data name="The value is not valid." xml:space="preserve">
     <value>The value is not valid.</value>
+  </data>
+  <data name="The version of the guide shown here is not available to you." xml:space="preserve">
+    <value>The version of the guide shown here is not available to you.</value>
   </data>
   <data name="The video is loaded from Vimeo only when you play it." xml:space="preserve">
     <value>The video is loaded from Vimeo only when you play it.</value>
@@ -4754,6 +4763,9 @@
   </data>
   <data name="Version history" xml:space="preserve">
     <value>Version history</value>
+  </data>
+  <data name="Version {0} of this guide, which does not change when the guide does." xml:space="preserve">
+    <value>Version {0} of this guide, which does not change when the guide does.</value>
   </data>
   <data name="Video" xml:space="preserve">
     <value>Video</value>

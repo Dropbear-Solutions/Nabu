@@ -67,7 +67,7 @@ internal static class PageEndpoints
             .RequireAuthorization(Policies.PageEdit)
             .RequireApiScope(ApiScopes.GuidesWrite)
             .WithName("AddPageBlock")
-            .WithSummary("Adds a block after afterBlockId (first when null): Heading (text, level 2 or 3), Text (html), Callout (html, calloutStyle Tip, Note, Warning or Danger), Divider, Guide (guideId), Video (videoUrl of YouTube or Vimeo, or upload an MP4 next), Image or File (upload next).");
+            .WithSummary("Adds a block after afterBlockId (first when null): Heading (text, level 2 or 3), Text (html), Callout (html, calloutStyle Tip, Note, Warning or Danger), Divider, Guide (guideId, and guideVersion to pin it to a version), Video (videoUrl of YouTube or Vimeo, or upload an MP4 next), Image or File (upload next).");
         pages.MapPut("/{pageId:guid}/blocks/order", ReorderAsync)
             .RequireAuthorization(Policies.PageEdit)
             .RequireApiScope(ApiScopes.GuidesWrite)
@@ -77,12 +77,17 @@ internal static class PageEndpoints
             .RequireAuthorization(Policies.PageEdit)
             .RequireApiScope(ApiScopes.GuidesWrite)
             .WithName("UpdatePageBlock")
-            .WithSummary("Changes a block: a heading's text and level, a text's html, a callout's html and calloutStyle, a guide block's guideId, a video's videoUrl, a caption or alternative text (text). Send its rowVersion.");
+            .WithSummary("Changes a block: a heading's text and level, a text's html, a callout's html and calloutStyle, a guide block's guideId and guideVersion (a version number pins it, 0 shows the guide live again), a video's videoUrl, a caption or alternative text (text). Send its rowVersion.");
         pages.MapDelete("/{pageId:guid}/blocks/{blockId:guid}", DeleteBlockAsync)
             .RequireAuthorization(Policies.PageEdit)
             .RequireApiScope(ApiScopes.GuidesWrite)
             .WithName("DeletePageBlock")
             .WithSummary("Removes a block (query rowVersion required).");
+        pages.MapGet("/{pageId:guid}/guides/{guideId:guid}/versions", PinnableVersionsAsync)
+            .RequireAuthorization(Policies.PageEdit)
+            .RequireApiScope(ApiScopes.GuidesRead)
+            .WithName("ListPinnablePageGuideVersions")
+            .WithSummary("PAG-03: the versions of a guide that the caller may pin a block of this page to, newest first: any version for someone who can edit the guide, and only versions published to its readers otherwise.");
         pages.MapPost("/{pageId:guid}/blocks/{blockId:guid}/file", UploadAsync)
             .RequireAuthorization(Policies.PageEdit)
             .RequireApiScope(ApiScopes.GuidesWrite)
@@ -103,7 +108,62 @@ internal static class PageEndpoints
             ServeAsync(blockId, PageBlockKind.Video, context, db, blobs, cancellationToken));
         page.MapGet("/file", (Guid blockId, HttpContext context, NabuDbContext db, IBlobStore blobs, CancellationToken cancellationToken) =>
             ServeAsync(blockId, PageBlockKind.File, context, db, blobs, cancellationToken));
+        page.MapGet("/rows/{rowId:guid}/image", PinnedImageAsync);
         return app;
+    }
+
+    /// <summary>
+    /// PAG-03 (ADR 0074): the address of a screenshot of the guide version a block is pinned to, at one of
+    /// <see cref="Core.Imaging.RenditionSizes"/>.
+    /// </summary>
+    public static string PinnedImagePath(Guid pageId, Guid blockId, Guid rowId, int size) =>
+        GuideImageEndpoints.WithSize($"/pages/{pageId}/blocks/{blockId}/rows/{rowId}/image", size);
+
+    /// <summary>
+    /// PAG-03 (ADR 0074): a screenshot of the guide version a block is pinned to, flattened (PRV-02), for a reader of the
+    /// page who may read that version (<see cref="GuideReaders.VersionAsync"/>); 404 otherwise, and for a screenshot
+    /// that blurs were flattened into since (PRV-07). Streamed from the page's address, which checks access every time.
+    /// </summary>
+    private static async Task<IResult> PinnedImageAsync(
+        Guid blockId,
+        Guid rowId,
+        int? w,
+        HttpContext context,
+        NabuDbContext db,
+        IPermissionService permissions,
+        GuideReaders readers,
+        VersionService versions,
+        GuideMediaService media,
+        IBlobStore blobs,
+        CancellationToken cancellationToken)
+    {
+        var access = context.GetPageAccess();
+        var block = await db.PageBlocks.AsNoTracking().SingleOrDefaultAsync(b => b.Id == blockId && b.PageId == access.Page.Id && b.Kind == PageBlockKind.Guide, cancellationToken);
+        if (block is not { GuideId: { } guideId, GuideVersionNumber: { } number })
+        {
+            return Results.NotFound();
+        }
+
+        var level = await permissions.GetLevelAsync(access.UserId, ItemRef.Guide(guideId), cancellationToken);
+        var guide = level >= AccessLevel.View ? await db.Guides.AsNoTracking().SingleOrDefaultAsync(g => g.Id == guideId && g.DeletedUtc == null, cancellationToken) : null;
+        if (guide is null
+            || await readers.VersionAsync(guide, number, level >= AccessLevel.Edit, cancellationToken) is null
+            || await versions.ImageAsync(guideId, number, rowId, cancellationToken) is not { } shown)
+        {
+            return Results.NotFound();
+        }
+
+        // The row as the version had it; never saved.
+        var step = new Core.Guides.Step { Id = rowId, GuideId = guideId, ImageBlobKey = shown.Key, ImageWidth = shown.Width, ImageHeight = shown.Height, ViewJson = shown.ViewJson };
+        var rendition = await media.EnsureRenditionAsync(step, Core.Imaging.RenditionSizes.Parse(w), cancellationToken);
+        if (rendition is null || await blobs.OpenReadAsync(rendition.BlobKey, cancellationToken) is not { } stream)
+        {
+            return Results.NotFound();
+        }
+
+        context.Response.Headers.CacheControl = "private, no-store";
+        context.Response.Headers.XContentTypeOptions = "nosniff";
+        return Results.Stream(stream, "image/webp");
     }
 
     /// <summary>The address of a block's file on its page; the row version makes the browser fetch it again after a change.</summary>
@@ -168,6 +228,12 @@ internal static class PageEndpoints
         }
 
         return TypedResults.Ok<IReadOnlyList<PageSummaryResponse>>(result);
+    }
+
+    private static async Task<Ok<IReadOnlyList<PinnableVersionResponse>>> PinnableVersionsAsync(Guid guideId, HttpContext context, PageService pages, CancellationToken cancellationToken)
+    {
+        var versions = await pages.PinnableVersionsAsync(context.GetPageAccess(), guideId, cancellationToken);
+        return TypedResults.Ok<IReadOnlyList<PinnableVersionResponse>>([.. versions.Select(v => new PinnableVersionResponse(v.Number, v.Kind, v.Name, v.CreatedUtc, v.Title, v.Published))]);
     }
 
     private static Ok<IReadOnlyList<PageTemplateResponse>> Templates(IStringLocalizer<SharedResource> l) =>
@@ -241,7 +307,7 @@ internal static class PageEndpoints
         }
 
         var access = context.GetPageAccess();
-        var result = await pages.AddBlockAsync(access, new NewBlock(request.AfterBlockId, kind, request.Html, request.Text, request.Level, request.GuideId, request.VideoUrl, request.CalloutStyle), cancellationToken);
+        var result = await pages.AddBlockAsync(access, new NewBlock(request.AfterBlockId, kind, request.Html, request.Text, request.Level, request.GuideId, request.VideoUrl, request.CalloutStyle, request.GuideVersion), cancellationToken);
         return result.Outcome switch
         {
             StepOutcome.Saved => TypedResults.Created($"/api/v1/pages/{access.Page.Id}", ToBlocksResponse(access.Page.Id, result)),
@@ -265,7 +331,7 @@ internal static class PageEndpoints
         }
 
         var access = context.GetPageAccess();
-        var result = await pages.UpdateBlockAsync(access, blockId, rowVersion, new BlockChanges(request.Html, request.Text, request.Level, request.GuideId, request.VideoUrl, request.CalloutStyle), cancellationToken);
+        var result = await pages.UpdateBlockAsync(access, blockId, rowVersion, new BlockChanges(request.Html, request.Text, request.Level, request.GuideId, request.VideoUrl, request.CalloutStyle, request.GuideVersion), cancellationToken);
         return Answer(access.Page.Id, result, l);
     }
 
@@ -370,6 +436,7 @@ internal static class PageEndpoints
         b.Text,
         b.Level,
         b.GuideId,
+        b.GuideVersionNumber,
         b.CalloutStyle,
         b.VideoProvider,
         b.VideoId,
@@ -397,9 +464,14 @@ internal sealed record CreatePageRequest(string? Title, Guid? FolderId, string? 
 internal sealed record RenamePageRequest(string? RowVersion, string? Title);
 
 /// <summary>PAG-01: <c>kind</c> is Heading, Text, Callout, Divider, Guide, Video, Image or File.</summary>
-internal sealed record AddPageBlockRequest(Guid? AfterBlockId, PageBlockKind? Kind, string? Html, string? Text, int? Level, Guid? GuideId, string? VideoUrl, CalloutStyle? CalloutStyle = null);
+/// <summary>PAG-03: <c>guideVersion</c> pins a guide block to one of the guide's versions.</summary>
+internal sealed record AddPageBlockRequest(Guid? AfterBlockId, PageBlockKind? Kind, string? Html, string? Text, int? Level, Guid? GuideId, string? VideoUrl, CalloutStyle? CalloutStyle = null, int? GuideVersion = null);
 
-internal sealed record UpdatePageBlockRequest(string? RowVersion, string? Html, string? Text, int? Level, Guid? GuideId, string? VideoUrl, CalloutStyle? CalloutStyle = null);
+/// <summary>PAG-03: <c>guideVersion</c> pins a guide block to one of the guide's versions, and 0 shows the guide live again.</summary>
+internal sealed record UpdatePageBlockRequest(string? RowVersion, string? Html, string? Text, int? Level, Guid? GuideId, string? VideoUrl, CalloutStyle? CalloutStyle = null, int? GuideVersion = null);
+
+/// <summary>PAG-03: a version of a guide a page can be pinned to; <c>published</c> when the guide's readers were given it.</summary>
+internal sealed record PinnableVersionResponse(int Number, GuideVersionKind Kind, string? Name, DateTime CreatedUtc, string Title, bool Published);
 
 internal sealed record ReorderPageBlocksRequest(IReadOnlyList<Guid>? BlockIds);
 
@@ -420,6 +492,7 @@ internal sealed record PageBlockResponse(
     string Text,
     int? Level,
     Guid? GuideId,
+    int? GuideVersion,
     CalloutStyle? CalloutStyle,
     VideoProvider? VideoProvider,
     string? VideoId,

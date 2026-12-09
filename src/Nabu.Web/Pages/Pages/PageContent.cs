@@ -32,9 +32,10 @@ public sealed record PageDivider(Guid Id) : PageContentBlock(Id);
 
 /// <summary>
 /// PAG-03: a guide, as this reader reads it now (<see cref="GuideReaders"/>); or why they cannot: <see cref="Unavailable"/>
-/// says so without naming the guide.
+/// says so without naming the guide. PAG-03 (ADR 0074): <see cref="PinnedVersion"/> is the version a block is pinned to,
+/// which does not change with the guide.
 /// </summary>
-public sealed record PageGuide(Guid Id, string Anchor, GuideContent? Guide, string? Unavailable) : PageContentBlock(Id);
+public sealed record PageGuide(Guid Id, string Anchor, GuideContent? Guide, string? Unavailable, int? PinnedVersion = null) : PageContentBlock(Id);
 
 /// <summary>
 /// PAG-02: a video. YouTube and Vimeo are shown behind a button: nothing loads from them until the reader asks.
@@ -85,8 +86,8 @@ public sealed class PageContentBuilder(NabuDbContext db, PageService pages, IPer
                 case PageBlockKind.Guide when block.GuideId is { } guideId:
                 {
                     var anchor = $"g{++guideNumber}-";
-                    var (guide, unavailable) = await GuideAsync(access.UserId, guideId, cancellationToken);
-                    content.Add(new PageGuide(block.Id, anchor, guide, unavailable));
+                    var (guide, unavailable) = await GuideAsync(access.UserId, page.Id, block, guideId, cancellationToken);
+                    content.Add(new PageGuide(block.Id, anchor, guide, unavailable, block.GuideVersionNumber));
                     if (guide is not null)
                     {
                         contents.Add(new TocEntry(anchor + "guide-title", guide.Title, 2));
@@ -117,8 +118,9 @@ public sealed class PageContentBuilder(NabuDbContext db, PageService pages, IPer
     /// <summary>
     /// PAG-03 and COL-04: the guide as this reader reads it now: the draft for people who can edit it, the published
     /// version for its readers in a folder that requires approvals; nothing (and no title) for someone who cannot see it.
+    /// A block pinned to a version shows that version, to readers who may read it (ADR 0074).
     /// </summary>
-    private async Task<(GuideContent? Guide, string? Unavailable)> GuideAsync(Guid userId, Guid guideId, CancellationToken cancellationToken)
+    private async Task<(GuideContent? Guide, string? Unavailable)> GuideAsync(Guid userId, Guid pageId, PageBlock block, Guid guideId, CancellationToken cancellationToken)
     {
         var level = await permissions.GetLevelAsync(userId, ItemRef.Guide(guideId), cancellationToken);
         var guide = level >= AccessLevel.View ? await db.Guides.AsNoTracking().SingleOrDefaultAsync(g => g.Id == guideId && g.DeletedUtc == null, cancellationToken) : null;
@@ -126,6 +128,14 @@ public sealed class PageContentBuilder(NabuDbContext db, PageService pages, IPer
         {
             // One answer for a guide the reader may not see and one that is gone: nothing about it shows.
             return (null, l["The guide shown here is not available to you."]);
+        }
+
+        if (block.GuideVersionNumber is { } number)
+        {
+            var version = await readers.VersionAsync(guide, number, level >= AccessLevel.Edit, cancellationToken);
+            return version is null
+                ? (null, l["The version of the guide shown here is not available to you."])
+                : (await GuideContent.LoadAsync(db, guide, version, (step, size) => PageEndpoints.PinnedImagePath(pageId, block.Id, step.Id, size), cancellationToken), null);
         }
 
         var readable = await readers.ReadAsync(guide, level >= AccessLevel.Edit, cancellationToken);

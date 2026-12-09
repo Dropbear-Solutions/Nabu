@@ -119,7 +119,14 @@
         <span class="block-guide-title fw-semibold text-break"></span>
         <button type="button" class="btn btn-sm btn-outline-secondary" data-action="choose-guide"><i class="bi bi-arrow-left-right me-1" aria-hidden="true"></i>@L["Choose another guide"]</button>
     </div>
-    <p class="small text-body-secondary mt-1 mb-0">@L["Readers see the guide as it is now, as each of them may read it. Those who cannot see it see a note instead."]</p>
+    @* PAG-03 (ADR 0074): live by default; pinned to one version, the block no longer follows the guide. *@
+    <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+        <label class="small text-body-secondary block-guide-version-label">@L["Show"]</label>
+        <select class="form-select form-select-sm w-auto block-guide-version">
+            <option value="0">@L["The guide as it is now"]</option>
+        </select>
+    </div>
+    <p class="small text-body-secondary mt-1 mb-0">@L["Readers see the guide as it is now, as each of them may read it, or the version you pin. Those who cannot see it see a note instead."]</p>
 </template>
 
 <template id="body-Video" data-label="@Label(PageBlockKind.Video)" data-icon="@Icon(PageBlockKind.Video)">

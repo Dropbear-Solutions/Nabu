@@ -140,6 +140,62 @@ public sealed class GuideReaders(NabuDbContext db, ApprovalPolicy policy)
 
         return (await PublishedAsync(guide, cancellationToken))?.Rows.FirstOrDefault(r => r.Id == stepId);
     }
+
+    /// <summary>
+    /// PAG-03 (ADR 0074): version <paramref name="number"/> of the guide, as a page that pins it shows it to this person;
+    /// null when they may not read it or it does not exist. People who can edit the guide read any of its versions; in
+    /// a folder that requires approvals, everyone else reads only a version that was published to readers.
+    /// </summary>
+    public async Task<ReadableGuide?> VersionAsync(Guide guide, int number, bool seesDraft, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(guide);
+        if (!seesDraft && await PinnedAsync(guide, cancellationToken) && !await WasPublishedAsync(guide, number, cancellationToken))
+        {
+            return null;
+        }
+
+        var version = await db.GuideVersions.AsNoTracking()
+            .Where(v => v.GuideId == guide.Id && v.Number == number)
+            .Select(v => new { v.Snapshot, v.CreatedUtc })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (version is null)
+        {
+            return null;
+        }
+
+        var snapshot = GuideSnapshots.Read(version.Snapshot);
+        return new ReadableGuide(
+            snapshot.Title,
+            snapshot.DescriptionHtml,
+            snapshot.DescriptionText,
+            version.CreatedUtc,
+            [.. snapshot.Rows.Select((row, i) => VersionService.StepOf(guide.Id, row, i, version.CreatedUtc))],
+            number);
+    }
+
+    /// <summary>
+    /// PAG-03 and COL-04: whether version <paramref name="number"/> was ever what the guide's readers got: the version
+    /// published now, one made when its folder started to require approvals, or one a review approved.
+    /// </summary>
+    public async Task<bool> WasPublishedAsync(Guide guide, int number, CancellationToken cancellationToken) =>
+        (await PublishedNumbersAsync(guide, cancellationToken)).Contains(number);
+
+    /// <summary>PAG-03: the numbers of every version that was published to the guide's readers (<see cref="WasPublishedAsync"/>).</summary>
+    public async Task<IReadOnlySet<int>> PublishedNumbersAsync(Guide guide, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(guide);
+        var numbers = new HashSet<int>(await db.GuideVersions.AsNoTracking()
+            .Where(v => v.GuideId == guide.Id && v.Kind == GuideVersionKind.Published)
+            .Select(v => v.Number)
+            .Union(db.GuideReviews.AsNoTracking().Where(r => r.GuideId == guide.Id && r.State == GuideReviewState.Approved).Select(r => r.VersionNumber))
+            .ToListAsync(cancellationToken));
+        if (guide.PublishedVersionNumber is { } current)
+        {
+            numbers.Add(current);
+        }
+
+        return numbers;
+    }
 }
 
 /// <summary>A reviewer of a review, with their decision.</summary>

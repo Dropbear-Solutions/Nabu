@@ -206,7 +206,7 @@
 
   /** What a block holds on the server, to tell whether someone else changed it. */
   function snapshot(model) {
-    return JSON.stringify([model.kind, model.html, model.text, model.level, model.guideId, model.calloutStyle, model.videoProvider, model.videoId, model.fileName, model.fileSize, model.width, model.height]);
+    return JSON.stringify([model.kind, model.html, model.text, model.level, model.guideId, model.guideVersion, model.calloutStyle, model.videoProvider, model.videoId, model.fileName, model.fileSize, model.width, model.height]);
   }
 
   /** Takes the row versions of an answer: every block's and the page's. */
@@ -549,9 +549,45 @@
     block.focus = function () { block.$card.find('[data-action="delete"]').trigger('focus'); };
   };
 
+  /**
+   * PAG-03 (ADR 0074): the versions a guide block can be pinned to, read when the block shows a guide; "the guide as it
+   * is now" (0) keeps it live. The choice is saved at once.
+   */
+  function showVersions(block) {
+    const $select = block.$card.find('.block-guide-version');
+    const guideId = block.model.guideId;
+    const pinned = block.model.guideVersion || 0;
+    if (!guideId || block.versionsOf === guideId) {
+      $select.val(String(pinned));
+      return;
+    }
+
+    block.versionsOf = guideId;
+    $select.find('option').not('[value="0"]').remove();
+    send('GET', pageUrl + '/guides/' + guideId + '/versions').then(function (versions) {
+      (versions || []).forEach(function (version) {
+        const label = t('Version {0}', window.nabu.formatNumber(version.number)) + (version.name ? ' · ' + version.name : '') + ' · ' + window.nabu.formatDateTime(version.createdUtc);
+        $('<option>').val(String(version.number)).text(label).appendTo($select);
+      });
+      if (pinned && !$select.find('option[value="' + pinned + '"]').length) {
+        $('<option>').val(String(pinned)).text(t('Version {0}', window.nabu.formatNumber(pinned))).appendTo($select);
+      }
+
+      $select.val(String(block.model.guideVersion || 0));
+    }, function () { $select.val(String(block.model.guideVersion || 0)); });
+  }
+
   kinds[GUIDE] = function (block) {
+    const $version = block.$card.find('.block-guide-version');
+    const id = 'block-version-' + block.id;
+    $version.attr('id', id);
+    block.$card.find('.block-guide-version-label').attr('for', id);
     showGuide(block);
-    block.refresh = function () { showGuide(block); };
+    showVersions(block);
+    $version.on('change', function () {
+      enqueue(function () { return saveBlock(block, { guideVersion: parseInt($version.val(), 10) || 0 }, false); });
+    });
+    block.refresh = function () { showGuide(block); showVersions(block); };
     block.changes = function () { return { guideId: block.model.guideId }; };
     block.focus = function () { block.$card.find('[data-action="choose-guide"]').trigger('focus'); };
   };

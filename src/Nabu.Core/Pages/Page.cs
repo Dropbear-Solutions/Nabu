@@ -104,6 +104,12 @@ public sealed class PageBlock
     /// <summary>A guide block's guide.</summary>
     public Guid? GuideId { get; set; }
 
+    /// <summary>
+    /// PAG-03 (ADR 0074): the version of the guide a guide block is pinned to; null shows the guide live, as each reader
+    /// may read it now.
+    /// </summary>
+    public int? GuideVersionNumber { get; set; }
+
     /// <summary>PAG-01: a callout's look (tip, note, warning or danger), as a guide's callouts (EDT-07).</summary>
     public Nabu.Core.Guides.CalloutStyle? CalloutStyle { get; set; }
 

@@ -1404,6 +1404,9 @@ namespace Nabu.Infrastructure.Data.Migrations
                     b.Property<Guid?>("GuideId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int?>("GuideVersionNumber")
+                        .HasColumnType("int");
+
                     b.Property<int?>("Height")
                         .HasColumnType("int");
 
@@ -1463,6 +1466,8 @@ namespace Nabu.Infrastructure.Data.Migrations
                             t.HasCheckConstraint("CK_PageBlocks_Callout", "([Kind] = 6 AND [CalloutStyle] IS NOT NULL) OR ([Kind] <> 6 AND [CalloutStyle] IS NULL)");
 
                             t.HasCheckConstraint("CK_PageBlocks_Guide", "([Kind] = 2 AND [GuideId] IS NOT NULL) OR ([Kind] <> 2 AND [GuideId] IS NULL)");
+
+                            t.HasCheckConstraint("CK_PageBlocks_GuideVersion", "[GuideVersionNumber] IS NULL OR ([Kind] = 2 AND [GuideVersionNumber] > 0)");
 
                             t.HasCheckConstraint("CK_PageBlocks_Level", "[Level] IS NULL OR [Level] IN (2, 3)");
                         });

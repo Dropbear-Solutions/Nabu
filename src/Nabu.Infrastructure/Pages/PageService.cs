@@ -34,10 +34,16 @@ public sealed class PageOptions
 }
 
 /// <summary>A block to add after <see cref="AfterBlockId"/> (first when null).</summary>
-public sealed record NewBlock(Guid? AfterBlockId, PageBlockKind Kind, string? Html = null, string? Text = null, int? Level = null, Guid? GuideId = null, string? VideoUrl = null, CalloutStyle? CalloutStyle = null);
+public sealed record NewBlock(Guid? AfterBlockId, PageBlockKind Kind, string? Html = null, string? Text = null, int? Level = null, Guid? GuideId = null, string? VideoUrl = null, CalloutStyle? CalloutStyle = null, int? GuideVersion = null);
 
-/// <summary>What to change in a block; null leaves a field as it is.</summary>
-public sealed record BlockChanges(string? Html = null, string? Text = null, int? Level = null, Guid? GuideId = null, string? VideoUrl = null, CalloutStyle? CalloutStyle = null);
+/// <summary>
+/// What to change in a block; null leaves a field as it is. PAG-03: <see cref="GuideVersion"/> pins a guide block to
+/// one of the guide's versions; 0 unpins it, so it shows the guide as it is now.
+/// </summary>
+public sealed record BlockChanges(string? Html = null, string? Text = null, int? Level = null, Guid? GuideId = null, string? VideoUrl = null, CalloutStyle? CalloutStyle = null, int? GuideVersion = null);
+
+/// <summary>PAG-03: a version of a guide that a page can be pinned to.</summary>
+public sealed record PinnableVersion(int Number, GuideVersionKind Kind, string? Name, DateTime CreatedUtc, string Title, bool Published);
 
 /// <summary>PAG-01: a page in the library.</summary>
 public sealed record PageListItem(Guid Id, string Title, Guid FolderId, Guid OwnerId, string OwnerName, DateTime CreatedUtc, DateTime UpdatedUtc);
@@ -65,6 +71,7 @@ public sealed class PageService(
     IPermissionService permissions,
     ContentStore content,
     IImageProcessor images,
+    GuideReaders readers,
     IOptions<PageOptions> options,
     TimeProvider time,
     IStringLocalizer l,
@@ -282,7 +289,7 @@ public sealed class PageService(
             block.Text = l["Heading"];
         }
 
-        if (await ApplyAsync(access, block, new BlockChanges(request.Html, request.Text, request.Level, request.GuideId, request.VideoUrl, request.CalloutStyle), isNew: true, cancellationToken) is { } error)
+        if (await ApplyAsync(access, block, new BlockChanges(request.Html, request.Text, request.Level, request.GuideId, request.VideoUrl, request.CalloutStyle, request.GuideVersion), isNew: true, cancellationToken) is { } error)
         {
             return PageResult.Invalid(error);
         }
@@ -528,11 +535,34 @@ public sealed class PageService(
                         return l["Choose a guide of this workspace that you can see."];
                     }
 
+                    // PAG-03: another guide is shown live until it is pinned to one of its own versions.
+                    if (block.GuideId != guideId)
+                    {
+                        block.GuideVersionNumber = null;
+                    }
+
                     block.GuideId = guideId;
                 }
                 else if (isNew)
                 {
                     return l["Choose a guide of this workspace that you can see."];
+                }
+
+                // PAG-03 (ADR 0074): pinned to a version the person may pin, or live again (0).
+                if (changes.GuideVersion is { } number)
+                {
+                    if (number == 0)
+                    {
+                        block.GuideVersionNumber = null;
+                    }
+                    else if (block.GuideId is { } pinned && (await PinnableVersionsAsync(access, pinned, cancellationToken)).Any(v => v.Number == number))
+                    {
+                        block.GuideVersionNumber = number;
+                    }
+                    else
+                    {
+                        return l["Choose a version of the guide that you can see."];
+                    }
                 }
 
                 break;
@@ -564,6 +594,32 @@ public sealed class PageService(
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// PAG-03 (ADR 0074): the versions of a guide the person may pin a page to, newest first: any version for someone
+    /// who can edit the guide (who sees its history), and only versions that were published to readers for someone who
+    /// can only read it, so a page never shows them a version they could not read on the guide itself.
+    /// </summary>
+    public async Task<IReadOnlyList<PinnableVersion>> PinnableVersionsAsync(PageAccess access, Guid guideId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(access);
+        var guide = await db.Guides.AsNoTracking().SingleOrDefaultAsync(g => g.Id == guideId && g.WorkspaceId == access.Page.WorkspaceId && g.DeletedUtc == null, cancellationToken);
+        var level = guide is null ? AccessLevel.None : await permissions.GetLevelAsync(access.UserId, ItemRef.Guide(guideId), cancellationToken);
+        if (guide is null || level < AccessLevel.View)
+        {
+            return [];
+        }
+
+        var versions = await db.GuideVersions.AsNoTracking()
+            .Where(v => v.GuideId == guideId)
+            .OrderByDescending(v => v.Number)
+            .Select(v => new { v.Number, v.Kind, v.Name, v.CreatedUtc, v.Title })
+            .ToListAsync(cancellationToken);
+        var published = await readers.PublishedNumbersAsync(guide, cancellationToken);
+        return [.. versions
+            .Where(v => level >= AccessLevel.Edit || published.Contains(v.Number))
+            .Select(v => new PinnableVersion(v.Number, v.Kind, v.Name, v.CreatedUtc, v.Title, published.Contains(v.Number)))];
     }
 
     /// <summary>Saves the tracked changes and touches the page, so the library lists it as changed.</summary>
