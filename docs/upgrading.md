@@ -539,12 +539,13 @@ to guides and pages. Existing ones take their owner's language from their profil
 their step text in, or English when the owner never chose one. Nothing else changes. The language can be changed with
 `language` in `PATCH /api/v1/guides/{id}`; exports and workspace exports carry it, and AI suggestions are written in it.
 
-**AI help, off until you turn it on (AI-01 to AI-05, AI-07, AI-08, ADR 0062).** The migration `AiSettingsUsageAndSuggestions` adds
+**AI help, off until you turn it on (AI-01 to AI-08, ADR 0062).** The migration `AiSettingsUsageAndSuggestions` adds
 four empty tables (`WorkspaceAiSettings`, `AiUsage`, `AiSuggestions`, `AiPromptOverrides`); nothing existing changes,
 and with the shipped settings Nabu makes no AI calls and shows no AI controls. The development flag `Features:Ai` is
 gone: `AI:Enabled` replaces it. To use AI, set `AI:Enabled=true` and a provider in `AI:Default` (its key as
 `AI__Default__ApiKey`), then turn it on in each workspace under Administration → AI ([ai.md](ai.md)). Behind a proxy
-that only lets known addresses out, allow the provider's address.
+that only lets known addresses out, allow the provider's address. With AI on, **Make a document with AI** (AI-06)
+drafts a new page from selected guides; it adds no table, and nothing is published until someone does it.
 
 **Settings with new names.** A few settings take the names the v1 design gives them. The old names still work, and
 are used instead of the new ones while they are set, so nothing changes until you move them; Nabu logs a warning at

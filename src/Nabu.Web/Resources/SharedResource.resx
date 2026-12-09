@@ -123,6 +123,9 @@
   <data name="A comment for the person who sent it (optional)" xml:space="preserve">
     <value>A comment for the person who sent it (optional)</value>
   </data>
+  <data name="A document that brings these guides together." xml:space="preserve">
+    <value>A document that brings these guides together.</value>
+  </data>
   <data name="A few words for the new colleague, and who to ask for help." xml:space="preserve">
     <value>A few words for the new colleague, and who to ask for help.</value>
   </data>
@@ -950,6 +953,9 @@
   </data>
   <data name="Choose at most {0} guides at a time." xml:space="preserve">
     <value>Choose at most {0} guides at a time.</value>
+  </data>
+  <data name="Choose at most {0} guides." xml:space="preserve">
+    <value>Choose at most {0} guides.</value>
   </data>
   <data name="Choose at most {0} reviewers." xml:space="preserve">
     <value>Choose at most {0} reviewers.</value>
@@ -2868,6 +2874,9 @@
   <data name="One line, such as your organisation's name or “For internal use only”; up to {0} characters." xml:space="preserve">
     <value>One line, such as your organisation's name or “For internal use only”; up to {0} characters.</value>
   </data>
+  <data name="One of the guides was not found." xml:space="preserve">
+    <value>One of the guides was not found.</value>
+  </data>
   <data name="One zip with a file for each guide you can see." xml:space="preserve">
     <value>One zip with a file for each guide you can see.</value>
   </data>
@@ -4121,6 +4130,9 @@
   </data>
   <data name="Source code (AGPL-3.0)" xml:space="preserve">
     <value>Source code (AGPL-3.0)</value>
+  </data>
+  <data name="Sources" xml:space="preserve">
+    <value>Sources</value>
   </data>
   <data name="Space used" xml:space="preserve">
     <value>Space used</value>
@@ -5621,6 +5633,9 @@
   </data>
   <data name="Write a title, description and summary" xml:space="preserve">
     <value>Write a title, description and summary</value>
+  </data>
+  <data name="Write at most {0} characters." xml:space="preserve">
+    <value>Write at most {0} characters.</value>
   </data>
   <data name="Write each site as its address, such as https://intranet.example.com, one per line." xml:space="preserve">
     <value>Write each site as its address, such as https://intranet.example.com, one per line.</value>

@@ -262,6 +262,7 @@ public static class DependencyInjection
         services.AddScoped<Ai.AiInputs>();
         services.AddScoped<Ai.AiGateway>();
         services.AddScoped<Ai.AiSuggestionService>();
+        services.AddScoped<Ai.AiDocumentService>();
     }
 
     /// <summary>ADR 0022: domain events, written to the outbox and delivered to subscribers by a job.</summary>

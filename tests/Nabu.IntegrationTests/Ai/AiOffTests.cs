@@ -58,6 +58,10 @@ public sealed class AiOffTests(AiOffFixture app) : IClassFixture<AiOffFixture>
             (await app.Owner.SendJsonAsync(method, url, method == HttpMethod.Post ? new { kind = "StepText" } : null)).StatusCode.Should().Be(HttpStatusCode.NotFound, $"{method} {url}");
         }
 
+        // AI-06: no document is made from guides either.
+        (await app.Owner.SendJsonAsync(HttpMethod.Post, "/api/v1/ai/documents", new { guideIds = new[] { guideId }, template = "sop" }))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound, "POST /api/v1/ai/documents");
+
         (await app.Owner.GetAsync("/w/quiet/ai")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         app.Ai.ClientsMade.Should().Be(0, "with AI off, Nabu makes no AI calls at all");
         app.Ai.Requests.Should().BeEmpty();

@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Nabu.Core.Ai;
 using Nabu.Core.Guides;
+using Nabu.Core.Pages;
 using Nabu.Core.Workspaces;
 using Nabu.Infrastructure.Ai;
 using Nabu.Infrastructure.Permissions;
@@ -131,6 +132,50 @@ public sealed class AiTests(AiFixture app) : IClassFixture<AiFixture>
         var accepted = await app.Editor.SendJsonAsync(HttpMethod.Post, $"/api/v1/guides/{guideId}/ai/suggestions/{suggestion.GetProperty("id").GetGuid()}/accept");
         accepted.StatusCode.Should().Be(HttpStatusCode.OK, await accepted.Content.ReadAsStringAsync(Ct));
         (await RowsAsync(guideId)).Single().InstructionHtml.Should().Contain("Close month").And.Contain("data-callout=\"warning\"").And.Contain("Closing cannot be undone.");
+    }
+
+    [Fact]
+    public async Task AI06_a_document_from_guides_is_a_draft_page_of_the_template_s_outline_that_ends_with_its_sources()
+    {
+        var first = await app.Factory.CreateTextGuideAsync(AiFixture.Ed, "Opening an account", steps: ["Type alice@example.com in Email", "Click Open"]);
+        var second = await app.Factory.CreateTextGuideAsync(AiFixture.Ed, "Closing an account", steps: ["Click Close"]);
+        var hidden = await app.Factory.CreateTextGuideAsync(AiFixture.Olive, "Olive's own notes", steps: ["Click secret"]);
+        app.Ai.Reset();
+        app.Ai.Answer("""
+            {"title": "Account procedure", "blocks": [
+              {"type": "heading", "level": 2, "text": "Purpose"},
+              {"type": "text", "text": "How to open and close an **account**.\n\n- Open it\n- Close it"},
+              {"type": "heading", "level": 3, "text": "Procedure"},
+              {"type": "text", "text": "Type the email in **Email**, then click **Open**."}]}
+            """);
+
+        // SEC-15: a guide the person cannot read is refused before anything is sent.
+        var refused = await app.Editor.SendJsonAsync(HttpMethod.Post, "/api/v1/ai/documents", new { guideIds = new[] { first, hidden }, template = "sop" });
+        refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        app.Ai.Requests.Should().BeEmpty();
+
+        var response = await app.Editor.SendJsonAsync(HttpMethod.Post, "/api/v1/ai/documents", new { guideIds = new[] { first, second }, template = "sop", instruction = "For the front desk team" });
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(Ct));
+        var pageId = (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("pageId").GetGuid();
+        var request = app.Ai.Requests.Should().ContainSingle().Subject;
+        request.AllText.Should().Contain("Roles and responsibilities", "the template's outline is followed")
+            .And.Contain("For the front desk team").And.Contain("Opening an account").And.Contain("Closing an account")
+            .And.NotContain("alice@example.com", "AI-08: only masked text leaves the server").And.NotContain("Click secret");
+        request.Images.Should().BeEmpty();
+
+        var page = await app.Factory.QueryAsync(db => db.Pages.AsNoTracking().SingleAsync(p => p.Id == pageId, Ct));
+        page.Title.Should().Be("Account procedure");
+        page.OwnerId.Should().Be(await app.Factory.UserIdAsync(AiFixture.Ed));
+        var blocks = await app.Factory.QueryAsync(db => db.PageBlocks.AsNoTracking().Where(b => b.PageId == pageId).OrderBy(b => b.SortOrder).ToListAsync(Ct));
+        blocks.Select(b => b.Kind).Should().Equal(
+            PageBlockKind.Heading, PageBlockKind.Text, PageBlockKind.Heading, PageBlockKind.Text, PageBlockKind.Heading, PageBlockKind.Guide, PageBlockKind.Guide);
+        blocks[1].Html.Should().Be("<p>How to open and close an <strong>account</strong>.</p><ul><li>Open it</li><li>Close it</li></ul>");
+        blocks[2].Level.Should().Be(3);
+        blocks[4].Text.Should().Be("Sources");
+        blocks.Where(b => b.Kind == PageBlockKind.Guide).Select(b => b.GuideId).Should().Equal([first, second], "the page links back to its guides, in order");
+        (await app.Factory.QueryAsync(db => db.AiUsage.AsNoTracking().OrderByDescending(u => u.CreatedUtc).Select(u => u.Feature).FirstAsync(Ct)))
+            .Should().Be(AiFeature.Document);
     }
 
     [Fact]

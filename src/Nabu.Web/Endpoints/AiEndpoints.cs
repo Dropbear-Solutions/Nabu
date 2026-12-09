@@ -44,7 +44,56 @@ internal static class AiEndpoints
             .RequireApiScope(ApiScopes.GuidesWrite)
             .WithName("RejectAllAiSuggestions")
             .WithSummary("Turns down every suggestion of the guide nobody has decided on.");
+
+        // AI-06: a draft page made from guides. Pages are written as guides are (the guides scopes, as PageEndpoints).
+        api.MapPost("/ai/documents", CreateDocumentAsync).WithTags("AI")
+            .RequireAuthorization(Policies.WorkspaceEditor)
+            .RequireApiScope(ApiScopes.GuidesWrite)
+            .RequireRateLimiting(RateLimits.Ai)
+            .WithName("CreateAiDocument")
+            .WithSummary("Makes a draft page from up to 10 guides the caller can read, following a page template's outline (sop, onboarding, training, runbook, ticket-response or blank) and an instruction. The page is the caller's, in their own space unless folderId is given, and ends with the guides as live blocks under \"Sources\". Counts against the workspace's monthly AI allowance; 404 while AI is off.");
         return api;
+    }
+
+    /// <summary>
+    /// AI-06: the draft page made, as 201 with where it is; 404 while AI is off for the server or the workspace, as for
+    /// the other AI routes; 409 without a provider or allowance; 502 when the provider fails or its answer is unusable.
+    /// </summary>
+    private static async Task<Results<Created<AiDocumentResponse>, ValidationProblem, NotFound, ForbidHttpResult, Conflict<ProblemDetails>, ProblemHttpResult>> CreateDocumentAsync(
+        AiDocumentRequestBody request,
+        CurrentWorkspace current,
+        AiSettingsService settings,
+        AiDocumentService documents,
+        CancellationToken cancellationToken)
+    {
+        if (await current.GetAsync(cancellationToken) is not { } session)
+        {
+            return TypedResults.Forbid();
+        }
+
+        var status = await settings.StatusAsync(session.WorkspaceId, cancellationToken);
+        if (status.Off is AiOffReason.ServerOff or AiOffReason.WorkspaceOff)
+        {
+            return TypedResults.NotFound();
+        }
+
+        var result = await documents.CreateAsync(
+            session.WorkspaceId,
+            session.UserId,
+            session.Role,
+            new AiDocumentRequest(request.GuideIds ?? [], request.Template, request.Instruction, request.FolderId),
+            cancellationToken);
+        if (result.PageId is { } pageId)
+        {
+            return TypedResults.Created($"/api/v1/pages/{pageId}", new AiDocumentResponse(pageId, $"/pages/{pageId}/edit"));
+        }
+
+        return result.Status switch
+        {
+            null => Invalid(result.Error!),
+            { Available: false } => TypedResults.Conflict(new ProblemDetails { Status = StatusCodes.Status409Conflict, Title = result.Error }),
+            _ => TypedResults.Problem(statusCode: StatusCodes.Status502BadGateway, title: result.Error),
+        };
     }
 
     /// <summary>AI off for the server or the workspace: the endpoints do not exist.</summary>
@@ -137,6 +186,12 @@ internal static class AiEndpoints
 }
 
 internal sealed record AiSuggestRequest(AiSuggestionRequest? Kind, IReadOnlyList<Guid>? StepIds);
+
+/// <summary>AI-06: the guides (at most 10, in order), a page template's key, an instruction, and where the page goes.</summary>
+internal sealed record AiDocumentRequestBody(IReadOnlyList<Guid>? GuideIds, string? Template, string? Instruction, Guid? FolderId);
+
+/// <summary>AI-06: the draft page made, and where to edit it.</summary>
+internal sealed record AiDocumentResponse(Guid PageId, string EditUrl);
 
 internal sealed record AiStatusResponse(bool Available, AiOffReason Off, long TokensUsed, long TokenLimit, DateTime ResetsUtc);
 

@@ -1,7 +1,8 @@
 # AI help (optional)
 
 Nabu can use an AI model to suggest better step text, a guide's title, description and summary, tips, warnings and
-prerequisites, and names for controls the recorder could not name. **It is off as Nabu ships**, and while it is off
+prerequisites, and names for controls the recorder could not name, and to draft a page (a procedure, a training manual,
+a runbook…) from several guides. **It is off as Nabu ships**, and while it is off
 Nabu makes no AI calls at all and shows no AI buttons, pages or menu items. The design is ADR 0062.
 
 ## What the AI sees
@@ -24,7 +25,22 @@ The editor's **AI** button opens a panel. Each request makes suggestions, shown 
 version ("Before an AI suggestion was accepted" in the history). A suggestion for text someone edited since cannot be
 accepted. Asking again replaces the suggestions of that kind nobody decided on.
 
-The AI writes in the guide's language (its **Language** setting).
+The AI writes in the guide's language (its **Language** setting). A new wording of a step keeps the callouts inside the
+step as they are: the AI is not sent them and does not rewrite them.
+
+## A document from guides (AI-06)
+
+**Make a document with AI**, in the library with guides selected, asks for a page template (standard operating
+procedure, onboarding checklist, training manual, runbook, IT ticket response, or none) and what you want, in your own
+words. Nabu sends the guides' titles, descriptions and step text, masked as above, with the template's headings; no
+screenshot is sent. Only guides you can read go, as you read them (in a folder that requires approvals, its published
+version unless you can edit it), and at most 10 at a time.
+
+The answer becomes a **new page** of yours: in your own space unless you choose a folder, a draft that nobody else sees
+until you move or share it, written in your language. It holds the AI's headings and text, then a **Sources** section
+with each guide as a live block, so the page links back to the guides and shows them as they are now. Read it and
+correct it like any page before anyone relies on it: the AI is told to use only what the guides say and to mark what is
+missing in square brackets, but it can still be wrong.
 
 ## Turning it on
 
@@ -103,3 +119,9 @@ With the `guides:read` and `guides:write` scopes, for a guide the caller can edi
 | `POST /api/v1/guides/{id}/ai/suggestions/{suggestionId}/accept` | Applies one. 409 if it was decided already or its text was edited since. |
 | `POST /api/v1/guides/{id}/ai/suggestions/{suggestionId}/reject` | Turns one down. |
 | `POST /api/v1/guides/{id}/ai/suggestions/reject-all` | Turns down all that are waiting. |
+
+And, with `guides:write`, for an Editor, Admin or Owner of the workspace (404 while AI is off):
+
+| Request | What it does |
+|---|---|
+| `POST /api/v1/ai/documents` `{"guideIds": […], "template": "sop", "instruction": "…", "folderId": null}` | Makes a draft page from up to 10 guides the caller can read (AI-06), and answers 201 with its `pageId` and `editUrl`. The template is `sop`, `onboarding`, `training`, `runbook`, `ticket-response` or `blank`. 400 for a guide the caller cannot read; 409 and 502 as above. |

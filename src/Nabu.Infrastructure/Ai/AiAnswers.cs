@@ -103,3 +103,63 @@ public sealed record ControlLabelAnswer(string? Label, string? Text)
             : null;
     }
 }
+
+/// <summary>AI-06: the document prompt's answer: a title and the page's blocks, headings and text only.</summary>
+public sealed record DocumentAnswer(string? Title, IReadOnlyList<DocumentBlock>? Blocks)
+{
+    /// <summary>The longest text block the AI may write.</summary>
+    public const int MaxTextLength = 8000;
+
+    /// <summary>The most blocks the AI may write; the page also gets its sources, so this stays under the page's limit.</summary>
+    public const int MaxBlocks = 120;
+
+    public string? Check()
+    {
+        if (string.IsNullOrWhiteSpace(Title) || AiMarkup.ToPlain(Title).Length > Core.Pages.Page.TitleMaxLength)
+        {
+            return $"the title is empty or longer than {Core.Pages.Page.TitleMaxLength} characters.";
+        }
+
+        if (Blocks is not { Count: > 0 } blocks)
+        {
+            return "\"blocks\" is missing or empty.";
+        }
+
+        if (blocks.Count > MaxBlocks)
+        {
+            return $"there are more than {MaxBlocks} blocks.";
+        }
+
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            var block = blocks[i];
+            if (block.Type is not ("heading" or "text"))
+            {
+                return $"block {i + 1} is of type \"{block.Type}\"; only \"heading\" and \"text\" are allowed.";
+            }
+
+            if (string.IsNullOrWhiteSpace(block.Text))
+            {
+                return $"block {i + 1} has no text.";
+            }
+
+            if (block.Type == "heading" && (block.Level is not (2 or 3) || AiMarkup.ToPlain(block.Text).Length > DocumentBlock.MaxHeadingLength))
+            {
+                return $"heading {i + 1} needs level 2 or 3 and at most {DocumentBlock.MaxHeadingLength} characters.";
+            }
+
+            if (block.Text.Length > MaxTextLength)
+            {
+                return $"block {i + 1} is longer than {MaxTextLength} characters.";
+            }
+        }
+
+        return null;
+    }
+}
+
+/// <summary>AI-06: a block of the document: <c>heading</c> (level 2 or 3) or <c>text</c>.</summary>
+public sealed record DocumentBlock(string? Type, int? Level, string? Text)
+{
+    public const int MaxHeadingLength = 200;
+}
