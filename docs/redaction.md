@@ -1,7 +1,8 @@
 # Redaction: hiding sensitive data in guides
 
 Nabu looks for sensitive data, such as email addresses and card numbers, in new guides and hides it before anyone else
-sees it: it is blurred in screenshots and masked as `••••••` in the text of recorded steps. Each workspace chooses what
+sees it: it is blurred in screenshots and masked as `••••••` in the text of recorded steps (and in the guide's title and
+what each step records about the element that was clicked). Each workspace chooses what
 Nabu looks for, what it keeps of the original screenshots, and rules of its own. Owners and admins do this on the
 workspace's **Redaction** page (in the top bar, at `/w/{workspace}/redaction`); everyone else sees only the result.
 
