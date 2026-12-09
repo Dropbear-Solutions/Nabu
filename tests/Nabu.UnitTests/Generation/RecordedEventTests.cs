@@ -168,6 +168,20 @@ public sealed class RecordedEventTests
     }
 
     [Theory]
+    [InlineData("""{"version":2,"order":1,"type":"keyPress","submits":true,"keys":{"key":"Enter"},"target":{"tag":"input"}}""", true)]
+    [InlineData("""{"version":2,"order":1,"type":"keyPress","submits":true,"keys":{"key":"Enter","ctrl":true},"target":{"tag":"input"}}""", false)]
+    [InlineData("""{"version":2,"order":1,"type":"keyPress","submits":true,"keys":{"key":"Escape"},"target":{"tag":"input"}}""", false)]
+    [InlineData("""{"version":2,"order":1,"type":"click","submits":true,"target":{"tag":"button"}}""", false)]
+    [InlineData("""{"version":2,"order":1,"type":"keyPress","submits":true,"keys":{"key":"Enter"},"target":{"tag":"input","inputType":"password"}}""", false)]
+    public void Only_Enter_on_its_own_can_have_submitted_a_form(string json, bool submits)
+    {
+        // CAP-26: Enter that submitted a form from a text field; never a key in a password field (PRV-01).
+        RecordedEvent.TryParse(json, RecordedEvent.Version2, out var parsed, out var error).Should().BeTrue(error);
+
+        parsed!.Submits.Should().Be(submits);
+    }
+
+    [Theory]
     [InlineData("""{"tag":"input","inputType":"password","label":"Password","text":"%S"}""", false)]
     [InlineData("""{"tag":"input","inputType":"text","autocomplete":"current-password","label":"PIN"}""", false)]
     [InlineData("""{"tag":"input","inputType":"text","label":"Card"}""", true)]

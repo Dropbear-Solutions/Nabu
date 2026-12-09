@@ -335,6 +335,63 @@ group('keyboard shortcuts (CAP-26)', () => {
     expect(keys()).toEqual([]);
   });
 
+  it('records Enter that submits a form from a text field, after the typing, instead of the click it makes on the default button', () => {
+    document.body.innerHTML = '<form id="f"><label for="q">Search</label><input id="q"><button id="go">Go</button></form>';
+    start();
+    const field = $('#q') as HTMLInputElement;
+    focus(field);
+    type(field, 'invoices');
+    press(field, { key: 'Enter', code: 'Enter' });
+    // What the browser does next: a click on the form's default button (detail 0), then the form's submit event.
+    $('#go').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }));
+    $('#f').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    expect(types()).toEqual(['input', 'keyPress']);
+    expect(sent[1]).toMatchObject({
+      screenshot: true,
+      event: { type: 'keyPress', submits: true, keys: { key: 'Enter', ctrl: false, alt: false, shift: false, meta: false }, target: { tag: 'input', label: 'Search' } },
+    });
+  });
+
+  it('records Enter that submits a form without a button, on its submit event', () => {
+    document.body.innerHTML = '<form id="f"><input id="q" aria-label="Order number"></form>';
+    start();
+    const field = $('#q') as HTMLInputElement;
+    focus(field);
+    type(field, '1234');
+    press(field, { key: 'Enter', code: 'Enter' });
+    clock += 20;
+    $('#f').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    expect(types()).toEqual(['input', 'keyPress']);
+    expect(sent[1]!.event).toMatchObject({ submits: true, keys: { key: 'Enter' }, target: { label: 'Order number' } });
+  });
+
+  it('records no Enter that submits nothing, or a password field, a text area or a late submit', () => {
+    document.body.innerHTML = '<form id="f"><input id="q"><input id="p" type="password"><textarea id="t"></textarea></form><input id="loose">';
+    start();
+    press($('#loose'), { key: 'Enter', code: 'Enter' });
+    press($('#q'), { key: 'Enter', code: 'Enter' });
+    clock += 1000;
+    $('#f').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    press($('#p'), { key: 'Enter', code: 'Enter' });
+    $('#f').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    press($('#t'), { key: 'Enter', code: 'Enter' });
+    $('#f').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    expect(keys()).toEqual([]);
+  });
+
+  it('still records a button pressed with Enter as a click, and a click that submits as a click', () => {
+    document.body.innerHTML = '<form id="f"><input id="q"><button id="go">Go</button></form>';
+    start();
+    press($('#q'), { key: 'Enter', code: 'Enter' });
+    press($('#go'), { key: 'Enter', code: 'Enter' });
+    $('#go').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }));
+    $('#f').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    clock += 2000;
+    pointerClick($('#go'));
+    $('#f').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    expect(types().filter((type) => type !== 'input')).toEqual(['click', 'click']);
+  });
+
   it('leaves out editing shortcuts in a text field, and Alt on its own there (Option types characters on a Mac)', () => {
     document.body.innerHTML = '<input id="q">';
     start();

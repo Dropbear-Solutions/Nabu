@@ -279,8 +279,10 @@ public sealed class RecordingApiV11Tests(GuideFixture app) : IClassFixture<Guide
             // PRV-01: a key pressed in a password field is never kept, whatever the client sends.
             (PasswordKeyPress(order: 3), Screenshot()),
             (V2Event(4, "keyPress", new { keys = new { key = "s", ctrl = true }, target = new { tag = "body" } }), Screenshot()),
-            (V2Event(5, "switchTab", new { url = "https://reports.example.com/q4", title = "Q4 report" }), Screenshot()),
-            (V2Event(6, "screenshot", new { url = "https://reports.example.com/q4", title = "Q4 report" }), Screenshot()),
+            // CAP-26: Enter that submitted a form from a text field.
+            (V2Event(5, "keyPress", new { keys = new { key = "Enter" }, submits = true, target = new { tag = "input", inputType = "search", label = "Search", selector = "#q" } }), Screenshot()),
+            (V2Event(6, "switchTab", new { url = "https://reports.example.com/q4", title = "Q4 report" }), Screenshot()),
+            (V2Event(7, "screenshot", new { url = "https://reports.example.com/q4", title = "Q4 report" }), Screenshot()),
         };
         var ids = new List<Guid>();
         foreach (var (e, image) in steps)
@@ -301,10 +303,11 @@ public sealed class RecordingApiV11Tests(GuideFixture app) : IClassFixture<Guide
             "Go to Expenses",
             "Enter your password in Password",
             "Press Ctrl+S",
+            "Press Enter to submit",
             "Switch to tab: Q4 report",
             "Look at Q4 report");
-        guide.Select(s => s.ActionType).Should().Equal(StepActionType.Navigate, StepActionType.Type, StepActionType.KeyPress, StepActionType.SwitchTab, StepActionType.Screenshot);
-        guide[4].NeedsReview.Should().BeTrue("only the person knows why they took the screenshot");
+        guide.Select(s => s.ActionType).Should().Equal(StepActionType.Navigate, StepActionType.Type, StepActionType.KeyPress, StepActionType.KeyPress, StepActionType.SwitchTab, StepActionType.Screenshot);
+        guide[5].NeedsReview.Should().BeTrue("only the person knows why they took the screenshot");
         guide.Should().AllSatisfy(s => s.ImageBlobKey.Should().NotBeNull());
         (await GuideData.QueryAsync(app.Factory, db => db.Steps.AnyAsync(s => s.InstructionHtml.Contains(PasswordSentinel), Token))).Should().BeFalse();
         app.Factory.Logs.AllText.Should().NotContain(PasswordSentinel);

@@ -2865,6 +2865,9 @@
   <data name="Press {0}" xml:space="preserve">
     <value>Press {0}</value>
   </data>
+  <data name="Press {0} to submit" xml:space="preserve">
+    <value>Press {0} to submit</value>
+  </data>
   <data name="Press {0} {1} times" xml:space="preserve">
     <value>Press {0} {1} times</value>
   </data>

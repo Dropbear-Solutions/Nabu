@@ -72,6 +72,8 @@ export interface CapturedEvent {
   keys?: KeyCombination;
   /** Key press only: the operating system, which names some keys differently (mac, windows, linux, chromeos). */
   platform?: string;
+  /** CAP-26: Enter in a text field that submitted its form ("Press Enter to submit"). */
+  submits?: boolean;
 }
 
 /** An event as uploaded to a v0.1 server: numbered from 1 within the recording. */

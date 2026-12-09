@@ -395,6 +395,22 @@ public sealed class GuidePlannerTests
     }
 
     [Fact]
+    public void Enter_that_submits_a_form_from_a_text_field_is_a_step_after_the_typing()
+    {
+        // CAP-26: the page it loads is part of the key press, like a click's.
+        var search = Field("input", "Search", "#q");
+        var plan = Plan(
+            Input(0, search, "invoices"),
+            new PlannerEvent(Event(RecordedEventType.KeyPress, 0.1, search) with { Keys = Keys("Enter"), Submits = true }, Image("enter")),
+            Navigate(0.8, "https://expenses.example.com/search?q=invoices", "Search results"),
+            new PlannerEvent(Event(RecordedEventType.KeyPress, 2, search) with { Keys = Keys("Enter"), Submits = true }, null));
+
+        plan.Steps.Select(s => s.Text.Text).Should().Equal("Type \"invoices\" into Search", "Press Enter to submit", "Press Enter to submit");
+        plan.Steps[1].ActionType.Should().Be(StepActionType.KeyPress);
+        plan.Steps[1].Image!.BlobKey.Should().Be("enter");
+    }
+
+    [Fact]
     public void The_same_key_pressed_again_soon_is_one_step_with_a_count()
     {
         var plan = Plan(Press(0, Keys("Tab"), Page()), Press(0.5, Keys("Tab"), Page()), Press(1, Keys("Tab"), Page()), Press(10, Keys("Tab"), Page()));

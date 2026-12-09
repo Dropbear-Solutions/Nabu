@@ -160,6 +160,7 @@ public sealed class TemplateStepTextGeneratorTests
             new() { ActionType = StepActionType.Select, Target = new EventTarget { Tag = "select", Label = "Country" }, Option = "Norway" },
             new() { ActionType = StepActionType.Navigate, Url = "https://app.example.com/", PageTitle = "Expenses" },
             new() { ActionType = StepActionType.KeyPress, Keys = new KeyCombination { Key = "Delete", Ctrl = true, Alt = true }, Platform = "windows", Presses = 2 },
+            new() { ActionType = StepActionType.KeyPress, Keys = new KeyCombination { Key = "Enter" }, Submits = true },
             new() { ActionType = StepActionType.SwitchTab, PageTitle = "Reports" },
             new() { ActionType = StepActionType.Screenshot },
         ];
@@ -175,6 +176,7 @@ public sealed class TemplateStepTextGeneratorTests
             "⟦Select Norway from Country⟧",
             "⟦Go to Expenses⟧",
             "⟦Press ⟦Ctrl⟧+⟦Alt⟧+⟦Del⟧ 2 times⟧",
+            "⟦Press ⟦Enter⟧ to submit⟧",
             "⟦Switch to tab: Reports⟧",
             "⟦Look at the page⟧");
         generator.Generate(steps[0]).Html.Should().Be("<p>⟦Click the <strong>Save</strong> button⟧</p>");

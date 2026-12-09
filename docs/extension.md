@@ -86,7 +86,8 @@ by your organisation**: choose **Connect to …** with its address, then sign in
 3. Work through the process. The toolbar badge shows **REC**, and a small indicator in the corner of the page shows the
    number of steps, with **Pause** and **Stop** (drag it aside if it covers something). Every click is a step with a
    screenshot; text you type is one step when you leave the field; dropdowns, checkboxes, page changes and keyboard
-   shortcuts (such as Ctrl+S) are steps too. The countdown and the indicator are hidden before every screenshot, so they
+   shortcuts (such as Ctrl+S) are steps too, and so is Enter when it submits a form from a text field ("Press Enter to
+   submit"). Nabu never records what you type key by key. The countdown and the indicator are hidden before every screenshot, so they
    are never in your guide.
 4. Clicks and typing inside embedded frames (a payment form, a report) and inside web components count as steps too,
    highlighted where they are on the page. See [Frames and web components](#frames-and-web-components).

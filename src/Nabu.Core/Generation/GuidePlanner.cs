@@ -227,9 +227,10 @@ public sealed class GuidePlanner(IStepTextGenerator text, ITextTemplates l)
     /// GEN-03: merges what is one action into one step. Besides the rules in the class summary:
     /// <list type="bullet">
     /// <item>CAP-26: a key press without a combination (pressed in a password field, PRV-01) is no step; neither are
-    /// Enter, Escape and Tab in a text field (Enter there commits the typing, which is its own step). The same key
-    /// pressed again soon is one step with a count. Enter on a button is followed by the click it causes: the click is
-    /// the step.</item>
+    /// Enter, Escape and Tab in a text field (Enter there commits the typing, which is its own step), unless Enter
+    /// submitted the field's form: then it is a step after the typing ("Press Enter to submit"). The same key pressed
+    /// again soon is one step with a count. Enter on a button is followed by the click it causes: the click is the
+    /// step.</item>
     /// <item>CAP-11: switching through tabs without doing anything in them leaves only the last switch, and a switch
     /// back to the page the previous step was on is no step. A tab a click opened is not a switch: its page load is a
     /// navigation, which is part of the click.</item>
@@ -315,13 +316,13 @@ public sealed class GuidePlanner(IStepTextGenerator text, ITextTemplates l)
 
                 case RecordedEventType.KeyPress:
                     // PRV-01: the server keeps no combination pressed in a password field. Enter, Escape and Tab in a
-                    // text field belong to the typing.
-                    if (e.Keys is not { } keys || (!keys.HasCommandModifier && IsTextField(e.Target)))
+                    // text field belong to the typing, except Enter that submitted the field's form (CAP-26).
+                    if (e.Keys is not { } keys || (!keys.HasCommandModifier && IsTextField(e.Target) && !e.Submits))
                     {
                         continue;
                     }
 
-                    if (last is { Action: StepActionType.KeyPress } && last.Keys == keys && SameTargetOrNone(last.Source, e)
+                    if (!e.Submits && last is { Action: StepActionType.KeyPress, Submits: false } && last.Keys == keys && SameTargetOrNone(last.Source, e)
                         && e.Timestamp - last.Time <= KeyRepeatWindow)
                     {
                         last.Presses++;
@@ -329,7 +330,7 @@ public sealed class GuidePlanner(IStepTextGenerator text, ITextTemplates l)
                         continue;
                     }
 
-                    drafts.Add(new Draft(StepActionType.KeyPress, e, e.Timestamp) { Keys = keys }.WithImage(image, e));
+                    drafts.Add(new Draft(StepActionType.KeyPress, e, e.Timestamp) { Keys = keys, Submits = e.Submits }.WithImage(image, e));
                     break;
 
                 case RecordedEventType.SwitchTab:
@@ -375,6 +376,7 @@ public sealed class GuidePlanner(IStepTextGenerator text, ITextTemplates l)
             Keys = draft.Keys,
             Platform = draft.Source.Platform,
             Presses = draft.Presses,
+            Submits = draft.Submits,
         };
 
         // A page (a navigation, a tab switch, a screenshot on request) has no element to point at; a key press points at
@@ -560,6 +562,9 @@ public sealed class GuidePlanner(IStepTextGenerator text, ITextTemplates l)
 
         /// <summary>CAP-26: how many times the key was pressed in a row.</summary>
         public int Presses { get; set; } = 1;
+
+        /// <summary>CAP-26: Enter in a text field that submitted its form.</summary>
+        public bool Submits { get; init; }
 
         /// <summary>The page a navigation that is part of this step led to (a click on a link, perhaps in a new tab).</summary>
         public string? LandedUrl { get; set; }

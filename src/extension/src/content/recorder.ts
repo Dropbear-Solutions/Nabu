@@ -21,7 +21,7 @@ const NO_CONFIG: ContentConfig = { selectors: [] };
  * Events that do not leave a shadow root (CAP-15): listened to on each open shadow root the person works in, as the
  * listeners on the window never hear them.
  */
-const SHADOW_EVENTS = ['change'];
+const SHADOW_EVENTS = ['change', 'submit'];
 
 /**
  * CAP-15: the element an event really happened on. Listeners on the window see an event from inside a shadow root as
@@ -65,6 +65,12 @@ const PUNCTUATION: Record<string, string> = { Comma: ',', Period: '.', Slash: '/
 /** CAP-26: shortcuts that are part of editing text in a field (copy, paste, undo, moving by word), not steps. */
 const EDITING_KEYS = new Set(['A', 'C', 'V', 'X', 'Y', 'Z', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown', 'Backspace', 'Delete']);
 
+/**
+ * CAP-26: how long after Enter in a text field the form's submission (or the click on its default button that the
+ * browser makes for it) still counts as caused by it. Chrome and Firefox submit on the key press after the keydown.
+ */
+const ENTER_SUBMIT_WINDOW_MS = 500;
+
 /** Elements that Enter activates: the click it causes is the step. */
 const ACTIVATED_BY_ENTER = 'a[href], button, summary, input[type="submit"], input[type="button"], input[type="reset"], input[type="image"], input[type="checkbox"], input[type="radio"], [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="option"]';
 
@@ -91,6 +97,8 @@ export class ContentRecorder {
   private readonly everPassword = new WeakSet<Element>();
   private readonly shadowRoots = new Set<ShadowRoot>();
   private lastPointer: { element: Element; time: number } | undefined;
+  /** CAP-26: Enter pressed in a single-line text field of a form, which may be about to submit it. */
+  private pendingEnter: { form: HTMLFormElement; time: number; event: CapturedEvent } | undefined;
   private focused: Element | undefined;
   private readonly listeners: [string, (event: Event) => void][];
 
@@ -114,6 +122,7 @@ export class ContentRecorder {
       ['input', (e) => this.onInput(e)],
       ['change', (e) => this.onChange(e)],
       ['keydown', (e) => this.onKeyDown(e as KeyboardEvent)],
+      ['submit', (e) => this.onSubmit(e)],
       ['focusout', (e) => this.onFocusOut(e)],
     ];
   }
@@ -187,6 +196,7 @@ export class ContentRecorder {
     }
 
     const target = resolveTarget(origin);
+    this.pendingEnter = undefined;
     if (this.focused && this.focused !== target) {
       this.flush(this.focused);
     }
@@ -205,6 +215,11 @@ export class ContentRecorder {
     const target = resolveTarget(origin);
     const pointer = this.lastPointer;
     if (pointer && this.now() - pointer.time <= POINTER_CLICK_WINDOW_MS && (pointer.element === target || pointer.element.contains(target) || target.contains(pointer.element))) {
+      return;
+    }
+
+    // CAP-26: Enter in a field of a form clicks the form's default button for it; pressing Enter is the step.
+    if (event.detail === 0 && this.submitsByEnter(formOf(origin) ?? formOf(target))) {
       return;
     }
 
@@ -262,6 +277,7 @@ export class ContentRecorder {
       return;
     }
 
+    this.pendingEnter = undefined;
     if (event.key === 'Enter' && isTextField(target) && !(target instanceof HTMLTextAreaElement)) {
       this.flush(target);
     }
@@ -269,6 +285,8 @@ export class ContentRecorder {
     if (!this.trusted(event) || event.repeat || event.isComposing) {
       return;
     }
+
+    this.expectSubmit(event, target);
 
     const keys = this.shortcut(event, target);
     if (!keys) {
@@ -321,6 +339,46 @@ export class ContentRecorder {
 
     // Enter on a button or link clicks it, and the click is the step.
     return key === 'Enter' && closestComposed(target, ACTIVATED_BY_ENTER) ? undefined : keys;
+  }
+
+  /**
+   * CAP-26: Enter on its own in a single-line field of a form (never a password field, PRV-01) may submit the form. It
+   * is a step only if it does: when the form's submit event follows, or the click the browser makes on the form's
+   * default button for it. A page that handles Enter itself and submits nothing gets no step, and the typing before
+   * it is its own step, as always. Nothing typed is ever recorded key by key.
+   */
+  private expectSubmit(event: KeyboardEvent, target: Element): void {
+    if (event.key !== 'Enter' || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.getModifierState?.('AltGraph')) {
+      return;
+    }
+
+    const form = target instanceof HTMLInputElement && isTextField(target) ? target.form : null;
+    if (!form || isSensitiveField(target, this.everPassword)) {
+      return;
+    }
+
+    const keys: KeyCombination = { key: 'Enter', ctrl: false, alt: false, shift: false, meta: false };
+    const system = platform(this.window);
+    this.pendingEnter = { form, time: this.now(), event: { ...this.base('keyPress', target), keys, submits: true, ...(system ? { platform: system } : {}) } };
+  }
+
+  /** CAP-26: whether Enter, pressed a moment ago in a field of this form, submits it now; if so it is reported, once. */
+  private submitsByEnter(form: HTMLFormElement | null): boolean {
+    const pending = this.pendingEnter;
+    if (!pending || !form || pending.form !== form || this.now() - pending.time > ENTER_SUBMIT_WINDOW_MS) {
+      return false;
+    }
+
+    this.pendingEnter = undefined;
+    this.reportEvent(pending.event, true);
+    return true;
+  }
+
+  private onSubmit(event: Event): void {
+    const form = event.target;
+    if (form instanceof HTMLFormElement) {
+      this.submitsByEnter(form);
+    }
   }
 
   private onFocusOut(event: Event): void {
@@ -492,6 +550,15 @@ function platform(window: Window): string | undefined {
   }
 
   return /linux/i.test(name) ? 'linux' : undefined;
+}
+
+/** The form an element belongs to (a button or field), if any. */
+function formOf(element: Element): HTMLFormElement | null {
+  if (element instanceof HTMLButtonElement || element instanceof HTMLInputElement) {
+    return element.form;
+  }
+
+  return element.closest('form');
 }
 
 function readValue(element: Element): string {
