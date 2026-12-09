@@ -292,11 +292,14 @@ for the list of shortcuts. In the image editor the arrow keys move the selected 
 **Callouts, and headings added and moved (EDT-07, EDT-08).** The migration `Callouts` adds a nullable `CalloutStyle`
 column to `Steps`, with a check that only callouts have one; no existing row changes. Editors find **Add section
 heading** and **Add callout** under the steps and in each step's menu; a heading's menu moves it alone or with its
-steps. A guide file with callouts is schema version 2, like one with headings (`docs/guide-format.md`).
+steps. A guide file with callouts is schema version 2, like one with headings (`docs/guide-format.md`). A step's text
+can also hold callouts of its own (the **Callout** list in its toolbar; ADR 0077), with no migration: they are kept in
+the step's rich text, shown by readers and shared links, and in every export (in Word, as a shaded table).
 
 **Merging, splitting, new screenshots and steps from other guides (EDT-09 to EDT-11).** Nothing to do. A step's menu
-merges it with the next step, splits it at the cursor, takes a new screenshot through the browser's screen sharing
-(the browser asks what to share; Nabu takes one picture and stops sharing at once), and removes its screenshot. The
+merges it with the next step (when both have a screenshot, the editor asks which one to keep), splits it at the
+cursor, takes a new screenshot through the browser's screen sharing (the browser asks what to share; Nabu takes one
+picture and stops sharing at once), and removes its screenshot. The
 editor inserts steps from another guide of the workspace that the person can read; what was blurred in their
 screenshots is drawn into the copies (ADR 0043).
 
@@ -402,7 +405,8 @@ read and save as before. A step's `kind` can be `Callout`, with `calloutStyle` (
 `Danger`; null for other kinds) and no number. `POST /api/v1/guides/{id}/steps` takes `kind` (`Step` by default,
 `Section` with its title in `instructionHtml`, or `Callout`) and `calloutStyle`; `PATCH` of a callout takes
 `calloutStyle`, and refuses it for any other kind. Callouts can be duplicated; headings still cannot.
-`POST /api/v1/guides/{id}/steps/{stepId}/merge` with `{rowVersion, nextRowVersion}` merges a step with the next one;
+`POST /api/v1/guides/{id}/steps/{stepId}/merge` with `{rowVersion, nextRowVersion, keepImage}` merges a step with the
+next one (`keepImage` is `This`, the default, or `Next`: whose screenshot the merged step keeps when both have one);
 `DELETE /api/v1/guides/{id}/steps/{stepId}/image?rowVersion=…` takes a screenshot off; and
 `POST /api/v1/guides/{id}/steps/import` with `{sourceGuideId, stepIds, afterStepId}` copies rows of another guide
 (201, with the new rows in `added`). A guide's versions are at `/api/v1/guides/{id}/versions`, for people who can
