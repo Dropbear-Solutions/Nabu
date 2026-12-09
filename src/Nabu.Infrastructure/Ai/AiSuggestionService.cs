@@ -306,7 +306,8 @@ public sealed class AiSuggestionService(
         foreach (var item in value.Steps ?? [])
         {
             var row = chosen.Single(r => r.Number == item.Number);
-            var html = sanitizer.Sanitize(AiMarkup.ToHtml(item.Text)).Html;
+            // EDT-07 (ADR 0077): the AI rewords what the step says; callouts inside the step stay as they are.
+            var html = sanitizer.Sanitize(AiMarkup.ToHtml(item.Text)).Html + Callouts.Split(row.Html).Callouts;
             if (!string.Equals(html, row.Html, StringComparison.Ordinal))
             {
                 made.Add(New(access, batch, AiSuggestionKind.StepText, row.Id, row.Html, html));
@@ -419,7 +420,7 @@ public sealed class AiSuggestionService(
                 Ask(access, masker, AiFeature.ControlLabels, AiPrompts.ControlLabel, new()
                 {
                     ["action"] = masker.Text(Describe(step)),
-                    ["text"] = masker.Text(step.InstructionText),
+                    ["text"] = masker.Text(TextWithoutCallouts(step.InstructionHtml, step.InstructionText)),
                     ["page"] = masker.Text(step.PageTitle),
                 }, [image]),
                 a => a.Check(),
@@ -438,7 +439,7 @@ public sealed class AiSuggestionService(
                 continue;
             }
 
-            var html = sanitizer.Sanitize(AiMarkup.ToHtml(value.Text)).Html;
+            var html = sanitizer.Sanitize(AiMarkup.ToHtml(value.Text)).Html + Callouts.Split(step.InstructionHtml).Callouts;
             if (!string.Equals(html, step.InstructionHtml, StringComparison.Ordinal))
             {
                 made.Add(New(access, batch, AiSuggestionKind.ControlLabel, step.Id, step.InstructionHtml, html));
@@ -497,16 +498,28 @@ public sealed class AiSuggestionService(
     }
 
     /// <summary>The steps as the prompts take them: number, action, page title and text, every value masked.</summary>
-    private static AiText StepsJson(IEnumerable<Row> rows, AiMasker masker)
+    private AiText StepsJson(IEnumerable<Row> rows, AiMasker masker)
     {
         var items = rows.Select(r => new
         {
             number = r.Number,
             action = r.Action.ToString(),
             page = masker.Text(r.PageTitle).Value,
-            text = masker.Text(r.Text.Length > MaxSentText ? r.Text[..MaxSentText] : r.Text).Value,
+            text = masker.Text(Shorten(TextWithoutCallouts(r.Html, r.Text))).Value,
         });
         return masker.Text(JsonSerializer.Serialize(items, PromptJson));
+
+        static string Shorten(string text) => text.Length > MaxSentText ? text[..MaxSentText] : text;
+    }
+
+    /// <summary>
+    /// EDT-07 (ADR 0077): what a step says, without the callouts inside it, which a new wording keeps as they are
+    /// (so the AI does not fold them into the step's sentence).
+    /// </summary>
+    private string TextWithoutCallouts(string html, string text)
+    {
+        var (said, callouts) = Callouts.Split(html);
+        return callouts.Length == 0 ? text : sanitizer.ToText(said);
     }
 
     private AiSuggestion New(GuideAccess access, Guid batch, AiSuggestionKind kind, Guid? stepId, string? before, string after) => new()

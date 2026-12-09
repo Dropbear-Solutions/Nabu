@@ -41,6 +41,31 @@ public static class Callouts
     public static CalloutStyle StyleOf(IElement element) => Parse(element?.GetAttribute(StyleAttribute)) ?? CalloutStyle.Note;
 
     /// <summary>
+    /// EDT-07, AI-02 (ADR 0077): a step's stored text split into what the step says and the callouts inside it, each as
+    /// stored HTML, so that a new wording of the step (an AI suggestion) can keep the step's callouts as they are.
+    /// Text without callouts comes back whole, with no callouts.
+    /// </summary>
+    public static (string Text, string Callouts) Split(string? html)
+    {
+        if (string.IsNullOrEmpty(html) || !html.Contains(ClassName, StringComparison.Ordinal))
+        {
+            return (html ?? string.Empty, string.Empty);
+        }
+
+        using var document = new HtmlParser().ParseDocument("<!doctype html><html><body></body></html>");
+        var body = document.Body!;
+        body.InnerHtml = html;
+        var callouts = body.Children.Where(IsCallout).ToList();
+        var kept = string.Concat(callouts.Select(c => c.OuterHtml));
+        foreach (var callout in callouts)
+        {
+            callout.Remove();
+        }
+
+        return (body.InnerHtml, kept);
+    }
+
+    /// <summary>
     /// EDT-07 (ADR 0077): a step's sanitised text as readers see it. Each callout in it says what it is in words, with
     /// <paramref name="labelTag"/> holding the label, and gets the classes <c>callout callout-{style}</c> and the role
     /// <c>note</c>; with <paramref name="icons"/> the label starts with the style's Bootstrap Icons glyph.

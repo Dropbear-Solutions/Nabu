@@ -114,6 +114,26 @@ public sealed class AiTests(AiFixture app) : IClassFixture<AiFixture>
     }
 
     [Fact]
+    public async Task EDT07_a_new_wording_keeps_the_callouts_inside_a_step_and_their_text_is_not_sent()
+    {
+        var guideId = await app.Factory.CreateTextGuideAsync(AiFixture.Ed, "Closing the month", steps: ["click close"]);
+        const string callout = "<div class=\"nabu-callout\" data-callout=\"warning\"><p>Closing cannot be undone.</p></div>";
+        await GuideData.ExecuteAsync(app.Factory, async db => await db.Steps.Where(s => s.GuideId == guideId).ExecuteUpdateAsync(
+            u => u.SetProperty(s => s.InstructionHtml, "<p>click close</p>" + callout).SetProperty(s => s.InstructionText, "click close Closing cannot be undone."), Ct));
+        app.Ai.Reset();
+        app.Ai.Answer("""{"steps": [{"number": 1, "text": "Click **Close month**"}]}""");
+
+        var made = await SuggestAsync(guideId, "StepText");
+
+        app.Ai.Requests.Should().ContainSingle().Which.AllText.Should().Contain("click close").And.NotContain("cannot be undone", "the AI rewords the step, not its callouts");
+        var suggestion = made.GetProperty("suggestions").EnumerateArray().Should().ContainSingle().Subject;
+        suggestion.GetProperty("after").GetString().Should().Be("<p>Click <strong>Close month</strong></p>" + callout);
+        var accepted = await app.Editor.SendJsonAsync(HttpMethod.Post, $"/api/v1/guides/{guideId}/ai/suggestions/{suggestion.GetProperty("id").GetGuid()}/accept");
+        accepted.StatusCode.Should().Be(HttpStatusCode.OK, await accepted.Content.ReadAsStringAsync(Ct));
+        (await RowsAsync(guideId)).Single().InstructionHtml.Should().Contain("Close month").And.Contain("data-callout=\"warning\"").And.Contain("Closing cannot be undone.");
+    }
+
+    [Fact]
     public async Task Only_masked_text_in_the_guide_s_language_reaches_the_AI()
     {
         var guideId = await app.Factory.CreateTextGuideAsync(
