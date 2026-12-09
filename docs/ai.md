@@ -46,8 +46,8 @@ missing in square brackets, but it can still be wrong.
 ## Turning it on
 
 1. **The server** (the operator): set `AI:Enabled` to `true` and, usually, a provider in `AI:Default`. The key is a
-   secret: set it as the environment variable `AI__Default__ApiKey` (or a Docker secret, or user-secrets), never in
-   `appsettings.json`.
+   secret: set it as the environment variable `AI__Default__ApiKey`, as a Docker secret of that name
+   ([install.md](install.md#secrets-in-files-docker-secrets)) or with user-secrets, never in `appsettings.json`.
 2. **Each workspace** (its Owners and Admins): **Administration → AI**, then **Use AI in this workspace**. Choose the
    server's provider or, if the server allows it, the workspace's own, and optionally a lower monthly token limit.
    **Test the connection** sends one short question with nothing from the workspace in it.

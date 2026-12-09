@@ -194,6 +194,58 @@ Cloudflare creates the DNS record and the certificate. WebSockets, which show ex
 
 Nabu trusts forwarded headers only from the proxy's network, which it detects (DEP-18).
 
+### Secrets in files (Docker secrets)
+
+You can keep Nabu's own secrets out of `.env` and give them to the web container as Docker secrets. Nabu reads every
+file in `/run/secrets`, where Docker puts secrets, as a setting named after the file, with `__` for each level as in
+an environment variable: a file named `Email__Smtp__Password` holds the SMTP password. A line break at the end is
+ignored. A file wins over `.env`, `web.env` and `appsettings.json`, so the empty values `docker-compose.yml` passes for
+settings you leave out of `.env` do not hide it. Files with a dot in their name, such as a certificate, are not read as
+settings.
+
+1. Put each secret in a file of its own in `deploy/secrets` (git ignores that folder), readable by the container's
+   user only:
+
+   ```bash
+   mkdir -p secrets
+   printf '%s' 'your-smtp-password' > secrets/smtp_password
+   openssl rand -base64 32 | tr -d '\n' > secrets/encryption_key
+   sudo chown 1654 secrets/* && sudo chmod 400 secrets/*
+   ```
+
+2. Create `deploy/docker-compose.secrets.yml` that gives them to Nabu under the settings' names:
+
+   ```yaml
+   services:
+     web:
+       secrets:
+         - source: smtp_password
+           target: Email__Smtp__Password
+         - source: encryption_key
+           target: Storage__Encryption__Key
+     # Backups and restores read the files too, so they need the encryption key.
+     tools:
+       secrets:
+         - source: encryption_key
+           target: Storage__Encryption__Key
+
+   secrets:
+     smtp_password:
+       file: ./secrets/smtp_password
+     encryption_key:
+       file: ./secrets/encryption_key
+   ```
+
+3. Add it to `COMPOSE_FILE` in `.env`, for example
+   `COMPOSE_FILE=docker-compose.yml:docker-compose.cloudflare.yml:docker-compose.secrets.yml`, and leave those
+   settings empty in `.env` (`Email__Smtp__Password=`), keeping `Storage__Encryption__Enabled=true`.
+
+The same works for `Authentication__Microsoft__ClientSecret`, `Authentication__OidcProviders__0__ClientSecret`,
+`AI__Default__ApiKey` and `Storage__AzureBlob__ConnectionString`. The SQL Server passwords (`MSSQL_SA_PASSWORD` and
+`NABU_DB_PASSWORD`) stay in `.env`: Compose itself needs them to start SQL Server and to create Nabu's login. Outside
+Docker, set `SecretFiles__Path` to another folder of such files (for example one only the IIS site's identity can
+read).
+
 ## 4. Start Nabu
 
 From the `deploy` folder:
