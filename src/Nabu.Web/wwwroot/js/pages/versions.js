@@ -1,7 +1,8 @@
-// EDT-12 (ADR 0057): the version history of a guide, in a panel beside the editor. Versions come from the API, and
-// every text in them is inserted as text. A comparison shows texts word by word (<del> and <ins>, whose meaning screen
-// readers are told too) and the screenshots that changed as each side showed them. Restoring a version reloads the
-// editor once it is done.
+// EDT-12 (ADR 0057; ADR 0074 for pages): the version history of a guide or a page, in a panel beside its editor.
+// Versions come from the API, and every text in them is inserted as text. A comparison shows each text side by side, as
+// it was and as it is: words that went are struck through on the first side, words that came underlined on the second
+// (<del> and <ins>, whose meaning screen readers are told too), and the screenshots or images that changed as each side
+// showed them. Restoring a version reloads the editor once it is done.
 (function ($) {
   'use strict';
 
@@ -11,9 +12,9 @@
     return;
   }
 
-  const guideId = $panel.attr('data-guide-id');
-  const base = '/api/v1/guides/' + guideId + '/versions';
-  const restoredKey = 'nabu.version-restored.' + guideId;
+  const base = $panel.attr('data-url');
+  const isPage = $panel.attr('data-item-type') === 'Page';
+  const restoredKey = 'nabu.version-restored.' + base;
   const panel = bootstrap.Offcanvas.getOrCreateInstance($panel[0]);
   const compareDialog = bootstrap.Modal.getOrCreateInstance(document.getElementById('version-compare-dialog'));
   const restoreDialog = bootstrap.Modal.getOrCreateInstance(document.getElementById('version-restore-dialog'));
@@ -34,7 +35,7 @@
     return (problem && (problem.detail || problem.title)) || t('Something went wrong. Try again.');
   }
 
-  /** Waits for the editor's pending saves, so a version has every change made so far. */
+  /** Waits for the editor's pending saves (editor.js or page-editor.js), so a version has every change made so far. */
   function saved() {
     const editor = window.nabu.editor;
     return editor ? Promise.resolve(editor.flush()) : Promise.resolve();
@@ -44,7 +45,11 @@
     return window.nabu.formatNumber(value);
   }
 
-  function steps(count) {
+  function size(count) {
+    if (isPage) {
+      return count === 1 ? t('1 block') : t('{0} blocks', number(count));
+    }
+
     return count === 1 ? t('1 step') : t('{0} steps', number(count));
   }
 
@@ -55,6 +60,8 @@
     }
 
     switch (version.kind) {
+      case 'Named':
+        return t('Saved without a name');
       case 'Published':
         return t('Published');
       case 'BeforeRestore':
@@ -87,7 +94,7 @@
         .appendTo($text);
       const $details = $('<div class="small text-body-secondary"></div>').appendTo($text);
       $('<time></time>').attr('datetime', version.createdUtc).text(window.nabu.formatDateTime(version.createdUtc)).appendTo($details);
-      $details.append(document.createTextNode((version.authorName ? ' · ' + version.authorName : '') + ' · ' + steps(version.stepCount)));
+      $details.append(document.createTextNode((version.authorName ? ' · ' + version.authorName : '') + ' · ' + size(version.stepCount)));
 
       const $actions = $('<div class="dropdown flex-shrink-0"></div>').appendTo($body);
       $('<button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false"></button>')
@@ -150,23 +157,21 @@
     $input.trigger('focus');
   }
 
+  // A name is optional when saving: a version saved without one is kept for good all the same.
   $('#version-save-form').on('submit', function (e) {
     e.preventDefault();
     const $input = $('#version-name');
     const $feedback = $('#version-name-feedback');
     const name = $input.val().trim();
-    if (name.length === 0) {
-      invalid($input, $feedback, t('Enter a name for the version.'));
-      return;
-    }
-
     const $button = $(this).find('[type="submit"]').prop('disabled', true);
     saved()
       .then(function () { return window.nabu.api('POST', base, { name: name }); })
       .then(function (version) {
         // The button was disabled while saving, which took the focus from it: give it back to the panel.
         $input.val('').removeClass('is-invalid').trigger('focus');
-        announce(t('Version {0} saved as “{1}”.', number(version.number), version.name));
+        announce(version.name
+          ? t('Version {0} saved as “{1}”.', number(version.number), version.name)
+          : t('Version {0} saved.', number(version.number)));
         return load();
       }, function (xhr) {
         invalid($input, $feedback, problemText(xhr));
@@ -236,7 +241,35 @@
     return list.some(function (span) { return span.kind !== 'Same'; });
   }
 
+  /**
+   * A text compared, side by side: as it was (what stayed and what went) and as it is (what stayed and what came), each
+   * side named. The two sides stack on a narrow screen, the older first.
+   */
+  function sides(list, beforeLabel, afterLabel, change) {
+    const $sides = $('<div class="row row-cols-1 row-cols-md-2 g-2 mb-1 version-diff-sides"></div>');
+    [
+      { name: 'before', label: beforeLabel, skip: 'Added', missing: change === 'Added' },
+      { name: 'after', label: afterLabel, skip: 'Removed', missing: change === 'Removed' }
+    ].forEach(function (side) {
+      const words = list.filter(function (span) { return span.kind !== side.skip; });
+      const $side = $('<div class="version-diff-side h-100 rounded border p-2"></div>').attr('data-side', side.name);
+      $('<div class="small fw-semibold text-body-secondary version-diff-side-label"></div>').text(side.label).appendTo($side);
+      if (side.missing || words.length === 0) {
+        $('<p class="mb-0 small fst-italic text-body-secondary"></p>').text(side.missing ? t('Not there.') : t('No text.')).appendTo($side);
+      } else {
+        $('<p class="mb-0 text-break"></p>').append(spans(words)).appendTo($side);
+      }
+
+      $('<div class="col"></div>').append($side).appendTo($sides);
+    });
+    return $sides;
+  }
+
   function rowName(row) {
+    if (isPage) {
+      return (blockNames[row.kind] || blockNames.Text)();
+    }
+
     const numberOf = row.afterNumber || row.beforeNumber;
     if (row.kind === 'Section') {
       return t('Heading');
@@ -248,6 +281,17 @@
 
     return numberOf ? t('Step {0}', number(numberOf)) : t('Step');
   }
+
+  const blockNames = {
+    Heading: function () { return t('Heading'); },
+    Text: function () { return t('Text'); },
+    Guide: function () { return t('Guide'); },
+    Video: function () { return t('Video'); },
+    Image: function () { return t('Image'); },
+    File: function () { return t('File'); },
+    Callout: function () { return t('Callout'); },
+    Divider: function () { return t('Divider'); }
+  };
 
   const styleNames = {
     Tip: function () { return t('Tip'); },
@@ -264,12 +308,50 @@
     Same: function () { return t('Unchanged'); }
   };
 
+  /** What changed in a row besides its words. */
+  function notesOf(row) {
+    const notes = [];
+    function add(text) {
+      if (notes.indexOf(text) < 0) {
+        notes.push(text);
+      }
+    }
+
+    if (row.formattingChanged) {
+      add(t('The formatting changed.'));
+    }
+
+    if (isPage) {
+      if (row.fileChanged) {
+        add(row.kind === 'Image' ? t('The image was replaced.') : (row.kind === 'Video' ? t('The video changed.') : t('The file was replaced.')));
+      }
+
+      if (row.contentChanged) {
+        add(row.kind === 'Guide'
+          ? t('It shows another guide, or another version of it.')
+          : (row.kind === 'Heading' ? t('The heading level changed.') : (row.kind === 'Video' ? t('The video changed.') : t('What it shows changed.'))));
+      }
+    } else if (row.imageChanged) {
+      add(row.beforeImage && row.afterImage ? t('The screenshot was replaced.') : (row.afterImage ? t('A screenshot was added.') : t('The screenshot was removed.')));
+    } else if (row.layersChanged) {
+      add(t('The highlight, crop, blurs or annotations changed.'));
+    }
+
+    if (row.beforeStyle && row.afterStyle && row.beforeStyle !== row.afterStyle) {
+      add(t('The callout changed from {0} to {1}.', styleNames[row.beforeStyle](), styleNames[row.afterStyle]()));
+    }
+
+    return notes;
+  }
+
   function figure(src, caption) {
     const $figure = $('<figure class="figure mb-0 version-diff-image"></figure>');
     const $img = $('<img class="figure-img img-fluid rounded border" loading="lazy" />').attr({ src: src, alt: caption });
     $img.on('error', function () {
       $img.replaceWith($('<div class="version-diff-missing rounded border text-body-secondary small p-3"></div>')
-        .text(t('This screenshot cannot be shown: blurs were drawn into it later, or its file was removed.')));
+        .text(isPage
+          ? t('This image cannot be shown: its file was removed.')
+          : t('This screenshot cannot be shown: blurs were drawn into it later, or its file was removed.')));
     });
     return $figure.append($img).append($('<figcaption class="figure-caption"></figcaption>').text(caption));
   }
@@ -284,7 +366,7 @@
     function textBlock(title, list) {
       const $block = $('<section class="version-diff-row card card-body"></section>');
       $('<h3 class="h6"></h3>').text(title).appendTo($block);
-      return $block.append($('<p class="mb-0"></p>').append(spans(list)));
+      return $block.append(sides(list, beforeLabel, afterLabel, 'Changed'));
     }
 
     if (changed(diff.title)) {
@@ -307,22 +389,12 @@
         $('<span class="small text-body-secondary"></span>').text(t('was step {0}', number(row.beforeNumber))).appendTo($head);
       }
 
-      $('<p class="mb-1"></p>').append(spans(row.text)).appendTo($row);
-      const notes = [];
-      if (row.formattingChanged) {
-        notes.push(t('The formatting changed.'));
+      // A row without words on either side (a divider, a guide, an image without a caption) shows no text.
+      if (row.text.length > 0) {
+        $row.append(sides(row.text, beforeLabel, afterLabel, row.change));
       }
 
-      if (row.imageChanged) {
-        notes.push(row.beforeImage && row.afterImage ? t('The screenshot was replaced.') : (row.afterImage ? t('A screenshot was added.') : t('The screenshot was removed.')));
-      } else if (row.layersChanged) {
-        notes.push(t('The highlight, crop, blurs or annotations changed.'));
-      }
-
-      if (row.beforeStyle && row.afterStyle && row.beforeStyle !== row.afterStyle) {
-        notes.push(t('The callout changed from {0} to {1}.', styleNames[row.beforeStyle](), styleNames[row.afterStyle]()));
-      }
-
+      const notes = notesOf(row);
       if (notes.length > 0) {
         $('<p class="small text-body-secondary mb-1"></p>').text(notes.join(' ')).appendTo($row);
       }
@@ -346,9 +418,14 @@
     const url = base + '/' + older + '/diff' + (newer ? '?with=' + newer : '');
     const olderLabel = t('Version {0}', number(older));
     const newerLabel = newer ? t('Version {0}', number(newer)) : t('Now');
-    $('#version-compare-title').text(newer
-      ? t('Version {0} compared with version {1}', number(older), number(newer))
-      : t('Version {0} compared with the guide now', number(older)));
+    let title;
+    if (newer) {
+      title = t('Version {0} compared with version {1}', number(older), number(newer));
+    } else {
+      title = isPage ? t('Version {0} compared with the page now', number(older)) : t('Version {0} compared with the guide now', number(older));
+    }
+
+    $('#version-compare-title').text(title);
     $('#version-compare-summary').text(t('Loading…'));
     $('#version-compare-body').empty();
     $('#version-compare-restore')
@@ -385,7 +462,7 @@
     saved()
       .then(function () { return window.nabu.api('POST', base + '/' + restoring + '/restore'); })
       .then(function (result) {
-        window.sessionStorage.setItem(restoredKey, JSON.stringify(result));
+        window.sessionStorage.setItem(restoredKey, JSON.stringify({ number: restoring, keptImages: result.keptImages || 0 }));
         window.location.reload();
       }, function (xhr) {
         $('#version-restore-error').text(problemText(xhr)).prop('hidden', false);
@@ -399,7 +476,9 @@
     window.sessionStorage.removeItem(restoredKey);
     try {
       const result = JSON.parse(restored);
-      let text = t('Version {0} restored. The guide as it was before is kept as a version.', number(result.number));
+      let text = isPage
+        ? t('Version {0} restored. The page as it was before is kept as a version.', number(result.number))
+        : t('Version {0} restored. The guide as it was before is kept as a version.', number(result.number));
       if (result.keptImages > 0) {
         text += ' ' + (result.keptImages === 1
           ? t('1 step kept its screenshot: blurs were drawn into the one in the version since, or its file was removed.')

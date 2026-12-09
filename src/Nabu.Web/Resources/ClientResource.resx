@@ -426,6 +426,9 @@
   <data name="Dismiss" xml:space="preserve">
     <value>Dismiss</value>
   </data>
+  <data name="Divider" xml:space="preserve">
+    <value>Divider</value>
+  </data>
   <data name="Done. Opening the draft page…" xml:space="preserve">
     <value>Done. Opening the draft page…</value>
   </data>
@@ -507,6 +510,9 @@
   <data name="Failed: {0}" xml:space="preserve">
     <value>Failed: {0}</value>
   </data>
+  <data name="File" xml:space="preserve">
+    <value>File</value>
+  </data>
   <data name="Finish the review? Everything blurred in this guide's screenshots becomes part of them for good, and nobody can remove it afterwards." xml:space="preserve">
     <value>Finish the review? Everything blurred in this guide's screenshots becomes part of them for good, and nobody can remove it afterwards.</value>
   </data>
@@ -537,6 +543,9 @@
   <data name="Guest" xml:space="preserve">
     <value>Guest</value>
   </data>
+  <data name="Guide" xml:space="preserve">
+    <value>Guide</value>
+  </data>
   <data name="Guides moved to the trash." xml:space="preserve">
     <value>Guides moved to the trash.</value>
   </data>
@@ -558,6 +567,9 @@
   <data name="IBAN" xml:space="preserve">
     <value>IBAN</value>
   </data>
+  <data name="Image" xml:space="preserve">
+    <value>Image</value>
+  </data>
   <data name="In step text:" xml:space="preserve">
     <value>In step text:</value>
   </data>
@@ -575,6 +587,9 @@
   </data>
   <data name="Instruction" xml:space="preserve">
     <value>Instruction</value>
+  </data>
+  <data name="It shows another guide, or another version of it." xml:space="preserve">
+    <value>It shows another guide, or another version of it.</value>
   </data>
   <data name="Italic" xml:space="preserve">
     <value>Italic</value>
@@ -732,6 +747,9 @@
   <data name="No site may show this page yet: list one below, or an admin lists them for every page in the workspace settings." xml:space="preserve">
     <value>No site may show this page yet: list one below, or an admin lists them for every page in the workspace settings.</value>
   </data>
+  <data name="No text." xml:space="preserve">
+    <value>No text.</value>
+  </data>
   <data name="No unread notifications" xml:space="preserve">
     <value>No unread notifications</value>
   </data>
@@ -761,6 +779,9 @@
   </data>
   <data name="Not saved: {0}" xml:space="preserve">
     <value>Not saved: {0}</value>
+  </data>
+  <data name="Not there." xml:space="preserve">
+    <value>Not there.</value>
   </data>
   <data name="Note" xml:space="preserve">
     <value>Note</value>
@@ -924,9 +945,6 @@
   <data name="Resolved by {0}" xml:space="preserve">
     <value>Resolved by {0}</value>
   </data>
-  <data name="Restore" xml:space="preserve">
-    <value>Restore</value>
-  </data>
   <data name="Restore this version" xml:space="preserve">
     <value>Restore this version</value>
   </data>
@@ -935,9 +953,6 @@
   </data>
   <data name="Restore version {0}?" xml:space="preserve">
     <value>Restore version {0}?</value>
-  </data>
-  <data name="Restore version {0}? The page as it is now is kept as a version first." xml:space="preserve">
-    <value>Restore version {0}? The page as it is now is kept as a version first.</value>
   </data>
   <data name="Restored version {0}" xml:space="preserve">
     <value>Restored version {0}</value>
@@ -950,6 +965,9 @@
   </data>
   <data name="Save" xml:space="preserve">
     <value>Save</value>
+  </data>
+  <data name="Saved without a name" xml:space="preserve">
+    <value>Saved without a name</value>
   </data>
   <data name="Saving…" xml:space="preserve">
     <value>Saving…</value>
@@ -1128,6 +1146,9 @@
   <data name="The extension could not take the screenshot." xml:space="preserve">
     <value>The extension could not take the screenshot.</value>
   </data>
+  <data name="The file was replaced." xml:space="preserve">
+    <value>The file was replaced.</value>
+  </data>
   <data name="The folder could not be moved." xml:space="preserve">
     <value>The folder could not be moved.</value>
   </data>
@@ -1158,11 +1179,17 @@
   <data name="The guides could not be loaded." xml:space="preserve">
     <value>The guides could not be loaded.</value>
   </data>
+  <data name="The heading level changed." xml:space="preserve">
+    <value>The heading level changed.</value>
+  </data>
   <data name="The highlight, crop, blurs or annotations changed." xml:space="preserve">
     <value>The highlight, crop, blurs or annotations changed.</value>
   </data>
   <data name="The image could not be loaded. Close the editor and try again." xml:space="preserve">
     <value>The image could not be loaded. Close the editor and try again.</value>
+  </data>
+  <data name="The image was replaced." xml:space="preserve">
+    <value>The image was replaced.</value>
   </data>
   <data name="The link now works until it is turned off." xml:space="preserve">
     <value>The link now works until it is turned off.</value>
@@ -1218,6 +1245,9 @@
   <data name="The token is selected: copy it now." xml:space="preserve">
     <value>The token is selected: copy it now.</value>
   </data>
+  <data name="The video changed." xml:space="preserve">
+    <value>The video changed.</value>
+  </data>
   <data name="This comment was deleted." xml:space="preserve">
     <value>This comment was deleted.</value>
   </data>
@@ -1232,6 +1262,9 @@
   </data>
   <data name="This guide's folder requires {0} approvals before readers get a change." xml:space="preserve">
     <value>This guide's folder requires {0} approvals before readers get a change.</value>
+  </data>
+  <data name="This image cannot be shown: its file was removed." xml:space="preserve">
+    <value>This image cannot be shown: its file was removed.</value>
   </data>
   <data name="This link stopped working on {0}." xml:space="preserve">
     <value>This link stopped working on {0}.</value>
@@ -1311,14 +1344,14 @@
   <data name="Use a PNG, JPEG or WebP image." xml:space="preserve">
     <value>Use a PNG, JPEG or WebP image.</value>
   </data>
-  <data name="Version saved." xml:space="preserve">
-    <value>Version saved.</value>
-  </data>
   <data name="Version {0}" xml:space="preserve">
     <value>Version {0}</value>
   </data>
   <data name="Version {0} compared with the guide now" xml:space="preserve">
     <value>Version {0} compared with the guide now</value>
+  </data>
+  <data name="Version {0} compared with the page now" xml:space="preserve">
+    <value>Version {0} compared with the page now</value>
   </data>
   <data name="Version {0} compared with version {1}" xml:space="preserve">
     <value>Version {0} compared with version {1}</value>
@@ -1332,14 +1365,23 @@
   <data name="Version {0} restored. The guide as it was before is kept as a version." xml:space="preserve">
     <value>Version {0} restored. The guide as it was before is kept as a version.</value>
   </data>
+  <data name="Version {0} restored. The page as it was before is kept as a version." xml:space="preserve">
+    <value>Version {0} restored. The page as it was before is kept as a version.</value>
+  </data>
   <data name="Version {0} saved as “{1}”." xml:space="preserve">
     <value>Version {0} saved as “{1}”.</value>
+  </data>
+  <data name="Version {0} saved." xml:space="preserve">
+    <value>Version {0} saved.</value>
   </data>
   <data name="Version {0} was approved and published {1}." xml:space="preserve">
     <value>Version {0} was approved and published {1}.</value>
   </data>
   <data name="Version {0} was replaced by a newer version sent for review." xml:space="preserve">
     <value>Version {0} was replaced by a newer version sent for review.</value>
+  </data>
+  <data name="Video" xml:space="preserve">
+    <value>Video</value>
   </data>
   <data name="Viewer" xml:space="preserve">
     <value>Viewer</value>
@@ -1361,6 +1403,9 @@
   </data>
   <data name="Web page" xml:space="preserve">
     <value>Web page</value>
+  </data>
+  <data name="What it shows changed." xml:space="preserve">
+    <value>What it shows changed.</value>
   </data>
   <data name="What this would change has been edited since. Reject it and ask again." xml:space="preserve">
     <value>What this would change has been edited since. Reject it and ask again.</value>

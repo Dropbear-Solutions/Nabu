@@ -140,8 +140,7 @@ public sealed class GuideVersionTests(VersionFixture app) : IClassFixture<Versio
             .Should().Be((1, "Named", "Before the audit", "Named versions"), "a name is one line, trimmed");
         version.GetProperty("authorId").GetGuid().Should().Be(await app.Factory.UserIdAsync(VersionFixture.Eve));
 
-        // A version needs a name; a long one is cut.
-        (await eve.SendJsonAsync(HttpMethod.Post, url, new { name = " " })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        // A long name is cut, a far too long one refused.
         (await eve.SendJsonAsync(HttpMethod.Post, url, new { name = new string('a', 401) })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         var long_ = await (await eve.SendJsonAsync(HttpMethod.Post, url, new { name = new string('b', 300) })).Content.ReadFromJsonAsync<JsonElement>(Token);
         long_.GetProperty("name").GetString().Should().HaveLength(GuideVersion.NameMaxLength);
@@ -170,6 +169,14 @@ public sealed class GuideVersionTests(VersionFixture app) : IClassFixture<Versio
         var olive = app.Browser(VersionFixture.Olive);
         (await olive.SendJsonAsync(HttpMethod.Get, url, antiforgery: false)).StatusCode.Should().Be(HttpStatusCode.OK, "the workspace's Owner manages every guide");
         (await VersionsAsync(Ed, guide.Id)).Should().HaveCount(3, "nothing the viewer tried was saved");
+
+        // EDT-12: the name is optional; a version saved without one is a named version all the same (kept for good).
+        var unnamed = await eve.SendJsonAsync(HttpMethod.Post, url, new { name = " " });
+        unnamed.StatusCode.Should().Be(HttpStatusCode.Created);
+        var plain = await unnamed.Content.ReadFromJsonAsync<JsonElement>(Token);
+        (plain.GetProperty("number").GetInt32(), plain.GetProperty("kind").GetString(), plain.GetProperty("name").ValueKind).Should().Be((4, "Named", JsonValueKind.Null));
+        (await eve.SendJsonAsync(HttpMethod.Post, url, new { })).StatusCode.Should().Be(HttpStatusCode.Created);
+        (await GuideData.QueryAsync(app.Factory, db => db.OutboxMessages.CountAsync(m => m.Type == "guide.version_saved" && m.PayloadJson.Contains(guide.Id.ToString()), Token))).Should().Be(4);
     }
 
     [Fact]

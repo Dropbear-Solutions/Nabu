@@ -46,9 +46,9 @@ public sealed record GuideVersionRestored(Guid GuideId, string Title, int Number
     };
 }
 
-/// <summary>EDT-12: someone kept the guide as it is as a version with a name.</summary>
+/// <summary>EDT-12: someone kept the guide as it is as a version, with a name or (null) without one.</summary>
 [EventName("guide.version_saved")]
-public sealed record GuideVersionSaved(Guid GuideId, string Title, int Number, string Name) : DomainEvent;
+public sealed record GuideVersionSaved(Guid GuideId, string Title, int Number, string? Name) : DomainEvent;
 
 /// <summary>COL-04 (ADR 0058): someone sent version <see cref="Number"/> of a guide to the named reviewers.</summary>
 [EventName("guide.review_requested")]

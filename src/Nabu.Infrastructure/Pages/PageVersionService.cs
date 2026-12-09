@@ -232,14 +232,39 @@ public sealed class PageVersionService(NabuDbContext db, IDomainEvents events, T
         return data is null ? null : Read(data);
     }
 
-    /// <summary>EDT-12: keeps the page as it is now under a name (the history keeps named versions for good).</summary>
-    public async Task<PageVersion?> SaveNamedAsync(PageAccess access, string name, CancellationToken cancellationToken)
+    /// <summary>
+    /// EDT-12 for pages (ADR 0074, amended 2026-12-09): compares version <paramref name="number"/> with version
+    /// <paramref name="other"/>, or with the page as it is now when that is null. Null when either is missing.
+    /// </summary>
+    public async Task<PageVersionDiff?> CompareAsync(Guid pageId, int number, int? other, CancellationToken cancellationToken)
+    {
+        if (await ReadAsync(pageId, number, cancellationToken) is not { } before)
+        {
+            return null;
+        }
+
+        var after = other is { } newer ? await ReadAsync(pageId, newer, cancellationToken) : await SnapshotAsync(pageId, cancellationToken);
+        return after is null ? null : PageComparer.Compare(before, after);
+    }
+
+    /// <summary>
+    /// A block of version <paramref name="number"/>, as a block nobody saves (a comparison shows its image); null when
+    /// the version or the block is missing.
+    /// </summary>
+    public async Task<PageBlock?> BlockAsync(Guid pageId, int number, Guid blockId, CancellationToken cancellationToken) =>
+        (await ReadAsync(pageId, number, cancellationToken))?.ToBlocks(pageId, DateTime.UnixEpoch, keepIds: true).FirstOrDefault(b => b.Id == blockId);
+
+    /// <summary>
+    /// EDT-12: keeps the page as it is now, under a name or without one (a blank name), as a named version: the history
+    /// keeps those for good.
+    /// </summary>
+    public async Task<PageVersion?> SaveNamedAsync(PageAccess access, string? name, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(access);
-        var version = await CreateAsync(access.Page.Id, GuideVersionKind.Named, VersionService.NameOf(name), access.UserId, cancellationToken);
+        var version = await CreateAsync(access.Page.Id, GuideVersionKind.Named, VersionService.OptionalNameOf(name), access.UserId, cancellationToken);
         if (version is not null)
         {
-            events.Raise(new PageVersionSaved(access.Page.Id, access.Page.Title, version.Number, version.Name!) { WorkspaceId = access.Page.WorkspaceId, ActorUserId = access.UserId });
+            events.Raise(new PageVersionSaved(access.Page.Id, access.Page.Title, version.Number, version.Name) { WorkspaceId = access.Page.WorkspaceId, ActorUserId = access.UserId });
             await db.SaveChangesAsync(cancellationToken);
         }
 

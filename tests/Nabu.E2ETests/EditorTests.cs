@@ -714,9 +714,10 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
     /// <summary>A step's view as the editor page has it now (from the API, so it is what was saved).</summary>
     /// <summary>
     /// EDT-12 (ADR 0057), acceptance criterion 4 in the browser: from the History panel a person saves the guide as a
-    /// named version, changes it, compares the version with the guide now (words struck through and added, the row that
-    /// went), and restores the version; the editor reloads with the guide as it was, and the history shows the version
-    /// kept before the restore and the restore's own.
+    /// named version, changes it, compares the version with the guide now (each text side by side: words struck through
+    /// as it was, words added as it is; the row that went), and restores the version; the editor reloads with the guide as
+    /// it was, and the history shows the version kept before the restore and the restore's own. A version can be saved
+    /// without a name.
     /// </summary>
     [Fact]
     public async Task Versions_are_saved_compared_word_by_word_and_restored_from_the_history_panel()
@@ -733,8 +734,6 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
         var panel = page.Locator("#history-panel");
         await Assertions.Expect(panel.GetByRole(AriaRole.Heading, new() { Name = "Version history" })).ToBeVisibleAsync();
         await Assertions.Expect(panel.Locator("#versions-empty")).ToBeVisibleAsync();
-        await panel.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).ClickAsync();
-        await Assertions.Expect(panel.GetByLabel("Save this version")).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("is-invalid"));
         await panel.GetByLabel("Save this version").FillAsync("As recorded");
         await panel.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).ClickAsync();
         await Assertions.Expect(panel.Locator(".version-label")).ToHaveTextAsync(["Version 1 · As recorded"]);
@@ -759,9 +758,13 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
         var changed = compare.Locator(".version-diff-row[data-change='Changed']");
         await Assertions.Expect(changed.Locator("del")).ToHaveTextAsync("removed: expense");
         await Assertions.Expect(changed.Locator("ins")).ToHaveTextAsync("added: report");
+        await Assertions.Expect(changed.Locator(".version-diff-side-label")).ToHaveTextAsync(["Version 1", "Now"]);
+        await Assertions.Expect(changed.Locator("[data-side='before']")).ToHaveTextAsync("Version 1Click New removed: expense");
+        await Assertions.Expect(changed.Locator("[data-side='after']")).ToHaveTextAsync("NowClick New added: report");
         var removed = compare.Locator(".version-diff-row[data-change='Removed']");
         await Assertions.Expect(removed.GetByRole(AriaRole.Heading)).ToHaveTextAsync("Step 2");
         await Assertions.Expect(removed.Locator("del")).ToHaveTextAsync("removed: Wait for the receipt to upload.");
+        await Assertions.Expect(removed.Locator("[data-side='after']")).ToHaveTextAsync("NowNot there.");
         await Assertions.Expect(compare.Locator(".version-diff-row[data-change='Same']")).ToHaveCountAsync(2);
         await Assertions.Expect(compare.Locator(".version-diff-row[data-change='Same']").First).ToBeHiddenAsync();
         await compare.GetByLabel("Show unchanged rows").CheckAsync();
@@ -791,6 +794,12 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
         await naming.GetByLabel("Name").FillAsync("Report draft");
         await naming.GetByRole(AriaRole.Button, new() { Name = "Save" }).ClickAsync();
         await Assertions.Expect(panel.Locator(".version-label").Nth(1)).ToHaveTextAsync("Version 2 · Report draft");
+        await Assertions.Expect(naming).ToBeHiddenAsync();
+
+        // A version saved without a name is kept for good all the same.
+        await panel.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).ClickAsync();
+        await Assertions.Expect(panel.Locator(".version-label").First).ToHaveTextAsync("Version 4 · Saved without a name");
+        await Assertions.Expect(panel.Locator("#versions-announcer")).ToHaveTextAsync("Version 4 saved.");
         _browser.ConsoleErrors.Should().BeEmpty();
     }
 

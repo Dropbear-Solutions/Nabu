@@ -2688,8 +2688,8 @@
   <data name="Nabu" xml:space="preserve">
     <value>Nabu</value>
   </data>
-  <data name="Nabu also keeps a version after ten minutes without changes. Named versions are kept for good; the others are thinned out as they get older." xml:space="preserve">
-    <value>Nabu also keeps a version after ten minutes without changes. Named versions are kept for good; the others are thinned out as they get older.</value>
+  <data name="Nabu also keeps a version after ten minutes without changes. Versions you save are kept for good; the others are thinned out as they get older." xml:space="preserve">
+    <value>Nabu also keeps a version after ten minutes without changes. Versions you save are kept for good; the others are thinned out as they get older.</value>
   </data>
   <data name="Nabu browser extension" xml:space="preserve">
     <value>Nabu browser extension</value>
@@ -2730,6 +2730,9 @@
   <data name="Name" xml:space="preserve">
     <value>Name</value>
   </data>
+  <data name="Name (optional), such as Before the audit" xml:space="preserve">
+    <value>Name (optional), such as Before the audit</value>
+  </data>
   <data name="Name of the tag {0}" xml:space="preserve">
     <value>Name of the tag {0}</value>
   </data>
@@ -2750,9 +2753,6 @@
   </data>
   <data name="Name, email or team" xml:space="preserve">
     <value>Name, email or team</value>
-  </data>
-  <data name="Name, such as Before the audit" xml:space="preserve">
-    <value>Name, such as Before the audit</value>
   </data>
   <data name="Names a control from part of a screenshot." xml:space="preserve">
     <value>Names a control from part of a screenshot.</value>
@@ -3828,14 +3828,8 @@
   <data name="Save this version" xml:space="preserve">
     <value>Save this version</value>
   </data>
-  <data name="Save this version as" xml:space="preserve">
-    <value>Save this version as</value>
-  </data>
   <data name="Save to Sent Items" xml:space="preserve">
     <value>Save to Sent Items</value>
-  </data>
-  <data name="Save version" xml:space="preserve">
-    <value>Save version</value>
   </data>
   <data name="Saved" xml:space="preserve">
     <value>Saved</value>
@@ -4860,6 +4854,9 @@
   <data name="The new signing key of “{0}”" xml:space="preserve">
     <value>The new signing key of “{0}”</value>
   </data>
+  <data name="The page becomes as it was in this version: its title and blocks, with their files. Nabu first keeps the page as it is now as a version, so you can go back." xml:space="preserve">
+    <value>The page becomes as it was in this version: its title and blocks, with their files. Nabu first keeps the page as it is now as a version, so you can go back.</value>
+  </data>
   <data name="The page could not be saved as a version." xml:space="preserve">
     <value>The page could not be saved as a version.</value>
   </data>
@@ -5666,9 +5663,6 @@
   </data>
   <data name="Version {0} of this guide, which does not change when the guide does." xml:space="preserve">
     <value>Version {0} of this guide, which does not change when the guide does.</value>
-  </data>
-  <data name="Versions of this page" xml:space="preserve">
-    <value>Versions of this page</value>
   </data>
   <data name="Video" xml:space="preserve">
     <value>Video</value>

@@ -255,7 +255,7 @@
   // ---- opening the panel -------------------------------------------------------------------------------------------
 
   $('#open-review').on('click', function () {
-    ['comments-panel', 'history-panel', 'page-history-panel', 'ai-panel'].forEach(function (id) {
+    ['comments-panel', 'history-panel', 'ai-panel'].forEach(function (id) {
       const element = document.getElementById(id);
       const open = element && bootstrap.Offcanvas.getInstance(element);
       if (open) {

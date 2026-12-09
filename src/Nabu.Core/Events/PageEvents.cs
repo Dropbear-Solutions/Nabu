@@ -45,9 +45,9 @@ public sealed record PageStatusChanged(Guid PageId, string Title, string Previou
 [EventName("page.published")]
 public sealed record PagePublished(Guid PageId, string Title, int? Number) : DomainEvent;
 
-/// <summary>EDT-12 for pages: someone kept the page as it is under a name.</summary>
+/// <summary>EDT-12 for pages: someone kept the page as it is as a version, with a name or (null) without one.</summary>
 [EventName("page.version_saved")]
-public sealed record PageVersionSaved(Guid PageId, string Title, int Number, string Name) : DomainEvent;
+public sealed record PageVersionSaved(Guid PageId, string Title, int Number, string? Name) : DomainEvent;
 
 /// <summary>EDT-12 for pages: the page was put back as version <see cref="Number"/>; <see cref="BeforeNumber"/> keeps how it was.</summary>
 [EventName("page.version_restored")]

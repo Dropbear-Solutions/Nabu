@@ -1,6 +1,6 @@
 # 74. Pages parity: the guides' features on pages, through code that works on items
 
-- Status: Accepted
+- Status: Accepted; amended 2026-12-09 (EDT-12: page versions are compared as guide versions are)
 - Date: 2026-12-09
 - Requirement: PAG-01 to PAG-05, and for pages: LIB-03 to LIB-09, USR-06, EDT-12, COL-01 to COL-05, SHR-01 to SHR-07,
   SHR-11, EXP-02 to EXP-04, EXT-01, EXT-03, SEC-08, ANL-01 to ANL-03, ANL-06, GEN-07
@@ -78,7 +78,8 @@ an air-gapped server refuses, and templates that admins save from their own page
   while a version uses it (ADR 0027). Page versions have their own tables, with keys to `Pages`, rather than a shared
   table keyed by item type: the code that schedules, keeps, prunes and names versions is shared; the rows stay where a
   foreign key protects them. People who can edit a page list, save, rename and restore its versions in a panel of the
-  page editor and through `/api/v1/pages/{id}/versions`. Pages have no compare view yet.
+  page editor and through `/api/v1/pages/{id}/versions`. *Amended 2026-12-09: they compare them there too; see the
+  amendment below.*
 - **Readers get the published version (COL-04, ADR 0058).** In a folder that requires approvals, people who can edit a
   page read the page itself and everyone else reads the version published last (`Pages.PublishedVersionNumber`), on
   every path: the viewer, the API, the page's files and the library, which shows them the published title and date. A
@@ -182,3 +183,26 @@ an air-gapped server refuses, and templates that admins save from their own page
   change, so no install has pages in a folder that requires approvals made before it; on a test install that does,
   readers get the waiting-for-approval note for such pages until the folder's approvals are turned off and on again or
   a review publishes them.
+
+## Amendment (2026-12-09): page versions are compared as guide versions are
+
+**One History panel for both.** The page editor now uses the guides' History panel (`_HistoryPanel.cshtml`) and its
+script (`versions.js`); `page-history.js` is gone. The panel reads the item's API address and kind from its markup,
+so listing, saving (a name is optional, ADR 0057 amended), naming, comparing and restoring are the same code. What
+differs is said by the kind: blocks instead of steps, the names of the kinds of block, and the texts of the restore.
+
+**Comparing.** `GET /api/v1/pages/{id}/versions/{number}/diff?with={other}` compares a version with another, or with
+the page now when `with` is left out. It needs `pages:read` and the page's Edit permission, like the other version
+routes. The answer has the shape of a guide's comparison: `number`, `with`, `changed`, `title` (words) and
+`description` (always empty: a page has none), then `rows`, one per block in the newer order with the blocks that went
+where they were. Each row has `id`, `change` (Same, Changed, Added, Removed or Moved, as for guides), `kind` (the kind
+of block), `text` (words), `formattingChanged`, `beforeStyle` and `afterStyle` (callouts), and two flags of its own:
+`fileChanged` (an image, video or file block holds another file) and `contentChanged` (another kind, heading level,
+guide, guide version or video). An image block that was added, removed or given another picture links to the picture
+as each side showed it, as `beforeImage` and `afterImage`; a version's picture is at
+`/pages/{id}/versions/{number}/blocks/{blockId}/image?w=`, for the page's editors only.
+
+**Shared code.** Blocks are matched as rows are: by ID, with the longest run of blocks in the same order kept in
+place (`VersionComparer.Match`, which the guides' comparison now calls too). Texts are compared word by word by the
+same `VersionComparer`. `PageComparer` adds what only blocks have. Page versions keep their own tables (above);
+only the matching and the word diffs are shared, because a block and a step hold different things.

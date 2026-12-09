@@ -311,7 +311,12 @@ let `.woff2` through.
 **Undo, redo and keyboard shortcuts in the editor (ADR 0056).** Nothing to do. The editor gains Undo and Redo buttons
 (`Ctrl+Z`, `Ctrl+Shift+Z` and `Ctrl+Y` outside text boxes, `⌘` on a Mac) for text edits, moves, deletes, added steps
 and image changes made since the page was opened, `Ctrl+S` to save at once, `Alt+↑`/`Alt+↓` to move a step, and `?`
-for the list of shortcuts. In the image editor the arrow keys move the selected box.
+for the list of shortcuts. In the image editor the arrow keys move the selected box. Changing the guide's status,
+and replacing or removing a screenshot, can be undone too (screenshots within the hour, through a token the server
+seals; no migration). Removing a screenshot no longer asks first: its message offers Undo. Pasting an image on a step
+that has a screenshot replaces it (EDT-10). When a step has the focus, but not its text, single letters act on it
+(`N` new step, `D` duplicate, `Delete` delete, `M` merge, `S` split, `E` edit image and more; `?` lists them), and
+`Ctrl+Shift+Enter` publishes. They never act while someone types, in a list, a dialog or a side panel.
 
 **Callouts, and headings added and moved (EDT-07, EDT-08).** The migration `Callouts` adds a nullable `CalloutStyle`
 column to `Steps`, with a check that only callouts have one; no existing row changes. Editors find **Add section
@@ -341,7 +346,8 @@ guide is published (in any folder, with what is blurred drawn in; in a folder th
 keeps it), and two around a restore. The hourly maintenance thins out the automatic ones as they get older; named
 and published versions are kept. Screenshots are shared with the guide, not copied, so versions add little
 storage; a screenshot that only a version shows is kept while it does, and the storage clean-up counts it as used.
-Editors find **History** in the editor's toolbar.
+Editors find **History** in the editor's toolbar. A version can be saved without a name: it is kept for good like a
+named one. A comparison shows each row's old and new text side by side, stacked on a narrow screen.
 
 **Approvals (COL-04, ADR 0058).** The migration `Approvals` adds `PublishedVersionNumber` and `PublishedUtc` to
 `Guides` and two tables (`GuideReviews`, `GuideReviewers`); no existing row changes, and every folder still requires no
@@ -610,6 +616,8 @@ still answers up to 100 pages by default, now with `X-Total-Count` and the `page
 `favourites`, `from`, `to` and `status` parameters of the guide list. `apiMinorVersion` is 4. The migration
 `PageVersions` gives pages a status, set to Published for every existing page (everyone could read them), and adds
 their versions; in a folder that requires approvals, readers get a page's published version. The migration
+Editors compare page versions in the page editor's **History** panel, the guides' panel, or with
+`GET /api/v1/pages/{id}/versions/{number}/diff`, which answers as the guides' comparison does. The migration
 `PageReviews` adds the tables of page reviews; guide reviews do not change. The migration `PageShareLinks` lets a
 share link open a page: `ShareLinks.GuideId` may now be empty for a page's link, which has `PageId` instead; existing
 links keep their guide and keep working, and "turn off every link" now covers pages' links too. The migration
