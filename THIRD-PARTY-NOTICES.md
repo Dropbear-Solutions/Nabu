@@ -106,7 +106,8 @@ one component here that is not open source; see "The Windows desktop recorder" i
 | CycloneDX for .NET 6.3.2 and @cyclonedx/cyclonedx-npm 7.0.1 (make the release SBOMs in CI, NFR-12) | Apache-2.0 |
 | Chromium for the end-to-end tests (downloaded by Playwright) | BSD-3-Clause and others |
 | Selenium WebDriver 4.54.0 (drives Firefox in the end-to-end tests, CAP-19; Selenium Manager is never run) | Apache-2.0 |
-| geckodriver and Firefox (the end-to-end tests' Firefox; preinstalled on GitHub's runners, not redistributed) | MPL-2.0 |
+| geckodriver and Firefox (the end-to-end tests' Firefox: installed from Mozilla into the test runner image of `eng/airgap/run-e2e.sh`, DEP-12; not redistributed) | MPL-2.0 |
+| Node.js (`node:22-bookworm-slim` image, builds the extension inside that test runner image) | MIT |
 | Microsoft.AspNetCore.SignalR.Client | MIT |
 | PdfPig | Apache-2.0 |
 | Deque.AxeCore.Playwright 4.14.0 (runs axe-core in the end-to-end tests' browser, A11Y-01; nothing leaves the test machine) | MIT |

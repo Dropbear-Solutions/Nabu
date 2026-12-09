@@ -76,7 +76,24 @@ NABU_TEST_SQL_IMAGE=nabu-sqlserver-fts:2025 dotnet test --project tests/Nabu.E2E
 
 The strict mode test reads the uploaded screenshots with Tesseract, so `tesseract` must be on the `PATH`
 (`NABU_E2E_SCREENSHOTS=<folder>` keeps them to look at). The Firefox test needs Firefox and geckodriver: on the `PATH`,
-or named by `NABU_FIREFOX` and `NABU_GECKODRIVER`; without them it is skipped (CI always runs it).
+or named by `NABU_FIREFOX` and `NABU_GECKODRIVER`; without them it is skipped (CI always runs it). Set
+`NABU_E2E_CHANNEL=msedge` to run the tests in an installed Microsoft Edge instead of Playwright's Chromium (CI runs the
+extension tests in Edge), and `NABU_TEST_SQL_SERVER` to an administrator's connection string to use a SQL Server that is
+already running (with Full-Text Search) instead of starting a container.
+
+CI runs the whole end-to-end suite on a Docker network with no route to the internet (DEP-12). To run it that way
+yourself, with Docker and nothing else installed:
+
+```bash
+eng/airgap/run-e2e.sh                                          # the whole suite; the report is in TestResults/airgap-e2e
+eng/airgap/run-e2e.sh -class Nabu.E2ETests.AccessibilityTests  # some of it (xUnit's options; -? lists them)
+```
+
+It builds a test runner image (`eng/airgap/e2e.Dockerfile`: the tests, the extension, Chromium, Firefox, geckodriver
+and Tesseract) and the SQL Server image, which needs the internet, then runs them on an `internal` network after
+checking that nothing on it can reach the internet. `NABU_E2E_SKIP_BUILD=1` reuses the images; behind a proxy that
+inspects TLS, set `NABU_BUILD_CA` to its CA certificate (and `NABU_BUILD_NETWORK=host` if containers reach the internet
+only through the host's network).
 
 The Windows desktop recorder is a separate solution in `desktop/` ([docs/desktop-recorder.md](docs/desktop-recorder.md)):
 

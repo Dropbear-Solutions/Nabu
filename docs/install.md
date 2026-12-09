@@ -403,9 +403,21 @@ videos only, Nabu refuses YouTube and Vimeo addresses, and videos of those sites
    server, choose the Nginx option (your proxy holds the certificate), and start with `docker compose up -d`
    (without `--build`).
 
-Every pull request runs this setup in CI with no route to the internet at all (`eng/airgap/run.sh`): it creates the
-first account, records a guide whose screenshot is read on the server, exports it to PDF and sends an invitation to a
-local mail server. Upgrades work the same way: save and load the new version's images.
+Upgrades work the same way: save and load the new version's images.
+
+**How this is tested.** Every pull request runs two checks in CI on Docker networks with no route to the internet at
+all; each first proves that a connection to a public address fails:
+
+- `eng/airgap/run.sh` runs this setup, the real image with its Compose files: it creates the first account, records a
+  guide whose screenshot is read on the server, exports it to PDF and sends an invitation to a local mail server.
+- `eng/airgap/run-e2e.sh` runs the whole end-to-end test suite: the web app, the browser extension in Chromium and
+  Firefox, accessibility checks, sharing, exports, comments and the rest, in one container with the browsers, beside
+  SQL Server.
+
+What neither covers, because it needs the internet by nature: "Sign in with Microsoft", Microsoft Graph email, cloud
+AI providers (the tests use a stand-in, as an [Ollama](ai.md) server on your network would be) and playing YouTube or
+Vimeo videos. On Windows Server, the install script downloads Playwright's Chromium for PDF export when the server has
+no Microsoft Edge; without internet access, install Edge first ([install-windows.md](install-windows.md)).
 
 ## Reading screenshots (OCR)
 
