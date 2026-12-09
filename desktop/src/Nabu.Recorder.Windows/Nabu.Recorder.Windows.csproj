@@ -2,14 +2,16 @@
   <!--
     DSK-01 to DSK-06, DSK-11, CAP-13 (ADR 0068, ADR 0069): what the recorder needs of Windows: the low-level hooks and
     hotkeys, UI Automation on a multithreaded-apartment worker, Windows.Graphics.Capture, per-monitor DPI, display
-    affinity, the policy in the registry, DPAPI and the sign-in through the system browser. It uses no DevExpress, so
-    it builds (and its code is checked) on Linux too, with EnableWindowsTargeting; it runs only on Windows.
+    affinity, the policy in the registry, DPAPI and the sign-in through the system browser. DSK-03 (ADR 0082): the
+    region picker, a plain WPF window, so the UI tests drive the same picker as the app. It uses no DevExpress, so it
+    builds (and its code is checked) on Linux too, with EnableWindowsTargeting; it runs only on Windows.
   -->
   <PropertyGroup>
     <TargetFramework>$(NabuWindowsTargetFramework)</TargetFramework>
     <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
     <RootNamespace>Nabu.Recorder.Windows</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <UseWPF>true</UseWPF>
   </PropertyGroup>
 
   <ItemGroup>
@@ -20,6 +22,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Nabu.Recorder.Core\Nabu.Recorder.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- WPF projects leave these out of the implicit usings (WPF has types of the same names); the rest of the code uses them. -->
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
   </ItemGroup>
 
   <ItemGroup>

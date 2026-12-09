@@ -68,8 +68,12 @@ public sealed record RecorderSettings
 
     public bool CaptureModeLocked { get; init; }
 
-    /// <summary>Region mode: the part of the screen the person chose, physical pixels on the virtual screen.</summary>
-    public PixelRect? CaptureRegion { get; init; }
+    /// <summary>
+    /// DSK-03, DSK-04: in region mode, the part of the screen the person chose when the recording started, in physical
+    /// pixels on the virtual screen, with its monitor's scale. Not a setting: the recorder sets it for one recording from
+    /// the region picker, and a recording in region mode does not start without it.
+    /// </summary>
+    public CaptureArea? CaptureRegion { get; init; }
 
     public required Hotkey StartStopHotkey { get; init; }
 

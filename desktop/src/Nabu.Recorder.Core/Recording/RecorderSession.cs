@@ -61,6 +61,12 @@ public sealed partial class RecorderSession : IAsyncDisposable
         _queue = queue ?? throw new ArgumentNullException(nameof(queue));
         Recording = recording ?? throw new ArgumentNullException(nameof(recording));
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
+        if (settings.CaptureMode == CaptureMode.Region && settings.CaptureRegion is null)
+        {
+            // DSK-03: without the region the person chose, a screenshot could show more than they meant to.
+            throw new ArgumentException("A recording in region mode needs the region chosen when it starts.", nameof(settings));
+        }
+
         _builder = new StepBuilder(policy ?? throw new ArgumentNullException(nameof(policy)), settings.ExcludedApps);
         _time = time ?? throw new ArgumentNullException(nameof(time));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -276,7 +282,7 @@ public sealed partial class RecorderSession : IAsyncDisposable
             return;
         }
 
-        var (area, png) = await CaptureAsync(window, focused?.Bounds.Center ?? window.Frame.Center, cancellationToken);
+        var (area, png) = await CaptureAsync(window, focused?.Bounds.Center ?? window.Frame.Center, focused?.Bounds ?? window.Frame, cancellationToken);
         await FinishEditingAsync(focused, cancellationToken);
         _lastClick = null;
         await SaveAsync(Guid.CreateVersion7(shortcut.At), _builder.KeyPress(NextOrder(), shortcut.At, window, focused, shortcut.Keys, area), png, cancellationToken);
@@ -299,7 +305,8 @@ public sealed partial class RecorderSession : IAsyncDisposable
             return;
         }
 
-        var (area, png) = await CaptureAsync(window, window.Frame.Center, cancellationToken);
+        // DSK-03: in region mode the screenshot hotkey always takes the region.
+        var (area, png) = await CaptureAsync(window, window.Frame.Center, _settings.CaptureRegion?.Bounds ?? window.Frame, cancellationToken);
         _lastClick = null;
         await SaveAsync(Guid.CreateVersion7(screenshot.At), _builder.Screenshot(NextOrder(), screenshot.At, window, area), png, cancellationToken);
     }
@@ -337,7 +344,7 @@ public sealed partial class RecorderSession : IAsyncDisposable
 
         await FinishEditingAsync(null, cancellationToken);
         _lastClick = null;
-        var (area, png) = await CaptureAsync(window, window.Frame.Center, cancellationToken);
+        var (area, png) = await CaptureAsync(window, window.Frame.Center, window.Frame, cancellationToken);
         await SaveAsync(Guid.CreateVersion7(at), _builder.SwitchWindow(NextOrder(), at, window, area), png, cancellationToken);
     }
 
@@ -364,28 +371,37 @@ public sealed partial class RecorderSession : IAsyncDisposable
             return;
         }
 
-        var area = AreaFor(editing.Window, element.Bounds.Center);
+        var area = AreaFor(editing.Window, element.Bounds.Center, element.Bounds);
         var step = element.ControlType == "ComboBox"
             ? _builder.Select(NextOrder(), now, editing.Window, element, value, area)
             : _builder.Input(NextOrder(), now, editing.Window, element, value, area);
         await SaveAsync(Guid.CreateVersion7(now), step, null, cancellationToken);
     }
 
-    private CaptureArea? AreaFor(WindowSnapshot window, PixelPoint point)
+    /// <summary>
+    /// DSK-03: the part of the screen a step's screenshot shows: the window, the monitor of <paramref name="point"/>, or the
+    /// region chosen at the start. In region mode a step whose <paramref name="about"/> (the click when not given, the
+    /// control or the window) is wholly outside the region gets no screenshot and no highlight, but is still a step.
+    /// </summary>
+    private CaptureArea? AreaFor(WindowSnapshot window, PixelPoint point, PixelRect? about = null)
     {
         var monitors = _desktop.Monitors();
         return _settings.CaptureMode switch
         {
             CaptureMode.Window => CaptureGeometry.ForWindow(monitors, window.Frame),
-            CaptureMode.Region => CaptureGeometry.ForRegion(monitors, _settings.CaptureRegion ?? window.Frame),
+            CaptureMode.Region when _settings.CaptureRegion is { } region => CaptureGeometry.ForRegion(monitors, region.Bounds, about ?? PixelRect.At(point)),
+            CaptureMode.Region => null,
             _ => CaptureGeometry.ForMonitor(monitors, point),
         };
     }
 
     /// <summary>The screenshot, cut to the capture mode and blurred where redaction says, as the PNG a step keeps.</summary>
-    private async Task<(CaptureArea? Area, byte[]? Png)> CaptureAsync(WindowSnapshot window, PixelPoint point, CancellationToken cancellationToken)
+    private Task<(CaptureArea? Area, byte[]? Png)> CaptureAsync(WindowSnapshot window, PixelPoint point, CancellationToken cancellationToken) =>
+        CaptureAsync(window, point, null, cancellationToken);
+
+    private async Task<(CaptureArea? Area, byte[]? Png)> CaptureAsync(WindowSnapshot window, PixelPoint point, PixelRect? about, CancellationToken cancellationToken)
     {
-        if (AreaFor(window, point) is not { } area || await _desktop.CaptureAsync(area, window, cancellationToken) is not { } frame)
+        if (AreaFor(window, point, about) is not { } area || await _desktop.CaptureAsync(area, window, cancellationToken) is not { } frame)
         {
             return (null, null);
         }

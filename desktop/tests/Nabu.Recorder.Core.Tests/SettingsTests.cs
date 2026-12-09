@@ -157,6 +157,31 @@ public sealed class SettingsTests
         }
     }
 
+    [Fact]
+    public void DSK_03_the_region_chosen_last_time_is_kept_beside_the_settings_and_never_in_them()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "nabu-settings-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new UserSettingsStore(root);
+            store.LoadLastRegion().Should().BeNull();
+
+            store.SaveLastRegion(new PixelRect(-1920, 40, 800, 600));
+
+            store.LoadLastRegion().Should().Be(new PixelRect(-1920, 40, 800, 600));
+            File.Exists(store.Path).Should().BeFalse("the person's settings are not touched");
+            File.WriteAllText(Path.Combine(root, "last-region.txt"), "not a region");
+            store.LoadLastRegion().Should().BeNull();
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
     [Theory]
     [InlineData(0x41, "A")]
     [InlineData(0x39, "9")]

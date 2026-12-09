@@ -4,6 +4,7 @@ using DevExpress.Xpf.Core;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Win32;
 using Nabu.Recorder.Windows;
+using Nabu.Recorder.Windows.Desktop;
 
 namespace Nabu.Recorder.App;
 
@@ -31,7 +32,11 @@ public partial class App : System.Windows.Application
 
         base.OnStartup(e);
         ApplicationThemeHelper.ApplicationThemeName = UsesLightTheme() ? "Win11Light" : "Win11Dark";
-        _host = new RecorderHost(NullLoggerFactory.Instance);
+        _host = new RecorderHost(NullLoggerFactory.Instance)
+        {
+            // DSK-03: in region mode, the person drags the region on the interface thread when a recording starts.
+            ChooseRegion = (last, cancellationToken) => Dispatcher.InvokeAsync(() => RegionPicker.PickAsync(last, cancellationToken)).Task.Unwrap(),
+        };
         var window = new MainWindow { DataContext = new MainViewModel(_host, Dispatcher, ExitAsync) };
         MainWindow = window;
         ThreadPool.RegisterWaitForSingleObject(_show, (_, _) => Dispatcher.BeginInvoke(window.Show), null, Timeout.Infinite, executeOnlyOnce: false);

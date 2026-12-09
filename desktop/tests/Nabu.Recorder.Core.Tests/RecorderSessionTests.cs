@@ -173,6 +173,48 @@ public sealed class RecorderSessionTests : IAsyncDisposable
         inside.Should().NotBe(FakeDesktop.Text, "the control's pixels were blurred");
     }
 
+    [Fact]
+    public async Task DSK_03_in_region_mode_a_click_inside_shows_the_region_and_a_click_outside_is_a_step_without_a_screenshot()
+    {
+        // The region holds the user name box (400, 250, 300 x 40) but not the sign-in button (400, 450).
+        var region = new CaptureArea(CaptureMode.Region, new PixelRect(350, 200, 500, 200), 1.5);
+        var session = await StartAsync(settings: RegionSettings(region));
+
+        await ClickAsync(session, UserName, at: 1);
+        await ClickAsync(session, SignIn, at: 3);
+        await session.HandleAsync(new ScreenshotSignal(At(5)), Ct);
+
+        var steps = await StepsAsync(session);
+        steps.Select(s => (s.Event.Type, s.Event.Control?.Name)).Should().Equal(
+            (EventTypes.Click, "User name"), (EventTypes.Click, "Sign in"), (EventTypes.Screenshot, null));
+
+        var inside = steps[0];
+        (inside.Event.Viewport, inside.Event.Point, inside.Event.Capture!.Mode, inside.Event.Capture.Scale).Should().Be(
+            (new SizeInfo(500, 200), new PointInfo(200, 70), "region", 1.5));
+        inside.Event.Control!.BoundingBox.Should().Be(new RectInfo(50, 50, 300, 40));
+        using (var image = SkiaSharp.SKBitmap.Decode(await _queue.ImageAsync(session.Recording.ClientId, inside.Id, Ct)))
+        {
+            (image.Width, image.Height).Should().Be((500, 200), "the screenshot is the region");
+        }
+
+        var outside = steps[1];
+        (outside.ImageBytes, outside.Event.Viewport, outside.Event.Point, outside.Event.Capture, outside.Event.Control!.BoundingBox).Should().Be(
+            ((long?)null, (SizeInfo?)null, (PointInfo?)null, (CaptureInfo?)null, (RectInfo?)null));
+        (await _queue.ImageAsync(session.Recording.ClientId, outside.Id, Ct)).Should().BeNull();
+
+        steps[2].Event.Viewport.Should().Be(new SizeInfo(500, 200), "the screenshot hotkey always takes the region");
+    }
+
+    [Fact]
+    public async Task DSK_03_a_recording_in_region_mode_does_not_start_without_the_region()
+    {
+        var recording = await _queue.CreateAsync(new Uri("https://nabu.example.com/"), null, _time.GetUtcNow(), Ct);
+
+        var start = () => new RecorderSession(_desktop, _queue, recording, RegionSettings(null), RedactionPolicy.None, _time, NullLogger.Instance);
+
+        start.Should().Throw<ArgumentException>();
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (_session is not null)
@@ -188,7 +230,10 @@ public sealed class RecorderSessionTests : IAsyncDisposable
 
     private static MouseSignal Mouse(ElementSnapshot element, double at) => new(At(at), element.Bounds.Center, MouseButton.Left);
 
-    private async Task<RecorderSession> StartAsync(bool run = false, RedactionPolicy? policy = null)
+    private static RecorderSettings RegionSettings(CaptureArea? region) =>
+        SettingsMerge.Merge(null, null, new SettingValues { CaptureMode = CaptureMode.Region }) with { CaptureRegion = region };
+
+    private async Task<RecorderSession> StartAsync(bool run = false, RedactionPolicy? policy = null, RecorderSettings? settings = null)
     {
         _desktop.Foreground = TestApp;
         _desktop.Windows[TestApp.Handle] = TestApp;
@@ -198,7 +243,7 @@ public sealed class RecorderSessionTests : IAsyncDisposable
         }
 
         var recording = await _queue.CreateAsync(new Uri("https://nabu.example.com/"), null, _time.GetUtcNow(), Ct);
-        var settings = SettingsMerge.Merge(null, null, null);
+        settings ??= SettingsMerge.Merge(null, null, null);
         _session = new RecorderSession(_desktop, _queue, recording, settings, policy ?? RedactionPolicy.None, _time, NullLogger.Instance);
         if (run)
         {

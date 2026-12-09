@@ -34,5 +34,22 @@ public static class Dpi
         return PixelRect.FromEdges(left, top, right, bottom).Offset(monitorOrigin.X, monitorOrigin.Y);
     }
 
+    /// <summary>
+    /// DSK-03: a point in logical units of a window whose top left is <paramref name="windowOrigin"/> (physical), such as
+    /// where the mouse is over the region picker, as the physical pixel on the virtual screen.
+    /// </summary>
+    public static PixelPoint PointToPhysical(double x, double y, double scale, PixelPoint windowOrigin) =>
+        new(windowOrigin.X + ToPhysical(x, scale), windowOrigin.Y + ToPhysical(y, scale));
+
+    /// <summary>
+    /// DSK-03: a physical rectangle on the virtual screen in logical units of a window whose top left is
+    /// <paramref name="windowOrigin"/> (physical), such as the region the picker draws.
+    /// </summary>
+    public static LogicalRect RectToLogical(PixelRect rect, double scale, PixelPoint windowOrigin) =>
+        new(ToLogical(rect.X - windowOrigin.X, scale), ToLogical(rect.Y - windowOrigin.Y, scale), ToLogical(rect.Width, scale), ToLogical(rect.Height, scale));
+
     private static double Positive(double scale) => scale > 0 ? scale : 1;
 }
+
+/// <summary>A rectangle in logical units (96 per inch, WPF's device-independent pixels), relative to a window.</summary>
+public readonly record struct LogicalRect(double X, double Y, double Width, double Height);

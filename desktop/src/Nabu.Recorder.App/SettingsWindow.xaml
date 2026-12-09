@@ -22,7 +22,9 @@
     <TextBlock Text="Set by your organisation." Visibility="{Binding ServerUrlLocked, Converter={dxmvvm:BooleanToVisibilityConverter}}" FontStyle="Italic" />
 
     <TextBlock Text="Capture" FontWeight="SemiBold" Margin="0,12,0,0" />
-    <ComboBox ItemsSource="{Binding CaptureModes, Mode=OneTime}" SelectedItem="{Binding CaptureMode}" IsEnabled="{Binding CaptureModeLocked, Converter={dxmvvm:BooleanNegationConverter}}" Margin="0,4,0,0" />
+    <ComboBox ItemsSource="{Binding CaptureModes, Mode=OneTime}" SelectedItem="{Binding CaptureMode}" IsEnabled="{Binding CaptureModeLocked, Converter={dxmvvm:BooleanNegationConverter}}" AutomationProperties.Name="Capture" Margin="0,4,0,0" />
+    <!-- DSK-03: what each mode shows. -->
+    <TextBlock Text="Window: the window you click in. Monitor: the whole screen. Region: you drag the part of the screen to record each time you start; a click outside it is a step without a screenshot." TextWrapping="Wrap" Margin="0,4,0,0" />
 
     <dxe:CheckEdit Content="Strict mode: blur everything that might be sensitive" IsChecked="{Binding StrictMode}" IsReadOnly="{Binding StrictModeLocked}" Margin="0,12,0,0" />
     <dxe:CheckEdit Content="Open each guide in Nabu when it is ready" IsChecked="{Binding OpenGuide}" Margin="0,4,0,0" />

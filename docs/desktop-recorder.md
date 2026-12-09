@@ -8,8 +8,9 @@ finish in the web editor. It works like the [browser extension](extension.md), f
 - [For administrators](#for-administrators)
 - [For developers](#for-developers)
 
-Design: [ADR 0068](adr/0068-desktop-recorder-architecture.md) (how it records) and
-[ADR 0069](adr/0069-desktop-installer-msix-and-enterprise-policy.md) (installer and policy).
+Design: [ADR 0068](adr/0068-desktop-recorder-architecture.md) (how it records),
+[ADR 0069](adr/0069-desktop-installer-msix-and-enterprise-policy.md) (installer and policy) and
+[ADR 0082](adr/0082-desktop-region-capture-update-feed-and-unlocked-managed-server.md) (region capture and updates).
 
 ## For people who record
 
@@ -41,6 +42,13 @@ ready (turn this off in Settings).
 
 What a screenshot shows is set in Settings (**Capture**): the window you clicked in (the default), the whole monitor, or
 a region.
+
+**Region.** When you start a recording in region mode, the screen dims and you drag a rectangle over the part you want
+to record. Release the mouse to take it. **Enter** keeps the region shown (the one you chose last time, while it still
+fits on one monitor). **Esc** cancels, and the recording does not start. The region stays the same for the whole
+recording, on the monitor you drew it on. Each screenshot shows only the region, and the screenshot hotkey always takes
+it. A click outside the region is still a step, named for the control you clicked, but it has no screenshot. The dimmed
+screen is never in a screenshot.
 
 ### What is recorded, and what is not
 
@@ -110,7 +118,7 @@ settings. Lists only add, and strict mode only turns on.
 | `LockServerUrl` | REG_DWORD | `0` | 0 lets people change the server (the policy's is only the starting value). Not set or 1: locked. |
 | `ExcludedApps` | subkey with one REG_SZ value per app (any value names), or REG_MULTI_SZ | `Payroll`, `Contoso*` | Process names never recorded, with or without `.exe`; `*` at the end matches the start of a name. Up to 200. |
 | `StrictMode` | REG_DWORD | `1` | Every recording in strict mode. |
-| `CaptureMode` | REG_SZ | `Window`, `Monitor` or `Region` | What each screenshot shows. |
+| `CaptureMode` | REG_SZ | `Window`, `Monitor` or `Region` | What each screenshot shows. With `Region`, people draw the region each time they start; the region itself is not a policy. |
 | `StartStopHotkey`, `PauseHotkey`, `ScreenshotHotkey` | REG_SZ | `Ctrl+Alt+R` | Ctrl, Alt or Win with a letter, digit, F1–F24 or a named key. |
 
 **Group Policy.** Copy `desktop/policy/Nabu.Recorder.admx` to `\\<domain>\SYSVOL\<domain>\Policies\PolicyDefinitions`
@@ -127,22 +135,58 @@ A policy change applies the next time the recorder starts.
 
 Under `%LOCALAPPDATA%\Nabu\Recorder` (inside the package's private folder when installed from MSIX): `recordings`
 (the queue: step JSON and redacted PNG screenshots, removed once the guide is made), `policies` (the last recording
-policy read per server), `tokens` (the refresh token, encrypted with DPAPI for the Windows account) and
-`settings.json` (the person's own settings). Uninstalling the package removes them.
+policy read per server), `tokens` (the refresh token, encrypted with DPAPI for the Windows account),
+`settings.json` (the person's own settings) and `last-region.txt` (the last region drawn, in screen pixels, offered
+again next time). Uninstalling the package removes them.
 
 ## For developers
 
 The recorder is its own solution, `desktop/Nabu.Recorder.sln` (OSS-13), separate from `Nabu.sln`:
 
 ```bash
-dotnet build desktop/Nabu.Recorder.Oss.slnf                  # everything but the DevExpress app; works on Linux too
-dotnet test desktop/tests/Nabu.Recorder.Core.Tests           # the core, on any operating system
-dotnet test desktop/tests/Nabu.Recorder.UiTests --filter Category=Desktop   # on a Windows desktop
+dotnet build desktop/Nabu.Recorder.Oss.slnf -c Release        # everything but the DevExpress app; works on Linux too
+dotnet test --project desktop/tests/Nabu.Recorder.Core.Tests -c Release            # the core, on any operating system
+dotnet test --project desktop/tests/Nabu.Recorder.UiTests -c Release --filter Category=Desktop   # on a Windows desktop
 ```
 
-The UI tests start the WPF test app, click and type in it with synthetic input and check the steps; they skip
-anywhere but an interactive Windows session. Run them with the monitor at 100 %, 150 % and 200 % to cover each scale;
-tests marked `Category=MultiMonitor` need a second monitor.
+### Tests
+
+The core tests cover the recorder's logic with a fake desktop, including the coordinate maths at every scale. The UI
+tests (WP-18) use the real hooks, UI Automation and capture. They start the WPF test app (and Notepad), click and type
+with synthetic input, and check:
+
+- the steps of a recording of more than ten steps across the test app and Notepad: their kind, their program and the
+  name of each control, and that the password is never written;
+- that an app excluded in settings, or by policy, is one "Used *app*" step, and that nothing in it is captured or read
+  (the policy test writes a temporary key under `HKEY_CURRENT_USER\Software\NabuUiTests-…` and deletes it);
+- that each click lands within 4 pixels of its control in the screenshot, in window, monitor and region mode;
+- the region picker: dragging, Enter, Esc, and that it is never in a screenshot;
+- that the recorder's own windows are never in a screenshot.
+
+They skip anywhere but an interactive Windows session. Do not use the mouse or keyboard while they run. Windows'
+Settings app is not tested automatically: its window belongs to `ApplicationFrameHost` and its pages change between
+Windows builds. Record a few steps in it by hand before a release ([release checklist](release-checklist.md)).
+
+In CI, a failing UI test fails the Windows job. The run's summary lists the tests the runner skipped, and why.
+
+### Every scale
+
+Each click must land within 4 pixels of its control at 100 %, 150 % and 200 %, on one monitor or two. A hosted runner
+has one monitor at 100 %, so CI tests that scale only, and skips the others with a note. Before a release, test the
+others at a Windows computer (not over Remote Desktop, which sets its own scale):
+
+1. Build with `dotnet build desktop/Nabu.Recorder.Oss.slnf -c Release`.
+2. In Windows Settings, open **System > Display** and set **Scale** to 100 %. Then run:
+
+   ```powershell
+   $env:NABU_UI_SCALE = '100'
+   dotnet test --project desktop/tests/Nabu.Recorder.UiTests --no-build -c Release --filter Category=Desktop
+   ```
+
+3. Do the same at 150 % (`NABU_UI_SCALE` `150`) and 200 % (`200`). With `NABU_UI_SCALE` set, the scale's test fails,
+   rather than skips, if the monitor is at another scale.
+4. With a second monitor at another scale (such as a laptop at 150 % and a monitor at 100 %), the tests marked
+   `Category=MultiMonitor` run too; without one they skip.
 
 `Nabu.Recorder.App` uses DevExpress WPF v26.1 (commercial, DSK-14). Its packages are on nuget.org; building it needs
 your DevExpress licence key in `DevExpress_License.txt` in `%AppData%\DevExpress` (DevExpress's installer puts it there).

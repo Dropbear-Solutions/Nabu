@@ -70,6 +70,12 @@ GetCurrentProcess
 // CAP-13: the recorder's own windows stay out of every capture.
 SetWindowDisplayAffinity
 
+// DSK-03: the region picker covers each monitor exactly, then gives the front back to the window that had it.
+SetWindowPos
+SetForegroundWindow
+IsWindow
+GetCursorPos
+
 // DSK-02: UI Automation.
 CUIAutomation8
 IUIAutomation2

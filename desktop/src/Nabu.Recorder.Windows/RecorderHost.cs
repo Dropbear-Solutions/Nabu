@@ -1,5 +1,6 @@
 using System.Net.NetworkInformation;
 using Microsoft.Extensions.Logging;
+using Nabu.Recorder.Core.Geometry;
 using Nabu.Recorder.Core.Privacy;
 using Nabu.Recorder.Core.Queue;
 using Nabu.Recorder.Core.Recording;
@@ -26,6 +27,9 @@ public enum StartOutcome
     ServerRefuses,
 
     SignInNeeded,
+
+    /// <summary>DSK-03: region mode, and the person closed the region picker (Esc) without choosing a region.</summary>
+    NoRegion,
 }
 
 /// <summary>
@@ -85,6 +89,13 @@ public sealed partial class RecorderHost : IAsyncDisposable
     public bool OpenGuideWhenReady { get; set; } = true;
 
     public bool IsSignedIn => Settings.ServerUrl is { } server && _signIn.IsSignedIn(server);
+
+    /// <summary>
+    /// DSK-03: asks the person for the region to record, when a recording starts in region mode: the app shows
+    /// <see cref="RegionPicker"/> on its interface thread, with the region chosen last time. Null answers mean the person
+    /// cancelled; without a picker, a recording in region mode does not start.
+    /// </summary>
+    public Func<PixelRect?, CancellationToken, Task<CaptureArea?>>? ChooseRegion { get; set; }
 
     public event EventHandler? StateChanged;
 
@@ -181,8 +192,21 @@ public sealed partial class RecorderHost : IAsyncDisposable
                 return e.NeedsSignIn ? StartOutcome.SignInNeeded : StartOutcome.ServerRefuses;
             }
 
+            var settings = Settings;
+            if (settings.CaptureMode == CaptureMode.Region)
+            {
+                // DSK-03: the region is chosen now, for this recording, and offered again next time.
+                if (ChooseRegion is not { } choose || await choose(_userSettings.LoadLastRegion(), cancellationToken) is not { } region)
+                {
+                    return StartOutcome.NoRegion;
+                }
+
+                settings = settings with { CaptureRegion = region };
+                _userSettings.SaveLastRegion(region.Bounds);
+            }
+
             var recording = await _queue.CreateAsync(server, null, DateTimeOffset.UtcNow, cancellationToken);
-            var session = new RecorderSession(_desktop, _queue, recording, Settings, policy, TimeProvider.System, _loggers.CreateLogger<RecorderSession>())
+            var session = new RecorderSession(_desktop, _queue, recording, settings, policy, TimeProvider.System, _loggers.CreateLogger<RecorderSession>())
             {
                 DoubleClickTime = WindowsDesktop.DoubleClickTime(),
                 DoubleClickDistance = WindowsDesktop.DoubleClickDistance(),
@@ -378,7 +402,7 @@ public sealed partial class RecorderHost : IAsyncDisposable
             {
                 case HotkeyAction.StartStop when State == RecorderState.Idle:
                     var outcome = await StartAsync();
-                    if (outcome is not (StartOutcome.Started or StartOutcome.AlreadyRecording))
+                    if (outcome is not (StartOutcome.Started or StartOutcome.AlreadyRecording or StartOutcome.NoRegion))
                     {
                         Problem?.Invoke(this, outcome switch
                         {

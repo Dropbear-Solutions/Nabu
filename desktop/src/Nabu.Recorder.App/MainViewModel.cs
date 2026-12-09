@@ -127,6 +127,7 @@ public sealed class MainViewModel : ViewModelBase
             StartOutcome.NoServer => "Set your Nabu server in the settings first.",
             StartOutcome.SignInNeeded => "Sign in to Nabu before recording.",
             StartOutcome.ServerRefuses => "This Nabu server does not take desktop recordings. Ask your administrator.",
+            StartOutcome.NoRegion => "Recording did not start: no region was chosen.",
             _ => Status,
         };
     }
