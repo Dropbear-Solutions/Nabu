@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.Extensions.Options;
 using Nabu.Core.Events;
+using Nabu.Core.Permissions;
 using Nabu.Core.Webhooks;
 using Nabu.Infrastructure.Webhooks;
 using NSubstitute;
@@ -132,7 +133,7 @@ public sealed class WebhookTests
     {
         WebhookEvents.Normalize(["comment.added", " guide.created ", "guide.created", "user.signed_in", null]).Should().Equal("guide.created", "comment.added");
         WebhookEvents.Split("guide.deleted unknown guide.updated").Should().Equal("guide.updated", "guide.deleted");
-        WebhookEvents.Join(WebhookEvents.All).Should().Be("guide.created guide.updated guide.published guide.deleted comment.added");
+        WebhookEvents.Join(WebhookEvents.All).Should().Be("guide.created guide.updated guide.published guide.deleted page.created page.updated page.published page.deleted comment.added");
     }
 
     [Fact]
@@ -149,7 +150,19 @@ public sealed class WebhookTests
         WebhookPayloads.Map(new GuideDeleted(guide, "T"))!.Event.Should().Be("guide.deleted");
         WebhookPayloads.Map(new CommentAdded(Guid.NewGuid(), "Guide", guide, null, null, Guid.NewGuid(), []))!.Should().Be(new WebhookEventOf("comment.added", guide, null));
 
-        WebhookPayloads.Map(new CommentAdded(Guid.NewGuid(), "Page", Guid.NewGuid(), null, null, Guid.NewGuid(), [])).Should().BeNull("comments on pages are not EXT-03's");
+        // ADR 0074: pages have the guides' events, and comments on them are comment.added too.
+        var page = Guid.NewGuid();
+        WebhookPayloads.Map(new CommentAdded(Guid.NewGuid(), "Page", page, null, null, Guid.NewGuid(), [])).Should().Be(new WebhookEventOf("comment.added", page, null, ItemType.Page));
+        WebhookPayloads.Map(new PageCreated(page, "T", "blank")).Should().Be(new WebhookEventOf("page.created", page, null, ItemType.Page));
+        WebhookPayloads.Map(new PageUpdated(page, "T", ["title"]))!.Changes.Should().Equal("title");
+        WebhookPayloads.Map(new PageUpdated(page, "T", ["blocks"]))!.Changes.Should().Equal("blocks");
+        WebhookPayloads.Map(new PageStatusChanged(page, "T", "Draft", "Archived"))!.Should().Match<WebhookEventOf>(e => e.Event == "page.updated" && e.Changes!.Single() == "status");
+        WebhookPayloads.Map(new PageMoved(page, "T", Guid.NewGuid(), Guid.NewGuid()))!.Changes.Should().Equal("folder");
+        WebhookPayloads.Map(new PageRestored(page, "T"))!.Changes.Should().Equal("restored");
+        WebhookPayloads.Map(new PagePublished(page, "T", 2))!.Event.Should().Be("page.published");
+        WebhookPayloads.Map(new PageDeleted(page, "T"))!.Event.Should().Be("page.deleted");
+        WebhookPayloads.Map(new PageBlocksChanged(page)).Should().BeNull("blocks are announced once editing is quiet, as page.updated");
+        WebhookPayloads.Map(new PagePurged(page, "T", "trash")).Should().BeNull("the page.deleted of its move to the trash said it");
         WebhookPayloads.Map(new StepEdited(guide, Guid.NewGuid(), ["text"])).Should().BeNull("step edits are announced once editing is quiet, as guide.content_changed");
         WebhookPayloads.Map(new GuidePurged(guide, "T", "trash")).Should().BeNull("the guide.deleted of its move to the trash said it");
     }

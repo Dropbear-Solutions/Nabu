@@ -136,6 +136,12 @@ an air-gapped server refuses, and templates that admins save from their own page
   only if they can read it in Nabu; otherwise its place says so, as in the viewer. Markdown and the Nabu guide file
   stay guides only: they carry one guide's steps to other tools, and a page is not one guide. The page's viewer has
   the guides' Export menu with the three formats; `export.requested` names the page as `pageId`.
+- **Webhooks (EXT-03, ADR 0065).** Pages have the guides' four events, as events of their own (`page.created`,
+  `page.updated`, `page.published`, `page.deleted`), so a webhook made before pages existed does not start receiving
+  them; `page.updated` says what changed as `guide.updated` does (`title`, `tags`, `status`, `folder`, `restored`, and
+  `blocks` once editing has paused). `comment.added` stays one event for every comment: a webhook that asked for
+  comments gets those on pages too, which name the `page` (and the comment's `blockId`) where a guide's name the
+  `guide`. The same `WebhookPayloads` builds both, from an item's kind and ID.
 - **Notifications about pages (COL-06, ADR 0041).** Comments, access given, ownership and reviews notify about pages as
   about guides: notifications name the page and link to it (or to its editor's review panel), and nobody is told about
   a page they cannot open.

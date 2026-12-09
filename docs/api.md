@@ -98,7 +98,7 @@ which counts what version 1 has gained; check it before you call something newer
 | 1 | Recording API v1.1: client step IDs, explicit order, screenshots sent in parts, sources (ADR 0045) |
 | 2 | The recording policy (`GET /recordings/policy`) and the colour mode in `GET /me` |
 | 3 | v1.0: pages, versions, reviews, analytics, Word and HTML exports, link passwords, expiry and embeds, members, invitations and teams, webhooks |
-| 4 | Pages as guides (ADR 0074): the `pages:read` and `pages:write` scopes; tags, favourites, moving, access and bulk actions for pages; `GET /pages` a page at a time with filters; callouts, dividers, pinned guides and templates of the workspace; a page status, `/pages/{id}/versions`, `/pages/{id}/reviews`, `/pages/{id}/comments`, `/pages/{id}/owner` and `/pages/{id}/link`; `/pages/{id}/exports` (PDF, Word and HTML), exports in `pageId`, and pages in bulk exports |
+| 4 | Pages as guides (ADR 0074): the `pages:read` and `pages:write` scopes; tags, favourites, moving, access and bulk actions for pages; `GET /pages` a page at a time with filters; callouts, dividers, pinned guides and templates of the workspace; a page status, `/pages/{id}/versions`, `/pages/{id}/reviews`, `/pages/{id}/comments`, `/pages/{id}/owner` and `/pages/{id}/link`; `/pages/{id}/exports` (PDF, Word and HTML), exports in `pageId`, and pages in bulk exports; the webhook events `page.created`, `page.updated`, `page.published` and `page.deleted`, and `comment.added` for pages |
 
 **Deprecated calls** have a replacement and keep working until version 2. They are marked deprecated in the reference,
 and each answer carries two headers:
@@ -128,7 +128,11 @@ webhook gets a **signing key** (`whsec_...`), shown once; **New signing key** on
 | `guide.updated` | A guide's title, description, language, tags, status or folder change, it comes back from the trash, or its steps change. `data.changes` says which: `title`, `description`, `language`, `tags`, `status`, `folder`, `restored` or `steps`. Steps are announced once editing has paused for 10 minutes, so a burst of edits makes one message. |
 | `guide.published` | A guide is published. |
 | `guide.deleted` | A guide is moved to the trash. |
-| `comment.added` | Someone comments on a guide. |
+| `page.created` | A page is made. |
+| `page.updated` | A page's title, tags, status or folder change, it comes back from the trash, or its blocks change. `data.changes` says which: `title`, `tags`, `status`, `folder`, `restored` or `blocks`. Blocks are announced once editing has paused for 10 minutes, as steps are. |
+| `page.published` | A page is published. |
+| `page.deleted` | A page is moved to the trash. |
+| `comment.added` | Someone comments on a guide or a page. |
 | `ping` | A test, from **Send a test message** or `POST /api/v1/workspace/webhooks/{id}/ping` (10 per person per 10 minutes). |
 
 Each event is a `POST` to the webhook's address with a JSON body:
@@ -149,8 +153,10 @@ Each event is a `POST` to the webhook's address with a JSON body:
 }
 ```
 
-A `comment.added` also has `data.comment` (`id`, `threadId`, `stepId`, `text` as plain text, `url`, `createdUtc`), and
-a `ping` has `data.webhook` (`id`, `name`). Like the API, these messages only gain fields within version 1.
+The events of a page have `data.page` in place of `data.guide`, with the same fields (its `url` is the page's). A
+`comment.added` also has `data.comment` (`id`, `threadId`, `stepId` on a guide or `blockId` on a page, `text` as plain
+text, `url`, `createdUtc`), and a `ping` has `data.webhook` (`id`, `name`). Like the API, these messages only gain
+fields within version 1.
 
 **Checking a message.** Messages are signed as [Standard Webhooks](https://www.standardwebhooks.com) sign them, so
 its libraries (for most languages) check them with the key. The headers are `webhook-id` (the same on every try of a

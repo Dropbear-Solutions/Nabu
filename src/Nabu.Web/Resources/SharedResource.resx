@@ -159,8 +159,20 @@
   <data name="A page has at most {0} blocks." xml:space="preserve">
     <value>A page has at most {0} blocks.</value>
   </data>
+  <data name="A page is made." xml:space="preserve">
+    <value>A page is made.</value>
+  </data>
+  <data name="A page is moved to the trash." xml:space="preserve">
+    <value>A page is moved to the trash.</value>
+  </data>
+  <data name="A page is published." xml:space="preserve">
+    <value>A page is published.</value>
+  </data>
   <data name="A page puts guides, text, headings, videos, images and files together, with a table of contents for its readers." xml:space="preserve">
     <value>A page puts guides, text, headings, videos, images and files together, with a table of contents for its readers.</value>
+  </data>
+  <data name="A page's title, tags, status or folder change, it comes back from the trash, or its blocks change (once editing has paused for 10 minutes)." xml:space="preserve">
+    <value>A page's title, tags, status or folder change, it comes back from the trash, or its blocks change (once editing has paused for 10 minutes).</value>
   </data>
   <data name="A personal space cannot be deleted." xml:space="preserve">
     <value>A personal space cannot be deleted.</value>
@@ -3780,8 +3792,8 @@
   <data name="Someone comments on a guide or a page you own." xml:space="preserve">
     <value>Someone comments on a guide or a page you own.</value>
   </data>
-  <data name="Someone comments on a guide." xml:space="preserve">
-    <value>Someone comments on a guide.</value>
+  <data name="Someone comments on a guide or a page." xml:space="preserve">
+    <value>Someone comments on a guide or a page.</value>
   </data>
   <data name="Someone else changed this account in the meantime. Try again." xml:space="preserve">
     <value>Someone else changed this account in the meantime. Try again.</value>

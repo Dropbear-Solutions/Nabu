@@ -516,6 +516,9 @@ links keep their guide and keep working, and "turn off every link" now covers pa
 `PageExports` lets an export be of a page: `ExportFiles.GuideId` may now be empty for a page's export, which has
 `PageId` instead; existing exports keep their guide. API clients: an export's answer (and the progress hub's message)
 has `pageId` beside `guideId`, one of them empty, and a bulk export in PDF, Word or HTML now holds the pages it names.
+Webhooks gain the events `page.created`, `page.updated`, `page.published` and `page.deleted`; a webhook receives them
+only once someone ticks them on its page (or names them through the API). A webhook that receives `comment.added` now
+receives comments on pages too: their message has `data.page` where a guide's has `data.guide`.
 
 ## How upgrades are tested
 

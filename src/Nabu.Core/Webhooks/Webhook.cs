@@ -110,12 +110,20 @@ public static class WebhookEvents
     public const string GuideUpdated = "guide.updated";
     public const string GuidePublished = "guide.published";
     public const string GuideDeleted = "guide.deleted";
+
+    /// <summary>EXT-03 for pages (ADR 0074): the guides' four events, about a page.</summary>
+    public const string PageCreated = "page.created";
+    public const string PageUpdated = "page.updated";
+    public const string PagePublished = "page.published";
+    public const string PageDeleted = "page.deleted";
+
+    /// <summary>A comment on a guide or (ADR 0074) on a page.</summary>
     public const string CommentAdded = "comment.added";
 
     /// <summary>The test message sent from the webhook's page or the API; every webhook gets it when asked.</summary>
     public const string Ping = "ping";
 
-    public static IReadOnlyList<string> All { get; } = [GuideCreated, GuideUpdated, GuidePublished, GuideDeleted, CommentAdded];
+    public static IReadOnlyList<string> All { get; } = [GuideCreated, GuideUpdated, GuidePublished, GuideDeleted, PageCreated, PageUpdated, PagePublished, PageDeleted, CommentAdded];
 
     /// <summary>The known events among <paramref name="events"/>, each once, in the order of <see cref="All"/>.</summary>
     public static IReadOnlyList<string> Normalize(IEnumerable<string?>? events)
