@@ -192,7 +192,7 @@ public sealed class StepEditingTests(GuideFixture app) : IClassFixture<GuideFixt
         });
 
         var view = change.Step!.View!;
-        view.Version.Should().Be(2);
+        view.Version.Should().Be(StepView.CurrentVersion);
         view.Annotations.Should().BeEquivalentTo(
             new Annotation[]
             {

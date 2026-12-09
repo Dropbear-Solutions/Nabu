@@ -106,7 +106,9 @@ kept under `exports/bulk/` for a day. Two new settings limit how often one perso
 an admin turns on auto zoom under Workspace settings → New guides, after which each screenshot of a newly recorded
 guide starts cropped around what was clicked (the whole screenshot is kept, and editors can change the crop). New
 workspaces have it on. Recordings that move between pages now get section headings; guides that already exist are
-unchanged.
+unchanged. Each new guide also keeps that crop as a suggestion (`suggestedCrop` in the step's view, which is now
+version 3), auto zoom on or off: a button in the editor applies it, or shows the whole screenshot again. Steps made
+before keep their views and have no suggestion; no migration.
 
 **Teams, access levels and guests (ADR 0025).** Nothing to do. Admins find a new Teams page; people who manage a
 folder or a guide give people and teams View, Comment, Edit or Manage through its share dialog, and Guests can now be

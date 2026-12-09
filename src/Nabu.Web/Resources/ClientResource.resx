@@ -1023,6 +1023,12 @@
   <data name="Sharing stopped." xml:space="preserve">
     <value>Sharing stopped.</value>
   </data>
+  <data name="Show the whole screenshot" xml:space="preserve">
+    <value>Show the whole screenshot</value>
+  </data>
+  <data name="Show the whole screenshot of step {0}" xml:space="preserve">
+    <value>Show the whole screenshot of step {0}</value>
+  </data>
   <data name="Sites saved." xml:space="preserve">
     <value>Sites saved.</value>
   </data>
@@ -1448,6 +1454,12 @@
   </data>
   <data name="YouTube video:" xml:space="preserve">
     <value>YouTube video:</value>
+  </data>
+  <data name="Zoom in as suggested" xml:space="preserve">
+    <value>Zoom in as suggested</value>
+  </data>
+  <data name="Zoom in on step {0}" xml:space="preserve">
+    <value>Zoom in on step {0}</value>
   </data>
   <data name="added:" xml:space="preserve">
     <value>added:</value>

@@ -187,6 +187,8 @@
                     </button>
                     <div class="mt-2 d-flex flex-wrap align-items-center gap-2">
                         <button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-image" aria-keyshortcuts="E"><i class="bi bi-crop me-1" aria-hidden="true"></i>@L["Edit image"]</button>
+                        @* GEN-05 (ADR 0033, amended): applies the crop generation suggested, or shows the whole screenshot; editor.js names it. *@
+                        <button type="button" class="btn btn-sm btn-outline-secondary step-suggested-crop" data-action="toggle-suggested-crop" aria-keyshortcuts="Z" hidden></button>
                         <span class="badge text-bg-warning step-redactions-pending" hidden></span>
                     </div>
                 </div>
@@ -398,6 +400,7 @@
                         <tr><td>@L["Merge the step with the next step"]</td><td><kbd>M</kbd></td></tr>
                         <tr><td>@L["Split the step where the cursor was in its text"]</td><td><kbd>S</kbd></td></tr>
                         <tr><td>@L["Edit the image"]</td><td><kbd>E</kbd></td></tr>
+                        <tr><td>@L["Zoom in as suggested, or show the whole screenshot"]</td><td><kbd>Z</kbd></td></tr>
                         <tr><td>@L["Replace the screenshot with a file"]</td><td><kbd>R</kbd></td></tr>
                         <tr><td>@L["Replace the screenshot with one you paste"]</td><td><kbd data-command-key>@L["Ctrl"]</kbd>+<kbd>V</kbd></td></tr>
                         <tr data-needs-capture hidden><td>@L["Take a new screenshot with screen sharing"]</td><td><kbd>T</kbd></td></tr>

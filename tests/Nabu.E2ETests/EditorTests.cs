@@ -234,7 +234,7 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
         await Card(page, stepId).ScrollIntoViewIfNeededAsync();
         await Browser.CaptureAsync(page, "editor-annotations-on-card");
         var view = (await EditorDataAsync(page)).GetProperty("steps").EnumerateArray().Single(s => s.GetProperty("id").GetGuid() == stepId).GetProperty("view");
-        view.GetProperty("version").GetInt32().Should().Be(2);
+        view.GetProperty("version").GetInt32().Should().Be(StepView.CurrentVersion);
         var annotations = view.GetProperty("annotations").EnumerateArray().ToList();
         annotations.Select(a => a.GetProperty("kind").GetString()).Should().Equal("Spotlight", "Arrow", "Text", "Badge", "Badge", "Freehand");
         annotations[1].GetProperty("color").GetString().Should().Be("#2563EB");
@@ -688,6 +688,77 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
         await Assertions.Expect(page.Locator("#shortcuts-dialog")).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Escape");
         await Assertions.Expect(shortcuts).ToBeHiddenAsync();
+        _browser.ConsoleErrors.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// GEN-05 (ADR 0033, amended): a step generated in a workspace with auto zoom off keeps the crop around what was
+    /// clicked as a suggestion. One button applies it, then shows the whole screenshot again; Z does the same on the
+    /// focused row, and Undo takes either back. A step without a suggestion has no such button.
+    /// </summary>
+    [Fact]
+    public async Task A_suggested_crop_is_applied_and_taken_off_with_one_button_or_Z_and_undone()
+    {
+        var server = fixture.Server;
+        var page = await _browser.Context.NewPageAsync();
+        await WebFlows.CreateOwnerOrSignInAsync(page, server, TestAccount.Owner);
+        var guide = await SeedGuideAsync(server, TestAccount.Owner.Email);
+        var suggested = new StepView { Highlight = Highlight }.WithSuggestedCrop(ImageWidth, ImageHeight);
+        suggested.SuggestedCrop.Should().NotBeNull();
+        await using (var scope = server.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<NabuDbContext>();
+            var row = await db.Steps.SingleAsync(s => s.Id == guide.Steps[0], TestContext.Current.CancellationToken);
+            row.ViewJson = suggested.Normalize(ImageWidth, ImageHeight).ToJson();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        await page.GotoAsync($"{server.BaseUrl}/guides/{guide.Id}/edit");
+        await Assertions.Expect(page.Locator(".step-card")).ToHaveCountAsync(4);
+        var undo = page.Locator("#undo");
+        var first = Card(page, guide.Steps[0]);
+        var frame = first.Locator(".step-frame");
+        var zoomIn = first.GetByRole(AriaRole.Button, new() { Name = "Zoom in as suggested" });
+        await Assertions.Expect(zoomIn).ToBeVisibleAsync();
+        await Assertions.Expect(zoomIn).ToHaveAttributeAsync("aria-keyshortcuts", "Z");
+        await Assertions.Expect(Card(page, guide.Steps[2]).Locator(".step-suggested-crop")).ToBeHiddenAsync();
+        await Assertions.Expect(frame).ToHaveAttributeAsync("data-layers", new System.Text.RegularExpressions.Regex("\"crop\":false"));
+
+        // The button applies the suggestion as the crop, and then offers the whole screenshot.
+        await zoomIn.ClickAsync();
+        var whole = first.GetByRole(AriaRole.Button, new() { Name = "Show the whole screenshot" });
+        await Assertions.Expect(whole).ToBeFocusedAsync();
+        await Assertions.Expect(frame).ToHaveAttributeAsync("data-layers", new System.Text.RegularExpressions.Regex("\"crop\":true"));
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+        await Assertions.Expect(undo).ToHaveAttributeAsync("aria-label", "Undo: Zoom in on step 1");
+        var view = await GuideViewAsync(page, guide.Steps[0]);
+        Rect(view.GetProperty("crop")).Should().Be(suggested.SuggestedCrop);
+        Rect(view.GetProperty("suggestedCrop")).Should().Be(suggested.SuggestedCrop);
+
+        // Z on the focused row takes the crop off; Undo puts it back, and Undo again takes it off.
+        await page.Keyboard.PressAsync("z");
+        await Assertions.Expect(zoomIn).ToBeVisibleAsync();
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+        await Assertions.Expect(undo).ToHaveAttributeAsync("aria-label", "Undo: Show the whole screenshot of step 1");
+        (await GuideViewAsync(page, guide.Steps[0])).GetProperty("crop").ValueKind.Should().Be(JsonValueKind.Null);
+        await page.Locator("body").PressAsync("Control+z");
+        await Assertions.Expect(whole).ToBeVisibleAsync();
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+        Rect((await GuideViewAsync(page, guide.Steps[0])).GetProperty("crop")).Should().Be(suggested.SuggestedCrop);
+        await page.Locator("body").PressAsync("Control+z");
+        await Assertions.Expect(zoomIn).ToBeVisibleAsync();
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+        var after = await GuideViewAsync(page, guide.Steps[0]);
+        after.GetProperty("crop").ValueKind.Should().Be(JsonValueKind.Null);
+        Rect(after.GetProperty("suggestedCrop")).Should().Be(suggested.SuggestedCrop, "the suggestion stays to be applied again");
+
+        // Typing z in the step's text types it.
+        await first.Locator(".ql-editor").ClickAsync();
+        await page.Keyboard.PressAsync("End");
+        await page.Keyboard.TypeAsync(" z");
+        await Assertions.Expect(first.Locator(".ql-editor")).ToHaveTextAsync("Click New expense z");
+        await Assertions.Expect(zoomIn).ToBeVisibleAsync();
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
         _browser.ConsoleErrors.Should().BeEmpty();
     }
 

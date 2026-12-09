@@ -273,7 +273,8 @@ public sealed partial class RedactionReviewService(
         var flattened = await content.StoreAsync(image.Data, "webp", cancellationToken);
         var keptOriginal = step.OriginalBlobKey ?? key;
         var layers = view with { Blurs = [], Redactions = [] };
-        var json = layers.IsEmpty && layers.Highlight is null ? null : layers.ToJson();
+        // GEN-05 (ADR 0033, amended): a suggested crop stays with the layers.
+        var json = layers.IsEmpty && layers.Highlight is null && layers.SuggestedCrop is null ? null : layers.ToJson();
         var now = Now;
         var rowVersion = step.RowVersion;
 

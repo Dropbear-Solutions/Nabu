@@ -1049,7 +1049,56 @@
     const pending = pendingRedactions(step);
     $card.find('.step-redactions-pending').prop('hidden', pending === 0)
       .text(pending === 1 ? t('1 area to review') : t('{0} areas to review', pending));
+    renderSuggestedCrop(step);
     renderReview();
+  }
+
+  function sameRect(a, b) {
+    return !!a && !!b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+  }
+
+  /** GEN-05 (ADR 0033, amended): whether the step's screenshot is cropped as generation suggested. */
+  function zoomedAsSuggested(view) {
+    return !!view && sameRect(view.crop, view.suggestedCrop);
+  }
+
+  /**
+   * GEN-05 (ADR 0033, amended): a step generated with a crop suggested around what was clicked has one button that
+   * applies it, or shows the whole screenshot again while it is applied. Its name says what it does next.
+   */
+  function renderSuggestedCrop(step) {
+    const view = step.view || {};
+    const $button = step.$card.find('.step-suggested-crop');
+    if (!view.suggestedCrop) {
+      $button.prop('hidden', true);
+      return;
+    }
+
+    const zoomed = zoomedAsSuggested(view);
+    $button.prop('hidden', false).attr('data-zoomed', zoomed ? 'true' : 'false').empty()
+      .append($('<i class="bi me-1" aria-hidden="true"></i>').addClass(zoomed ? 'bi-zoom-out' : 'bi-zoom-in'))
+      .append(document.createTextNode(zoomed ? t('Show the whole screenshot') : t('Zoom in as suggested')));
+  }
+
+  /** GEN-05: applies the suggested crop, or takes the crop off; Undo puts back the crop the step had, whatever it was. */
+  function toggleSuggestedCrop(step) {
+    const view = step.view || {};
+    if (!step.image || !view.suggestedCrop || saving.blocked) {
+      return;
+    }
+
+    flushStep(step);
+    const zoomed = zoomedAsSuggested(view);
+    const before = step.view;
+    const after = $.extend({}, view, { crop: zoomed ? null : view.suggestedCrop });
+    record({
+      label: zoomed ? t('Show the whole screenshot of step {0}', numberOf(step)) : t('Zoom in on step {0}', numberOf(step)),
+      stepId: step.id,
+      kind: 'view',
+      undo: function () { saveView(step, before); },
+      redo: function () { saveView(step, after); }
+    });
+    saveView(step, after);
   }
 
   /**
@@ -2170,6 +2219,7 @@
       case 'move-down': move(step, 1); break;
       case 'toggle-section': toggleSection(step); break;
       case 'edit-image': editImage(step); break;
+      case 'toggle-suggested-crop': toggleSuggestedCrop(step); break;
       case 'replace-image':
       case 'choose-image':
         e.stopPropagation();
@@ -2298,6 +2348,11 @@
     e: function (row) {
       if (row && !row.kind) {
         editImage(row);
+      }
+    },
+    z: function (row) {
+      if (row && !row.kind) {
+        toggleSuggestedCrop(row);
       }
     },
     r: function (row) {

@@ -118,6 +118,11 @@ public sealed class RecordingApiTests(GuideFixture app) : IClassFixture<GuideFix
         Rect(steps[1].GetProperty("view").GetProperty("crop")).Should().Be(new ImageRect(0, 0, 587, 330));
         steps[2].GetProperty("view").GetProperty("crop").ValueKind.Should().Be(JsonValueKind.Null);
 
+        // GEN-05 (ADR 0033, amended): the crop is also kept as the suggestion, so the editor can put it back.
+        Rect(steps[0].GetProperty("view").GetProperty("suggestedCrop")).Should().Be(new ImageRect(7, 0, 267, 150));
+        Rect(steps[1].GetProperty("view").GetProperty("suggestedCrop")).Should().Be(new ImageRect(0, 0, 587, 330));
+        steps[2].GetProperty("view").GetProperty("suggestedCrop").ValueKind.Should().Be(JsonValueKind.Null);
+
         // The original is never changed: editors still get the whole screenshot, and the crop is only a layer.
         steps.Should().AllSatisfy(s => s.GetProperty("image").Should().Match<JsonElement>(i =>
             i.GetProperty("original").GetBoolean() && i.GetProperty("width").GetInt32() == 1280 && i.GetProperty("height").GetInt32() == 720));
@@ -147,7 +152,9 @@ public sealed class RecordingApiTests(GuideFixture app) : IClassFixture<GuideFix
             new { rowVersion = steps[0].GetProperty("rowVersion").GetString(), view = new { highlight = new { x = 100, y = 50, width = 80, height = 30 } } },
             TestContext.Current.CancellationToken);
         removed.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await removed.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken)).GetProperty("step").GetProperty("view").GetProperty("crop").ValueKind.Should().Be(JsonValueKind.Null);
+        var removedView = (await removed.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken)).GetProperty("step").GetProperty("view");
+        removedView.GetProperty("crop").ValueKind.Should().Be(JsonValueKind.Null);
+        Rect(removedView.GetProperty("suggestedCrop")).Should().Be(new ImageRect(7, 0, 267, 150), "a client that leaves the suggestion out does not remove it");
         await app.Factory.RunJobsAsync();
         (await app.Factory.RenditionsAsync(steps[0].GetProperty("id").GetGuid())).Single(r => r.Size == RenditionSizes.Full).Width.Should().Be(1280);
     }
@@ -165,6 +172,30 @@ public sealed class RecordingApiTests(GuideFixture app) : IClassFixture<GuideFix
         Rect(step.GetProperty("view").GetProperty("highlight")).Should().Be(new ImageRect(100, 50, 80, 30));
         (await app.Factory.RenditionsAsync(step.GetProperty("id").GetGuid())).Select(r => (r.Size, r.Width))
             .Should().BeEquivalentTo([(400, 400), (800, 800), (RenditionSizes.Full, 1280)]);
+
+        // GEN-05 (ADR 0033, amended): the crop is suggested all the same, and not applied. The editor applies it as
+        // the crop; a client cannot move the suggestion itself, which is generation's.
+        var suggested = Rect(step.GetProperty("view").GetProperty("suggestedCrop"));
+        suggested.Should().Be(new ImageRect(7, 0, 267, 150));
+        var applied = await ed.PatchAsJsonAsync(
+            $"/api/v1/guides/{recording.GuideId}/steps/{step.GetProperty("id").GetGuid()}",
+            new
+            {
+                rowVersion = step.GetProperty("rowVersion").GetString(),
+                view = new
+                {
+                    highlight = new { x = 100, y = 50, width = 80, height = 30 },
+                    crop = new { x = 7, y = 0, width = 267, height = 150 },
+                    suggestedCrop = new { x = 0, y = 0, width = 640, height = 360 },
+                },
+            },
+            TestContext.Current.CancellationToken);
+        applied.StatusCode.Should().Be(HttpStatusCode.OK);
+        var view = (await applied.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken)).GetProperty("step").GetProperty("view");
+        Rect(view.GetProperty("crop")).Should().Be(suggested);
+        Rect(view.GetProperty("suggestedCrop")).Should().Be(suggested);
+        await app.Factory.RunJobsAsync();
+        (await app.Factory.RenditionsAsync(step.GetProperty("id").GetGuid())).Single(r => r.Size == RenditionSizes.Full).Width.Should().Be(267);
     }
 
     [Fact]

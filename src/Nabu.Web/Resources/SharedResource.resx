@@ -1533,8 +1533,8 @@
   <data name="Each number is checked as its country checks it. Formats that are a plain nine-digit number are off by default: order and customer numbers would match them too often." xml:space="preserve">
     <value>Each number is checked as its country checks it. Formats that are a plain nine-digit number are off by default: order and customer numbers would match them too often.</value>
   </data>
-  <data name="Each screenshot of a newly recorded guide starts cropped to the area around what was clicked. The whole screenshot is kept, and editors can change or remove the crop." xml:space="preserve">
-    <value>Each screenshot of a newly recorded guide starts cropped to the area around what was clicked. The whole screenshot is kept, and editors can change or remove the crop.</value>
+  <data name="Each screenshot of a newly recorded guide starts cropped to the area around what was clicked. The whole screenshot is kept, and editors can change or remove the crop. When this is off, editors can apply the same crop with one button." xml:space="preserve">
+    <value>Each screenshot of a newly recorded guide starts cropped to the area around what was clicked. The whole screenshot is kept, and editors can change or remove the crop. When this is off, editors can apply the same crop with one button.</value>
   </data>
   <data name="Edit" xml:space="preserve">
     <value>Edit</value>
@@ -6320,6 +6320,9 @@
   </data>
   <data name="Your {0} account's email address isn't in a domain this server accepts. Ask your administrator." xml:space="preserve">
     <value>Your {0} account's email address isn't in a domain this server accepts. Ask your administrator.</value>
+  </data>
+  <data name="Zoom in as suggested, or show the whole screenshot" xml:space="preserve">
+    <value>Zoom in as suggested, or show the whole screenshot</value>
   </data>
   <data name="Zoom screenshots to what was clicked" xml:space="preserve">
     <value>Zoom screenshots to what was clicked</value>

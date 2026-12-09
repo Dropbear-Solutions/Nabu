@@ -164,8 +164,9 @@ public sealed class StepService(
 
             // IMG-08: only the layers change; the original image is never touched. PRV-03 (ADR 0043): of the regions the
             // detectors found, the client can only remove some (Remove) or keep them (Keep): never add, move or relabel one.
+            // GEN-05 (ADR 0033, amended): the suggested crop is generation's; a client applies it as the crop, never sets it.
             var current = StepView.Parse(step.ViewJson);
-            var json = (view with { Redactions = current.WithReviewFrom(view).Redactions }).Normalize(width, height).ToJson();
+            var json = (view with { Redactions = current.WithReviewFrom(view).Redactions, SuggestedCrop = current.SuggestedCrop }).Normalize(width, height).ToJson();
             imageChanged = json != step.ViewJson;
             step.ViewJson = json;
             if (imageChanged)
