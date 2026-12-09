@@ -94,18 +94,18 @@ Each feature has an ID (e.g. `CAP-03`) so issues, PRs and commits can reference 
 
 ## 2. Desktop capture app
 
-- [ ] **DSK-01** Windows recorder: capture global mouse clicks and the window under the cursor — `v1`
-- [ ] **DSK-02** Use UI Automation to read the clicked control's name, type and window title — `v1`
-- [ ] **DSK-03** Capture the full screen, active window or a chosen region per step — `v1`
-- [ ] **DSK-04** Multi-monitor and mixed-DPI support — `v1`
-- [ ] **DSK-05** Tray icon with start/stop/pause and a global hotkey — `v1`
-- [ ] **DSK-06** Upload to the server and hand off to the web editor — `v1`
-- [ ] **DSK-07** Recognise apps and exclude chosen ones from capture (e.g. password managers) — `v1`
+- [x] **DSK-01** Windows recorder: capture global mouse clicks and the window under the cursor — `v1` (ADR 0068)
+- [x] **DSK-02** Use UI Automation to read the clicked control's name, type and window title — `v1`
+- [x] **DSK-03** Capture the full screen, active window or a chosen region per step — `v1`
+- [x] **DSK-04** Multi-monitor and mixed-DPI support — `v1` (two monitors with different scaling still to be checked by hand on Windows, see the release checklist)
+- [x] **DSK-05** Tray icon with start/stop/pause and a global hotkey — `v1`
+- [x] **DSK-06** Upload to the server and hand off to the web editor — `v1`
+- [x] **DSK-07** Recognise apps and exclude chosen ones from capture (e.g. password managers) — `v1`
 - [ ] **DSK-08** macOS recorder (Accessibility API, Screen Recording permission); a separate app, since WPF/DevExpress is Windows-only — `v2`
 - [ ] **DSK-09** Linux recorder (X11 first, Wayland via portal); a separate app, as above — `Idea`
-- [ ] **DSK-14** Desktop UI built with WPF + DevExpress v26.1 (ribbon/toolbar, tray, settings and step preview) — `v1`
-- [ ] **DSK-10** Signed installer (MSIX / MSI) with auto-update — `v1` (v1 ships MSIX only; the MSI is deferred by the maintainer, ADR 0019)
-- [ ] **DSK-11** Silent / unattended install for enterprise deployment (Intune, GPO) — `v1`
+- [x] **DSK-14** Desktop UI built with WPF + DevExpress v26.1 (ribbon/toolbar, tray, settings and step preview) — `v1` (ADR 0068; kept in its own solution, OSS-13)
+- [x] **DSK-10** Signed installer (MSIX / MSI) with auto-update — `v1` (v1 ships MSIX only; the MSI is deferred by the maintainer, ADR 0019; ADR 0069)
+- [x] **DSK-11** Silent / unattended install for enterprise deployment (Intune, GPO) — `v1` (ADR 0069)
 - [ ] **DSK-12** `+` Fully offline "local only" mode: save guides as files and never contact a server — `v2`
 - [ ] **DSK-13** `+` Import recordings from Windows Steps Recorder (PSR) `.mht` files — `v2`
 
@@ -125,14 +125,14 @@ Each feature has an ID (e.g. `CAP-03`) so issues, PRs and commits can reference 
 
 > Principle: every AI feature is **optional and pluggable**. The product must stay fully usable without any AI provider configured.
 
-- [ ] **AI-01** Provider abstraction: OpenAI-compatible endpoints, Azure OpenAI, Anthropic, and local models (Ollama / LM Studio) — `v1`
-- [ ] **AI-02** Rewrite step text into clear, natural instructions — `v1`
-- [ ] **AI-03** Generate a guide title, description and summary — `v1`
-- [ ] **AI-04** Vision model reads the screenshot to name unlabeled controls (icons, canvas apps) — `v1`
-- [ ] **AI-05** Suggest tips, warnings and prerequisites for a guide — `v1`
-- [ ] **AI-06** Generate a full document (SOP, training manual, policy) from one or more guides plus a prompt — `v1`
-- [ ] **AI-07** Admin settings: choose the provider per workspace, set token/cost limits, and turn AI off entirely — `v1`
-- [ ] **AI-08** Send only redacted screenshots and text to AI providers — `v1`
+- [x] **AI-01** Provider abstraction: OpenAI-compatible endpoints, Azure OpenAI, Anthropic, and local models (Ollama / LM Studio) — `v1` (off by default; OpenAI-compatible, Azure OpenAI, Anthropic and Ollama/LM Studio, ADR 0062)
+- [x] **AI-02** Rewrite step text into clear, natural instructions — `v1`
+- [x] **AI-03** Generate a guide title, description and summary — `v1`
+- [x] **AI-04** Vision model reads the screenshot to name unlabeled controls (icons, canvas apps) — `v1`
+- [x] **AI-05** Suggest tips, warnings and prerequisites for a guide — `v1`
+- [x] **AI-06** Generate a full document (SOP, training manual, policy) from one or more guides plus a prompt — `v1` (a draft page from up to ten guides, a template's outline and an instruction, ending with the guides as sources, ADR 0062)
+- [x] **AI-07** Admin settings: choose the provider per workspace, set token/cost limits, and turn AI off entirely — `v1` (ADR 0062)
+- [x] **AI-08** Send only redacted screenshots and text to AI providers — `v1` (ADR 0062)
 - [ ] **AI-09** `+` Ask questions about a guide or the whole library in chat, with answers citing specific steps — `v2`
 - [ ] **AI-10** `+` Translate guides with AI (see Localisation) — `v2`
 - [ ] **AI-11** `+` Tone presets: concise, beginner-friendly, formal SOP, compliance — `v2`
@@ -379,7 +379,7 @@ Each feature has an ID (e.g. `CAP-03`) so issues, PRs and commits can reference 
 
 - [ ] **L10N-01** UI fully translatable (resource files, community translations via Weblate/Crowdin) — `v1` (v1 ships English only: a second language is deferred by the maintainer, ADR 0019. v0.5: every string is in `.resx` resources and a pseudo-language test proves it, ADR 0029)
 - [ ] **L10N-02** Right-to-left language support — `v2`
-- [ ] **L10N-03** Step text generated in the user's chosen language (template + AI) — `v1` (v1: templates in the language of the person who recorded, M21, ADR 0029; AI text follows with M18)
+- [x] **L10N-03** Step text generated in the user's chosen language (template + AI) — `v1` (templates in the language of the person who recorded, M21, ADR 0029; AI text in the guide's stored language, M18, ADR 0062)
 - [ ] **L10N-04** Translate a guide into other languages, keeping linked language versions — `v2`
 - [ ] **L10N-05** Viewer automatically shows the reader's language version when one exists — `v2`
 - [x] **L10N-06** Locale-aware dates, numbers and time zones — `v1` (v0.5: pages, scripts, emails and exports follow each person's culture and time zone; exports date guides in ISO form; ADR 0029)
@@ -458,7 +458,7 @@ Each feature has an ID (e.g. `CAP-03`) so issues, PRs and commits can reference 
 - [ ] **OSS-10** Contributor licence agreement (CLA) or Developer Certificate of Origin (DCO) — `v1`
 - [x] **OSS-11** Third-party licence audit (e.g. check the PDF library and DevExpress licences are compatible with the chosen project licence) — `MVP`
 - [ ] **OSS-12** Discussion forum / Discord / Matrix community channel — `v1`
-- [ ] **OSS-13** Desktop recorder kept in its own solution, so the server and extension build with free tools only; the README explains the DevExpress licence needed for recorder work — `v1`
+- [x] **OSS-13** Desktop recorder kept in its own solution, so the server and extension build with free tools only; the README explains the DevExpress licence needed for recorder work — `v1` (`desktop/Nabu.Recorder.sln`, ADR 0068)
 
 ---
 
