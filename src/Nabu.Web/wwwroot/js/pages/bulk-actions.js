@@ -245,7 +245,7 @@
         }
 
         const level = $('input[name="bulk-level"]:checked').val();
-        request.action = level ? 'GiveAccess' : 'RemoveAccess';
+        request.action = level ? 'giveAccess' : 'removeAccess';
         if (level) {
           request.level = level;
         }
