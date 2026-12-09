@@ -21,8 +21,12 @@ around a frame never hears about clicks inside it, and the step vanished without
 ADR 0046 also left a tab that went on to a blocked site (CAP-16) and carried on recording elsewhere. Nothing in the
 page said so, and the recording went on running while the person worked on a site it must not record.
 
-The brief asks for the manifest's `all_frames` and `match_origin_as_fallback`, and for recording to pause itself on a
-blocked site with a banner in the page.
+The side panel (GUI-01, ADR 0049) sends the server only the host name of the page in front, so it can list the guides
+recorded on the site but not the ones about the page the person is on.
+
+The brief asks for the manifest's `all_frames` and `match_origin_as_fallback`, for recording to pause itself on a
+blocked site with a banner in the page, and for a setting that chooses whether the side panel sends the full address
+or only the host name, with a server that works with either.
 
 ## Decision
 
@@ -98,6 +102,25 @@ paused for that site, with the tab (`pausedOnSite`).
 - **Rules that change while recording** (ADR 0046): new rules that block the page the person is on pause the recording
   there; rules that allow it again resume it.
 
+### What the side panel sends (GUI-01)
+
+The extension's settings (under Privacy) choose what the side panel sends to find a page's guides: **only the site's
+name** (the default, as in ADR 0049) or **the page's address**. The address is sent without its query and fragment:
+they often hold search words, record ids or tokens, they change from visit to visit, and the server would ignore them.
+The brief's "full URL" is read as this.
+
+The library API takes a new parameter, `site` on `GET /api/v1/guides`: a host name or a web page's address
+(`http` or `https`; a pattern, another scheme or an address with a user name is refused with 400). Either way the list
+is narrowed to guides recorded on its host, like `domain`. With an address, guides with a step on that page (the
+step's address is the page's, or starts with it followed by `?` or `#`) come first, in the requested order otherwise,
+and each item says `onPage`. A guide read in its published version (COL-04) is never marked, since its current steps
+are not the reader's to see. No migration, no index: the page match runs only on the guides of one host.
+
+The extension keeps asking for each related host with `domain` (ADR 0049), and adds `site` with the address to the
+request for the tab's own host only when the person chose it. A server that does not know `site` ignores it and
+answers as before, so no version check is needed. The panel ranks guides on the page first, then as ADR 0049 does,
+and shows them with **On this page**.
+
 ### Enter that submits a form (CAP-26)
 
 Enter in a text field belonged to the typing (ADR 0045). Enter that submits the field's form is now a step of its own,
@@ -116,5 +139,7 @@ a key press; the server keeps it only for Enter without modifiers.
 - A click into a frame that cannot be reached is a step the person is asked to check, instead of a missing step.
 - The person always knows when a blocked site stops the recording, and nothing runs or is captured on a blocked site
   but the banner. Some pages of blocked sites lay out content at the very top: the banner covers it until it is hidden.
+- People who choose to send the page's address get the guides about that page first; their server sees the addresses
+  (without query and fragment) of the pages they view while the panel is open. The default sends host names only.
 - A step's recorded target can now hold `frameNotReached`; anything that reads `TargetJson` must ignore fields it does
   not know, as the workspace file already does.

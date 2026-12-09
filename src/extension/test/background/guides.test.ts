@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe as group, expect, it } from 'vitest';
 import type { ServerGuide } from '../../src/background/api';
-import { guidesForSite, rankGuides, searchGuides, siteHosts, type GuideApi } from '../../src/background/guides';
+import { guidesForSite, pageAddress, rankGuides, searchGuides, siteHosts, type GuideApi } from '../../src/background/guides';
 
 /** GUI-01 and GUI-02 (ADR 0049): the guides the side panel shows for a site, most relevant first, and a search. */
 function guide(id: string, sourceDomain: string, status: string, updatedUtc: string): ServerGuide {
@@ -31,6 +31,27 @@ group('rankGuides (GUI-01)', () => {
     ], hosts);
     expect(ranked.map((g) => g.id)).toEqual(['d', 'c', 'e', 'b', 'a']);
   });
+
+  it('puts guides with a step on the page first, when the server was asked about it (ADR 0076)', () => {
+    const hosts = ['app.example.com', 'example.com'];
+    const ranked = rankGuides([
+      guide('a', 'app.example.com', 'Published', '2026-12-07T09:00:00Z'),
+      { ...guide('b', 'example.com', 'Draft', '2026-12-01T10:00:00Z'), onPage: true },
+      { ...guide('c', 'app.example.com', 'Published', '2026-12-01T10:00:00Z'), onPage: false },
+    ], hosts);
+    expect(ranked.map((g) => g.id)).toEqual(['b', 'a', 'c']);
+  });
+});
+
+group('pageAddress (GUI-01, ADR 0076)', () => {
+  it('is the page’s address without its query and fragment, and nothing for a page that is not on the web', () => {
+    expect(pageAddress('https://app.example.com/claims/new?id=7&token=secret#receipt')).toBe('https://app.example.com/claims/new');
+    expect(pageAddress('https://app.example.com')).toBe('https://app.example.com/');
+    expect(pageAddress('http://192.168.1.10:8080/a%20b')).toBe('http://192.168.1.10:8080/a%20b');
+    expect(pageAddress('https://user:secret@app.example.com/claims')).toBeUndefined();
+    expect(pageAddress('chrome://extensions/')).toBeUndefined();
+    expect(pageAddress(undefined)).toBeUndefined();
+  });
 });
 
 group('guidesForSite and searchGuides (GUI-01, GUI-02)', () => {
@@ -50,6 +71,33 @@ group('guidesForSite and searchGuides (GUI-01, GUI-02)', () => {
     expect(list.site).toBe('app.example.com');
     expect(list.guides.map((g) => g.id)).toEqual(['1', '2']);
     expect(list.guides[0]).toEqual({ id: '1', title: 'Guide 1', status: 'Draft', sourceDomain: 'app.example.com', owner: 'Ada', stepCount: 3, updatedUtc: '2026-12-07T10:00:00Z' });
+  });
+
+  it('sends the page’s address only when the person chose it, once, and lists the page’s guides first (ADR 0076)', async () => {
+    const asked: unknown[] = [];
+    const api: GuideApi = {
+      listGuides: async (query) => {
+        asked.push(query);
+        const items = query.domain !== 'app.example.com'
+          ? []
+          : [guide('1', 'app.example.com', 'Published', '2026-12-07T10:00:00Z'), { ...guide('2', 'app.example.com', 'Draft', '2026-12-01T10:00:00Z'), onPage: query.site !== undefined }];
+        return { items, total: items.length };
+      },
+    };
+    const url = 'https://app.example.com/claims/new?id=7#receipt';
+
+    const byHost = await guidesForSite(api, url);
+    expect(asked.every((query) => !('site' in (query as object)))).toBe(true);
+    expect(byHost.guides.map((g) => [g.id, g.onPage])).toEqual([['1', undefined], ['2', undefined]]);
+
+    asked.length = 0;
+    const byPage = await guidesForSite(api, url, 'page');
+    expect(asked).toEqual([
+      { domain: 'app.example.com', site: 'https://app.example.com/claims/new', pageSize: 20 },
+      { domain: 'www.app.example.com', pageSize: 20 },
+      { domain: 'example.com', pageSize: 20 },
+    ]);
+    expect(byPage.guides.map((g) => [g.id, g.onPage])).toEqual([['2', true], ['1', undefined]]);
   });
 
   it('searches the library, and asks nothing for an empty search or a page that is not on the web', async () => {

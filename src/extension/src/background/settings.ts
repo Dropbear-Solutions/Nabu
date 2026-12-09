@@ -1,3 +1,4 @@
+import type { SidePanelAddress } from '../shared/protocol';
 import { cleanSites } from '../shared/sites';
 import type { KeyValueStore } from './auth';
 import type { PersonalSettings } from './policy';
@@ -27,6 +28,15 @@ export class Settings {
         allowedSites: cleanSites(settings.allowedSites),
       } satisfies PersonalSettings,
     });
+  }
+
+  /** GUI-01 (ADR 0076): what the side panel sends to find a page's guides; only the host name unless the person chose. */
+  async sidePanelAddress(): Promise<SidePanelAddress> {
+    return (await this.local.get('sidePanelAddress'))['sidePanelAddress'] === 'page' ? 'page' : 'host';
+  }
+
+  async setSidePanelAddress(value: SidePanelAddress): Promise<void> {
+    await this.local.set({ sidePanelAddress: value === 'page' ? 'page' : 'host' });
   }
 
   async servers(): Promise<string[]> {

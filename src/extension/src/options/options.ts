@@ -98,6 +98,7 @@ function renderPersonal(personal: PersonalStatus, fill: boolean): void {
   if (fill) {
     element<HTMLTextAreaElement>('blocked-sites').value = personal.blockedSites.join('\n');
     element<HTMLTextAreaElement>('allowed-sites').value = personal.allowedSites.join('\n');
+    element<HTMLInputElement>(personal.sidePanelAddress === 'page' ? 'side-panel-page' : 'side-panel-host').checked = true;
   }
 
   const list = (sites: string[]): string | undefined => (sites.length > 0 ? sites.join(', ') : undefined);
@@ -190,7 +191,8 @@ element<HTMLFormElement>('privacy-form').addEventListener('submit', (event) => {
   void (async () => {
     message(undefined);
     try {
-      const personal = await send<PersonalStatus>({ kind: 'nabu/save-personal', strictMode: strict.disabled ? false : strict.checked, blockedSites: blocked.sites, allowedSites: allowed.sites });
+      const sidePanelAddress = element<HTMLInputElement>('side-panel-page').checked ? 'page' : 'host';
+      const personal = await send<PersonalStatus>({ kind: 'nabu/save-personal', strictMode: strict.disabled ? false : strict.checked, blockedSites: blocked.sites, allowedSites: allowed.sites, sidePanelAddress });
       renderPersonal(personal, true);
       message(t('privacySaved'), 'success');
     } catch (error) {

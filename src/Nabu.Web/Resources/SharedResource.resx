@@ -3606,6 +3606,9 @@
   <data name="Signing key" xml:space="preserve">
     <value>Signing key</value>
   </data>
+  <data name="Site is a host name, such as app.example.com, or a web address that starts with http:// or https://." xml:space="preserve">
+    <value>Site is a host name, such as app.example.com, or a web address that starts with http:// or https://.</value>
+  </data>
   <data name="Sites that may show guides" xml:space="preserve">
     <value>Sites that may show guides</value>
   </data>

@@ -125,6 +125,22 @@
   "allowedSitesHelp": {
     "message": "Leave this empty to record on any site. With sites here, Nabu records only on them."
   },
+  "sidePanelAddressLegend": {
+    "message": "To find guides for the page you are on, the side panel sends your Nabu server",
+    "description": "GUI-01: the legend of the choice in the extension's settings."
+  },
+  "sidePanelAddressHost": {
+    "message": "Only the site's name"
+  },
+  "sidePanelAddressHostHelp": {
+    "message": "Such as app.example.com. Guides recorded on the site are listed."
+  },
+  "sidePanelAddressPage": {
+    "message": "The page's address"
+  },
+  "sidePanelAddressPageHelp": {
+    "message": "Such as https://app.example.com/expenses/new, without anything after ? or #. Guides with a step on that page come first."
+  },
   "alsoBlockedOrganisation": {
     "message": "Your organisation also never records on: $P1$.",
     "description": "A list of sites.",
@@ -400,6 +416,10 @@
   },
   "sidePanelTitle": {
     "message": "Nabu guides"
+  },
+  "onThisPage": {
+    "message": "On this page",
+    "description": "GUI-01: a badge on a guide in the side panel that has a step on the page in front."
   },
   "searchLabel": {
     "message": "Search the library"

@@ -485,12 +485,13 @@ function managedStatus(managed: ManagedSettings): ManagedStatus {
 
 /** CAP-16, PRV-04 and ADM-08: the person's own settings, with what the organisation and the workspace already require. */
 async function personal(): Promise<PersonalStatus> {
-  const [mine, managed] = await Promise.all([settings.personal(), rulesSource.managed()]);
+  const [mine, managed, sidePanelAddress] = await Promise.all([settings.personal(), rulesSource.managed(), settings.sidePanelAddress()]);
   const origin = await settings.activeServer();
   const workspaceId = origin ? await settings.workspace(origin) : undefined;
   const workspace = origin && workspaceId ? await rulesSource.workspacePolicy(origin, workspaceId) : undefined;
   return {
     ...mine,
+    sidePanelAddress,
     managed: managedStatus(managed),
     workspaceStrict: workspace?.strictMode === true,
     workspaceBlockedSites: workspace?.blockedSites ?? [],
@@ -624,10 +625,14 @@ async function command(message: CommandMessage): Promise<unknown> {
       return personal();
     case 'nabu/save-personal':
       await settings.setPersonal({ strictMode: message.strictMode === true, blockedSites: message.blockedSites, allowedSites: message.allowedSites });
+      if (message.sidePanelAddress) {
+        await settings.setSidePanelAddress(message.sidePanelAddress);
+      }
+
       await (await recorder()).refreshRules();
       return personal();
     case 'nabu/guides-for-site':
-      return guidesForSite(await guideApi(), message.url);
+      return guidesForSite(await guideApi(), message.url, await settings.sidePanelAddress());
     case 'nabu/search-guides':
       return searchGuides(await guideApi(), message.query);
   }

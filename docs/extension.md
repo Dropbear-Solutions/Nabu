@@ -433,7 +433,15 @@ the whole library: titles, descriptions and the text of steps. Each guide opens 
 
 Everything in the panel works with the keyboard: Tab moves between the search box and the guides, Enter searches or
 opens a guide, and Esc clears the search. While the panel is open it sends your server the host name of the page in
-front (for example `expenses.example.com`), never the page's address or content, and only to find its guides.
+front (for example `expenses.example.com`), never the page's content, and only to find its guides.
+
+You choose in the extension's **Settings**, under **Privacy**, what the panel sends (GUI-01, ADR 0076):
+
+- **Only the site's name** (the default): the host name, as above. The panel lists the guides recorded on the site.
+- **The page's address**: also the page's address without anything after `?` or `#` (for example
+  `https://expenses.example.com/claims/new`), which often holds search words, ids or tokens. Guides with a step on
+  that very page come first, marked **On this page**. A server older than this version ignores the address and lists
+  the site's guides as before.
 
 ## Language and colours
 

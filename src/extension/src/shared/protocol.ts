@@ -214,7 +214,7 @@ export type CommandMessage =
   | { kind: 'nabu/sign-out' }
   | { kind: 'nabu/select-workspace'; workspaceId: string }
   | { kind: 'nabu/personal' }
-  | { kind: 'nabu/save-personal'; strictMode: boolean; blockedSites: string[]; allowedSites: string[] }
+  | { kind: 'nabu/save-personal'; strictMode: boolean; blockedSites: string[]; allowedSites: string[]; sidePanelAddress?: SidePanelAddress }
   | { kind: 'nabu/guides-for-site'; url: string }
   | { kind: 'nabu/search-guides'; query: string };
 
@@ -256,11 +256,19 @@ export interface ManagedStatus {
   selectors: number;
 }
 
+/**
+ * GUI-01 (ADR 0076): what the side panel sends to the server to find a page's guides: the host name only (the default)
+ * or the page's address too, without its query and fragment.
+ */
+export type SidePanelAddress = 'host' | 'page';
+
 /** CAP-16 and PRV-04: the person's own settings, and what the organisation and the workspace already require. */
 export interface PersonalStatus {
   strictMode: boolean;
   blockedSites: string[];
   allowedSites: string[];
+  /** GUI-01 (ADR 0076). */
+  sidePanelAddress: SidePanelAddress;
   managed: ManagedStatus;
   /** The workspace being recorded into requires strict mode. */
   workspaceStrict: boolean;
@@ -275,6 +283,8 @@ export interface GuideSummary {
   title: string;
   status: string;
   sourceDomain?: string;
+  /** GUI-01 (ADR 0076): the guide has a step on the page in front (when its address was sent). */
+  onPage?: boolean;
   owner: string;
   stepCount: number;
   updatedUtc: string;

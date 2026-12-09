@@ -43,6 +43,16 @@ group('NabuApi (CAP-08)', () => {
     expect(t.inits[0]!.cache).toBe('no-store');
   });
 
+  it('asks the library for a site’s guides by host, and by the page’s address when it is given (GUI-01, ADR 0076)', async () => {
+    const t = setup([() => json({ items: [], total: 0 }), () => json({ items: [], total: 0 })]);
+    await t.api.listGuides(ORIGIN, 'w1', { domain: 'app.example.com', pageSize: 20 });
+    await t.api.listGuides(ORIGIN, 'w1', { domain: 'app.example.com', site: 'https://app.example.com/claims/new', pageSize: 20 });
+    expect(t.requests.map((r) => r.url)).toEqual([
+      `${ORIGIN}/api/v1/guides?domain=app.example.com&pageSize=20`,
+      `${ORIGIN}/api/v1/guides?domain=app.example.com&site=https%3A%2F%2Fapp.example.com%2Fclaims%2Fnew&pageSize=20`,
+    ]);
+  });
+
   it('uploads a step as multipart with the event and the screenshot', async () => {
     const t = setup([() => new Response(null, { status: 204 })]);
     const image = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' });
