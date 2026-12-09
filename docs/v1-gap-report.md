@@ -652,13 +652,13 @@ Answered on 2026-12-07; the decisions are in section 8.
 | Q6 | No second language for now. All strings still move to resources (L10N-01 plumbing), and a test-only pseudo-locale proves that every string is translatable. | L10N-01 stays open; v1.0 acceptance criterion 11 is met only for English and the pseudo-locale. |
 | Q7 | No documentation site for now. | OSS-07 deferred; docs stay Markdown in `docs/`. |
 | Q8 | No WiX. | DSK-10 ships MSIX with `.appinstaller` auto-update only. DSK-11 settings come from the policy registry key (set by Intune or Group Policy) rather than MSI properties. v1.0 acceptance criterion 2 ("a silent MSI install with `SERVERURL`") is replaced by a silent MSIX install with policy settings. |
-| Q9 | Open: explained to the maintainer; decision pending. | OSS-10 waits. |
+| Q9 | Neither a DCO nor a CLA for now. | OSS-10 stays open; `CONTRIBUTING.md` asks for no sign-off. |
 | Q10 | All the listed libraries are approved (licences re-checked when added). | |
 | Q11 | Yes. Instructions for the repository secrets (DevExpress feed and licence, code-signing certificate, store accounts) go in `docs/`. | `docs/ci-secrets.md` in M0. |
 | Q12 | If the Tesseract wrapper does not load reliably on Linux, OCR uses the `tesseract` command-line program. | M9. |
-| Q13 | Open: asked on 2026-12-08. | M18 waits; M19 onwards go ahead. |
-| Q14 | Open: asked on 2026-12-08. | ASVS 6.2.12 stays open and 6.2.4 partly met; operators can load a list. |
-| Q15 | Open: asked on 2026-12-08. | `SECURITY.md` carries the proposed time frames until confirmed. |
+| Q13 | Approved: Microsoft.Extensions.AI with the OpenAI, Azure OpenAI and Anthropic clients, with AI off on the server and in every workspace until an admin turns it on. | M18 (ADR 0062). |
+| Q14 | (a): the Have I Been Pwned check as an operator setting, off by default. No password list is shipped. | ASVS 6.2.12 is met when the operator turns the check on; 6.2.4 stays partly met (operators load a list with `Identity:Password:BlockListPath`). |
+| Q15 | Confirmed as written: critical 7 days, high 14 days, medium 30 days or the next release, low the next release. | ASVS 15.1.1 met (`SECURITY.md`). |
 
 ---
 
