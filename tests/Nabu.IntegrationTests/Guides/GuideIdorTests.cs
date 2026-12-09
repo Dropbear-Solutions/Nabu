@@ -73,6 +73,13 @@ public sealed class GuideIdorTests(GuideFixture app) : IClassFixture<GuideFixtur
         ["POST /api/v1/guides/{guideId}/reviews/{reviewId}/approve"] = () => new { comment = "pwned" },
         ["POST /api/v1/guides/{guideId}/reviews/{reviewId}/request-changes"] = () => new { comment = "pwned" },
         ["POST /api/v1/guides/{guideId}/reviews/{reviewId}/withdraw"] = () => null,
+        // AI-02 to AI-05 (ADR 0062): suggestions. AI is off in this fixture, so these answer 404 to everyone signed in;
+        // AiTests checks another workspace's 404 with AI on.
+        ["GET /api/v1/guides/{guideId}/ai/suggestions"] = () => null,
+        ["POST /api/v1/guides/{guideId}/ai/suggestions"] = () => new { kind = "StepText" },
+        ["POST /api/v1/guides/{guideId}/ai/suggestions/{suggestionId}/accept"] = () => null,
+        ["POST /api/v1/guides/{guideId}/ai/suggestions/{suggestionId}/reject"] = () => null,
+        ["POST /api/v1/guides/{guideId}/ai/suggestions/reject-all"] = () => null,
         // ANL-01 (ADR 0063): how often it is read.
         ["GET /api/v1/guides/{guideId}/analytics"] = () => null,
         ["GET /api/v1/guides/{guideId}/comments"] = () => null,
@@ -121,7 +128,8 @@ public sealed class GuideIdorTests(GuideFixture app) : IClassFixture<GuideFixtur
                 .Replace("{commentId:guid}", "{commentId}", StringComparison.Ordinal)
                 .Replace("{number:int}", "{number}", StringComparison.Ordinal)
                 .Replace("{rowId:guid}", "{rowId}", StringComparison.Ordinal)
-                .Replace("{reviewId:guid}", "{reviewId}", StringComparison.Ordinal);
+                .Replace("{reviewId:guid}", "{reviewId}", StringComparison.Ordinal)
+                .Replace("{suggestionId:guid}", "{suggestionId}", StringComparison.Ordinal);
             foreach (var method in methods)
             {
                 RouteBodies.Should().ContainKey($"{method} {template}", "every guide route needs a cross-workspace test");
@@ -320,7 +328,8 @@ public sealed class GuideIdorTests(GuideFixture app) : IClassFixture<GuideFixtur
             .Replace("{commentId}", commentId.ToString(), StringComparison.Ordinal)
             .Replace("{number}", "1", StringComparison.Ordinal)
             .Replace("{rowId}", app.Guide.ImageStepId.ToString(), StringComparison.Ordinal)
-            .Replace("{reviewId}", Guid.NewGuid().ToString(), StringComparison.Ordinal);
+            .Replace("{reviewId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
+            .Replace("{suggestionId}", Guid.NewGuid().ToString(), StringComparison.Ordinal);
         return (HttpMethod.Parse(parts[0]), path);
     }
 

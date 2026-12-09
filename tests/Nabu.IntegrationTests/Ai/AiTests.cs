@@ -323,6 +323,41 @@ public sealed class AiTests(AiFixture app) : IClassFixture<AiFixture>
         }
     }
 
+    [Fact]
+    public async Task Another_workspace_gets_404_for_every_AI_route_even_with_AI_on_there()
+    {
+        const string mallory = "mallory@elsewhere.example";
+        await app.Factory.CreateOwnerOfNewWorkspaceAsync(mallory, "Elsewhere");
+        await app.TurnOnAsync(mallory, "Elsewhere");
+        var edsGuide = await app.Factory.CreateTextGuideAsync(AiFixture.Ed, "Ed's secret steps", steps: ["click payroll"]);
+        var mallorysGuide = await app.Factory.CreateTextGuideAsync(mallory, "Mallory's guide", steps: ["click here"]);
+        app.Ai.Answer("""{"steps": [{"number": 1, "text": "Click **Payroll**"}]}""");
+        var suggestionId = (await SuggestAsync(edsGuide, "StepText")).GetProperty("suggestions")[0].GetProperty("id").GetGuid();
+        app.Ai.Reset();
+
+        using var browser = new TestBrowser(app.Factory);
+        await browser.SignInAsync(mallory);
+        foreach (var (method, url) in new[]
+        {
+            (HttpMethod.Get, $"/api/v1/guides/{edsGuide}/ai/suggestions"),
+            (HttpMethod.Post, $"/api/v1/guides/{edsGuide}/ai/suggestions"),
+            (HttpMethod.Post, $"/api/v1/guides/{edsGuide}/ai/suggestions/{suggestionId}/accept"),
+            (HttpMethod.Post, $"/api/v1/guides/{edsGuide}/ai/suggestions/{suggestionId}/reject"),
+            (HttpMethod.Post, $"/api/v1/guides/{edsGuide}/ai/suggestions/reject-all"),
+            // Ed's suggestion through a guide Mallory may edit.
+            (HttpMethod.Post, $"/api/v1/guides/{mallorysGuide}/ai/suggestions/{suggestionId}/accept"),
+            (HttpMethod.Post, $"/api/v1/guides/{mallorysGuide}/ai/suggestions/{suggestionId}/reject"),
+        })
+        {
+            var response = await browser.SendJsonAsync(method, url, method == HttpMethod.Post && url.EndsWith("/suggestions", StringComparison.Ordinal) ? new { kind = "StepText" } : null);
+            response.StatusCode.Should().Be(HttpStatusCode.NotFound, $"{method} {url}");
+        }
+
+        app.Ai.Requests.Should().BeEmpty("nothing of Ed's guide went to the AI for Mallory");
+        (await PendingAsync(edsGuide)).Select(p => p.GetProperty("id").GetGuid()).Should().Equal([suggestionId], "Ed's suggestion is untouched");
+        (await StepTextsAsync(edsGuide)).Should().Equal(["click payroll"]);
+    }
+
     private async Task<JsonElement> SuggestAsync(Guid guideId, string kind)
     {
         var response = await app.Editor.SendJsonAsync(HttpMethod.Post, $"/api/v1/guides/{guideId}/ai/suggestions", new { kind });
