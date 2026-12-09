@@ -35,4 +35,4 @@ jobs:
       - name: Search and library lists at 100,000 guides
         env:
           NABU_TEST_SQL_IMAGE: nabu-sqlserver-fts:2022
-        run: dotnet test tests/Nabu.IntegrationTests --no-build -c Release --filter "Category=Performance" --logger "console;verbosity=detailed"
+        run: dotnet test --project tests/Nabu.IntegrationTests --no-build -c Release --filter "Category=Performance" --output Detailed

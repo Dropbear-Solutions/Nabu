@@ -5,7 +5,7 @@ using Testcontainers.MsSql;
 [assembly: AssemblyFixture(typeof(Nabu.E2ETests.Infrastructure.SqlServerFixture))]
 
 // Each class starts its own server and browser; running them one at a time keeps the machine responsive.
-[assembly: CollectionBehavior(DisableTestParallelization = true)]
+[assembly: Xunit.v3.Parallelization(Mode = Xunit.Sdk.ParallelMode.None)]
 
 namespace Nabu.E2ETests.Infrastructure;
 

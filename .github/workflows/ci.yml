@@ -49,7 +49,7 @@ jobs:
       - name: Build (warnings are errors)
         run: dotnet build Nabu.sln --no-restore -c Release
       - name: Unit tests
-        run: dotnet test tests/Nabu.UnitTests --no-build -c Release --logger "trx;LogFileName=unit.trx"
+        run: dotnet test --project tests/Nabu.UnitTests --no-build -c Release --report-xunit-trx --report-xunit-trx-filename unit.trx
       - name: Install Chromium for PDF export (EXP-01)
         run: pwsh tests/Nabu.IntegrationTests/bin/Release/net10.0/playwright.ps1 install --with-deps --only-shell chromium
       - name: Install Tesseract for OCR (PRV-10)
@@ -61,7 +61,7 @@ jobs:
       - name: Integration tests (Testcontainers SQL Server)
         env:
           NABU_TEST_SQL_IMAGE: nabu-sqlserver-fts:2022
-        run: dotnet test tests/Nabu.IntegrationTests --no-build -c Release --filter "Category!=Upgrade&Category!=UpgradeBaseline&Category!=Performance" --logger "trx;LogFileName=integration.trx"
+        run: dotnet test --project tests/Nabu.IntegrationTests --no-build -c Release --filter "Category!=Upgrade&Category!=UpgradeBaseline&Category!=Performance" --report-xunit-trx --report-xunit-trx-filename integration.trx
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
@@ -91,7 +91,7 @@ jobs:
       - name: Upgrade tests
         env:
           NABU_TEST_SQL_IMAGE: nabu-sqlserver-fts:2022
-        run: dotnet test tests/Nabu.IntegrationTests --no-build -c Release --filter "Category=Upgrade" --logger "trx;LogFileName=upgrade.trx"
+        run: dotnet test --project tests/Nabu.IntegrationTests --no-build -c Release --filter "Category=Upgrade" --report-xunit-trx --report-xunit-trx-filename upgrade.trx
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
@@ -170,7 +170,7 @@ jobs:
       - name: End-to-end tests
         env:
           NABU_TEST_SQL_IMAGE: nabu-sqlserver-fts:2022
-        run: dotnet test tests/Nabu.E2ETests --no-build -c Release --logger "trx;LogFileName=e2e.trx"
+        run: dotnet test --project tests/Nabu.E2ETests --no-build -c Release --report-xunit-trx --report-xunit-trx-filename e2e.trx
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4

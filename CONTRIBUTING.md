@@ -37,8 +37,8 @@ separate audit database that the app can only append to. The server refuses to s
 Run the tests:
 
 ```bash
-dotnet test tests/Nabu.UnitTests
-NABU_TEST_SQL_IMAGE=nabu-sqlserver-fts:2022 dotnet test tests/Nabu.IntegrationTests   # needs Docker
+dotnet test --project tests/Nabu.UnitTests
+NABU_TEST_SQL_IMAGE=nabu-sqlserver-fts:2022 dotnet test --project tests/Nabu.IntegrationTests   # needs Docker
 ```
 
 The browser extension lives in `src/extension` ([docs/extension.md](docs/extension.md)):
@@ -59,7 +59,7 @@ loaded. Build the test variant of the extension and install the browser once:
 (cd src/extension && npm run build:e2e)
 dotnet build tests/Nabu.E2ETests
 pwsh tests/Nabu.E2ETests/bin/Debug/net10.0/playwright.ps1 install chromium
-NABU_TEST_SQL_IMAGE=nabu-sqlserver-fts:2022 dotnet test tests/Nabu.E2ETests   # NABU_E2E_HEADED=1 to watch
+NABU_TEST_SQL_IMAGE=nabu-sqlserver-fts:2022 dotnet test --project tests/Nabu.E2ETests   # NABU_E2E_HEADED=1 to watch
 ```
 
 The strict mode test reads the uploaded screenshots with Tesseract, so `tesseract` must be on the `PATH`
@@ -99,8 +99,8 @@ Nabu is translatable (L10N-01, [ADR 0029](docs/adr/0029-localisation.md)). The E
 After adding or changing text, rewrite the English resource files and check them:
 
 ```bash
-NABU_UPDATE_RESOURCES=1 dotnet test tests/Nabu.UnitTests --filter ResourceFilesTests
-dotnet test tests/Nabu.UnitTests --filter "FullyQualifiedName~Localization"
+NABU_UPDATE_RESOURCES=1 dotnet test --project tests/Nabu.UnitTests --filter ResourceFilesTests
+dotnet test --project tests/Nabu.UnitTests --filter "FullyQualifiedName~Localization"
 ```
 
 `PseudoLocaleTests` (integration) loads every page in a test-only pseudo-language and lists any text that did not
