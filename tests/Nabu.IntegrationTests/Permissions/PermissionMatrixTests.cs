@@ -494,6 +494,14 @@ public sealed class PermissionMatrixTests(PermissionMatrixFixture app) : IClassF
         foreach (var query in new[] { string.Empty, "q=Matrix" })
         {
             var listed = await PageIdsAsync(browser, query);
+
+            // LIB-02 (ADR 0080): the full-text index fills in the background: wait until it has every page the person may find.
+            for (var waited = 0; query.Length > 0 && !listed.IsSupersetOf(visible.Concat(othersVisible)) && waited < 60; waited++)
+            {
+                await Task.Delay(500, Token);
+                listed = await PageIdsAsync(browser, query);
+            }
+
             listed.Intersect(mine.Select(c => c.PageId)).Should().BeEquivalentTo(visible, query);
             listed.Intersect(others.Select(c => c.PageId)).Should().BeEquivalentTo(othersVisible, query);
         }

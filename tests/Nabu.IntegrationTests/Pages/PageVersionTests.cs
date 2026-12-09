@@ -219,8 +219,16 @@ public sealed class PageVersionTests(PageVersionFixture app) : IClassFixture<Pag
         (await GuideData.QueryAsync(app.Factory, db => db.OutboxMessages.AnyAsync(m => m.Type == "page.published" && m.PayloadJson.Contains(id.ToString()), Ct))).Should().BeTrue();
         (await GuideData.QueryAsync(app.Factory, db => db.OutboxMessages.AnyAsync(m => m.Type == "page.status_changed" && m.PayloadJson.Contains(id.ToString()), Ct))).Should().BeTrue();
 
-        // The library filters pages by status as it does guides; the editor shows the status.
-        (await ListAsync(Ed, "status=Published&q=Leave")).Should().Equal(id);
+        // The library filters pages by status as it does guides; the editor shows the status. LIB-02 (ADR 0080): Full-Text
+        // Search indexes the page in the background, so the first search waits for it.
+        var found = await ListAsync(Ed, "status=Published&q=Leave");
+        for (var waited = 0; !found.Contains(id) && waited < 90; waited++)
+        {
+            await Task.Delay(500, Ct);
+            found = await ListAsync(Ed, "status=Published&q=Leave");
+        }
+
+        found.Should().Equal(id);
         (await ListAsync(Ed, "status=Draft&q=Leave")).Should().BeEmpty();
         (await Ed.OpenAsync($"/pages/{id}/edit")).QuerySelector("#page-status option[selected]")!.GetAttribute("value").Should().Be("Published");
         (await Ed.SendJsonAsync(HttpMethod.Patch, $"/api/v1/pages/{id}", new { rowVersion = (await Ed.GetPageAsync(id)).GetProperty("rowVersion").GetString(), status = "Unknown" }))
