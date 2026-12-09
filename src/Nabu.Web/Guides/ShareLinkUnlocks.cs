@@ -34,7 +34,7 @@ public sealed class ShareLinkUnlocks(IDataProtectionProvider dataProtection)
         });
     }
 
-    /// <summary>Whether this browser gave the current password of a link, for <see cref="GuideSharingService.ResolveAsync"/>.</summary>
+    /// <summary>Whether this browser gave the current password of a link, for <see cref="SharingService.ResolveAsync"/>.</summary>
     public Func<ShareLinkKey, bool> For(HttpContext context)
     {
         ArgumentNullException.ThrowIfNull(context);

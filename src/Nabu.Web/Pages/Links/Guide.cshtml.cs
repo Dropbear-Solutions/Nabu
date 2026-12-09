@@ -23,21 +23,29 @@ namespace Nabu.Web.Pages.Links;
 /// way into the workspace, so a member who must first set up two-factor sign-in (SEC-03) is sent to do so.
 /// SHR-04 (ADR 0060): a link with a password asks for it (after sign-in, for a workspace link); the browser then keeps
 /// a cookie for that link until the password changes. An expired link (SHR-05) answers 404 like a revoked one.
+/// ADR 0074: a page's link opens the page here, by the same rules, with its files from the link's addresses.
 /// </summary>
 [AllowAnonymous]
 [EnableRateLimiting(RateLimits.ShareLink)]
 public sealed class GuideModel(
-    GuideSharingService sharing,
+    SharingService sharing,
     ShareLinkUnlocks unlocks,
     IPermissionService permissions,
     NabuDbContext db,
     GuideReaders readers,
+    Pages.PageContentBuilder pageBuilder,
     Workspaces.CurrentWorkspace current,
     Nabu.Infrastructure.Analytics.GuideViewRecorder views,
     Workspaces.PageBrand brand,
     Microsoft.Extensions.Localization.IStringLocalizer<SharedResource> l) : PageModel
 {
     public GuideContent? Guide { get; private set; }
+
+    /// <summary>ADR 0074: the page a page's link opens.</summary>
+    public Pages.PageContent? Document { get; private set; }
+
+    /// <summary>What the link opens, so a password prompt can say so.</summary>
+    public ItemType Type { get; private set; } = ItemType.Guide;
 
     /// <summary>SHR-04: the link asks for its password before it shows the guide.</summary>
     public bool AsksForPassword { get; private set; }
@@ -73,9 +81,37 @@ public sealed class GuideModel(
 
         // BRD-01 and BRD-04 (ADR 0066): the page wears the guide's workspace colours, and its choice of credit.
         brand.UseShared(link.WorkspaceId);
+        Type = link.Type;
         if (link.Status == ShareLinkStatus.PasswordRequired)
         {
             AsksForPassword = true;
+            return Page();
+        }
+
+        if (link.Page is { } page)
+        {
+            if (link.Access == LinkAccess.Workspace && await current.MustSetUpTwoFactorAsync(page.WorkspaceId, cancellationToken))
+            {
+                return Redirect(TwoFactorRequirement.SetUpUrl(Request));
+            }
+
+            // COL-04 (ADR 0074): a link is for readers: the published version, and nothing before the first.
+            Document = await pageBuilder.BuildForLinkAsync(page, token, userId, cancellationToken);
+            if (Document.NotPublished)
+            {
+                return NotFound();
+            }
+
+            if (Document.Blocks.OfType<Pages.PageVideo>().Any(v => v.PlayerUrl is not null))
+            {
+                SecurityHeaders.AllowVideoPlayers(HttpContext);
+            }
+
+            if (userId is { } reader && await permissions.GetLevelAsync(reader, ItemRef.Page(page.Id), cancellationToken) >= AccessLevel.View)
+            {
+                OpenInNabuUrl = Url.Page("/Pages/Viewer", new { pageId = page.Id });
+            }
+
             return Page();
         }
 
@@ -129,6 +165,7 @@ public sealed class GuideModel(
         if ((await sharing.ResolveAsync(token, User.FindUserId(), unlocks.For(HttpContext), cancellationToken)) is { Status: not ShareLinkStatus.NotFound } resolved)
         {
             brand.UseShared(resolved.WorkspaceId);
+            Type = resolved.Type;
         }
 
         AsksForPassword = true;

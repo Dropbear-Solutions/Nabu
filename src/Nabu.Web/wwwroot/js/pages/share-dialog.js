@@ -13,7 +13,7 @@
 
   // ADR 0074: a guide's or a page's address under /api/v1.
   const base = $dialog.attr('data-url');
-  const hasLink = $('#share-link-access').length > 0;
+  const isPage = $dialog.attr('data-item-type') === 'Page';
   const $error = $('#share-error');
   const $linkAccess = $('#share-link-access');
   const $linkCreateGroup = $('#share-link-create-group');
@@ -75,9 +75,15 @@
     $linkActive.prop('hidden', !active);
     $linkCreateGroup.prop('hidden', active);
     $linkConfirm.prop('hidden', true);
-    $linkHelp.text($linkAccess.val() === 'Anyone'
-      ? t('Anyone with the link can read this guide without signing in. Blurred areas stay unreadable, and the original screenshots are never shared.')
-      : t('Members of this workspace can read the guide after signing in, even if it is not shared with them.'));
+    if (isPage) {
+      $linkHelp.text($linkAccess.val() === 'Anyone'
+        ? t('Anyone with the link can read this page without signing in. Guides on it show only to people who can open them in Nabu.')
+        : t('Members of this workspace can read the page after signing in, even if it is not shared with them.'));
+    } else {
+      $linkHelp.text($linkAccess.val() === 'Anyone'
+        ? t('Anyone with the link can read this guide without signing in. Blurred areas stay unreadable, and the original screenshots are never shared.')
+        : t('Members of this workspace can read the guide after signing in, even if it is not shared with them.'));
+    }
     if (!active) {
       return;
     }
@@ -118,7 +124,7 @@
       $('#share-link-embed-code').val('<iframe src="' + attribute(link.embedUrl) + '" title="' + attribute($dialog.attr('data-title')) + '" width="100%" height="640" loading="lazy"></iframe>');
       $('#share-link-embed-help').text(embedSites > 0
         ? t('Only the sites your workspace lists can show it.')
-        : t('No site may show this workspace\'s guides yet: an admin lists them in the workspace settings.'));
+        : (isPage ? t('No site may show this workspace\'s pages yet: an admin lists them in the workspace settings.') : t('No site may show this workspace\'s guides yet: an admin lists them in the workspace settings.')));
     }
   }
 
@@ -266,7 +272,7 @@
         link = null;
         $linkAccess.val(access);
         renderLink();
-        notify(t('Link revoked. It no longer opens the guide.'));
+        notify(isPage ? t('Link revoked. It no longer opens the page.') : t('Link revoked. It no longer opens the guide.'));
       })
       .fail(showError)
       .always(function () { $button.prop('disabled', false); });
@@ -284,7 +290,7 @@
     $status.text('');
     $dialog.removeAttr('data-ready');
     shown = $.Deferred();
-    loaded = $.when(access.open(base + '/access'), hasLink ? loadLink() : null).fail(showError);
+    loaded = $.when(access.open(base + '/access'), loadLink()).fail(showError);
     $.when(loaded, shown).done(function () { $dialog.attr('data-ready', 'true'); });
   }).on('shown.bs.modal', function () {
     shown.resolve();

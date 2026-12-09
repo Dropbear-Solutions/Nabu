@@ -751,7 +751,10 @@ namespace Nabu.Infrastructure.Data.Migrations
                     b.Property<DateTime?>("ExpiresUtc")
                         .HasColumnType("datetime2");
 
-                    b.Property<Guid>("GuideId")
+                    b.Property<Guid?>("GuideId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("PageId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("PasswordHash")
@@ -781,14 +784,23 @@ namespace Nabu.Infrastructure.Data.Migrations
 
                     b.HasIndex("GuideId");
 
+                    b.HasIndex("PageId");
+
                     b.HasIndex("TokenHash")
                         .IsUnique();
 
                     b.HasIndex(new[] { "GuideId" }, "IX_ShareLinks_GuideId_Active")
                         .IsUnique()
-                        .HasFilter("[RevokedUtc] IS NULL");
+                        .HasFilter("[RevokedUtc] IS NULL AND [GuideId] IS NOT NULL");
 
-                    b.ToTable("ShareLinks", (string)null);
+                    b.HasIndex(new[] { "PageId" }, "IX_ShareLinks_PageId_Active")
+                        .IsUnique()
+                        .HasFilter("[RevokedUtc] IS NULL AND [PageId] IS NOT NULL");
+
+                    b.ToTable("ShareLinks", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ShareLinks_Item", "([GuideId] IS NOT NULL AND [PageId] IS NULL) OR ([GuideId] IS NULL AND [PageId] IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Nabu.Core.Guides.Step", b =>
@@ -3034,8 +3046,12 @@ namespace Nabu.Infrastructure.Data.Migrations
                     b.HasOne("Nabu.Core.Guides.Guide", null)
                         .WithMany()
                         .HasForeignKey("GuideId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Nabu.Core.Pages.Page", null)
+                        .WithMany()
+                        .HasForeignKey("PageId")
+                        .OnDelete(DeleteBehavior.NoAction);
                 });
 
             modelBuilder.Entity("Nabu.Core.Guides.Step", b =>

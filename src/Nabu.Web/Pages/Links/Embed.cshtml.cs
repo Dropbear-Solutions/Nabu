@@ -17,13 +17,20 @@ namespace Nabu.Web.Pages.Links;
 /// list may frame it (<c>frame-ancestors</c>), and only a link anyone can open without a password shows the guide:
 /// sign-in and password cookies do not reach a page inside another site, so for any other link the frame says so and
 /// opens the link in a new tab. Nothing about the visitor is used: the page is the same for everyone. A reading is
-/// counted anonymously (ANL-01, ADR 0063).
+/// counted anonymously (ANL-01, ADR 0063). ADR 0074: a page's link shows the page the same way; guides on it show to
+/// nobody here, since nobody is signed in inside another site.
 /// </summary>
 [AllowAnonymous]
 [EnableRateLimiting(RateLimits.ShareLink)]
-public sealed class EmbedModel(GuideSharingService sharing, NabuDbContext db, GuideReaders readers, Nabu.Infrastructure.Analytics.GuideViewRecorder views, Workspaces.PageBrand brand) : PageModel
+public sealed class EmbedModel(SharingService sharing, NabuDbContext db, GuideReaders readers, Pages.PageContentBuilder pageBuilder, Nabu.Infrastructure.Analytics.GuideViewRecorder views, Workspaces.PageBrand brand) : PageModel
 {
     public GuideContent? Guide { get; private set; }
+
+    /// <summary>ADR 0074: the page a page's link shows.</summary>
+    public Pages.PageContent? Document { get; private set; }
+
+    /// <summary>What the link opens.</summary>
+    public Core.Permissions.ItemType Type { get; private set; } = Core.Permissions.ItemType.Guide;
 
     /// <summary>The link's own page, for a guide this frame cannot show.</summary>
     public string LinkUrl { get; private set; } = string.Empty;
@@ -46,7 +53,25 @@ public sealed class EmbedModel(GuideSharingService sharing, NabuDbContext db, Gu
         brand.UseShared(link.WorkspaceId); // BRD-01 and BRD-04 (ADR 0066)
         var sites = await db.Workspaces.AsNoTracking().Where(w => w.Id == link.WorkspaceId).Select(w => w.EmbedOrigins).SingleOrDefaultAsync(cancellationToken);
         SecurityHeaders.AllowFraming(HttpContext, EmbedSites.Parse(sites) ?? []);
-        LinkUrl = GuideSharingService.LinkPath(token);
+        LinkUrl = SharingService.LinkPath(token);
+        Type = link.Type;
+        if (link is { Status: ShareLinkStatus.Open, Access: LinkAccess.Anyone, Page: { } page })
+        {
+            // COL-04 (ADR 0074): as on the link's own page.
+            Document = await pageBuilder.BuildForLinkAsync(page, token, userId: null, cancellationToken);
+            if (Document.NotPublished)
+            {
+                return NotFound();
+            }
+
+            if (Document.Blocks.OfType<Pages.PageVideo>().Any(v => v.PlayerUrl is not null))
+            {
+                SecurityHeaders.AllowVideoPlayers(HttpContext);
+            }
+
+            return Page();
+        }
+
         if (link is not { Status: ShareLinkStatus.Open, Access: LinkAccess.Anyone, Guide: { } guide })
         {
             return Page();

@@ -115,17 +115,25 @@ internal sealed class ShareLinkConfiguration : IEntityTypeConfiguration<ShareLin
 {
     public void Configure(EntityTypeBuilder<ShareLink> builder)
     {
-        builder.ToTable("ShareLinks");
+        builder.ToTable("ShareLinks", t => t.HasCheckConstraint("CK_ShareLinks_Item", "([GuideId] IS NOT NULL AND [PageId] IS NULL) OR ([GuideId] IS NULL AND [PageId] IS NOT NULL)"));
         builder.Property(l => l.TokenHash).HasMaxLength(32).IsFixedLength().IsRequired();
         builder.Property(l => l.TokenProtected).HasMaxLength(1024).IsRequired();
         builder.Property(l => l.PasswordHash).HasMaxLength(ShareLink.PasswordHashMaxLength);
         builder.HasIndex(l => l.TokenHash).IsUnique();
         builder.HasIndex(l => l.GuideId);
+        builder.HasIndex(l => l.PageId);
 
-        // SHR-02: at most one active link per guide, so "Revoke" in the share dialog really ends link access.
-        builder.HasIndex(l => l.GuideId, "IX_ShareLinks_GuideId_Active").IsUnique().HasFilter("[RevokedUtc] IS NULL");
+        // SHR-02: at most one active link per guide, and (ADR 0074) per page, so "Revoke" in the share dialog really
+        // ends link access.
+        builder.HasIndex(l => l.GuideId, "IX_ShareLinks_GuideId_Active").IsUnique().HasFilter("[RevokedUtc] IS NULL AND [GuideId] IS NOT NULL");
+        builder.HasIndex(l => l.PageId, "IX_ShareLinks_PageId_Active").IsUnique().HasFilter("[RevokedUtc] IS NULL AND [PageId] IS NOT NULL");
         builder.Ignore(l => l.IsActive);
+        builder.Ignore(l => l.Item);
         builder.HasOne<Guide>().WithMany().HasForeignKey(l => l.GuideId).OnDelete(DeleteBehavior.Cascade);
+
+        // ADR 0074: SQL Server allows one cascade path from a workspace to a link (through its guides), so a page's
+        // links are deleted with it by the trash's purge.
+        builder.HasOne<Core.Pages.Page>().WithMany().HasForeignKey(l => l.PageId).OnDelete(DeleteBehavior.NoAction);
         builder.HasOne<NabuUser>().WithMany().HasForeignKey(l => l.CreatedByUserId).OnDelete(DeleteBehavior.NoAction);
     }
 }

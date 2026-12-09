@@ -108,6 +108,20 @@ an air-gapped server refuses, and templates that admins save from their own page
   owner's personal space moves to the new owner's (`page.moved`); the previous owner keeps Edit. The page's viewer now
   has the guides' share dialog (`_ShareDialog.cshtml`, which takes `IItemAccess` and the item's API address), so
   people and teams, and the transfer, are the same code for both.
+- **Share links and embeds (SHR-02 to SHR-07, SHR-11, ADR 0060).** A page has the guides' link: one active link,
+  for members or anyone, with a password and an expiry, shown in other sites the workspace lists, under the
+  workspace's link policies, turned off with every other link by "turn off every link". It is the same `ShareLinks`
+  row and the same `SharingService` (until now `GuideSharingService`), through `IItemAccess`, at
+  `/api/v1/pages/{id}/link`; the link opens at `/s/{token}` and `/embed/{token}` like a guide's. A link is to a
+  guide or to a page: `ShareLinks` gains `PageId`, `GuideId` may be empty, and a check keeps exactly one of them.
+  SQL Server allows one cascade path from a workspace to a link, so the link's key to its page does not cascade and
+  the trash's purge deletes a page's links with it. A page link opens the page as a reader reads it (the published
+  version in a folder that requires approvals), its files from addresses under the link (`/s/{token}/blocks/...`),
+  checked on every request like a guide's images. **A link shares the page, not the guides on it**: a guide on the
+  page shows to a signed-in visitor who can read it in Nabu, and to anyone else as "not available", as in the page
+  viewer, because each guide has its own sharing and a page's manager may not be allowed to share it. A page shown
+  in another site therefore shows none of its guides. The link events (`link.changed`, `link.protection_changed`,
+  `link.revoked`) name the page as `pageId` where they name a guide as `guideId`.
 - **Notifications about pages (COL-06, ADR 0041).** Comments, access given, ownership and reviews notify about pages as
   about guides: notifications name the page and link to it (or to its editor's review panel), and nobody is told about
   a page they cannot open.

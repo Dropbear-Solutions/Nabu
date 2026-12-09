@@ -987,6 +987,9 @@
   <data name="Code to show the guide in another site" xml:space="preserve">
     <value>Code to show the guide in another site</value>
   </data>
+  <data name="Code to show the page in another site" xml:space="preserve">
+    <value>Code to show the page in another site</value>
+  </data>
   <data name="Colour" xml:space="preserve">
     <value>Colour</value>
   </data>
@@ -2694,6 +2697,9 @@
   <data name="Only the guide's owner or a workspace owner or admin can transfer it." xml:space="preserve">
     <value>Only the guide's owner or a workspace owner or admin can transfer it.</value>
   </data>
+  <data name="Only the page's owner and workspace admins can share it." xml:space="preserve">
+    <value>Only the page's owner and workspace admins can share it.</value>
+  </data>
   <data name="Only the page's owner or a workspace admin can delete it." xml:space="preserve">
     <value>Only the page's owner or a workspace admin can delete it.</value>
   </data>
@@ -2798,6 +2804,9 @@
   </data>
   <data name="PDF export is turned off on this server. Export to Word, HTML or Markdown instead." xml:space="preserve">
     <value>PDF export is turned off on this server. Export to Word, HTML or Markdown instead.</value>
+  </data>
+  <data name="Page" xml:space="preserve">
+    <value>Page</value>
   </data>
   <data name="Page Down" xml:space="preserve">
     <value>Page Down</value>
@@ -4518,11 +4527,17 @@
   <data name="This link has expired or is not valid. Ask for a new one." xml:space="preserve">
     <value>This link has expired or is not valid. Ask for a new one.</value>
   </data>
+  <data name="This page cannot be shown here." xml:space="preserve">
+    <value>This page cannot be shown here.</value>
+  </data>
   <data name="This page is empty." xml:space="preserve">
     <value>This page is empty.</value>
   </data>
   <data name="This page is empty. Add a block below." xml:space="preserve">
     <value>This page is empty. Add a block below.</value>
+  </data>
+  <data name="This page is protected" xml:space="preserve">
+    <value>This page is protected</value>
   </data>
   <data name="This page is waiting for approval. You can read it once a version of it is approved." xml:space="preserve">
     <value>This page is waiting for approval. You can read it once a version of it is approved.</value>

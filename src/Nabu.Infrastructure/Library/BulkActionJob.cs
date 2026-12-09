@@ -36,7 +36,7 @@ public sealed record BulkActionJob(Guid BulkActionId, int From) : IJobPayload
 /// <summary>
 /// Works through a bulk action a guide at a time, each in a scope of its own, with the same commands as the single
 /// actions (<see cref="FolderCommands"/>, <see cref="TagService"/>, <see cref="TrashService"/>,
-/// <see cref="GuideSharingService"/>, <see cref="ExportGuideJobHandler.WriteFileAsync"/>). Each guide's permission is checked when its turn
+/// <see cref="SharingService"/>, <see cref="ExportGuideJobHandler.WriteFileAsync"/>). Each guide's permission is checked when its turn
 /// comes; a guide the person cannot see then is "not found". Each guide's outcome is saved with the cursor, so a run
 /// that stops part-way resumes after the last guide it finished. The commands' refusals are written in the requester's
 /// language (L10N-01). A bulk export stores each guide's export, then packs them into one zip in a run of its own.
@@ -179,8 +179,8 @@ internal sealed class BulkActionJobHandler(
                     BulkActionKind.Move => Moved(await services.GetRequiredService<FolderCommands>().MoveGuideAsync(access, action.FolderId!.Value, cancellationToken)),
                     BulkActionKind.Tag => ItemResult.From(await services.GetRequiredService<TagService>().AddTagAsync(access, action.TagName!, cancellationToken)),
                     BulkActionKind.Delete => ItemResult.From(await services.GetRequiredService<TrashService>().DeleteGuideAsync(access, cancellationToken)),
-                    BulkActionKind.Share => ItemResult.From(await services.GetRequiredService<GuideSharingService>().ShareAsync(access, action.TargetUserId!.Value, action.Permission!.Value, cancellationToken)),
-                    BulkActionKind.Unshare => ItemResult.From(await services.GetRequiredService<GuideSharingService>().UnshareAsync(access, action.TargetUserId!.Value, cancellationToken)),
+                    BulkActionKind.Share => ItemResult.From(await services.GetRequiredService<SharingService>().ShareAsync(access, action.TargetUserId!.Value, action.Permission!.Value, cancellationToken)),
+                    BulkActionKind.Unshare => ItemResult.From(await services.GetRequiredService<SharingService>().UnshareAsync(access, action.TargetUserId!.Value, cancellationToken)),
                     BulkActionKind.Export => await ExportAsync(action, item, access, services.GetRequiredService<ExportGuideJobHandler>(), cancellationToken),
                     _ => throw new InvalidOperationException($"Bulk action {action.Id} has an unknown action {action.Action}."),
                 };

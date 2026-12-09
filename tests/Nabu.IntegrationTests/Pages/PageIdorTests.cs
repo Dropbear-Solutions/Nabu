@@ -86,6 +86,11 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
         // COL-05 (ADR 0074): ownership.
         ["POST /api/v1/pages/{pageId}/owner"] = () => new OwnerBody(),
         ["GET /api/v1/pages/{pageId}/owner/candidates"] = () => null,
+
+        // SHR-02 (ADR 0074): the share link.
+        ["GET /api/v1/pages/{pageId}/link"] = () => null,
+        ["PUT /api/v1/pages/{pageId}/link"] = () => new { access = "Anyone" },
+        ["DELETE /api/v1/pages/{pageId}/link"] = () => null,
     };
 
     public static TheoryData<string> Routes => [.. RouteBodies.Keys];
@@ -323,6 +328,7 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
         var space = await app.Factory.PersonalSpaceAsync(await app.Factory.WorkspaceIdAsync(GuideFixture.Acme), await app.Factory.UserIdAsync(GuideFixture.Ed));
         page.FolderId.Should().Be(space!.Id, "nobody here may move the page");
         page.OwnerId.Should().Be(await app.Factory.UserIdAsync(GuideFixture.Ed), "nobody here may give the page away");
+        (await GuideData.QueryAsync(app.Factory, db => db.ShareLinks.AnyAsync(l => l.PageId == app.Page.Id, ct))).Should().BeFalse("nobody here may share the page by a link");
         (await GuideData.QueryAsync(app.Factory, db => db.PageVersions.AnyAsync(v => v.Kind != GuideVersionKind.Automatic || v.Name != null, ct)))
             .Should().BeFalse("nobody here may save, name or restore a version of the page");
         (await GuideData.QueryAsync(app.Factory, db => db.PageReviews.AnyAsync(ct))).Should().BeFalse("nobody here may send the page for review");

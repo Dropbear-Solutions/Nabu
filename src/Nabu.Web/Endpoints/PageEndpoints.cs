@@ -176,7 +176,7 @@ internal static class PageEndpoints
     /// page who may read that version (<see cref="GuideReaders.VersionAsync"/>); 404 otherwise, and for a screenshot
     /// that blurs were flattened into since (PRV-07). Streamed from the page's address, which checks access every time.
     /// </summary>
-    private static async Task<IResult> PinnedImageAsync(
+    private static Task<IResult> PinnedImageAsync(
         Guid blockId,
         Guid rowId,
         int? w,
@@ -191,13 +191,38 @@ internal static class PageEndpoints
         CancellationToken cancellationToken)
     {
         var access = context.GetPageAccess();
-        var block = await pageReaders.BlockAsync(access.Page, blockId, access.CanEdit, cancellationToken);
-        if (block is not { Kind: PageBlockKind.Guide, GuideId: { } guideId, GuideVersionNumber: { } number })
+        return ServePinnedImageAsync(new PinnedImageReader(access.Page, access.CanEdit, access.UserId), blockId, rowId, w, context, db, permissions, readers, pageReaders, versions, media, blobs, cancellationToken);
+    }
+
+    /// <summary>
+    /// The screenshot of a pinned guide version for <paramref name="reader"/>: someone who reads the page through its
+    /// own address, or (SHR-02 for pages, ADR 0074) through its share link, signed in or not; the guide's own
+    /// permission decides, so nobody gets a guide through a page they could not read in Nabu.
+    /// </summary>
+    internal static async Task<IResult> ServePinnedImageAsync(
+        PinnedImageReader reader,
+        Guid blockId,
+        Guid rowId,
+        int? w,
+        HttpContext context,
+        NabuDbContext db,
+        IPermissionService permissions,
+        GuideReaders readers,
+        PageReaders pageReaders,
+        VersionService versions,
+        GuideMediaService media,
+        IBlobStore blobs,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        ArgumentNullException.ThrowIfNull(context);
+        var block = await pageReaders.BlockAsync(reader.Page, blockId, reader.SeesDraft, cancellationToken);
+        if (block is not { Kind: PageBlockKind.Guide, GuideId: { } guideId, GuideVersionNumber: { } number } || reader.UserId is not { } userId)
         {
             return Results.NotFound();
         }
 
-        var level = await permissions.GetLevelAsync(access.UserId, ItemRef.Guide(guideId), cancellationToken);
+        var level = await permissions.GetLevelAsync(userId, ItemRef.Guide(guideId), cancellationToken);
         var guide = level >= AccessLevel.View ? await db.Guides.AsNoTracking().SingleOrDefaultAsync(g => g.Id == guideId && g.DeletedUtc == null, cancellationToken) : null;
         if (guide is null
             || await readers.VersionAsync(guide, number, level >= AccessLevel.Edit, cancellationToken) is null
@@ -220,7 +245,10 @@ internal static class PageEndpoints
     }
 
     /// <summary>The address of a block's file on its page; the row version makes the browser fetch it again after a change.</summary>
-    public static string? FileUrl(Guid pageId, PageBlock block)
+    public static string? FileUrl(Guid pageId, PageBlock block) => FileUrl($"/pages/{pageId}", block);
+
+    /// <summary>The address of a block's file under <paramref name="prefix"/>: a page's own, or (ADR 0074) a share link's.</summary>
+    internal static string? FileUrl(string prefix, PageBlock block)
     {
         ArgumentNullException.ThrowIfNull(block);
         var part = block.Kind switch
@@ -232,7 +260,7 @@ internal static class PageEndpoints
         };
         return part is null || block.FileKey is null
             ? null
-            : $"/pages/{pageId}/blocks/{block.Id}/{part}?v={Uri.EscapeDataString(Convert.ToBase64String(block.RowVersion))}";
+            : $"{prefix}/blocks/{block.Id}/{part}?v={Uri.EscapeDataString(Convert.ToBase64String(block.RowVersion))}";
     }
 
     /// <summary>
@@ -244,6 +272,13 @@ internal static class PageEndpoints
         // COL-04 (ADR 0074): a reader of a page in a folder that requires approvals gets the published version's files only.
         var access = context.GetPageAccess();
         var block = await readers.BlockAsync(access.Page, blockId, access.CanEdit, cancellationToken);
+        return await ServeBlockAsync(block, kind, context, blobs, cancellationToken);
+    }
+
+    /// <summary>Streams the file of <paramref name="block"/>, found for its reader (or 404), as <see cref="ServeAsync"/> describes.</summary>
+    internal static async Task<IResult> ServeBlockAsync(PageBlock? block, PageBlockKind kind, HttpContext context, IBlobStore blobs, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
         if (block is null || block.Kind != kind || block.FileKey is not { } key || await blobs.OpenReadAsync(key, cancellationToken) is not { } stream)
         {
             return Results.NotFound();
@@ -816,3 +851,6 @@ internal sealed record PageResponse(
 /// version (every change to a block touches the page).
 /// </summary>
 internal sealed record PageBlocksResponse(PageBlockResponse? Block, IReadOnlyList<PageBlockResponse> Blocks, string? PageRowVersion);
+
+/// <summary>Who reads a pinned guide version's screenshot: the page as they read it, and who they are (null for nobody signed in).</summary>
+internal sealed record PinnedImageReader(Nabu.Core.Pages.Page Page, bool SeesDraft, Guid? UserId);

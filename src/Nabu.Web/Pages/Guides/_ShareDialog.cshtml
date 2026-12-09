@@ -51,8 +51,6 @@
                     </section>
                 }
 
-                @if (!isPage)
-                {
                 <section aria-labelledby="share-link-title">
                     <h3 class="h6" id="share-link-title"><i class="bi bi-link-45deg me-1" aria-hidden="true"></i>@L["Link"]</h3>
                     <div class="row g-2 align-items-end mb-2">
@@ -109,7 +107,7 @@
                         </div>
                         @* SHR-06 (ADR 0060): the code other sites paste to show the guide, for a link anyone can open without a password. *@
                         <div class="mb-2" id="share-link-embed" hidden>
-                            <label for="share-link-embed-code" class="form-label small mb-1">@L["Code to show the guide in another site"]</label>
+                            <label for="share-link-embed-code" class="form-label small mb-1">@(isPage ? L["Code to show the page in another site"] : L["Code to show the guide in another site"])</label>
                             <div class="input-group input-group-sm">
                                 <input type="text" class="form-control font-monospace" id="share-link-embed-code" readonly aria-describedby="share-link-embed-help" />
                                 <button type="button" class="btn btn-outline-secondary" id="share-link-embed-copy"><i class="bi bi-clipboard me-1" aria-hidden="true"></i>@L["Copy code"]</button>
@@ -127,7 +125,6 @@
                         </div>
                     </div>
                 </section>
-                }
             </div>
             <div class="modal-footer">
                 <span class="small text-success me-auto" id="share-status" role="status" aria-live="polite"></span>

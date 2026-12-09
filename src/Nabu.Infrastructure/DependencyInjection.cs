@@ -164,7 +164,7 @@ public static class DependencyInjection
         services.AddScoped<Pages.PageTemplateService>();
         services.AddScoped<Pages.PageVersionService>();
         services.AddScoped<Pages.PageReaders>();
-        services.AddScoped<GuideSharingService>();
+        services.AddScoped<SharingService>();
         services.AddSingleton<ShareLinkPasswordAttempts>();
 
         // COL-05 (ADR 0041): giving a guide to someone else.

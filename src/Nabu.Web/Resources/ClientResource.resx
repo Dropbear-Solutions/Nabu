@@ -141,6 +141,9 @@
   <data name="Anyone with the link can read this guide without signing in. Blurred areas stay unreadable, and the original screenshots are never shared." xml:space="preserve">
     <value>Anyone with the link can read this guide without signing in. Blurred areas stay unreadable, and the original screenshots are never shared.</value>
   </data>
+  <data name="Anyone with the link can read this page without signing in. Guides on it show only to people who can open them in Nabu." xml:space="preserve">
+    <value>Anyone with the link can read this page without signing in. Guides on it show only to people who can open them in Nabu.</value>
+  </data>
   <data name="Approved" xml:space="preserve">
     <value>Approved</value>
   </data>
@@ -546,6 +549,9 @@
   <data name="Link revoked. It no longer opens the guide." xml:space="preserve">
     <value>Link revoked. It no longer opens the guide.</value>
   </data>
+  <data name="Link revoked. It no longer opens the page." xml:space="preserve">
+    <value>Link revoked. It no longer opens the page.</value>
+  </data>
   <data name="Loading…" xml:space="preserve">
     <value>Loading…</value>
   </data>
@@ -557,6 +563,9 @@
   </data>
   <data name="Members of this workspace can read the guide after signing in, even if it is not shared with them." xml:space="preserve">
     <value>Members of this workspace can read the guide after signing in, even if it is not shared with them.</value>
+  </data>
+  <data name="Members of this workspace can read the page after signing in, even if it is not shared with them." xml:space="preserve">
+    <value>Members of this workspace can read the page after signing in, even if it is not shared with them.</value>
   </data>
   <data name="Merge steps {0} and {1}" xml:space="preserve">
     <value>Merge steps {0} and {1}</value>
@@ -656,6 +665,9 @@
   </data>
   <data name="No site may show this workspace's guides yet: an admin lists them in the workspace settings." xml:space="preserve">
     <value>No site may show this workspace's guides yet: an admin lists them in the workspace settings.</value>
+  </data>
+  <data name="No site may show this workspace's pages yet: an admin lists them in the workspace settings." xml:space="preserve">
+    <value>No site may show this workspace's pages yet: an admin lists them in the workspace settings.</value>
   </data>
   <data name="No unread notifications" xml:space="preserve">
     <value>No unread notifications</value>

@@ -510,7 +510,9 @@ still answers up to 100 pages by default, now with `X-Total-Count` and the `page
 `favourites`, `from`, `to` and `status` parameters of the guide list. `apiMinorVersion` is 4. The migration
 `PageVersions` gives pages a status, set to Published for every existing page (everyone could read them), and adds
 their versions; in a folder that requires approvals, readers get a page's published version. The migration
-`PageReviews` adds the tables of page reviews; guide reviews do not change.
+`PageReviews` adds the tables of page reviews; guide reviews do not change. The migration `PageShareLinks` lets a
+share link open a page: `ShareLinks.GuideId` may now be empty for a page's link, which has `PageId` instead; existing
+links keep their guide and keep working, and "turn off every link" now covers pages' links too.
 
 ## How upgrades are tested
 
