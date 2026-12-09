@@ -73,7 +73,7 @@ public sealed class AnalyticsTests(ServerFixture fixture) : IClassFixture<Server
         await Assertions.Expect(page.GetByLabel("Count views, without names (recommended)")).ToBeCheckedAsync();
         await page.GetByLabel("Record nothing").CheckAsync();
         await page.Locator("#analytics-form").GetByRole(AriaRole.Button, new() { Name = "Save" }).ClickAsync();
-        await Assertions.Expect(page.Locator(".alert")).ToContainTextAsync("Settings saved.");
+        await Assertions.Expect(page.Locator(".alert-success")).ToContainTextAsync("Settings saved.");
         await Assertions.Expect(page.GetByLabel("Record nothing")).ToBeCheckedAsync();
         await page.GetByLabel("Count views, without names (recommended)").CheckAsync();
         await page.Locator("#analytics-form").GetByRole(AriaRole.Button, new() { Name = "Save" }).ClickAsync();

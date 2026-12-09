@@ -40,7 +40,7 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
         await Assertions.Expect(page.Locator(".step-card")).ToHaveCountAsync(4);
         await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
         // Images load lazily; the first one is on screen, so it loads straight away.
-        await Assertions.Expect(Card(page, guide.Steps[0]).Locator("img.step-original")).ToHaveJSPropertyAsync("naturalWidth", ImageWidth);
+        await Images.ExpectWidthAsync(Card(page, guide.Steps[0]).Locator("img.step-original"), ImageWidth);
         await Browser.CaptureAsync(page, "editor-opened");
 
         // EDT-04: the title.
@@ -113,7 +113,7 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
         await Assertions.Expect(page.Locator(".step-number")).ToHaveTextAsync(["1", "2", "3", "4"]);
         (await first.Locator(".ql-editor").InnerHTMLAsync()).Should().Be("<p>Click <strong>New claim</strong> in the menu</p>");
         await Assertions.Expect(page.Locator(".step-card").Last.Locator(".ql-editor")).ToHaveTextAsync("Check the total before you submit");
-        await Assertions.Expect(page.Locator(".step-card").Last.Locator("img.step-original")).ToHaveJSPropertyAsync("naturalWidth", 640);
+        await Images.ExpectWidthAsync(page.Locator(".step-card").Last.Locator("img.step-original"), 640);
         await Assertions.Expect(page.GetByText("Close the window")).ToHaveCountAsync(0);
 
         var view = (await EditorDataAsync(page)).GetProperty("steps")[0].GetProperty("view");
@@ -519,7 +519,7 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
         // EDT-10: a step without a screenshot takes one through screen sharing; then it is removed again, after asking.
         var last = Card(page, guide.Steps[3]);
         await last.GetByRole(AriaRole.Button, new() { Name = "take a screenshot" }).ClickAsync();
-        await Assertions.Expect(last.Locator("img.step-original")).ToHaveJSPropertyAsync("naturalWidth", 320);
+        await Images.ExpectWidthAsync(last.Locator("img.step-original"), 320);
         await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
 
         // EDT-09: steps 4 and 5 both have a screenshot now, so merging them asks which to keep. Keeping step 5's, step 5
@@ -532,11 +532,11 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
         await Assertions.Expect(page.Locator(".step-card")).ToHaveCountAsync(4);
         await Assertions.Expect(Card(page, guide.Steps[2])).ToHaveCountAsync(0);
         await Assertions.Expect(last.Locator(".ql-editor p")).ToHaveTextAsync(["Click Submit", "Close the window."]);
-        await Assertions.Expect(last.Locator("img.step-original")).ToHaveJSPropertyAsync("naturalWidth", 320);
+        await Images.ExpectWidthAsync(last.Locator("img.step-original"), 320);
         await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
         await page.Locator("body").PressAsync("Control+z");
         await Assertions.Expect(page.Locator(".step-card")).ToHaveCountAsync(5);
-        await Assertions.Expect(Card(page, guide.Steps[2]).Locator("img.step-original")).ToHaveJSPropertyAsync("naturalWidth", ImageWidth);
+        await Images.ExpectWidthAsync(Card(page, guide.Steps[2]).Locator("img.step-original"), ImageWidth);
         await Assertions.Expect(last.Locator(".ql-editor p")).ToHaveTextAsync(["Close the window."]);
         await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
         await MenuAsync(guide.Steps[3], "Remove screenshot");
@@ -556,7 +556,7 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
         await Assertions.Expect(page.Locator(".step-card")).ToHaveCountAsync(7);
         await Assertions.Expect(page.Locator(".step-card").Nth(5).Locator(".ql-editor")).ToHaveTextAsync("Do part 1 of the process, then check the result");
         await Assertions.Expect(page.Locator(".step-card").Nth(6).Locator(".ql-editor")).ToHaveTextAsync("Do part 3 of the process, then check the result");
-        await Assertions.Expect(page.Locator(".step-card").Nth(6).Locator("img.step-original")).ToHaveJSPropertyAsync("naturalWidth", 1280);
+        await Images.ExpectWidthAsync(page.Locator(".step-card").Nth(6).Locator("img.step-original"), 1280);
         await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
 
         // EDT-11 (ADR 0077): each copy says where it came from, with a link to that guide, which the person can read.

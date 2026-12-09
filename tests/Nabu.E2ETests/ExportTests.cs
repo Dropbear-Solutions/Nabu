@@ -145,7 +145,7 @@ public sealed partial class ExportTests(ServerFixture fixture) : IClassFixture<S
         await branding.GetByLabel("Footer text").FillAsync("Contoso Ltd. For internal use only.");
         await branding.GetByRole(AriaRole.Button, new() { Name = "Save" }).ClickAsync();
 
-        await Assertions.Expect(page.Locator(".alert")).ToContainTextAsync("Settings saved.");
+        await Assertions.Expect(page.Locator(".alert-success")).ToContainTextAsync("Settings saved.");
         await Assertions.Expect(colour).ToHaveValueAsync("#00aa00");
         await Assertions.Expect(picker).ToHaveValueAsync("#00aa00");
         await Assertions.Expect(branding.GetByLabel("Footer text")).ToHaveValueAsync("Contoso Ltd. For internal use only.");
@@ -156,7 +156,7 @@ public sealed partial class ExportTests(ServerFixture fixture) : IClassFixture<S
         await colour.FillAsync(string.Empty);
         await branding.GetByLabel("Footer text").FillAsync(string.Empty);
         await branding.GetByRole(AriaRole.Button, new() { Name = "Save" }).ClickAsync();
-        await Assertions.Expect(page.Locator(".alert")).ToContainTextAsync("Settings saved.");
+        await Assertions.Expect(page.Locator(".alert-success")).ToContainTextAsync("Settings saved.");
         await Assertions.Expect(colour).ToHaveValueAsync(string.Empty);
         _browser.ConsoleErrors.Should().BeEmpty();
     }
