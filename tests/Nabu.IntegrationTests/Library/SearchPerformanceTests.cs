@@ -17,21 +17,26 @@ using Nabu.IntegrationTests.Infrastructure;
 namespace Nabu.IntegrationTests.Library;
 
 /// <summary>
-/// NFR-03 (ADR 0070): with 100,000 guides in a workspace, the library answers a search in under 500 ms, for an Owner
-/// and for an Editor who sees only part of the workspace (Restricted folders, one of them granted); so do its first
-/// page, a page deep into it, and the library page itself. The guides are copied in SQL from one made the usual way, so
-/// every column is as the app writes it, with words spread so that a search matches every guide, about 2,700 of them
-/// or about a hundred. Run alone (<c>--filter Category=Performance</c>); seeding and indexing take several minutes.
-/// With NABU_TEST_SQL_SERVER set to a running server, NABU_PERF_DATABASE names a database to seed once and reuse.
+/// NFR-03 (ADR 0070): with 100,000 guides and 2,000,000 steps in a workspace, the library answers a search in under
+/// 500 ms at the 95th percentile, for an Owner and for an Editor who sees only part of the workspace (Restricted
+/// folders, one of them granted); so do its first page, a page deep into it, and the library page itself. Each request
+/// is timed 20 times after two to warm up. The guides are copied in SQL from one made the usual way, so every column is
+/// as the app writes it, with words spread so that a search matches every guide, about 2,700 of them or about a
+/// hundred. Run alone (<c>--filter Category=Performance</c>); seeding and indexing take several minutes. With
+/// NABU_TEST_SQL_SERVER set to a running server, NABU_PERF_DATABASE names a database to seed once and reuse.
+/// NABU_PERF_GUIDES seeds fewer guides, to try the test itself quickly; the target is for 100,000.
 /// </summary>
 [Trait("Category", "Performance")]
 public sealed class SearchPerformanceTests(SqlServerFixture sql) : IAsyncLifetime
 {
     private static readonly string? ReusedDatabase = Environment.GetEnvironmentVariable("NABU_PERF_DATABASE");
 
-    private const int GuideCount = 100_000;
-    private const int StepsPerGuide = 3;
+    private static readonly int GuideCount = int.TryParse(Environment.GetEnvironmentVariable("NABU_PERF_GUIDES"), CultureInfo.InvariantCulture, out var guides) && guides > 0 ? guides : 100_000;
+    private const int StepsPerGuide = 20;
+    private const int GuidesPerInsert = 10_000;
     private const int FolderCount = 10;
+    private const int WarmUps = 2;
+    private const int Runs = 20;
     private const string Owner = "olive@example.com";
     private const string Editor = "ed@example.com";
     private static readonly TimeSpan Limit = TimeSpan.FromMilliseconds(500);
@@ -128,26 +133,32 @@ public sealed class SearchPerformanceTests(SqlServerFixture sql) : IAsyncLifetim
             var browser = _browsers[person];
             foreach (var (what, url) in requests)
             {
-                var (median, total) = await MeasureAsync(browser, url);
-                var line = string.Create(CultureInfo.InvariantCulture, $"{(person == Owner ? "Owner" : "Editor"),-6} {what,-28} {median.TotalMilliseconds,6:F0} ms  ({total} guides)");
+                var (times, total) = await MeasureAsync(browser, url);
+                var p95 = Percentile(times, 95);
+                var line = string.Create(CultureInfo.InvariantCulture, $"{(person == Owner ? "Owner" : "Editor"),-6} {what,-28} p95 {p95.TotalMilliseconds,5:F0} ms  median {Percentile(times, 50).TotalMilliseconds,5:F0} ms  ({total} guides)");
                 report.AppendLine(line);
-                if (median >= Limit)
+                if (p95 >= Limit)
                 {
                     slow.Add(line);
                 }
             }
         }
 
-        TestContext.Current.TestOutputHelper?.WriteLine("NFR-03, the median of five runs after one to warm up:\n" + report);
-        slow.Should().BeEmpty($"every request must answer in under {Limit.TotalMilliseconds} ms:\n{report}");
+        TestContext.Current.TestOutputHelper?.WriteLine(string.Create(CultureInfo.InvariantCulture, $"NFR-03, {GuideCount:N0} guides, {Runs} runs of each request after {WarmUps} to warm up:\n{report}"));
+        slow.Should().BeEmpty($"every request must answer in under {Limit.TotalMilliseconds} ms at the 95th percentile:\n{report}");
     }
 
-    /// <summary>The median time of five requests, after one to warm up, and how many guides the answer counts.</summary>
-    private async Task<(TimeSpan Median, string Total)> MeasureAsync(TestBrowser browser, string url)
+    /// <summary>The times of <see cref="Runs"/> requests, after <see cref="WarmUps"/>, and how many guides the answer counts.</summary>
+    private async Task<(List<TimeSpan> Times, string Total)> MeasureAsync(TestBrowser browser, string url)
     {
         var total = await TotalAsync(browser, url);
+        for (var i = 1; i < WarmUps; i++)
+        {
+            (await browser.GetAsync(url)).Dispose();
+        }
+
         var times = new List<TimeSpan>();
-        for (var i = 0; i < 5; i++)
+        for (var i = 0; i < Runs; i++)
         {
             var stopwatch = Stopwatch.StartNew();
             using var response = await browser.GetAsync(url);
@@ -157,8 +168,18 @@ public sealed class SearchPerformanceTests(SqlServerFixture sql) : IAsyncLifetim
             times.Add(stopwatch.Elapsed);
         }
 
-        times.Sort();
-        return (times[2], total);
+        return (times, total);
+    }
+
+    /// <summary>
+    /// The nearest-rank percentile: the smallest time that at least <paramref name="percentile"/>% of the runs took no
+    /// longer than. Of 20 runs, the 95th percentile is the second slowest, so one stray run cannot fail the test.
+    /// </summary>
+    internal static TimeSpan Percentile(List<TimeSpan> times, int percentile)
+    {
+        var sorted = times.Order().ToList();
+        var rank = (int)Math.Ceiling(percentile / 100.0 * sorted.Count);
+        return sorted[Math.Clamp(rank, 1, sorted.Count) - 1];
     }
 
     private async Task<string> TotalAsync(TestBrowser browser, string url)
@@ -174,7 +195,7 @@ public sealed class SearchPerformanceTests(SqlServerFixture sql) : IAsyncLifetim
         return body.TryGetProperty("total", out var total) ? total.ToString() : body.GetProperty("items").GetArrayLength().ToString(CultureInfo.InvariantCulture);
     }
 
-    /// <summary>Whether the reused database (NABU_PERF_DATABASE) holds the guides already.</summary>
+    /// <summary>Whether the reused database (NABU_PERF_DATABASE) holds the guides and their steps already.</summary>
     private async Task<bool> SeededAlreadyAsync()
     {
         if (string.IsNullOrWhiteSpace(ReusedDatabase))
@@ -185,14 +206,20 @@ public sealed class SearchPerformanceTests(SqlServerFixture sql) : IAsyncLifetim
         await using var connection = new SqlConnection(sql.ConnectionStringFor("master"));
         await connection.OpenAsync(Ct);
         await using var command = new SqlCommand(
-            $"IF DB_ID(@name) IS NULL SELECT 0 ELSE EXEC (N'SELECT COUNT_BIG(*) FROM [' + @name + N'].[dbo].[Guides]')", connection);
+            """
+            IF DB_ID(@name) IS NULL SELECT CAST(0 AS bigint), CAST(0 AS bigint)
+            ELSE EXEC (N'SELECT (SELECT COUNT_BIG(*) FROM [' + @name + N'].[dbo].[Guides]), (SELECT COUNT_BIG(*) FROM [' + @name + N'].[dbo].[Steps])')
+            """,
+            connection);
         command.Parameters.AddWithValue("@name", ReusedDatabase);
-        return Convert.ToInt64(await command.ExecuteScalarAsync(Ct), CultureInfo.InvariantCulture) >= GuideCount;
+        await using var reader = await command.ExecuteReaderAsync(Ct);
+        await reader.ReadAsync(Ct);
+        return reader.GetInt64(0) >= GuideCount && reader.GetInt64(1) >= (long)GuideCount * StepsPerGuide;
     }
 
     /// <summary>
-    /// Ten folders (five Restricted, the Editor given View on one of them), one guide made the usual way, then 100,000
-    /// copies of it and its steps in SQL, spread over the folders, with their own words and dates.
+    /// Ten folders (five Restricted, the Editor given View on one of them), one guide of 20 steps made the usual way,
+    /// then 100,000 copies of it and its steps in SQL, spread over the folders, with their own words and dates.
     /// </summary>
     private async Task SeedAsync()
     {
@@ -218,7 +245,7 @@ public sealed class SearchPerformanceTests(SqlServerFixture sql) : IAsyncLifetim
                 .Outcome.Should().Be(LibraryOutcome.Done);
         }
 
-        var template = await _factory.CreateTextGuideAsync(Owner, "Template", "Template", ["Template 1", "Template 2", "Template 3"]);
+        var template = await _factory.CreateTextGuideAsync(Owner, "Template", "Template", [.. Enumerable.Range(1, StepsPerGuide).Select(s => $"Template {s}")]);
         await using var connection = new SqlConnection(_factory.ConnectionString);
         await connection.OpenAsync(Ct);
         await ExecuteAsync(connection, Numbers());
@@ -261,14 +288,20 @@ public sealed class SearchPerformanceTests(SqlServerFixture sql) : IAsyncLifetim
             ["CreatedUtc"] = "DATEADD(MINUTE, -2 * n.i, SYSUTCDATETIME())",
             ["UpdatedUtc"] = "DATEADD(MINUTE, -n.i, SYSUTCDATETIME())",
         };
-        await ExecuteAsync(connection, $"""
-            INSERT INTO [Steps] ({string.Join(", ", stepColumns.Select(c => $"[{c}]"))})
-            SELECT {string.Join(", ", stepColumns.Select(c => stepValues.GetValueOrDefault(c) ?? $"s.[{c}]"))}
-            FROM #n n
-            CROSS JOIN [Steps] s
-            JOIN #v w ON w.k = (n.i + s.[SortOrder] * 101 + 500) % 1000
-            WHERE s.[GuideId] = '{template}'
-            """);
+
+        // The steps' words are the upper 500 of the vocabulary, so the lower words stay as rare as the titles make
+        // them (Word(420): about a hundred guides). A statement per 10,000 guides keeps each transaction small.
+        for (var first = 1; first <= GuideCount; first += GuidesPerInsert)
+        {
+            await ExecuteAsync(connection, $"""
+                INSERT INTO [Steps] ({string.Join(", ", stepColumns.Select(c => $"[{c}]"))})
+                SELECT {string.Join(", ", stepColumns.Select(c => stepValues.GetValueOrDefault(c) ?? $"s.[{c}]"))}
+                FROM #n n
+                CROSS JOIN [Steps] s
+                JOIN #v w ON w.k = 500 + (n.i + s.[SortOrder] * 101) % 500
+                WHERE s.[GuideId] = '{template}' AND n.i BETWEEN {first} AND {first + GuidesPerInsert - 1}
+                """);
+        }
         await ExecuteAsync(connection, $"DELETE FROM [Steps] WHERE [GuideId] = '{template}'; DELETE FROM [Guides] WHERE [Id] = '{template}';");
         await ExecuteAsync(connection, "UPDATE STATISTICS [Guides]; UPDATE STATISTICS [Steps];");
     }
@@ -327,7 +360,9 @@ public sealed class SearchPerformanceTests(SqlServerFixture sql) : IAsyncLifetim
     /// <summary>Full-Text Search indexes the new rows in the background; the measurements wait until it has.</summary>
     private static async Task WaitForFullTextAsync(SqlConnection connection)
     {
-        var deadline = DateTime.UtcNow.AddMinutes(15);
+        // A quarter of an hour, and a minute more for each 100,000 steps: 35 minutes for 2,000,000.
+        var rows = (long)GuideCount * (StepsPerGuide + 1);
+        var deadline = DateTime.UtcNow.AddMinutes(15 + (GuideCount * StepsPerGuide / 100_000));
         while (true)
         {
             await using var command = new SqlCommand(
@@ -344,7 +379,7 @@ public sealed class SearchPerformanceTests(SqlServerFixture sql) : IAsyncLifetim
                 return;
             }
 
-            DateTime.UtcNow.Should().BeBefore(deadline, "Full-Text Search should index 400,000 rows in a few minutes");
+            DateTime.UtcNow.Should().BeBefore(deadline, string.Create(CultureInfo.InvariantCulture, $"Full-Text Search should index {rows:N0} rows in minutes"));
             await Task.Delay(TimeSpan.FromSeconds(2), Ct);
         }
     }

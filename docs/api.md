@@ -75,42 +75,21 @@ pages, with the same rules and audit log:
 
 ## Versions and deprecations (ADR 0064)
 
-The major version is in the address: `/api/v1`. **Version 1 only grows**: new calls, new optional fields in requests,
-new fields in answers and new values of enums. Write clients that ignore fields they do not know and allow for enum
-values they have not seen, and your client keeps working on every later Nabu release with version 1.
+The full policy is in [api-versioning.md](api-versioning.md). In short:
 
-Anything that would break a client (removing or renaming a field or a call, changing a field's type or meaning, making
-an optional field required) waits for version 2, at `/api/v2`. When it comes, version 1 keeps running beside it for at
-least twelve months, and the release notes and [the upgrading notes](upgrading.md) say when version 1 ends. Fixes for
-security problems are the only exception.
+- The major version is in the address: `/api/v1`. **Version 1 only grows**: new calls, new optional fields in
+  requests, new fields in answers and new values of enums. Write clients that ignore fields they do not know and allow
+  for enum values they have not seen, and your client keeps working on every later Nabu release with version 1.
+- Anything that would break a client waits for version 2, at `/api/v2`. When it comes, version 1 keeps running beside
+  it for at least twelve months.
+- **Deprecated calls** have a replacement and keep working until version 1 ends. They are marked deprecated in the
+  reference, and each answer carries a `Deprecation` header and a `Link` to the replacement; once an end is set, a
+  `Sunset` header too. The list of deprecated calls is in [api-versioning.md](api-versioning.md#deprecated-calls).
 
 **What a server can do.** `GET /api/v1/server-info` (no token needed) answers `apiVersion` (1) and `apiMinorVersion`,
-which counts what version 1 has gained; check it before you call something newer than the servers you talk to. It also
-answers `desktopRecorder`: whether this server takes recordings from the Windows desktop recorder
-(`Features:DesktopUpload`, see [desktop-recorder.md](desktop-recorder.md)).
-
-| `apiMinorVersion` | Added |
-|---|---|
-| 0 (or missing) | v0.1 |
-| 1 | Recording API v1.1: client step IDs, explicit order, screenshots sent in parts, sources (ADR 0045) |
-| 2 | The recording policy (`GET /recordings/policy`) and the colour mode in `GET /me` |
-| 3 | v1.0: pages, versions, reviews, analytics, Word and HTML exports, link passwords, expiry and embeds, members, invitations and teams, webhooks |
-| 4 | The Windows desktop recorder (ADR 0068): `source: desktop` while the server takes it, the desktop fields and events of event format 2, the `usedApp` step action, `controlNames` in the recording policy and the `ControlName` rule kind |
-
-**Deprecated calls** have a replacement and keep working until version 2. They are marked deprecated in the reference,
-and each answer carries two headers:
-
-```http
-Deprecation: @1796688000
-Link: </api/v1/guides/7f6c.../access>; rel="successor-version"
-```
-
-`Deprecation` ([RFC 9745](https://www.rfc-editor.org/rfc/rfc9745)) is the day the call was deprecated, as a Unix time;
-`Link` is its replacement for the same item. Log them in your client to find the calls to move away from.
-
-| Deprecated since | Calls | Use instead |
-|---|---|---|
-| 2026-12-08 | `GET /api/v1/guides/{guideId}/shares`, `GET /shares/candidates`, `PUT` and `DELETE /shares/{userId}` | `/api/v1/guides/{guideId}/access`, `/access/candidates` and `/access/users/{userId}` |
+which counts what version 1 has gained ([the list](api-versioning.md#what-your-client-should-do)); check it before you
+call something newer than the servers you talk to. It also answers `desktopRecorder`: whether this server takes
+recordings from the Windows desktop recorder (`Features:DesktopUpload`, see [desktop-recorder.md](desktop-recorder.md)).
 
 ## AI suggestions (ADR 0062)
 
@@ -170,6 +149,37 @@ def is_from_nabu(secret: str, headers, body: bytes) -> bool:
     expected = "v1," + base64.b64encode(hmac.new(key, signed, hashlib.sha256).digest()).decode()
     return any(hmac.compare_digest(expected, s) for s in headers["webhook-signature"].split(" "))
 ```
+
+**Or check `X-Nabu-Signature`.** Each message also carries one more header, signed with the same key, for receivers
+that do without the Standard Webhooks libraries:
+
+```http
+X-Nabu-Signature: t=1796979600,v1=5257a869e7ecebeda32affa62cdca3fa51cad7e77a0e56ff536d0ce8e108d8bd
+```
+
+`t` is the same Unix time as `webhook-timestamp`, and `v1` is the HMAC-SHA256, as lower-case hex, of `{t}.{body}`
+under the same key bytes (the base64 after `whsec_`), with the body exactly as it arrived. While a new key and the old
+one both sign, there is a `v1` for each. To check a message:
+
+1. Split the header at the commas. Take `t`, and refuse the message unless it is a whole number within five minutes
+   of now. This stops someone sending an old message again.
+2. Work out the HMAC of `{t}.{body}` and compare it with each `v1`, in constant time. One must match.
+
+```python
+import base64, hashlib, hmac, time
+
+def is_from_nabu(secret: str, header: str, body: bytes, tolerance: int = 300) -> bool:
+    parts = [p.strip().partition("=")[::2] for p in header.split(",")]
+    t = next((v for k, v in parts if k == "t"), "")
+    if not t.isdigit() or abs(time.time() - int(t)) > tolerance:
+        return False
+    key = base64.b64decode(secret.removeprefix("whsec_"))
+    expected = hmac.new(key, t.encode() + b"." + body, hashlib.sha256).hexdigest()
+    return any(hmac.compare_digest(expected, v) for k, v in parts if k == "v1")
+```
+
+Both signatures say the same thing; check either. Drop a message whose `webhook-id` you have had already, whichever
+you check.
 
 **Answering and retries.** Answer with any 2xx within 10 seconds; do slow work afterwards. Anything else (another
 status, a redirect, no answer) is a failure, and the message is tried again 1 minute, 5 minutes, 30 minutes, 2, 6, 12

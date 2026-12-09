@@ -1,6 +1,7 @@
 # DEP-02 (ADR 0052): the Windows Server install, run for real on a Windows runner: SQL Server Express with Full-Text
 # Search, the ASP.NET Core Hosting Bundle, then deploy/windows/Install-Nabu.ps1 in Windows PowerShell, the first account
-# made through /Setup, and the script run again over the install, as an upgrade is.
+# made through /Setup, and the script run again over the install, as an upgrade is. IIS must answer Nabu only on
+# 127.0.0.1 (cloudflared's way in), and the upgrade must keep that and the proxy settings.
 name: Windows Server install
 
 on:
@@ -85,7 +86,7 @@ jobs:
 
       - name: Install Nabu (Windows PowerShell, as on a server)
         shell: powershell
-        run: .\deploy\windows\Install-Nabu.ps1 -PackagePath "$env:RUNNER_TEMP\nabu-win-x64.zip" -HostName nabu.test -CertificateThumbprint $env:NABU_CERT -SqlServer 'localhost\SQLEXPRESS' -HostingBundlePath "$env:RUNNER_TEMP\dotnet-hosting-win.exe" -EncryptFiles
+        run: .\deploy\windows\Install-Nabu.ps1 -PackagePath "$env:RUNNER_TEMP\nabu-win-x64.zip" -HostName nabu.test -CertificateThumbprint $env:NABU_CERT -SqlServer 'localhost\SQLEXPRESS' -HostingBundlePath "$env:RUNNER_TEMP\dotnet-hosting-win.exe" -EncryptFiles -ProxyMode Cloudflare
 
       - name: Create the first account through /Setup
         shell: powershell
@@ -121,6 +122,28 @@ jobs:
       - name: Run the script again, as an upgrade
         shell: powershell
         run: .\deploy\windows\Install-Nabu.ps1 -PackagePath "$env:RUNNER_TEMP\nabu-win-x64.zip" -HostName nabu.test -CertificateThumbprint $env:NABU_CERT -SqlServer 'localhost\SQLEXPRESS'
+
+      - name: IIS answers Nabu only on 127.0.0.1, and the upgrade kept the proxy settings
+        shell: powershell
+        run: |
+          Add-Type -Path "$env:windir\System32\inetsrv\Microsoft.Web.Administration.dll"
+          $manager = New-Object Microsoft.Web.Administration.ServerManager
+          $binding = [string] ($manager.Sites['Nabu'].Bindings | Where-Object { $_.Protocol -eq 'https' } | Select-Object -First 1).BindingInformation
+          if ($binding -ne '127.0.0.1:443:nabu.test') { throw "The site's HTTPS binding is '$binding'." }
+          $variables = @{}
+          foreach ($variable in @($manager.ApplicationPools['Nabu'].GetCollection('environmentVariables'))) { $variables[[string] $variable['name']] = [string] $variable['value'] }
+          if ($variables['Proxy__Mode'] -ne 'Cloudflare' -or $variables['Proxy__KnownNetworks__0'] -ne '127.0.0.1/32') { throw 'The upgrade did not keep the proxy settings.' }
+          $curl = "$env:windir\System32\curl.exe"
+          $local = & $curl --silent --insecure --output NUL --write-out '%{http_code}' --resolve 'nabu.test:443:127.0.0.1' 'https://nabu.test/health/ready'
+          if ("$local" -ne '200') { throw "Nabu answered $local on 127.0.0.1." }
+          $other = Get-NetIPAddress -AddressFamily IPv4 -AddressState Preferred | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } | Select-Object -First 1
+          if ($other) {
+            $answer = & $curl --silent --insecure --output NUL --write-out '%{http_code}' --resolve "nabu.test:443:$($other.IPAddress)" 'https://nabu.test/health/ready'
+            if ("$answer" -eq '200') { throw "Nabu answered on $($other.IPAddress) as well." }
+            "On $($other.IPAddress), IIS answered '$answer' instead of Nabu."
+          }
+          # curl fails when IIS refuses the other address outright, which is as good; the step must not fail on it.
+          exit 0
 
       - name: What Windows logged
         if: failure()

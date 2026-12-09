@@ -24,6 +24,12 @@ public static class BackupCommands
         {
             var (name, manifest) = await scope.ServiceProvider.GetRequiredService<BackupService>().BackupAsync(CancellationToken.None);
             await output.WriteLineAsync($"Backup {name} written: databases {manifest.Database} and {manifest.AuditDatabase}, and {manifest.Files} files ({manifest.FileBytes:N0} bytes).");
+            if (manifest.Checksums?.DatabaseBackups.Where(d => d.Value is null).Select(d => d.Key).ToList() is { Count: > 0 } unhashed)
+            {
+                await output.WriteLineAsync($"SQL Server could not work out the SHA-256 of the backup of {string.Join(" and ", unhashed)} (see the log): a restore checks it with SQL Server's own checksums only.");
+            }
+
+            await output.WriteLineAsync("The manifest holds the SHA-256 of every file; a restore checks them all before it changes anything.");
             await output.WriteLineAsync($"Restore it with: restore {name} --yes");
             return Done;
         }
@@ -51,6 +57,9 @@ public static class BackupCommands
         try
         {
             var manifest = await scope.ServiceProvider.GetRequiredService<BackupService>().RestoreAsync(name, CancellationToken.None);
+            await output.WriteLineAsync(manifest.Checksums is null
+                ? $"Backup {name} was made before backups had checksums: its files were checked by number and size, and its databases by SQL Server."
+                : $"Backup {name} matches its manifest: {manifest.Files} files and both databases checked.");
             await output.WriteLineAsync($"Backup {name} (Nabu {manifest.AppVersion}, {manifest.CreatedUtc:u}) restored. Start the server: it applies any newer migrations as it starts.");
             return Done;
         }

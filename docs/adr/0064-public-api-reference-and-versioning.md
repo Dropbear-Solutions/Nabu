@@ -1,6 +1,6 @@
 # 64. Public API: the people of a workspace, a reference page, versioning and deprecation
 
-- Status: Accepted
+- Status: Accepted; amended 2026-12-09 (`Sunset` once version 1 has an end; `docs/api-versioning.md`)
 - Date: 2026-12-08
 - Requirement: EXT-01, EXT-02
 - Builds on: ADR 0025 (permissions and access), ADR 0035 (deactivation), ADR 0037 (tokens, keys and scopes), ADR 0045
@@ -77,3 +77,18 @@ with `.Deprecated(since, replacement)`, which adds the headers and the document'
   optional in requests and only added in answers. The webhooks' payloads (ADR 0065) follow the same rules.
 - Clients find out about deprecations from the headers, the document and the upgrading notes; nothing stops working
   until version 2.
+
+## Amendment (2026-12-09): `Sunset`, and `docs/api-versioning.md`
+
+The brief's EXT-02 asks for `docs/api-versioning.md` (no breaking changes within v1, at least six months of
+deprecation before a new version) and for `Deprecation` and `Sunset` headers. The policy above meets the first two
+(twelve months is more than six) and now has a page of its own, `docs/api-versioning.md`, which `docs/api.md` links
+to.
+
+The decision that nothing ends within version 1 stands, so a `Sunset` date for a version 1 call can only be version
+1's end. Nabu now sends `Sunset` (RFC 8594, an HTTP date) once there is one: `.Deprecated()` takes an end, which is
+`ApiVersions.Version1Sunset` unless given, and while it is set every answer to the call carries `Sunset` and a
+`Link` to the policy with `rel="sunset"` (the reference page, `/developers/api`), and the document says from which day
+the call may stop working. `Version1Sunset` is empty until the release that brings `/api/v2` sets it, at least twelve
+months later; until then no call sends `Sunset`, rather than a date nobody has decided. A unit test checks the header
+for a call with an end, and the integration test checks that the `/shares` calls send none while version 1 has no end.

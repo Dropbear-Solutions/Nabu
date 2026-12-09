@@ -234,11 +234,15 @@ log refer to it.
 **Storage, backups and monitoring (ADRs 0050, 0051, 0053).** Nothing to do; each is there when you want it.
 
 - Files can be kept in Azure Blob storage (`Storage__Provider=AzureBlob`), signed in with the server's Azure identity
-  or a connection string. `storage migrate --to AzureBlob` copies an existing install's files across, and can run
-  while the server runs ([storage.md](storage.md)).
+  or a connection string. `storage migrate --from LocalDisk --to AzureBlob` copies an existing install's files
+  across, and can run while the server runs ([storage.md](storage.md)); `--from` is optional, and must name the store
+  the server uses. The image has a `nabu` command for this and Nabu's other commands
+  (`docker compose exec web nabu ...`, [install.md](install.md#nabus-commands)).
 - `backup` and `restore <name> --yes` write and put back both databases and every file. The Compose file gains a
   `tools` service, which starts only when asked (`docker compose --profile tools run --rm tools backup`), and a
-  `backups` volume ([backup.md](backup.md)). Pull the new Compose file with the new version.
+  `backups` volume ([backup.md](backup.md)). Pull the new Compose file with the new version. A backup's manifest holds
+  the SHA-256 of every file and of both database backups, and `restore` checks them all before it changes anything;
+  a backup made before checksums is checked by its number of files and their size.
 - `workspace export <slug> <file>` and `workspace import <file> --owner <email>` move one workspace, with its
   layers, permissions and comments, to another server or beside the others ([workspace-export.md](workspace-export.md)).
 - OpenTelemetry traces, metrics and logs can be sent to a collector you run; nothing is sent until
@@ -248,6 +252,11 @@ log refer to it.
 - Nabu installs on Windows Server with IIS from one script, which also upgrades it ([install-windows.md](install-windows.md),
   ADR 0052). The release gains `nabu-<version>-win-x64.zip`, `Install-Nabu.ps1` and `Invoke-NabuCommand.ps1`. A
   workspace can no longer get the address `/w/bin` (IIS never serves it); an existing one keeps it.
+- On Windows, IIS now answers Nabu only on `127.0.0.1` or an internal address (`-BindingAddress`), and people come in
+  through `cloudflared` as a Windows service or a reverse proxy, with `-ProxyMode` so that Nabu sees their addresses.
+  A site installed with an earlier script keeps answering on every address, with a warning, until you run the script
+  with `-BindingAddress` ([install-windows.md](install-windows.md#3-how-people-reach-nabu)). The script also applies
+  the database changes itself (`--migrate-only`) before it starts the site.
 - On a server without internet access, load the images from a file ([install.md](install.md#servers-without-internet-access-dep-12),
   ADR 0054); nothing else changes.
 
@@ -461,7 +470,8 @@ Admins find them under Administration → Webhooks, and at `/api/v1/workspace/we
 addresses only: to send webhooks to a system on your own network, list its host in `Webhooks__AllowedPrivateHosts__0`
 (and set `Webhooks__AllowHttp=true` if it has no certificate). Webhooks connect directly, not through an HTTP proxy.
 A guide's steps changing now also raises the event `guide.content_changed` with its automatic version; the audit log
-gains the `webhook.*` actions under Settings.
+gains the `webhook.*` actions under Settings. Each message carries the Standard Webhooks signature and, signed with the
+same key, `X-Nabu-Signature: t=<time>,v1=<hex>`, for receivers that check that instead ([api.md](api.md#webhooks-adr-0065)).
 
 **The workspace's colour and logo in the app (BRD-01, BRD-04, ADR 0066).** The migration `WorkspaceCredit` adds one
 column, on for every workspace. A workspace that chose a colour for its exports now sees it on its pages and shared
@@ -578,3 +588,8 @@ Each release's own code made a test install with representative data (people, in
 guides, blurred screenshots, shares, links, exports, encryption at rest on). On every change, CI restores that install,
 upgrades it with the new code and checks that every person, guide, step, screenshot, link and export is still there
 and that every person can do exactly what they could before, nothing more and nothing less. See ADR 0021.
+
+v0.5 was never released on its own, so there is no install made by its code. CI also builds the database a v0.5 install
+had: the v0.1 install upgraded only as far as v0.5's last database change, with v0.5's own data added (a team, a
+Restricted folder shared with it, a tag, a comment, a favourite). It upgrades that too, and checks that nothing is lost
+and that the team still decides who sees the folder's guide.

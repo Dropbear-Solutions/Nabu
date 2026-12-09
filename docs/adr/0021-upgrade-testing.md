@@ -1,6 +1,6 @@
 # 21. Upgrade testing from released versions
 
-- Status: Accepted
+- Status: Accepted; amended 2026-12-09 (a v0.5 database built from v0.5's last migration, as v0.5 was never released)
 - Date: 2026-12-07
 - Requirement: DEP-13, DEP-05
 
@@ -59,3 +59,30 @@ same pull request as the migration. A check is never deleted to make an upgrade 
 - A backup made by SQL Server 2022 restores only on 2022 or later, which is what the test image and the Compose file
   use.
 - The baseline's passwords, link tokens and storage key are test data, published on purpose; they protect nothing.
+
+## Amendment (2026-12-09): a v0.5 database, built from v0.5's last migration
+
+A baseline "made the same way from the v0.5 release" cannot be made: v0.5.0 was never tagged or released
+(`CHANGELOG.md` still lists it as unreleased), and the repository's history was squashed into one commit after it, so
+no commit holds v0.5's code to run a generator from. (v0.1's commit `2b11f4c` is not in the history either; its
+baseline files are what remain of it.)
+
+v0.5's last migration is known, though: `20261207150857_RecordingApiV11` (M11; M12 and M13 added none, and `Callouts`
+is M14's). So `UpgradeFromV05Tests` (category `Upgrade`) builds the nearest thing to a v0.5 install:
+
+1. the v0.1 baseline is restored and upgraded with this repository's migrations only as far as v0.5's last one, as a
+   v0.1 install upgraded to v0.5 was;
+2. what v0.5 added is written into v0.5's tables in SQL: a team, a Restricted shared folder granted to the team to
+   view, a v0.1 guide moved into it, a tag, a comment and a favourite;
+3. the current application starts on it, which applies every later migration.
+
+It checks that every later migration is applied on top of v0.5's, that no table of the v0.5 database loses a row, that
+the team's grant on the Restricted folder still decides who sees the guide (its owner and an Admin manage it, a team
+member views it, an Editor outside the team does not see it), that the folder, team, grant, tag, comment and
+favourite are kept, that the guide's language is its owner's, and that every word of its steps is in the column
+search reads.
+
+What this does not prove, and a baseline made by v0.5's code would: that v0.5's code wrote its rows the way step 2
+writes them, and that v0.5's migrations are byte for byte the ones in the repository now. Migrations are never edited
+once merged, so the second holds by rule. If the maintainer has a v0.5 build or an install made by one, a baseline can
+still be made from it as for v0.1 (`Baselines/README.md`), and this test then becomes a second check beside it.

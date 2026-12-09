@@ -4611,8 +4611,8 @@
   <data name="The receiver answered {0}." xml:space="preserve">
     <value>The receiver answered {0}.</value>
   </data>
-  <data name="The receiver checks the &lt;code&gt;webhook-signature&lt;/code&gt; header of each message with it, as the Standard Webhooks libraries do." xml:space="preserve">
-    <value>The receiver checks the &lt;code&gt;webhook-signature&lt;/code&gt; header of each message with it, as the Standard Webhooks libraries do.</value>
+  <data name="The receiver checks the &lt;code&gt;webhook-signature&lt;/code&gt; header of each message with it, as the Standard Webhooks libraries do, or the &lt;code&gt;X-Nabu-Signature&lt;/code&gt; header." xml:space="preserve">
+    <value>The receiver checks the &lt;code&gt;webhook-signature&lt;/code&gt; header of each message with it, as the Standard Webhooks libraries do, or the &lt;code&gt;X-Nabu-Signature&lt;/code&gt; header.</value>
   </data>
   <data name="The receiver did not answer in time." xml:space="preserve">
     <value>The receiver did not answer in time.</value>

@@ -1,6 +1,6 @@
 # 51. Backups, and the workspace file
 
-- Status: Accepted
+- Status: Accepted; amended 2026-12-09 (checksums in the backup manifest, checked before a restore)
 - Date: 2026-12-07
 - Requirement: DEP-09, EXP-08
 - Builds on: ADR 0017 (exports), ADR 0023 (the audit database), ADR 0027 (content-addressed images), ADR 0043
@@ -85,3 +85,18 @@ comments), and `files/` (screenshots, originals and the logo, decrypted, each on
   between them, and nothing would say which version of the schema they follow.
 - **Re-using the guide file for each guide.** It holds flattened images by design (PRV-02): reviewers and other
   programs read it, and it must not carry what was blurred.
+
+## Amendment (2026-12-09): checksums in the manifest, checked before a restore
+
+DEP-09 asks for a manifest with the version and checksums, and the restore should not find out halfway through that a
+backup is damaged. The manifest (still format version 1: it only gains a property, which older versions ignore) now
+holds `checksums`: the SHA-256 of every stored file, worked out as it is copied out, and of both database backups.
+SQL Server works out the latter (`HASHBYTES` over `OPENROWSET(BULK ...)`), because it writes those files and, in
+Docker, is the only one that may read them (they are `rw-r-----`, owned by `mssql`); it cannot above 2 GB, so then
+the value is empty and the command says so.
+
+`restore` checks everything before it changes anything: every listed file against its checksum, each database backup
+against its checksum, and SQL Server's own check of both (`RESTORE VERIFYONLY ... WITH CHECKSUM`). Any difference
+refuses the restore with a list of what is missing or changed. Only the files the manifest lists are restored. A
+backup made before checksums is checked by its files' number and size, which its manifest gives. Scheduled backups
+are documented for Docker (systemd or cron) and for Windows (a scheduled task) in `docs/backup.md`.

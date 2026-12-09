@@ -45,11 +45,13 @@ public sealed class WebhookSender(IHttpClientFactory clients, WebhookSecrets sec
         var now = time.GetUtcNow();
         var timestamp = now.ToUnixTimeSeconds();
         var messageId = delivery.Id.ToString("D");
-        var signatures = new List<string> { WebhookSignatures.Sign(secrets.Unprotect(webhook.Secret), messageId, timestamp, delivery.Payload) };
+        var keys = new List<string> { secrets.Unprotect(webhook.Secret) };
         if (webhook.PreviousSecret is { } previous && webhook.PreviousSecretExpiresUtc > now.UtcDateTime)
         {
-            signatures.Add(WebhookSignatures.Sign(secrets.Unprotect(previous), messageId, timestamp, delivery.Payload));
+            keys.Add(secrets.Unprotect(previous));
         }
+
+        var signatures = keys.Select(key => WebhookSignatures.Sign(key, messageId, timestamp, delivery.Payload));
 
         using var request = new HttpRequestMessage(HttpMethod.Post, url)
         {
@@ -59,6 +61,10 @@ public sealed class WebhookSender(IHttpClientFactory clients, WebhookSecrets sec
         request.Headers.Add("webhook-id", messageId);
         request.Headers.Add("webhook-timestamp", timestamp.ToString(CultureInfo.InvariantCulture));
         request.Headers.Add("webhook-signature", string.Join(' ', signatures));
+
+        // EXT-03: the brief's header too, signed with the same keys at the same time, for receivers without Standard
+        // Webhooks' libraries.
+        request.Headers.Add(WebhookSignatures.NabuSignatureHeader, WebhookSignatures.NabuSignature(keys, timestamp, delivery.Payload));
         request.Headers.Add("X-Nabu-Event", delivery.Event);
         request.Headers.UserAgent.Add(new ProductInfoHeaderValue("Nabu-Webhooks", "1.0"));
 

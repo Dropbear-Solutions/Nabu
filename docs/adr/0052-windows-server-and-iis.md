@@ -1,7 +1,7 @@
 # 52. Windows Server and IIS
 
-- Status: Accepted; amended 2026-12-09: CI installs SQL Server 2025 Express (which includes Full-Text Search), as
-  Microsoft's Express download now gives 2025
+- Status: Accepted; amended 2026-12-09 (IIS answers only on 127.0.0.1 or an internal address; `--migrate-only`; CI
+  installs SQL Server 2025 Express, which includes Full-Text Search, as Microsoft's Express download now gives 2025)
 - Date: 2026-12-07
 - Requirement: DEP-02
 - Builds on: ADR 0023 (the app's own login and the audit database), ADR 0039 (Entra certificates), ADR 0050 (stores),
@@ -70,3 +70,36 @@ Server but not Docker. The constraints:
   and a place where secrets would sit next to the code.
 - **SQL Server authentication with a generated password**, as in Docker. Works, but a Windows install can have no
   password at all, which is strictly better.
+
+## Amendment (2026-12-09): how people reach Nabu, `--migrate-only`, and what stays as decided
+
+The brief's DEP-02 asks for a script that "writes `appsettings.Production.json`, runs `--migrate-only` and installs
+Playwright's Chromium", and for IIS to bind "only to localhost or an internal address", with people coming in through
+`cloudflared` as a Windows service or a reverse proxy, the same rule as Docker.
+
+- **IIS answers Nabu only on `-BindingAddress`**, `127.0.0.1` by default (an IPv4 address, or `*`). The HTTPS binding
+  is `<address>:<port>:<name>`, with SNI as before. An upgrade keeps the address the site has unless the parameter is
+  given, so installs made before this answered on `*` keep working and get a warning; nobody is cut off by an upgrade.
+- **`-ProxyMode Cloudflare|Nginx|None` and `-ProxyNetworks`** write `Proxy__Mode`, `Proxy__AutoDetectNetworks=false`
+  and `Proxy__KnownNetworks__<n>` (this computer, `127.0.0.1/32` and `::1/128`, by default). Without them every visitor
+  would have the proxy's address, and share its rate limits. `AutoDetectNetworks` is turned off because on a Windows
+  server it would trust every network the server is on, where in Docker it is only the container's networks. The
+  settings are written only when `-ProxyMode` is given, so an upgrade keeps them.
+- **`--migrate-only` runs after `db provision`**, as the operator, with the pool's own environment variables, before
+  the site starts. A long upgrade shows its progress and any error in the script's window, and the site's first start
+  is not held up (or timed out by the ASP.NET Core Module) by it. The site still applies anything left at start
+  (`Database:AutoMigrate`), so nothing changes for installs that skip the script.
+- **The readiness check asks Nabu by its name on the binding's address** (`curl.exe --resolve`, Windows Server 2019 and
+  later), so it works before Cloudflare or the proxy is set up, and with a certificate only they trust, such as a
+  Cloudflare origin certificate. It checks that Nabu answers, not who signed its certificate. Without `curl.exe` it
+  falls back to the name, as before.
+- **Settings stay in the application pool's environment variables**, as decided above: the script does not write
+  `appsettings.Production.json`, which an upgrade would have to merge and which would put secrets next to the code.
+- **The script does not install Playwright's Chromium.** It would be a download at install time, which this ADR and
+  DEP-12 rule out; Microsoft Edge (or `-ChromiumPath`) prints PDFs, as before.
+- `docs/install-windows.md` describes both ways in: `cloudflared` as a Windows service (`cloudflared.exe service
+  install <token>`, the public hostname at `https://127.0.0.1:443` with the Origin Server Name set to Nabu's name),
+  and a reverse proxy on another computer, with Windows Firewall letting only the proxy in.
+- The Windows workflow installs with `-ProxyMode Cloudflare`, and after the upgrade checks that the binding is still
+  `127.0.0.1:443:nabu.test`, that the proxy settings were kept, and that Nabu does not answer on the runner's other
+  address.

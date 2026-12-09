@@ -1,6 +1,6 @@
 # 65. Webhooks: Standard Webhooks signing, a day of retries, and only public addresses
 
-- Status: Accepted
+- Status: Accepted; amended 2026-12-09 (`X-Nabu-Signature` beside the Standard Webhooks headers)
 - Date: 2026-12-08
 - Requirement: EXT-03, INT-08 (and SEC-11's `webhook-test` limit)
 - Builds on: ADR 0022 (domain events and the outbox), ADR 0037 (scopes), ADR 0044 (people's data), ADR 0057
@@ -88,3 +88,14 @@ installation whose receivers are all internal.
 - Editors' step changes reach receivers up to ten minutes late, once, instead of at every save.
 - Webhooks are not in workspace files (EXP-08): their keys are secrets, and their addresses point at the old server's
   neighbours.
+
+## Amendment (2026-12-09): the brief's `X-Nabu-Signature` as well
+
+EXT-03 in the brief names the header: each payload signed with HMAC-SHA256 in `X-Nabu-Signature`, with a timestamp
+against replays. The Standard Webhooks headers stay, as decided above, and every message now carries this header too:
+`t=<Unix seconds>,v1=<lower-case hex HMAC-SHA256 of "{t}.{body}">`, under the same key bytes, at the same time as
+`webhook-timestamp`, with one `v1` per key while an old key still signs. Receivers check either; `docs/api.md` shows
+how. A receiver that checks `t` is a recent whole number cannot be handed one signature as the other: what this one
+signs starts with the time, what Standard Webhooks signs starts with the message's id, a GUID with hyphens, and its
+timestamp would then be the body's `{"type`. A unit test checks the header against an HMAC worked out with Python and
+openssl, and the integration tests check every message they receive against an HMAC worked out in the test.

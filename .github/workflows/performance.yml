@@ -1,6 +1,6 @@
-# NFR-03 (ADR 0070): with 100,000 guides, every library list and search answers in under 500 ms, for an Owner and for
-# an Editor who sees part of the workspace. Seeding and indexing take several minutes, so the test runs on its own: on
-# pushes to main, every Monday and on request.
+# NFR-03 (ADR 0070): with 100,000 guides and 2,000,000 steps, every library list and search answers in under 500 ms at
+# the 95th percentile (20 runs of each), for an Owner and for an Editor who sees part of the workspace. Seeding and
+# indexing take several minutes, so the test runs on its own: on pushes to main, every Monday and on request.
 name: Performance
 
 on:
