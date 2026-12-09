@@ -163,6 +163,12 @@ an air-gapped server refuses, and templates that admins save from their own page
 - **Notifications about pages (COL-06, ADR 0041).** Comments, access given, ownership and reviews notify about pages as
   about guides: notifications name the page and link to it (or to its editor's review panel), and nobody is told about
   a page they cannot open.
+- **One permission matrix (WP-3, ADR 0025).** The integration test that checks every surface against
+  `PermissionRules` puts a page, with an image, beside each of its guides and gives it the same grant. The page's API,
+  viewer, editor, image and its renditions, versions, access, share link, comments and exports must agree with the
+  rule, as must the folder tree, the library and its search for both kinds, and comments on guides. A Viewer without
+  a grant finds nothing of a Restricted folder's pages anywhere, nor of its guides through a page they can read or
+  that page's share link.
 
 ## Consequences
 
