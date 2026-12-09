@@ -113,11 +113,30 @@ whole reassignment rather than one per guide; the move of the personal space (`f
 and stopped bulk actions have their own entries. `member.reactivated` records the role and `account` (`reactivated` or
 `active`). Both are audited (ADR 0023) and go through the outbox with the change (ADR 0022).
 
+### Amendment, December 2026 (USR-08, SEC-12): open hub connections close
+
+The first version left an open SignalR connection alone (see Consequences). Since then the notification bell (ADR
+0041) has a hub too, and a WebSocket can stay open for days. Now a connection closes when the sign-in it was opened
+with ends.
+
+- Each server keeps its open hub connections, with the person and the sign-in session (ADR 0038) each was opened
+  with (`LiveConnections`).
+- When someone's sign-ins end, the code that ended them says so once the change is saved (`ISignInsEnded`):
+  deactivating the account, an admin signing them out of every browser, erasing the account, and the person ending
+  sessions from their list or by changing their password or two-factor settings. The person's connections whose
+  session is gone, or whose account is deactivated, close at once.
+- Each minute a sweep checks every open connection the same way, for sign-ins that end otherwise: a session expires,
+  or the operator signs someone out from the command line, in another process.
+- A page whose connection closes falls back to polling, which is refused like any other request.
+- The hubs have no groups and no methods to call: each message goes to one person, about their own exports, bulk
+  actions or notifications. So there is no workspace group to check membership of when connecting.
+
 ## Consequences
 
 - One indexed query more per request that carries the sign-in cookie.
 - A SignalR connection that is already open is not cut: SignalR does not authenticate an open connection again. It
-  only ever carries the person's own export and bulk action progress, which ends with the deactivation. When the
+  only ever carries the person's own export and bulk action progress, which ends with the deactivation. (Changed in
+  December 2026: open connections now close, see the amendment above.) When the
   account is deactivated, every new connection and every request a page makes is refused; the hubs are not tied to a
   workspace, so someone still active elsewhere can connect, and is told only about their own exports.
 - New code that reads memberships is safe by default; code that must see deactivated rows opts out deliberately, and

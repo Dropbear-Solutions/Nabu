@@ -37,6 +37,7 @@ public sealed partial class PersonalDataService(
     IOpenIddictAuthorizationManager authorizations,
     IOpenIddictTokenManager tokens,
     IDomainEvents events,
+    ISignInsEnded signIns,
     IBlobStore blobs,
     TimeProvider time,
     IStringLocalizer l,
@@ -635,6 +636,7 @@ public sealed partial class PersonalDataService(
         // Extension sign-ins stop at their next use (ADR 0035).
         await authorizations.RevokeBySubjectAsync(subject, cancellationToken);
         await tokens.RevokeBySubjectAsync(subject, cancellationToken);
+        await signIns.EndedAsync(userId, CancellationToken.None);
         LogErased(userId, by);
         return OperationResult.Ok;
     }

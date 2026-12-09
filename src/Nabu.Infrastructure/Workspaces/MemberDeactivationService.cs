@@ -50,6 +50,7 @@ public sealed class MemberDeactivationService(
     IOpenIddictAuthorizationManager authorizations,
     IOpenIddictTokenManager tokens,
     IDomainEvents events,
+    ISignInsEnded signIns,
     TimeProvider time,
     IStringLocalizer l,
     ILogger<MemberDeactivationService> logger)
@@ -168,6 +169,11 @@ public sealed class MemberDeactivationService(
             receiverId,
             result.Value.AccountDeactivated);
         await StopBulkActionsAsync(workspaceId, userId);
+        if (result.Value.AccountDeactivated)
+        {
+            await signIns.EndedAsync(userId, CancellationToken.None);
+        }
+
         return result;
     }
 
@@ -282,6 +288,7 @@ public sealed class MemberDeactivationService(
         if (result.Succeeded)
         {
             logger.LogInformation("User {UserId} signed out of every browser and extension by {ActorId} of workspace {WorkspaceId}; {Sessions} sessions ended", userId, actorId, workspaceId, result.Value!.Sessions);
+            await signIns.EndedAsync(userId, CancellationToken.None);
         }
 
         return result;

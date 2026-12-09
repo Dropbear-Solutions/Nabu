@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Nabu.Infrastructure.Notifications;
+using Nabu.Web.Accounts;
 using Nabu.Web.Guides;
 
 namespace Nabu.Web.Notifications;
@@ -9,10 +10,11 @@ namespace Nabu.Web.Notifications;
 /// COL-06 (ADR 0041): the bell's live updates. When a person's notifications change (a new one, or some marked read in
 /// another tab) every page they have open gets <see cref="NotificationsChanged"/> with their unread count. Clients only
 /// listen; a page that cannot connect polls the count instead. Like the other hubs it is not tied to a workspace, and
-/// the count covers the workspaces the person is an active member of.
+/// the count covers the workspaces the person is an active member of. The connection closes when the person's sign-in
+/// ends (<see cref="LiveConnections"/>).
 /// </summary>
 [Authorize]
-internal sealed class NotificationHub : Hub
+internal sealed class NotificationHub(LiveConnections connections) : NabuHub(connections)
 {
     public const string Path = "/hubs/notifications";
 
