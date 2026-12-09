@@ -37,7 +37,7 @@ public sealed record BulkActionJob(Guid BulkActionId, int From) : IJobPayload
 /// <summary>
 /// Works through a bulk action a guide at a time, each in a scope of its own, with the same commands as the single
 /// actions (<see cref="FolderCommands"/>, <see cref="TagService"/>, <see cref="TrashService"/>,
-/// <see cref="SharingService"/>, <see cref="ExportGuideJobHandler.WriteFileAsync"/>). Each guide's permission is checked when its turn
+/// <see cref="SharingService"/>, <see cref="GrantService"/>, <see cref="ExportGuideJobHandler.WriteFileAsync"/>). Each guide's permission is checked when its turn
 /// comes; a guide the person cannot see then is "not found". Each guide's outcome is saved with the cursor, so a run
 /// that stops part-way resumes after the last guide it finished. The commands' refusals are written in the requester's
 /// language (L10N-01). A bulk export stores each guide's export, then packs them into one zip in a run of its own.
@@ -159,6 +159,11 @@ internal sealed class BulkActionJobHandler(
         var services = scope.ServiceProvider;
         try
         {
+            if (action.Action is BulkActionKind.GiveAccess or BulkActionKind.RemoveAccess)
+            {
+                return await ProcessAccessAsync(action, item, culture, services, cancellationToken);
+            }
+
             if (item.ItemType == ItemType.Page)
             {
                 return await ProcessPageAsync(action, item, culture, services, cancellationToken);
@@ -226,6 +231,37 @@ internal sealed class BulkActionJobHandler(
                 BulkActionKind.Export => ItemResult.Skipped(l["Pages are exported as PDF, Word or HTML: this export leaves them out."]),
                 _ => throw new InvalidOperationException($"Bulk action {action.Id} has an unknown action {action.Action}."),
             };
+        }
+    }
+
+    /// <summary>
+    /// LIB-09: gives the person or the team the action's level on one guide, page or folder, or takes away what they
+    /// were given there, with the same command as the access dialog (<see cref="GrantService"/>): it needs Manage on the
+    /// item now, and treats an item the requester cannot see as not found. An item of another workspace is not found
+    /// either.
+    /// </summary>
+    private static async Task<ItemResult> ProcessAccessAsync(BulkAction action, BulkActionItem item, string? culture, IServiceProvider services, CancellationToken cancellationToken)
+    {
+        var db = services.GetRequiredService<NabuDbContext>();
+        var id = item.GuideId;
+        var (target, inWorkspace) = item.ItemType switch
+        {
+            ItemType.Page => (ItemRef.Page(id), await db.Pages.AnyAsync(p => p.Id == id && p.WorkspaceId == action.WorkspaceId, cancellationToken)),
+            ItemType.Folder => (ItemRef.Folder(id), await db.Folders.AnyAsync(f => f.Id == id && f.WorkspaceId == action.WorkspaceId, cancellationToken)),
+            _ => (ItemRef.Guide(id), await db.Guides.AnyAsync(g => g.Id == id && g.WorkspaceId == action.WorkspaceId, cancellationToken)),
+        };
+        if (!inWorkspace)
+        {
+            return ItemResult.NotFound;
+        }
+
+        var (principalType, principalId) = action.TargetTeamId is { } team ? (PrincipalType.Team, team) : (PrincipalType.User, action.TargetUserId!.Value);
+        var grants = services.GetRequiredService<GrantService>();
+        using (CultureScope.For(culture))
+        {
+            return Granted(action.Action == BulkActionKind.GiveAccess
+                ? await grants.SetAsync(action.RequestedByUserId, target, principalType, principalId, action.Level!.Value, cancellationToken)
+                : await grants.RemoveAsync(action.RequestedByUserId, target, principalType, principalId, cancellationToken));
         }
     }
 

@@ -25,7 +25,29 @@ internal static class AccessEndpoints
         Map(page, "Page", context => ItemRef.Page(RouteId(context, "pageId")));
         var folder = api.MapGroup("/folders/{folderId:guid}/access").WithTags("Access").RequireAuthorization(Policies.WorkspaceMember).RequireApiScope(ApiScopes.Sharing);
         Map(folder, "Folder", context => ItemRef.Folder(RouteId(context, "folderId")));
+        api.MapGet("/access-candidates", WorkspaceCandidatesAsync)
+            .WithTags("Access")
+            .RequireAuthorization(Policies.WorkspaceEditor)
+            .RequireApiScope(ApiScopes.Sharing)
+            .WithName("ListWorkspaceAccessCandidates")
+            .WithSummary("LIB-09: teams and people of the workspace whose name (or email) contains q, for giving or removing access on many guides, pages and folders at once (bulk actions GiveAccess and RemoveAccess), at most 10 of each. Guests and API keys are included; owners and admins are not.");
         return api;
+    }
+
+    private static async Task<Results<Ok<IReadOnlyList<AccessCandidateResponse>>, ForbidHttpResult>> WorkspaceCandidatesAsync(
+        string? q,
+        CurrentWorkspace current,
+        GrantService grants,
+        CancellationToken cancellationToken)
+    {
+        if (await current.GetAsync(cancellationToken) is not { } session)
+        {
+            return TypedResults.Forbid();
+        }
+
+        var candidates = await grants.WorkspaceCandidatesAsync(session.WorkspaceId, session.UserId, session.Role, q, cancellationToken);
+        return TypedResults.Ok<IReadOnlyList<AccessCandidateResponse>>(
+            [.. candidates.Select(c => new AccessCandidateResponse(c.PrincipalType, c.PrincipalId, c.Name, c.Email, c.Role, c.MaxLevel, c.Members, c.IsApiKey))]);
     }
 
     /// <summary>The ID in the route (its <c>:guid</c> constraint has already checked it).</summary>

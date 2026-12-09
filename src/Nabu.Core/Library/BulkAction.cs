@@ -22,6 +22,15 @@ public enum BulkActionKind
 
     /// <summary>Exports every guide into one zip (EXP-01, EXP-02, EXP-09).</summary>
     Export = 5,
+
+    /// <summary>
+    /// Gives one person or one team View, Comment, Edit or Manage on each guide, page and folder, or changes the level
+    /// they were given there (USR-05, USR-06). Each item needs Manage.
+    /// </summary>
+    GiveAccess = 6,
+
+    /// <summary>Takes away the access given to one person or one team on each guide, page and folder. Each item needs Manage.</summary>
+    RemoveAccess = 7,
 }
 
 /// <summary>LIB-09: where a bulk action is. Stored as numbers: never renumber.</summary>
@@ -53,7 +62,7 @@ public enum BulkItemOutcome
 /// </summary>
 public sealed class BulkAction
 {
-    /// <summary>The most guides one bulk action takes.</summary>
+    /// <summary>The most guides, pages and folders one bulk action takes.</summary>
     public const int MaxGuides = 500;
 
     public const int FailureReasonMaxLength = 300;
@@ -79,11 +88,17 @@ public sealed class BulkAction
     /// <summary>Tag: the tag's name, cleaned (it is made if need be).</summary>
     public string? TagName { get; set; }
 
-    /// <summary>Share and Unshare: the person.</summary>
+    /// <summary>Share and Unshare, GiveAccess and RemoveAccess: the person.</summary>
     public Guid? TargetUserId { get; set; }
+
+    /// <summary>GiveAccess and RemoveAccess: the team, instead of a person.</summary>
+    public Guid? TargetTeamId { get; set; }
 
     /// <summary>Share: View or Edit.</summary>
     public SharePermission? Permission { get; set; }
+
+    /// <summary>GiveAccess: View, Comment, Edit or Manage.</summary>
+    public Permissions.AccessLevel? Level { get; set; }
 
     /// <summary>Export: the format of each guide in the zip.</summary>
     public ExportFormat? Format { get; set; }
@@ -128,8 +143,8 @@ public sealed class BulkAction
 }
 
 /// <summary>
-/// LIB-09: one guide (or, ADR 0074, one page) of a bulk action, in the order it was asked for, and what happened to
-/// it.
+/// LIB-09: one guide (or, ADR 0074, one page; or, for a change of access, one folder) of a bulk action, in the order it
+/// was asked for, and what happened to it.
 /// </summary>
 public sealed class BulkActionItem
 {
@@ -141,10 +156,10 @@ public sealed class BulkActionItem
 
     public int Position { get; set; }
 
-    /// <summary>ADR 0074: whether <see cref="GuideId"/> is a guide or a page.</summary>
+    /// <summary>ADR 0074: whether <see cref="GuideId"/> is a guide, a page or a folder.</summary>
     public Permissions.ItemType ItemType { get; set; } = Permissions.ItemType.Guide;
 
-    /// <summary>The guide, or the page when <see cref="ItemType"/> is <see cref="Permissions.ItemType.Page"/>.</summary>
+    /// <summary>The guide, or the page or folder when <see cref="ItemType"/> says so.</summary>
     public Guid GuideId { get; set; }
 
     public BulkItemOutcome Outcome { get; set; }

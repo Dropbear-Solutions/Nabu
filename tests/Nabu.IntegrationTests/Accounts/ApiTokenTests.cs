@@ -131,6 +131,8 @@ public sealed class ApiTokenTests(ApiTokenFixture app) : IClassFixture<ApiTokenF
         (await app.Factory.ApiAsync(writer, HttpMethod.Post, "/api/v1/recordings", new { })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await app.Factory.ApiAsync(reader, HttpMethod.Post, "/api/v1/bulk-actions", new { action = "Delete", guideIds = new[] { guideId } })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await app.Factory.ApiAsync(writer, HttpMethod.Post, "/api/v1/bulk-actions", new { action = "Share", guideIds = new[] { guideId }, userId = app.OwnerId, permission = "View" })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await app.Factory.ApiAsync(writer, HttpMethod.Post, "/api/v1/bulk-actions", new { action = "GiveAccess", guideIds = new[] { guideId }, userId = app.OwnerId, level = "View" })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await app.Factory.ApiAsync(writer, HttpMethod.Get, "/api/v1/access-candidates")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
         // What a token does is the person's doing, in the audit log as anywhere else.
         (await app.Factory.ApiAsync(writer, HttpMethod.Delete, $"/api/v1/guides/{guideId}")).StatusCode.Should().Be(HttpStatusCode.NoContent);

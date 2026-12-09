@@ -301,7 +301,7 @@ public sealed class TeamAccessTests(SqlServerFixture sql) : IAsyncLifetime
             (await gus.GetAsync(url)).StatusCode.Should().Be(HttpStatusCode.NotFound, url);
         }
 
-        foreach (var url in new[] { "/api/v1/guides", "/api/v1/guides?q=minutes", "/api/v1/pages", "/api/v1/folders", "/api/v1/workspace/members", "/api/v1/workspace/teams", "/api/v1/share-candidates?q=" })
+        foreach (var url in new[] { "/api/v1/guides", "/api/v1/guides?q=minutes", "/api/v1/pages", "/api/v1/folders", "/api/v1/workspace/members", "/api/v1/workspace/teams", "/api/v1/share-candidates?q=", "/api/v1/access-candidates?q=" })
         {
             (await gus.SendJsonAsync(HttpMethod.Get, url)).StatusCode.Should().Be(HttpStatusCode.NotFound, url);
         }

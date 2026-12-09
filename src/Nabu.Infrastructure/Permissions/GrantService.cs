@@ -320,6 +320,49 @@ public sealed class GrantService(
         ]);
     }
 
+    /// <summary>
+    /// LIB-09: teams, then people, of the workspace whose name (or email) contains <paramref name="query"/>, for giving or
+    /// taking away access on many items at once. Each item is checked when the bulk action reaches it, so this is not
+    /// about one item: everyone who could be given access somewhere is offered (not owners or admins, not the person
+    /// asking; Guests and API keys included, marked). Only Editors and above change access (a Viewer manages nothing),
+    /// so others get nobody. At most <see cref="MaxCandidates"/> of each.
+    /// </summary>
+    public async Task<IReadOnlyList<AccessCandidate>> WorkspaceCandidatesAsync(Guid workspaceId, Guid userId, WorkspaceRole role, string? query, CancellationToken cancellationToken)
+    {
+        if (role < WorkspaceRole.Editor)
+        {
+            return [];
+        }
+
+        var text = (query ?? string.Empty).Trim();
+        if (text.Length > MaxQueryLength)
+        {
+            text = text[..MaxQueryLength];
+        }
+
+        var people = from m in db.WorkspaceMembers.AsNoTracking()
+                     join u in db.Users.AsNoTracking() on m.UserId equals u.Id
+                     where m.WorkspaceId == workspaceId && m.DeactivatedUtc == null && m.Role < WorkspaceRole.Admin && m.UserId != userId
+                     select new { u.Id, u.DisplayName, u.Email, m.Role, u.IsServiceAccount };
+        var teams = db.Teams.AsNoTracking().Where(t => t.WorkspaceId == workspaceId);
+        if (text.Length > 0)
+        {
+            // EF Core escapes LIKE wildcards in the parameter, so the text is matched literally.
+            people = people.Where(p => p.DisplayName.Contains(text) || (p.Email != null && p.Email.Contains(text)));
+            teams = teams.Where(t => t.Name.Contains(text));
+        }
+
+        var foundTeams = await teams.OrderBy(t => t.Name).Take(MaxCandidates)
+            .Select(t => new { t.Id, t.Name, Members = db.TeamMembers.Count(m => m.TeamId == t.Id) })
+            .ToListAsync(cancellationToken);
+        var foundPeople = await people.OrderBy(p => p.DisplayName).ThenBy(p => p.Email).Take(MaxCandidates).ToListAsync(cancellationToken);
+        return
+        [
+            .. foundTeams.Select(t => new AccessCandidate(PrincipalType.Team, t.Id, t.Name, null, null, AccessLevel.Manage, t.Members)),
+            .. foundPeople.Select(p => new AccessCandidate(PrincipalType.User, p.Id, p.DisplayName, p.Email, p.Role, PermissionRules.Cap(p.Role), IsApiKey: p.IsServiceAccount)),
+        ];
+    }
+
     /// <summary>The item, when the person manages it; otherwise "not found" (they cannot see it) or a 403 refusal.</summary>
     private async Task<(Target? Target, AccessResult? Refused)> CheckAsync(Guid userId, ItemRef item, CancellationToken cancellationToken)
     {

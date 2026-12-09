@@ -100,7 +100,10 @@ storage clean-up only sweeps files. Archived guides are left out of the library 
 `/hubs/bulk-actions`; the reverse-proxy examples in `docs/install.md` already pass WebSockets on every path, but a
 proxy set up to upgrade only `/hubs/exports` must add it (pages fall back to polling otherwise). Bulk export zips are
 kept under `exports/bulk/` for a day. Two new settings limit how often one person starts bulk actions:
-`RateLimiting:BulkActionPermitLimit` (20) per `RateLimiting:BulkActionWindow` (10 minutes).
+`RateLimiting:BulkActionPermitLimit` (20) per `RateLimiting:BulkActionWindow` (10 minutes). In v1.0 the library's
+**Access** button replaces **Share**: it gives a person or a team View, Comment, Edit or Manage on the selected
+guides, pages and folders, or takes it away (`GiveAccess` and `RemoveAccess` in the API; `Share` and `Unshare` still
+work). The migration `BulkAccessChanges` adds two empty columns to `BulkActions`.
 
 **Auto zoom and sections in new guides (ADR 0033).** Workspaces that already exist keep making guides as before:
 an admin turns on auto zoom under Workspace settings → New guides, after which each screenshot of a newly recorded

@@ -708,8 +708,14 @@ body.modal-open .toast-container {
 }
 
 .folder-card:hover,
-.folder-card:focus-visible {
+.folder-card:focus-within {
   background-color: var(--bs-tertiary-bg);
+}
+
+/* LIB-09: a folder's checkbox stays above the link that covers its card. */
+.folder-card .folder-select {
+  position: relative;
+  z-index: 2;
 }
 
 /* jsTree in the page's colours, light and dark, with Bootstrap Icons for the open and closed arrows. */

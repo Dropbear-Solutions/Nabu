@@ -1370,6 +1370,9 @@ namespace Nabu.Infrastructure.Data.Migrations
                     b.Property<int?>("Format")
                         .HasColumnType("int");
 
+                    b.Property<int?>("Level")
+                        .HasColumnType("int");
+
                     b.Property<int?>("Permission")
                         .HasColumnType("int");
 
@@ -1391,6 +1394,9 @@ namespace Nabu.Infrastructure.Data.Migrations
                     b.Property<string>("TagName")
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
+
+                    b.Property<Guid?>("TargetTeamId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid?>("TargetUserId")
                         .HasColumnType("uniqueidentifier");

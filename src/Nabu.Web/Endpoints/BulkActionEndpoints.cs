@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Localization;
 using Nabu.Core.Guides;
 using Nabu.Core.Library;
+using Nabu.Core.Permissions;
 using Nabu.Infrastructure.Identity;
 using Nabu.Infrastructure.Library;
 using Nabu.Web.Localization;
@@ -11,7 +12,8 @@ using Nabu.Web.Workspaces;
 namespace Nabu.Web.Endpoints;
 
 /// <summary>
-/// LIB-09 (ADR 0032): bulk actions on guides of the current workspace: move, tag, delete, share, unshare and export.
+/// LIB-09 (ADR 0032): bulk actions on guides of the current workspace: move, tag, delete, share, unshare and export,
+/// and giving or removing access on guides, pages and folders.
 /// The work is done by a job, which checks each guide's permission when it reaches it; progress is also pushed over
 /// SignalR (<see cref="Guides.BulkActionHub"/>). A bulk action belongs to the person who started it: every route with a
 /// <c>{bulkActionId}</c> answers 404 to everyone else (BulkActionIdorTests).
@@ -25,7 +27,7 @@ internal static class BulkActionEndpoints
         bulk.MapPost("", StartAsync)
             .RequireRateLimiting(RateLimits.BulkAction)
             .WithName("StartBulkAction")
-            .WithSummary("Starts a bulk action on up to 500 guides and pages (guideIds, pageIds): Move (folderId), Tag (tag), Delete, Share (userId, permission), Unshare (userId) or Export (format; guides only, pages are skipped). Answers 202 with its status; 429 while another of yours is waiting or running. With a token, Move, Tag and Delete also need the guides:write scope for guides and pages:write for pages, Share and Unshare the sharing scope.");
+            .WithSummary("Starts a bulk action on up to 500 guides, pages and folders (guideIds, pageIds, folderIds): Move (folderId), Tag (tag), Delete, Share (userId, permission), Unshare (userId), Export (format; pages only as PDF, Word or HTML), GiveAccess (userId or teamId, and level: View, Comment, Edit or Manage) or RemoveAccess (userId or teamId). Folders take part only in GiveAccess and RemoveAccess. Each item is checked when the job reaches it: changing access needs Manage on it. Answers 202 with its status; 429 while another of yours is waiting or running. With a token, Move, Tag and Delete also need the guides:write scope for guides and pages:write for pages; Share, Unshare, GiveAccess and RemoveAccess the sharing scope.");
         bulk.MapGet("", ListAsync)
             .WithName("ListBulkActions")
             .WithSummary("Your bulk actions in the current workspace from the last day, newest first, without their reports.");
@@ -58,13 +60,13 @@ internal static class BulkActionEndpoints
         }
 
         // SEC-08 (ADR 0037): exporting only reads; moving, tagging and deleting change guides (guides:write) and pages
-        // (pages:write, ADR 0074); sharing needs "sharing".
+        // (pages:write, ADR 0074); sharing and changing access (LIB-09) need "sharing".
         var changes = request?.Action is BulkActionKind.Move or BulkActionKind.Tag or BulkActionKind.Delete;
         string?[] needed =
         [
             changes && request?.GuideIds is { Count: > 0 } ? ApiScopes.GuidesWrite : null,
             changes && request?.PageIds is { Count: > 0 } ? ApiScopes.PagesWrite : null,
-            request?.Action is BulkActionKind.Share or BulkActionKind.Unshare ? ApiScopes.Sharing : null,
+            request?.Action is BulkActionKind.Share or BulkActionKind.Unshare or BulkActionKind.GiveAccess or BulkActionKind.RemoveAccess ? ApiScopes.Sharing : null,
         ];
         foreach (var scope in needed.OfType<string>())
         {
@@ -78,7 +80,7 @@ internal static class BulkActionEndpoints
             session.WorkspaceId,
             session.UserId,
             session.Role,
-            new BulkActionRequest(request?.Action, request?.GuideIds, request?.FolderId, request?.Tag, request?.UserId, request?.Permission, request?.Format, request?.PageIds),
+            new BulkActionRequest(request?.Action, request?.GuideIds, request?.FolderId, request?.Tag, request?.UserId, request?.Permission, request?.Format, request?.PageIds, request?.TeamId, request?.Level, request?.FolderIds),
             cancellationToken);
         if (result.Action is { } action)
         {
@@ -163,9 +165,11 @@ internal static class BulkActionEndpoints
 
 /// <summary>
 /// What to do with which guides and pages (ADR 0074). <see cref="GuideIds"/> are done in this order, each once, then
-/// <see cref="PageIds"/> (pages are moved, tagged, deleted, shared and unshared as guides are, and left out of exports). Move needs
-/// <see cref="FolderId"/>; Tag needs <see cref="Tag"/>; Share needs <see cref="UserId"/> and <see cref="Permission"/>;
-/// Unshare needs <see cref="UserId"/>; Export needs <see cref="Format"/>.
+/// <see cref="PageIds"/> (pages are moved, tagged, deleted, shared and unshared as guides are), then
+/// <see cref="FolderIds"/> (only to give or remove access). Move needs <see cref="FolderId"/>; Tag needs
+/// <see cref="Tag"/>; Share needs <see cref="UserId"/> and <see cref="Permission"/>; Unshare needs <see cref="UserId"/>;
+/// Export needs <see cref="Format"/>; GiveAccess needs <see cref="UserId"/> or <see cref="TeamId"/>, and
+/// <see cref="Level"/>; RemoveAccess needs <see cref="UserId"/> or <see cref="TeamId"/>.
 /// </summary>
 internal sealed record StartBulkActionRequest(
     BulkActionKind? Action,
@@ -175,7 +179,10 @@ internal sealed record StartBulkActionRequest(
     Guid? UserId,
     SharePermission? Permission,
     ExportFormat? Format,
-    IReadOnlyList<Guid>? PageIds = null);
+    IReadOnlyList<Guid>? PageIds = null,
+    Guid? TeamId = null,
+    AccessLevel? Level = null,
+    IReadOnlyList<Guid>? FolderIds = null);
 
 /// <summary>
 /// A bulk action as the API and the progress hub describe it. <see cref="Processed"/> guides of <see cref="Total"/> have
@@ -193,7 +200,9 @@ internal sealed record BulkActionResponse(
     Guid? FolderId,
     string? Tag,
     Guid? UserId,
+    Guid? TeamId,
     SharePermission? Permission,
+    AccessLevel? Level,
     ExportFormat? Format,
     string? FailureReason,
     string? FileName,
@@ -218,7 +227,9 @@ internal sealed record BulkActionResponse(
             action.FolderId,
             action.TagName,
             action.TargetUserId,
+            action.TargetTeamId,
             action.Permission,
+            action.Level,
             action.Format,
             action.Status == BulkActionStatus.Failed ? l.Translate(action.FailureReason) : null,
             downloadable ? action.FileName : null,
@@ -233,6 +244,6 @@ internal sealed record BulkActionResponse(
 /// <summary>A guide the bulk action skipped: its title only while you can still see it, and why, in your language.</summary>
 internal sealed record SkippedGuideResponse(Guid GuideId, string? Title, string Reason)
 {
-    /// <summary>ADR 0074: Guide, or Page when <see cref="GuideId"/> is a page's ID.</summary>
+    /// <summary>ADR 0074: Guide, or Page or Folder when <see cref="GuideId"/> is a page's or a folder's ID.</summary>
     public Nabu.Core.Permissions.ItemType Type { get; init; } = Nabu.Core.Permissions.ItemType.Guide;
 }

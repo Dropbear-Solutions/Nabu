@@ -37,20 +37,23 @@ public sealed record BulkActionRequest(
     Guid? UserId = null,
     SharePermission? Permission = null,
     ExportFormat? Format = null,
-    IReadOnlyCollection<Guid>? PageIds = null);
+    IReadOnlyCollection<Guid>? PageIds = null,
+    Guid? TeamId = null,
+    AccessLevel? Level = null,
+    IReadOnlyCollection<Guid>? FolderIds = null);
 
 /// <summary>The bulk action that was queued, or why it was refused (<see cref="Field"/> names the request field).</summary>
 public sealed record BulkActionRequestResult(BulkAction? Action, string? Error = null, string? Field = null, bool AlreadyRunning = false);
 
 /// <summary>
-/// A guide (or, ADR 0074, a page) a bulk action skipped. <see cref="Title"/> is null when the person cannot see it
-/// (now).
+/// A guide (or, ADR 0074, a page; or, LIB-09, a folder) a bulk action skipped. <see cref="Title"/> is null when the
+/// person cannot see it (now).
 /// </summary>
 public sealed record SkippedGuide(Guid GuideId, string? Title, string Reason, ItemType Type = ItemType.Guide);
 
 /// <summary>
-/// LIB-09 (ADR 0032): bulk actions. A person asks for one action (move, tag, delete, share, unshare or export) on up to
-/// <see cref="BulkAction.MaxGuides"/> guides; <see cref="BulkActionJob"/> does it a guide at a time with the same
+/// LIB-09 (ADR 0032): bulk actions. A person asks for one action (move, tag, delete, share, unshare, export, or give or
+/// remove access) on up to <see cref="BulkAction.MaxGuides"/> guides, pages and (for access only) folders; <see cref="BulkActionJob"/> does it a guide at a time with the same
 /// commands as the single actions, which check the person's permission on each guide when its turn comes. A bulk
 /// action belongs to the person who asked for it: nobody else can see it, its report or its zip.
 /// </summary>
@@ -89,18 +92,27 @@ public sealed class BulkActionService(
 
         // ADR 0074: pages take part in bulk actions as guides do, after the guides.
         var pageIds = (request.PageIds ?? []).Where(id => id != Guid.Empty).Distinct().ToList();
-        if (guideIds.Count + pageIds.Count == 0)
+
+        // LIB-09: folders, after the pages, only to give or remove access (USR-05).
+        var folderIds = (request.FolderIds ?? []).Where(id => id != Guid.Empty).Distinct().ToList();
+        if (folderIds.Count > 0 && kind is not (BulkActionKind.GiveAccess or BulkActionKind.RemoveAccess))
+        {
+            return Refused(l["Only access can be changed on many folders at once."], "folderIds");
+        }
+
+        var total = guideIds.Count + pageIds.Count + folderIds.Count;
+        if (total == 0)
         {
             return Refused(l["Choose at least one guide."], "guideIds");
         }
 
-        if (guideIds.Count + pageIds.Count > BulkAction.MaxGuides)
+        if (total > BulkAction.MaxGuides)
         {
             return Refused(l["Choose at most {0} guides at a time.", BulkAction.MaxGuides], "guideIds");
         }
 
         var now = Now;
-        var action = new BulkAction { WorkspaceId = workspaceId, RequestedByUserId = userId, Action = kind, Total = guideIds.Count + pageIds.Count, CreatedUtc = now, UpdatedUtc = now };
+        var action = new BulkAction { WorkspaceId = workspaceId, RequestedByUserId = userId, Action = kind, Total = total, CreatedUtc = now, UpdatedUtc = now };
         if (await CheckParametersAsync(action, request, role, cancellationToken) is { } refused)
         {
             return refused;
@@ -114,6 +126,7 @@ public sealed class BulkActionService(
         db.BulkActions.Add(action);
         db.BulkActionItems.AddRange(guideIds.Select((id, position) => new BulkActionItem { BulkActionId = action.Id, Position = position, GuideId = id }));
         db.BulkActionItems.AddRange(pageIds.Select((id, position) => new BulkActionItem { BulkActionId = action.Id, Position = guideIds.Count + position, ItemType = ItemType.Page, GuideId = id }));
+        db.BulkActionItems.AddRange(folderIds.Select((id, position) => new BulkActionItem { BulkActionId = action.Id, Position = guideIds.Count + pageIds.Count + position, ItemType = ItemType.Folder, GuideId = id }));
         jobs.Enqueue(new BulkActionJob(action.Id, From: 0));
         try
         {
@@ -126,7 +139,7 @@ public sealed class BulkActionService(
             return AlreadyRunning();
         }
 
-        logger.LogInformation("Bulk action {BulkActionId} ({Action} on {Count} guides and {Pages} pages) queued by {UserId}.", action.Id, kind, guideIds.Count, pageIds.Count, userId);
+        logger.LogInformation("Bulk action {BulkActionId} ({Action} on {Count} guides, {Pages} pages and {Folders} folders) queued by {UserId}.", action.Id, kind, guideIds.Count, pageIds.Count, folderIds.Count, userId);
         return new BulkActionRequestResult(action);
     }
 
@@ -172,15 +185,22 @@ public sealed class BulkActionService(
 
         var titles = await VisibleTitlesAsync(action, [.. items.Where(i => i.ItemType == ItemType.Guide).Select(i => i.GuideId).Distinct()], cancellationToken);
         var pageTitles = await VisiblePageTitlesAsync(action, [.. items.Where(i => i.ItemType == ItemType.Page).Select(i => i.GuideId).Distinct()], cancellationToken);
+        var folderNames = await VisibleFolderNamesAsync(action, [.. items.Where(i => i.ItemType == ItemType.Folder).Select(i => i.GuideId).Distinct()], cancellationToken);
         var notFound = l["The guide was not found."].Value;
         var pageNotFound = l["The page was not found."].Value;
-        return [.. items.Select(i => i.ItemType == ItemType.Page
-            ? pageTitles.TryGetValue(i.GuideId, out var pageTitle)
+        var folderNotFound = l["The folder was not found."].Value;
+        return [.. items.Select(i => i.ItemType switch
+        {
+            ItemType.Page => pageTitles.TryGetValue(i.GuideId, out var pageTitle)
                 ? new SkippedGuide(i.GuideId, pageTitle, i.Reason ?? pageNotFound, ItemType.Page)
-                : new SkippedGuide(i.GuideId, null, pageNotFound, ItemType.Page)
-            : titles.TryGetValue(i.GuideId, out var title)
+                : new SkippedGuide(i.GuideId, null, pageNotFound, ItemType.Page),
+            ItemType.Folder => folderNames.TryGetValue(i.GuideId, out var folderName)
+                ? new SkippedGuide(i.GuideId, folderName, i.Reason ?? folderNotFound, ItemType.Folder)
+                : new SkippedGuide(i.GuideId, null, folderNotFound, ItemType.Folder),
+            _ => titles.TryGetValue(i.GuideId, out var title)
                 ? new SkippedGuide(i.GuideId, title, i.Reason ?? notFound)
-                : new SkippedGuide(i.GuideId, null, notFound))];
+                : new SkippedGuide(i.GuideId, null, notFound),
+        })];
     }
 
     /// <summary>
@@ -338,9 +358,19 @@ public sealed class BulkActionService(
             parameters["userId"] = targetId.ToString();
         }
 
+        if (action.TargetTeamId is { } teamId)
+        {
+            parameters["teamId"] = teamId.ToString();
+        }
+
         if (action.Permission is { } permission)
         {
             parameters["permission"] = permission.ToString();
+        }
+
+        if (action.Level is { } level)
+        {
+            parameters["level"] = level.ToString();
         }
 
         if (action.Format is { } format)
@@ -418,6 +448,18 @@ public sealed class BulkActionService(
                 action.TargetUserId = unshareWith;
                 return null;
 
+            case BulkActionKind.GiveAccess:
+                if (request.Level is not ({ } level and >= AccessLevel.View and <= AccessLevel.Manage))
+                {
+                    return Refused(l["Choose View, Comment, Edit or Manage."], "level");
+                }
+
+                action.Level = level;
+                return await CheckPrincipalAsync(action, request, level, cancellationToken);
+
+            case BulkActionKind.RemoveAccess:
+                return await CheckPrincipalAsync(action, request, null, cancellationToken);
+
             case BulkActionKind.Export:
                 if (request.Format is not { } format || !Enum.IsDefined(format))
                 {
@@ -435,6 +477,93 @@ public sealed class BulkActionService(
             default:
                 return null;
         }
+    }
+
+    /// <summary>
+    /// LIB-09: the person or the team whose access is given (at <paramref name="level"/>) or taken away. Giving needs an
+    /// active member who can hold the level, or a team of the workspace, so that a mistake is reported at once rather
+    /// than for every item. Taking away from a person does not need them to be a member: it is how what a former member
+    /// kept is taken back.
+    /// </summary>
+    private async Task<BulkActionRequestResult?> CheckPrincipalAsync(BulkAction action, BulkActionRequest request, AccessLevel? level, CancellationToken cancellationToken)
+    {
+        var userId = request.UserId is { } user && user != Guid.Empty ? user : (Guid?)null;
+        var teamId = request.TeamId is { } team && team != Guid.Empty ? team : (Guid?)null;
+        if (userId is null && teamId is null)
+        {
+            return Refused(l["Choose a person or a team."], "userId");
+        }
+
+        if (userId is not null && teamId is not null)
+        {
+            return Refused(l["Choose a person or a team, not both."], "teamId");
+        }
+
+        if (teamId is { } chosenTeam)
+        {
+            if (!await db.Teams.AnyAsync(t => t.Id == chosenTeam && t.WorkspaceId == action.WorkspaceId, cancellationToken))
+            {
+                return Refused(l["That team is not in this workspace."], "teamId");
+            }
+
+            action.TargetTeamId = chosenTeam;
+            return null;
+        }
+
+        if (level is { } given)
+        {
+            var person = await (from m in db.WorkspaceMembers.AsNoTracking()
+                                join u in db.Users.AsNoTracking() on m.UserId equals u.Id
+                                where m.WorkspaceId == action.WorkspaceId && m.UserId == userId && m.DeactivatedUtc == null
+                                select new { u.DisplayName, m.Role })
+                .SingleOrDefaultAsync(cancellationToken);
+            if (person is null)
+            {
+                return Refused(l["That person is not a member of this workspace."], "userId");
+            }
+
+            // The same refusals as for one item (GrantService), once for all of them.
+            if (person.Role >= WorkspaceRole.Admin)
+            {
+                return Refused(person.Role == WorkspaceRole.Owner
+                    ? l["{0} is a workspace owner and can already manage everything.", person.DisplayName]
+                    : l["{0} is a workspace admin and can already manage everything.", person.DisplayName], "userId");
+            }
+
+            if (given > PermissionRules.Cap(person.Role))
+            {
+                return Refused(person.Role == WorkspaceRole.Guest
+                    ? l["{0} is a Guest in this workspace, so the most they can be given is “Can comment”.", person.DisplayName]
+                    : l["{0} is a Viewer in this workspace, so the most they can be given is “Can comment”.", person.DisplayName], "level");
+            }
+        }
+
+        action.TargetUserId = userId;
+        return null;
+    }
+
+    /// <summary>LIB-09: the names of the workspace's folders that the person can still see.</summary>
+    private async Task<Dictionary<Guid, string>> VisibleFolderNamesAsync(BulkAction action, IReadOnlyCollection<Guid> folderIds, CancellationToken cancellationToken)
+    {
+        if (folderIds.Count == 0)
+        {
+            return [];
+        }
+
+        var folders = await db.Folders.AsNoTracking()
+            .Where(f => folderIds.Contains(f.Id) && f.WorkspaceId == action.WorkspaceId && f.DeletedUtc == null && f.Kind == FolderKind.Shared)
+            .Select(f => new { f.Id, f.Name })
+            .ToListAsync(cancellationToken);
+        var names = new Dictionary<Guid, string>();
+        foreach (var folder in folders)
+        {
+            if (await permissions.GetLevelAsync(action.RequestedByUserId, ItemRef.Folder(folder.Id), cancellationToken) >= AccessLevel.View)
+            {
+                names[folder.Id] = folder.Name;
+            }
+        }
+
+        return names;
     }
 
     /// <summary>ADR 0074: the titles of the pages the person can still see.</summary>
