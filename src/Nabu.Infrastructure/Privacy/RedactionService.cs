@@ -41,7 +41,8 @@ public sealed class RedactionService(NabuDbContext db, IOcrEngine ocr)
 
     /// <summary>
     /// PRV-04, PRV-05 and CAP-16 (ADR 0047): what the workspace asks of the recorders that record into it: strict mode,
-    /// the detectors, and its enabled patterns, selectors, window names and blocked and allowed sites, oldest first.
+    /// the detectors, and its enabled patterns, selectors, window and control names and blocked and allowed sites,
+    /// oldest first.
     /// Null when the workspace does not exist.
     /// </summary>
     public async Task<RecordingPolicy?> RecordingPolicyAsync(Guid workspaceId, CancellationToken cancellationToken)
@@ -70,7 +71,10 @@ public sealed class RedactionService(NabuDbContext db, IOcrEngine ocr)
             Values(RedactionRuleKind.CssSelector),
             Values(RedactionRuleKind.WindowName),
             Values(RedactionRuleKind.BlockedSite),
-            Values(RedactionRuleKind.AllowedSite));
+            Values(RedactionRuleKind.AllowedSite))
+        {
+            ControlNames = Values(RedactionRuleKind.ControlName),
+        };
     }
 
     /// <summary>The regions to blur in a screenshot, each waiting for review; none when redaction or OCR is off.</summary>

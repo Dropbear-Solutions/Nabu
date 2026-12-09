@@ -44,7 +44,7 @@ internal static class RedactionSettingsEndpoints
         redaction.MapPost("/rules", CreateRuleAsync)
             .RequireApiScope(ApiScopes.WorkspaceAdmin)
             .WithName("CreateRedactionRule")
-            .WithSummary("Adds a rule (100 at most): a Pattern (a .NET regular expression, matched without regard to case in screenshots and step text), a CssSelector (blurred by the browser extension in every screenshot, before upload, its text left out of steps), a WindowName (for the desktop recorder), a BlockedSite (never recorded by the browser extension) or an AllowedSite (with any, only those are recorded); sites are a host or *. and a host. On unless enabled is false. Audited, without its value.");
+            .WithSummary("Adds a rule (100 at most): a Pattern (a .NET regular expression, matched without regard to case in screenshots and step text), a CssSelector (blurred by the browser extension in every screenshot, before upload, its text left out of steps), a WindowName or a ControlName (blurred by the desktop recorder in every screenshot, before upload, and left out of steps), a BlockedSite (never recorded by the browser extension) or an AllowedSite (with any, only those are recorded); sites are a host or *. and a host. On unless enabled is false. Audited, without its value.");
         redaction.MapPatch("/rules/{ruleId:guid}", UpdateRuleAsync)
             .RequireApiScope(ApiScopes.WorkspaceAdmin)
             .WithName("UpdateRedactionRule")
@@ -313,7 +313,7 @@ internal sealed record RedactionRuleResponse(Guid Id, RedactionRuleKind Kind, st
     public static RedactionRuleResponse From(RedactionRuleView rule) => new(rule.Id, rule.Kind, rule.Name, rule.Value, rule.Enabled, rule.CreatedUtc, rule.UpdatedUtc);
 }
 
-/// <summary>A new rule: its kind (Pattern, CssSelector, WindowName, BlockedSite or AllowedSite), name and value; on unless enabled is false.</summary>
+/// <summary>A new rule: its kind (Pattern, CssSelector, WindowName, BlockedSite, AllowedSite or ControlName), name and value; on unless enabled is false.</summary>
 internal sealed record CreateRedactionRuleRequest(string? Kind, string? Name, string? Value, bool? Enabled);
 
 /// <summary>What to change in a rule; whatever is left out (null) stays as it is.</summary>

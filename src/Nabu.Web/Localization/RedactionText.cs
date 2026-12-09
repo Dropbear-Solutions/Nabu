@@ -37,6 +37,7 @@ public static class RedactionText
             RedactionRuleKind.CssSelector => l["CSS selector"],
             RedactionRuleKind.BlockedSite => l["Blocked site"],
             RedactionRuleKind.AllowedSite => l["Allowed site"],
+            RedactionRuleKind.ControlName => l["Control name"],
             _ => l["Window name"],
         };
     }

@@ -11,7 +11,7 @@ namespace Nabu.Core.Privacy;
 /// </param>
 /// <param name="Patterns">The workspace's own patterns (.NET regular expressions, matched without regard to case).</param>
 /// <param name="Selectors">CSS selectors whose elements are blurred in every screenshot, and whose text stays out of steps (PRV-05).</param>
-/// <param name="WindowNames">Windows the desktop recorder covers.</param>
+/// <param name="WindowNames">Windows the desktop recorder blurs, by a part of their title (ADR 0068).</param>
 /// <param name="BlockedSites">Sites never recorded (CAP-16), as <see cref="SitePatterns"/> patterns.</param>
 /// <param name="AllowedSites">Sites recorded; when there are any, only these are (CAP-16).</param>
 public sealed record RecordingPolicy(
@@ -21,4 +21,8 @@ public sealed record RecordingPolicy(
     IReadOnlyList<string> Selectors,
     IReadOnlyList<string> WindowNames,
     IReadOnlyList<string> BlockedSites,
-    IReadOnlyList<string> AllowedSites);
+    IReadOnlyList<string> AllowedSites)
+{
+    /// <summary>Controls the desktop recorder blurs, by their UI Automation name or automation id (ADR 0068).</summary>
+    public IReadOnlyList<string> ControlNames { get; init; } = [];
+}

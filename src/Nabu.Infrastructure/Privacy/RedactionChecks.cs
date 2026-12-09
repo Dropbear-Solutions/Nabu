@@ -13,8 +13,8 @@ public sealed record RuleCheck(string Name, string Value, IReadOnlyDictionary<st
 /// PRV-03, PRV-05 and PRV-07 (ADR 0042, ADR 0043): the checks on what Owners and Admins enter on the redaction page or
 /// through the API, with the reasons in the request's language. A pattern must compile as a .NET regular expression
 /// (<see cref="SensitiveText.TryCompile(string?, out Regex?, out RegexParseException?)"/>); a CSS selector, which the
-/// browser extension blurs (PRV-05, ADR 0047), cannot hold braces or angle brackets; a window name, for the desktop
-/// recorder, is plain text; a blocked or allowed site (CAP-16, ADR 0046) is a host or <c>*.</c> and a host, kept in the
+/// browser extension blurs (PRV-05, ADR 0047), cannot hold braces or angle brackets; a window or control name, for the
+/// desktop recorder (ADR 0068), is plain text; a blocked or allowed site (CAP-16, ADR 0046) is a host or <c>*.</c> and a host, kept in the
 /// form <see cref="SitePatterns"/> matches. Nothing may hold line breaks or other control characters.
 /// </summary>
 public static class RedactionChecks
@@ -24,7 +24,7 @@ public static class RedactionChecks
 
     /// <summary>
     /// A rule kind named as the API names it (<c>Pattern</c>, <c>CssSelector</c>, <c>WindowName</c>, <c>BlockedSite</c>,
-    /// <c>AllowedSite</c>, in any case).
+    /// <c>AllowedSite</c>, <c>ControlName</c>, in any case).
     /// </summary>
     public static bool TryParseKind(string? value, out RedactionRuleKind kind) => TryParseName(value, out kind);
 
@@ -80,7 +80,7 @@ public static class RedactionChecks
 
     /// <summary>
     /// A rule's value as it is stored, or why it cannot be used. A pattern is kept exactly as typed (a space in it
-    /// matters); a CSS selector and a window name lose the spaces around them; a site is kept as a host in lower case,
+    /// matters); a CSS selector and a window or control name lose the spaces around them; a site is kept as a host in lower case,
     /// with <c>*.</c> before it for every host under it (from a web address, only its host is kept).
     /// </summary>
     public static (string? Value, string? Error) CheckValue(RedactionRuleKind kind, string? value, IStringLocalizer l)
@@ -95,6 +95,7 @@ public static class RedactionChecks
                 RedactionRuleKind.Pattern => l["Enter a pattern of up to {0} characters.", RedactionRule.ValueMaxLength],
                 RedactionRuleKind.CssSelector => l["Enter a CSS selector of up to {0} characters.", RedactionRule.ValueMaxLength],
                 _ when site => SiteError(l),
+                RedactionRuleKind.ControlName => l["Enter a control name of up to {0} characters.", RedactionRule.ValueMaxLength],
                 _ => l["Enter a window name of up to {0} characters.", RedactionRule.ValueMaxLength],
             });
         }
