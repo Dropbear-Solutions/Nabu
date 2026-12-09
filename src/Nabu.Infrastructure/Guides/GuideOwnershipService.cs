@@ -117,8 +117,8 @@ public sealed class GuideOwnershipService(
                 return OwnershipResult.NotFound;
             }
 
-            await grants.DropOwnerGrantAsync(access.UserId, workspaceId, guide.Id, guide.Title, newOwnerId, ct);
-            var kept = await grants.KeepPreviousOwnerAsync(access.UserId, workspaceId, guide.Id, guide.Title, guide.OwnerId, PreviousOwnerKeeps, ct);
+            await grants.DropOwnerGrantAsync(access.UserId, workspaceId, ItemRef.Guide(guide.Id), guide.Title, newOwnerId, ct);
+            var kept = await grants.KeepPreviousOwnerAsync(access.UserId, workspaceId, ItemRef.Guide(guide.Id), guide.Title, guide.OwnerId, PreviousOwnerKeeps, ct);
             events.Raise(new OwnershipTransferred(nameof(ItemType.Guide), guide.Id, guide.Title, guide.OwnerId, newOwnerId) { WorkspaceId = workspaceId, ActorUserId = access.UserId });
             if (folderId != guide.FolderId)
             {

@@ -34,6 +34,18 @@
         <div class="invalid-feedback" id="page-title-feedback">@L["Enter a title of up to {0} characters.", Nabu.Core.Pages.Page.TitleMaxLength]</div>
     </div>
 
+    @* LIB-04 for pages (ADR 0074): the same tag box as a guide's (guide-tags.js). *@
+    <div class="mb-4" id="guide-tags" data-url="/api/v1/pages/@Model.Access.Page.Id/tags" data-tags="@Model.TagsJson" data-can-create="@(Model.CanCreateTags ? "true" : "false")">
+        <label class="form-label small text-body-secondary mb-1" for="guide-tag-input">@L["Tags"]</label>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <ul class="list-unstyled d-flex flex-wrap gap-1 mb-0" id="guide-tag-list" aria-label="@L["Tags of this page"]"></ul>
+            <input type="text" class="form-control form-control-sm w-auto" id="guide-tag-input" list="guide-tag-options" maxlength="@Nabu.Core.Library.Tag.NameMaxLength"
+                   autocomplete="off" placeholder="@L["Add a tag"]" aria-describedby="guide-tags-help" />
+            <datalist id="guide-tag-options"></datalist>
+        </div>
+        <div class="form-text" id="guide-tags-help">@(Model.CanCreateTags ? L["Type a tag and press Enter. A new name makes a new tag."] : L["Type a tag and press Enter."])</div>
+    </div>
+
     <ol id="block-list" class="list-unstyled block-list mb-3" aria-label="@L["Blocks of the page"]"></ol>
     <p id="no-blocks" class="text-body-secondary" hidden>@L["This page is empty. Add a block below."]</p>
 
@@ -199,6 +211,7 @@
     <script src="~/lib/sortablejs/Sortable.min.js" asp-append-version="true"></script>
     <script src="~/lib/quill/dist/quill.js" asp-append-version="true"></script>
     <script src="~/js/rich-text.js" asp-append-version="true"></script>
+    <script src="~/js/pages/guide-tags.js" asp-append-version="true"></script>
     <script src="~/js/pages/page-editor.js" asp-append-version="true"></script>
 }
 @functions {

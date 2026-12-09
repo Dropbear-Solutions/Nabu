@@ -35,57 +35,57 @@ internal static class PageEndpoints
         var pages = api.MapGroup("/pages").WithTags("Pages");
         pages.MapGet("/", ListAsync)
             .RequireAuthorization(Policies.WorkspaceMember)
-            .RequireApiScope(ApiScopes.GuidesRead)
+            .RequireApiScope(ApiScopes.PagesRead)
             .WithName("ListPages")
-            .WithSummary("The pages of the current workspace the caller can see (at most 100), newest change first; only those in folder when given, and those whose titles hold every word of q (then anywhere below folder).");
+            .WithSummary("The pages of the current workspace the caller can see, a page of pageSize (at most 100, default 100) at a time: page 1 first. Only those in folder when given; those whose titles hold every word of q (then anywhere below folder); owner, tag, favourites=true, from and to (when last updated) filter, and sort orders, as for guides (LIB-03 to LIB-07). The X-Total-Count header says how many there are in all.");
         pages.MapGet("/templates", Templates)
             .RequireAuthorization(Policies.WorkspaceMember)
-            .RequireApiScope(ApiScopes.GuidesRead)
+            .RequireApiScope(ApiScopes.PagesRead)
             .WithName("ListPageTemplates")
             .WithSummary("The templates a page can start from (PAG-05), in the caller's language: the built-in ones, then the workspace's own (workspace true), whose key is their ID.");
         pages.MapDelete("/templates/{templateId:guid}", DeleteTemplateAsync)
             .RequireAuthorization(Policies.WorkspaceAdmin)
-            .RequireApiScope(ApiScopes.GuidesWrite)
+            .RequireApiScope(ApiScopes.PagesWrite)
             .WithName("DeletePageTemplate")
             .WithSummary("PAG-05: deletes one of the workspace's own page templates (admins). Pages made from it do not change.");
         pages.MapPost("/", CreateAsync)
             .RequireAuthorization(Policies.WorkspaceEditor)
-            .RequireApiScope(ApiScopes.GuidesWrite)
+            .RequireApiScope(ApiScopes.PagesWrite)
             .WithName("CreatePage")
             .WithSummary("Makes a page in folderId (the caller's own space when null) from template (blank by default).");
         pages.MapGet("/{pageId:guid}", GetAsync)
             .RequireAuthorization(Policies.PageView)
-            .RequireApiScope(ApiScopes.GuidesRead)
+            .RequireApiScope(ApiScopes.PagesRead)
             .WithName("GetPage")
             .WithSummary("A page with its blocks in order. A guide block names its guide; the guide itself is read through the guide API, as the caller may read it.");
         pages.MapPatch("/{pageId:guid}", RenameAsync)
             .RequireAuthorization(Policies.PageEdit)
-            .RequireApiScope(ApiScopes.GuidesWrite)
+            .RequireApiScope(ApiScopes.PagesWrite)
             .WithName("RenamePage")
             .WithSummary("Renames a page. Send its rowVersion; 409 means someone else saved first.");
         pages.MapDelete("/{pageId:guid}", DeleteAsync)
             .RequireAuthorization(Policies.PageManage)
-            .RequireApiScope(ApiScopes.GuidesWrite)
+            .RequireApiScope(ApiScopes.PagesWrite)
             .WithName("DeletePage")
             .WithSummary("Moves a page to the trash. Answers with the trash entry, which restores it.");
         pages.MapPost("/{pageId:guid}/blocks", AddBlockAsync)
             .RequireAuthorization(Policies.PageEdit)
-            .RequireApiScope(ApiScopes.GuidesWrite)
+            .RequireApiScope(ApiScopes.PagesWrite)
             .WithName("AddPageBlock")
             .WithSummary("Adds a block after afterBlockId (first when null): Heading (text, level 2 or 3), Text (html), Callout (html, calloutStyle Tip, Note, Warning or Danger), Divider, Guide (guideId, and guideVersion to pin it to a version), Video (videoUrl of YouTube or Vimeo, or upload an MP4 next), Image or File (upload next).");
         pages.MapPut("/{pageId:guid}/blocks/order", ReorderAsync)
             .RequireAuthorization(Policies.PageEdit)
-            .RequireApiScope(ApiScopes.GuidesWrite)
+            .RequireApiScope(ApiScopes.PagesWrite)
             .WithName("ReorderPageBlocks")
             .WithSummary("Puts the blocks in the order of blockIds, which must list every block once.");
         pages.MapPatch("/{pageId:guid}/blocks/{blockId:guid}", UpdateBlockAsync)
             .RequireAuthorization(Policies.PageEdit)
-            .RequireApiScope(ApiScopes.GuidesWrite)
+            .RequireApiScope(ApiScopes.PagesWrite)
             .WithName("UpdatePageBlock")
             .WithSummary("Changes a block: a heading's text and level, a text's html, a callout's html and calloutStyle, a guide block's guideId and guideVersion (a version number pins it, 0 shows the guide live again), a video's videoUrl, a caption or alternative text (text). Send its rowVersion.");
         pages.MapDelete("/{pageId:guid}/blocks/{blockId:guid}", DeleteBlockAsync)
             .RequireAuthorization(Policies.PageEdit)
-            .RequireApiScope(ApiScopes.GuidesWrite)
+            .RequireApiScope(ApiScopes.PagesWrite)
             .WithName("DeletePageBlock")
             .WithSummary("Removes a block (query rowVersion required).");
         pages.MapGet("/{pageId:guid}/guides/{guideId:guid}/versions", PinnableVersionsAsync)
@@ -93,14 +93,34 @@ internal static class PageEndpoints
             .RequireApiScope(ApiScopes.GuidesRead)
             .WithName("ListPinnablePageGuideVersions")
             .WithSummary("PAG-03: the versions of a guide that the caller may pin a block of this page to, newest first: any version for someone who can edit the guide, and only versions published to its readers otherwise.");
+        pages.MapPut("/{pageId:guid}/tags", SetTagsAsync)
+            .RequireAuthorization(Policies.PageEdit)
+            .RequireApiScope(ApiScopes.PagesWrite)
+            .WithName("SetPageTags")
+            .WithSummary("LIB-04: gives the page exactly these tags. Names that are not tags yet become tags (Editors and above).");
+        pages.MapPut("/{pageId:guid}/favourite", (HttpContext context, FavouriteService favourites, CancellationToken cancellationToken) => SetFavouriteAsync(context, favourites, true, cancellationToken))
+            .RequireAuthorization(Policies.PageView)
+            .RequireApiScope(ApiScopes.PagesWrite)
+            .WithName("AddPageFavourite")
+            .WithSummary("LIB-07: marks the page as one of the caller's favourites.");
+        pages.MapDelete("/{pageId:guid}/favourite", (HttpContext context, FavouriteService favourites, CancellationToken cancellationToken) => SetFavouriteAsync(context, favourites, false, cancellationToken))
+            .RequireAuthorization(Policies.PageView)
+            .RequireApiScope(ApiScopes.PagesWrite)
+            .WithName("RemovePageFavourite")
+            .WithSummary("LIB-07: takes the page off the caller's favourites.");
+        pages.MapPut("/{pageId:guid}/folder", MoveAsync)
+            .RequireAuthorization(Policies.PageManage)
+            .RequireApiScope(ApiScopes.PagesWrite)
+            .WithName("MovePage")
+            .WithSummary("LIB-03: moves the page into another folder. Manage on the page and the right to add to the folder are needed.");
         pages.MapPost("/{pageId:guid}/template", SaveTemplateAsync)
             .RequireAuthorization(Policies.PageView)
-            .RequireApiScope(ApiScopes.GuidesWrite)
+            .RequireApiScope(ApiScopes.PagesWrite)
             .WithName("SavePageAsTemplate")
             .WithSummary("PAG-05: saves the page, as it is now, as a template of the workspace (admins), with a name (the page's title when empty) and a description.");
         pages.MapPost("/{pageId:guid}/blocks/{blockId:guid}/file", UploadAsync)
             .RequireAuthorization(Policies.PageEdit)
-            .RequireApiScope(ApiScopes.GuidesWrite)
+            .RequireApiScope(ApiScopes.PagesWrite)
             .RequireRateLimiting(Security.RateLimits.Upload)
             .Accepts<IFormFile>("multipart/form-data")
             .WithName("UploadPageBlockFile")
@@ -216,12 +236,21 @@ internal static class PageEndpoints
         };
     }
 
-    private static async Task<Results<Ok<IReadOnlyList<PageSummaryResponse>>, ForbidHttpResult>> ListAsync(
+    private static async Task<Results<Ok<IReadOnlyList<PageSummaryResponse>>, ForbidHttpResult, ValidationProblem>> ListAsync(
         Guid? folder,
         string? q,
+        Guid? owner,
+        Guid? tag,
+        bool? favourites,
+        DateTime? from,
+        DateTime? to,
+        string? sort,
+        int? page,
+        int? pageSize,
+        HttpContext context,
         CurrentWorkspace current,
         PageService pages,
-        IPermissionService permissions,
+        IStringLocalizer<SharedResource> l,
         CancellationToken cancellationToken)
     {
         if (await current.GetAsync(cancellationToken) is not { } session)
@@ -229,15 +258,51 @@ internal static class PageEndpoints
             return TypedResults.Forbid();
         }
 
-        var rows = await pages.ListAsync(session.WorkspaceId, session.UserId, session.Role, new LibraryQuery(Search: q, FolderId: folder), cancellationToken);
-        var result = new List<PageSummaryResponse>(rows.Count);
-        foreach (var row in rows)
+        if (!GuideEndpoints.TryParseSort(sort, out var order))
         {
-            var level = await permissions.GetLevelAsync(session.UserId, ItemRef.Page(row.Id), cancellationToken);
-            result.Add(new PageSummaryResponse(row.Id, row.Title, row.FolderId, new PersonResponse(row.OwnerId, row.OwnerName), row.UpdatedUtc, level));
+            return Invalid(l["Sort by newest, oldest, name, namedescending, created or createdoldest."], "sort");
         }
 
-        return TypedResults.Ok<IReadOnlyList<PageSummaryResponse>>(result);
+        var query = new LibraryQuery(
+            q, order, page ?? 1, pageSize ?? PageService.ListLimit, folder, favourites == true, owner, null, tag, StatusFilter.Active,
+            from?.ToUniversalTime(), to?.ToUniversalTime());
+        var list = await pages.ListAsync(session.WorkspaceId, session.UserId, session.Role, query, cancellationToken);
+        context.Response.Headers["X-Total-Count"] = list.Total.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return TypedResults.Ok<IReadOnlyList<PageSummaryResponse>>([.. list.Items.Select(row => new PageSummaryResponse(
+            row.Id, row.Title, row.FolderId, new PersonResponse(row.OwnerId, row.OwnerName), row.UpdatedUtc, row.Permission)
+        {
+            Tags = [.. row.Tags.Select(TagResponse.From)],
+            IsFavourite = row.IsFavourite,
+        })]);
+    }
+
+    private static async Task<Results<Ok<IReadOnlyList<TagResponse>>, ValidationProblem>> SetTagsAsync(
+        SetTagsRequest request,
+        HttpContext context,
+        TagService tags,
+        CancellationToken cancellationToken)
+    {
+        var result = await tags.SetTagsAsync(context.GetPageAccess(), request.Tags ?? [], cancellationToken);
+        return result.Succeeded
+            ? TypedResults.Ok<IReadOnlyList<TagResponse>>([.. result.Value!.Select(TagResponse.From)])
+            : Invalid(result.Error!, "tags");
+    }
+
+    private static async Task<NoContent> SetFavouriteAsync(HttpContext context, FavouriteService favourites, bool favourite, CancellationToken cancellationToken)
+    {
+        await favourites.SetAsync(context.GetPageAccess(), favourite, cancellationToken);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<Results<NoContent, NotFound, ValidationProblem>> MoveAsync(MoveGuideRequest request, HttpContext context, FolderCommands folders, CancellationToken cancellationToken)
+    {
+        var result = await folders.MoveItemAsync(context.GetPageAccess(), request.FolderId, cancellationToken);
+        return result.Outcome switch
+        {
+            LibraryOutcome.Done => TypedResults.NoContent(),
+            LibraryOutcome.NotFound => TypedResults.NotFound(),
+            _ => Invalid(result.Error!, "folderId"),
+        };
     }
 
     private static async Task<Ok<IReadOnlyList<PinnableVersionResponse>>> PinnableVersionsAsync(Guid guideId, HttpContext context, PageService pages, CancellationToken cancellationToken)
@@ -475,6 +540,7 @@ internal static class PageEndpoints
     {
         var page = access.Page;
         var blocks = await pages.BlocksAsync(page.Id, cancellationToken);
+        var (tags, favourite) = await pages.TagsAndFavouriteAsync(access, cancellationToken);
         return new PageResponse(
             page.Id,
             page.WorkspaceId,
@@ -485,7 +551,11 @@ internal static class PageEndpoints
             page.UpdatedUtc,
             Convert.ToBase64String(page.RowVersion),
             access.Level,
-            [.. blocks.Select(b => ToBlockResponse(page.Id, b))]);
+            [.. blocks.Select(b => ToBlockResponse(page.Id, b))])
+        {
+            Tags = [.. tags.Select(TagResponse.From)],
+            IsFavourite = favourite,
+        };
     }
 
     private static PageBlocksResponse ToBlocksResponse(Guid pageId, PageResult result) => new(
@@ -539,7 +609,14 @@ internal sealed record PinnableVersionResponse(int Number, GuideVersionKind Kind
 
 internal sealed record ReorderPageBlocksRequest(IReadOnlyList<Guid>? BlockIds);
 
-internal sealed record PageSummaryResponse(Guid Id, string Title, Guid FolderId, PersonResponse Owner, DateTime UpdatedUtc, AccessLevel Permission);
+internal sealed record PageSummaryResponse(Guid Id, string Title, Guid FolderId, PersonResponse Owner, DateTime UpdatedUtc, AccessLevel Permission)
+{
+    /// <summary>LIB-04 (ADR 0074): the page's tags, by name.</summary>
+    public IReadOnlyList<TagResponse> Tags { get; init; } = [];
+
+    /// <summary>LIB-07 (ADR 0074): whether the page is one of the caller's favourites.</summary>
+    public bool IsFavourite { get; init; }
+}
 
 /// <summary>PAG-05: a template; <paramref name="Workspace"/> for one of the workspace's own, whose key is its ID.</summary>
 internal sealed record PageTemplateResponse(string Key, string Name, string Description, bool Workspace = false);
@@ -581,7 +658,14 @@ internal sealed record PageResponse(
     DateTime UpdatedUtc,
     string RowVersion,
     AccessLevel Permission,
-    IReadOnlyList<PageBlockResponse> Blocks);
+    IReadOnlyList<PageBlockResponse> Blocks)
+{
+    /// <summary>LIB-04 (ADR 0074): the page's tags, by name.</summary>
+    public IReadOnlyList<TagResponse> Tags { get; init; } = [];
+
+    /// <summary>LIB-07 (ADR 0074): whether the page is one of the caller's favourites.</summary>
+    public bool IsFavourite { get; init; }
+}
 
 /// <summary>
 /// The block a command changed (null for a removal or a new order), every block in order, and the page's new row

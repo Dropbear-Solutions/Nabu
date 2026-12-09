@@ -19,6 +19,16 @@ public static class ApiScopes
     /// <summary>Creating and changing guides, steps, folders, tags and favourites, and moving them to the trash.</summary>
     public const string GuidesWrite = "guides:write";
 
+    /// <summary>
+    /// ADR 0074: pages with their blocks and files, versions, comments and exports. A token with
+    /// <see cref="GuidesRead"/> may also read pages (<see cref="Satisfies"/>): tokens made before pages had scopes of
+    /// their own keep working.
+    /// </summary>
+    public const string PagesRead = "pages:read";
+
+    /// <summary>ADR 0074: creating and changing pages; also allowed by <see cref="GuidesWrite"/> (<see cref="Satisfies"/>).</summary>
+    public const string PagesWrite = "pages:write";
+
     /// <summary>Who can open a guide or folder (shares, access) and share links.</summary>
     public const string Sharing = "sharing";
 
@@ -39,6 +49,8 @@ public static class ApiScopes
     [
         new(GuidesRead, l => l["Read guides: the library and search, guides with their steps and images, and exports."]),
         new(GuidesWrite, l => l["Change guides: create and edit guides, steps, folders, tags and favourites, and move them to the trash."]),
+        new(PagesRead, l => l["Read pages: pages with their blocks and files, versions and comments, and exports."]),
+        new(PagesWrite, l => l["Change pages: create and edit pages and their blocks, tags and favourites, and move them to the trash."]),
         new(Sharing, l => l["Share: see and change who can open guides and folders, and share links."]),
         new(RecordingsWrite, l => l["Upload recordings: send recordings to be made into guides, as the browser extension does."]),
         new(AuditRead, l => l["Read the audit log: what happened in the workspace, for its owners and admins."]),
@@ -46,6 +58,16 @@ public static class ApiScopes
     ];
 
     public static bool IsKnown(string? scope) => All.Any(s => string.Equals(s.Name, scope, StringComparison.Ordinal));
+
+    /// <summary>
+    /// ADR 0074: whether a token holding <paramref name="held"/> may call an endpoint that needs <paramref name="needed"/>:
+    /// the same scope, or the guide scope a page scope grew out of (the guide scopes reached pages before pages had
+    /// scopes of their own, so existing tokens keep working).
+    /// </summary>
+    public static bool Satisfies(string held, string needed) =>
+        string.Equals(held, needed, StringComparison.Ordinal)
+        || (needed == PagesRead && held == GuidesRead)
+        || (needed == PagesWrite && held == GuidesWrite);
 
     /// <summary>The known scopes among <paramref name="scopes"/>, each once, in the order of <see cref="All"/>.</summary>
     public static IReadOnlyList<string> Normalize(IEnumerable<string?>? scopes)

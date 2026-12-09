@@ -36,13 +36,17 @@ public sealed record BulkActionRequest(
     string? Tag = null,
     Guid? UserId = null,
     SharePermission? Permission = null,
-    ExportFormat? Format = null);
+    ExportFormat? Format = null,
+    IReadOnlyCollection<Guid>? PageIds = null);
 
 /// <summary>The bulk action that was queued, or why it was refused (<see cref="Field"/> names the request field).</summary>
 public sealed record BulkActionRequestResult(BulkAction? Action, string? Error = null, string? Field = null, bool AlreadyRunning = false);
 
-/// <summary>A guide a bulk action skipped. <see cref="Title"/> is null when the person cannot see the guide (now).</summary>
-public sealed record SkippedGuide(Guid GuideId, string? Title, string Reason);
+/// <summary>
+/// A guide (or, ADR 0074, a page) a bulk action skipped. <see cref="Title"/> is null when the person cannot see it
+/// (now).
+/// </summary>
+public sealed record SkippedGuide(Guid GuideId, string? Title, string Reason, ItemType Type = ItemType.Guide);
 
 /// <summary>
 /// LIB-09 (ADR 0032): bulk actions. A person asks for one action (move, tag, delete, share, unshare or export) on up to
@@ -82,18 +86,21 @@ public sealed class BulkActionService(
         }
 
         var guideIds = (request.GuideIds ?? []).Where(id => id != Guid.Empty).Distinct().ToList();
-        if (guideIds.Count == 0)
+
+        // ADR 0074: pages take part in bulk actions as guides do, after the guides.
+        var pageIds = (request.PageIds ?? []).Where(id => id != Guid.Empty).Distinct().ToList();
+        if (guideIds.Count + pageIds.Count == 0)
         {
             return Refused(l["Choose at least one guide."], "guideIds");
         }
 
-        if (guideIds.Count > BulkAction.MaxGuides)
+        if (guideIds.Count + pageIds.Count > BulkAction.MaxGuides)
         {
             return Refused(l["Choose at most {0} guides at a time.", BulkAction.MaxGuides], "guideIds");
         }
 
         var now = Now;
-        var action = new BulkAction { WorkspaceId = workspaceId, RequestedByUserId = userId, Action = kind, Total = guideIds.Count, CreatedUtc = now, UpdatedUtc = now };
+        var action = new BulkAction { WorkspaceId = workspaceId, RequestedByUserId = userId, Action = kind, Total = guideIds.Count + pageIds.Count, CreatedUtc = now, UpdatedUtc = now };
         if (await CheckParametersAsync(action, request, role, cancellationToken) is { } refused)
         {
             return refused;
@@ -106,6 +113,7 @@ public sealed class BulkActionService(
 
         db.BulkActions.Add(action);
         db.BulkActionItems.AddRange(guideIds.Select((id, position) => new BulkActionItem { BulkActionId = action.Id, Position = position, GuideId = id }));
+        db.BulkActionItems.AddRange(pageIds.Select((id, position) => new BulkActionItem { BulkActionId = action.Id, Position = guideIds.Count + position, ItemType = ItemType.Page, GuideId = id }));
         jobs.Enqueue(new BulkActionJob(action.Id, From: 0));
         try
         {
@@ -118,7 +126,7 @@ public sealed class BulkActionService(
             return AlreadyRunning();
         }
 
-        logger.LogInformation("Bulk action {BulkActionId} ({Action} on {Count} guides) queued by {UserId}.", action.Id, kind, guideIds.Count, userId);
+        logger.LogInformation("Bulk action {BulkActionId} ({Action} on {Count} guides and {Pages} pages) queued by {UserId}.", action.Id, kind, guideIds.Count, pageIds.Count, userId);
         return new BulkActionRequestResult(action);
     }
 
@@ -155,18 +163,24 @@ public sealed class BulkActionService(
         var items = await db.BulkActionItems.AsNoTracking()
             .Where(i => i.BulkActionId == action.Id && i.Outcome == BulkItemOutcome.Skipped)
             .OrderBy(i => i.Position)
-            .Select(i => new { i.GuideId, i.Reason })
+            .Select(i => new { i.GuideId, i.ItemType, i.Reason })
             .ToListAsync(cancellationToken);
         if (items.Count == 0)
         {
             return [];
         }
 
-        var titles = await VisibleTitlesAsync(action, [.. items.Select(i => i.GuideId).Distinct()], cancellationToken);
+        var titles = await VisibleTitlesAsync(action, [.. items.Where(i => i.ItemType == ItemType.Guide).Select(i => i.GuideId).Distinct()], cancellationToken);
+        var pageTitles = await VisiblePageTitlesAsync(action, [.. items.Where(i => i.ItemType == ItemType.Page).Select(i => i.GuideId).Distinct()], cancellationToken);
         var notFound = l["The guide was not found."].Value;
-        return [.. items.Select(i => titles.TryGetValue(i.GuideId, out var title)
-            ? new SkippedGuide(i.GuideId, title, i.Reason ?? notFound)
-            : new SkippedGuide(i.GuideId, null, notFound))];
+        var pageNotFound = l["The page was not found."].Value;
+        return [.. items.Select(i => i.ItemType == ItemType.Page
+            ? pageTitles.TryGetValue(i.GuideId, out var pageTitle)
+                ? new SkippedGuide(i.GuideId, pageTitle, i.Reason ?? pageNotFound, ItemType.Page)
+                : new SkippedGuide(i.GuideId, null, pageNotFound, ItemType.Page)
+            : titles.TryGetValue(i.GuideId, out var title)
+                ? new SkippedGuide(i.GuideId, title, i.Reason ?? notFound)
+                : new SkippedGuide(i.GuideId, null, notFound))];
     }
 
     /// <summary>
@@ -182,7 +196,7 @@ public sealed class BulkActionService(
         }
 
         var exported = await db.BulkActionItems.AsNoTracking()
-            .Where(i => i.BulkActionId == action.Id && i.Outcome == BulkItemOutcome.Done)
+            .Where(i => i.BulkActionId == action.Id && i.Outcome == BulkItemOutcome.Done && i.ItemType == ItemType.Guide)
             .Select(i => i.GuideId)
             .ToListAsync(cancellationToken);
         var levels = await permissions.GetGuideLevelsAsync(action.RequestedByUserId, exported, cancellationToken);
@@ -390,6 +404,26 @@ public sealed class BulkActionService(
             default:
                 return null;
         }
+    }
+
+    /// <summary>ADR 0074: the titles of the pages the person can still see.</summary>
+    private async Task<Dictionary<Guid, string>> VisiblePageTitlesAsync(BulkAction action, IReadOnlyCollection<Guid> pageIds, CancellationToken cancellationToken)
+    {
+        if (pageIds.Count == 0)
+        {
+            return [];
+        }
+
+        var titles = new Dictionary<Guid, string>();
+        foreach (var id in pageIds)
+        {
+            if (await permissions.FindPageAsync(id, action.RequestedByUserId, cancellationToken) is { } access && access.Page.WorkspaceId == action.WorkspaceId)
+            {
+                titles[id] = access.Page.Title;
+            }
+        }
+
+        return titles;
     }
 
     /// <summary>The titles of the guides the requester can see now, among <paramref name="guideIds"/>.</summary>

@@ -127,7 +127,10 @@ public sealed class BulkAction
     public bool IsFinished => Status is BulkActionStatus.Completed or BulkActionStatus.Failed;
 }
 
-/// <summary>LIB-09: one guide of a bulk action, in the order it was asked for, and what happened to it.</summary>
+/// <summary>
+/// LIB-09: one guide (or, ADR 0074, one page) of a bulk action, in the order it was asked for, and what happened to
+/// it.
+/// </summary>
 public sealed class BulkActionItem
 {
     public const int ReasonMaxLength = 500;
@@ -138,6 +141,10 @@ public sealed class BulkActionItem
 
     public int Position { get; set; }
 
+    /// <summary>ADR 0074: whether <see cref="GuideId"/> is a guide or a page.</summary>
+    public Permissions.ItemType ItemType { get; set; } = Permissions.ItemType.Guide;
+
+    /// <summary>The guide, or the page when <see cref="ItemType"/> is <see cref="Permissions.ItemType.Page"/>.</summary>
     public Guid GuideId { get; set; }
 
     public BulkItemOutcome Outcome { get; set; }

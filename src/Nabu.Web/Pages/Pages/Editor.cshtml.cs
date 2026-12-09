@@ -25,6 +25,12 @@ public sealed class EditorModel(PageService pages, IPermissionService permission
 {
     public PageAccess Access { get; private set; } = null!;
 
+    /// <summary>LIB-04 (ADR 0074): the page's tags for the tag box, as JSON.</summary>
+    public string TagsJson { get; private set; } = "[]";
+
+    /// <summary>LIB-04: Editors and above make new tags by typing a new name.</summary>
+    public bool CanCreateTags => Nabu.Core.Workspaces.WorkspacePermissions.CanRecord(Access.Role);
+
     /// <summary>The page for the editor script, as JSON that is safe inside a script element.</summary>
     public string DataJson { get; private set; } = "{}";
 
@@ -35,6 +41,8 @@ public sealed class EditorModel(PageService pages, IPermissionService permission
         Access = HttpContext.GetPageAccess();
         var page = Access.Page;
         var blocks = await pages.BlocksAsync(page.Id, cancellationToken);
+        var (tags, _) = await pages.TagsAndFavouriteAsync(Access, cancellationToken);
+        TagsJson = System.Text.Json.JsonSerializer.Serialize(tags.Select(t => new { id = t.Id, name = t.Name, colour = t.Colour ?? "grey" }));
 
         // PAG-03: the titles of the guides on the page, for those the editor can see; the others are named as unavailable.
         var guideIds = blocks.Where(b => b.GuideId is not null).Select(b => b.GuideId!.Value).Distinct().ToList();

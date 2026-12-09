@@ -153,6 +153,9 @@
   <data name="A number (0–9)" xml:space="preserve">
     <value>A number (0–9)</value>
   </data>
+  <data name="A page can have at most {0} tags." xml:space="preserve">
+    <value>A page can have at most {0} tags.</value>
+  </data>
   <data name="A page has at most {0} blocks." xml:space="preserve">
     <value>A page has at most {0} blocks.</value>
   </data>
@@ -743,6 +746,9 @@
   </data>
   <data name="Change how long they stay" xml:space="preserve">
     <value>Change how long they stay</value>
+  </data>
+  <data name="Change pages: create and edit pages and their blocks, tags and favourites, and move them to the trash." xml:space="preserve">
+    <value>Change pages: create and edit pages and their blocks, tags and favourites, and move them to the trash.</value>
   </data>
   <data name="Change password" xml:space="preserve">
     <value>Change password</value>
@@ -1535,6 +1541,9 @@
   </data>
   <data name="Failed" xml:space="preserve">
     <value>Failed</value>
+  </data>
+  <data name="Favourite" xml:space="preserve">
+    <value>Favourite</value>
   </data>
   <data name="Favourite: {0}" xml:space="preserve">
     <value>Favourite: {0}</value>
@@ -2793,11 +2802,17 @@
   <data name="Pages" xml:space="preserve">
     <value>Pages</value>
   </data>
+  <data name="Pages are not part of bulk exports. Export each page on its own." xml:space="preserve">
+    <value>Pages are not part of bulk exports. Export each page on its own.</value>
+  </data>
   <data name="Pages of guides" xml:space="preserve">
     <value>Pages of guides</value>
   </data>
   <data name="Pages of notifications" xml:space="preserve">
     <value>Pages of notifications</value>
+  </data>
+  <data name="Pages of the list of pages" xml:space="preserve">
+    <value>Pages of the list of pages</value>
   </data>
   <data name="Parts of a web page the browser extension blurs in every screenshot on the person's own computer, before anything is uploaded, and whose text it leaves out of steps, for example &lt;code&gt;{0}&lt;/code&gt;." xml:space="preserve">
     <value>Parts of a web page the browser extension blurs in every screenshot on the person's own computer, before anything is uploaded, and whose text it leaves out of steps, for example &lt;code&gt;{0}&lt;/code&gt;.</value>
@@ -2861,6 +2876,9 @@
   </data>
   <data name="People who can edit a guide send it for review; readers keep the version approved last until enough people who can edit it approve a new one. This applies to the folders inside too; a folder above may require more. Guides readers can see now stay as they are." xml:space="preserve">
     <value>People who can edit a guide send it for review; readers keep the version approved last until enough people who can edit it approve a new one. This applies to the folders inside too; a folder above may require more. Guides readers can see now stay as they are.</value>
+  </data>
+  <data name="People who can open the page's folder can open the page. Give others access to this page alone here." xml:space="preserve">
+    <value>People who can open the page's folder can open the page. Give others access to this page alone here.</value>
   </data>
   <data name="People who can own this guide" xml:space="preserve">
     <value>People who can own this guide</value>
@@ -2966,6 +2984,9 @@
   </data>
   <data name="Read guides: the library and search, guides with their steps and images, and exports." xml:space="preserve">
     <value>Read guides: the library and search, guides with their steps and images, and exports.</value>
+  </data>
+  <data name="Read pages: pages with their blocks and files, versions and comments, and exports." xml:space="preserve">
+    <value>Read pages: pages with their blocks and files, versions and comments, and exports.</value>
   </data>
   <data name="Read the audit log: what happened in the workspace, for its owners and admins." xml:space="preserve">
     <value>Read the audit log: what happened in the workspace, for its owners and admins.</value>
@@ -3747,6 +3768,9 @@
   <data name="Something went wrong. Try again." xml:space="preserve">
     <value>Something went wrong. Try again.</value>
   </data>
+  <data name="Sort by newest, oldest, name, namedescending, created or createdoldest." xml:space="preserve">
+    <value>Sort by newest, oldest, name, namedescending, created or createdoldest.</value>
+  </data>
   <data name="Sort by newest, oldest, name, namedescending, created, createdoldest or mostviewed." xml:space="preserve">
     <value>Sort by newest, oldest, name, namedescending, created, createdoldest or mostviewed.</value>
   </data>
@@ -3857,6 +3881,9 @@
   </data>
   <data name="Tags of this guide" xml:space="preserve">
     <value>Tags of this guide</value>
+  </data>
+  <data name="Tags of this page" xml:space="preserve">
+    <value>Tags of this page</value>
   </data>
   <data name="Tags of this workspace" xml:space="preserve">
     <value>Tags of this workspace</value>
@@ -4157,6 +4184,9 @@
   </data>
   <data name="The page doesn't exist, or you don't have access to it." xml:space="preserve">
     <value>The page doesn't exist, or you don't have access to it.</value>
+  </data>
+  <data name="The page was not found." xml:space="preserve">
+    <value>The page was not found.</value>
   </data>
   <data name="The page's blocks changed in the meantime. Reload to see them." xml:space="preserve">
     <value>The page's blocks changed in the meantime. Reload to see them.</value>
@@ -5196,6 +5226,9 @@
   <data name="You cannot move guides into that folder." xml:space="preserve">
     <value>You cannot move guides into that folder.</value>
   </data>
+  <data name="You cannot move pages into that folder." xml:space="preserve">
+    <value>You cannot move pages into that folder.</value>
+  </data>
   <data name="You cannot review your own request." xml:space="preserve">
     <value>You cannot review your own request.</value>
   </data>
@@ -5253,6 +5286,9 @@
   <data name="You need Edit access to this guide to change its tags." xml:space="preserve">
     <value>You need Edit access to this guide to change its tags.</value>
   </data>
+  <data name="You need Edit access to this page to change its tags." xml:space="preserve">
+    <value>You need Edit access to this page to change its tags.</value>
+  </data>
   <data name="You need Manage access to change who can open this." xml:space="preserve">
     <value>You need Manage access to change who can open this.</value>
   </data>
@@ -5270,6 +5306,9 @@
   </data>
   <data name="You need Manage access to this guide to move it." xml:space="preserve">
     <value>You need Manage access to this guide to move it.</value>
+  </data>
+  <data name="You need Manage access to this page to move it." xml:space="preserve">
+    <value>You need Manage access to this page to move it.</value>
   </data>
   <data name="You signed in with a recovery code, which now no longer works. Set up your authenticator app again, or make new recovery codes, under Two-factor sign-in on your profile." xml:space="preserve">
     <value>You signed in with a recovery code, which now no longer works. Set up your authenticator app again, or make new recovery codes, under Two-factor sign-in on your profile.</value>
@@ -5663,6 +5702,9 @@
   </data>
   <data name="{0} owns this guide." xml:space="preserve">
     <value>{0} owns this guide.</value>
+  </data>
+  <data name="{0} owns this page." xml:space="preserve">
+    <value>{0} owns this page.</value>
   </data>
   <data name="{0} ran out of time on this text, so it found nothing. What runs out of time masks nothing: make the pattern simpler." xml:space="preserve">
     <value>{0} ran out of time on this text, so it found nothing. What runs out of time masks nothing: make the pattern simpler.</value>

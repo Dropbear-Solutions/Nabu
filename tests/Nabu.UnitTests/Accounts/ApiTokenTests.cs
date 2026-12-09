@@ -65,7 +65,7 @@ public sealed class ApiTokenTests
     [Fact]
     public void Scopes_are_known_names_each_once_in_a_fixed_order()
     {
-        ApiScopes.All.Select(s => s.Name).Should().Equal("guides:read", "guides:write", "sharing", "recordings:write", "audit:read", "workspace:admin");
+        ApiScopes.All.Select(s => s.Name).Should().Equal("guides:read", "guides:write", "pages:read", "pages:write", "sharing", "recordings:write", "audit:read", "workspace:admin");
         ApiScopes.Normalize(["sharing", "guides:read", "sharing", " guides:write ", "admin", null, ""])
             .Should().Equal("guides:read", "guides:write", "sharing");
         ApiScopes.Normalize(null).Should().BeEmpty();
@@ -73,6 +73,20 @@ public sealed class ApiTokenTests
         ApiScopes.Split("sharing  guides:read retired:scope").Should().Equal("guides:read", "sharing");
         ApiScopes.IsKnown("recordings:write").Should().BeTrue();
         ApiScopes.IsKnown("Guides:Read").Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("pages:read", "pages:read", true)]
+    [InlineData("guides:read", "pages:read", true)]
+    [InlineData("guides:write", "pages:write", true)]
+    [InlineData("pages:read", "guides:read", false)]
+    [InlineData("pages:write", "guides:write", false)]
+    [InlineData("guides:read", "pages:write", false)]
+    [InlineData("pages:read", "pages:write", false)]
+    public void Guide_scopes_made_before_pages_had_their_own_still_reach_pages(string held, string needed, bool satisfies)
+    {
+        // ADR 0074: tokens that read or changed pages with the guide scopes keep working; page scopes reach no guides.
+        ApiScopes.Satisfies(held, needed).Should().Be(satisfies);
     }
 
     [Theory]

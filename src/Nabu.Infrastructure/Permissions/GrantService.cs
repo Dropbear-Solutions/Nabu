@@ -136,7 +136,7 @@ public sealed class GrantService(
 
             if (target!.OwnerId == principalId)
             {
-                return AccessResult.Refused(l["{0} owns this guide.", person.DisplayName]);
+                return AccessResult.Refused(item.Type == ItemType.Page ? l["{0} owns this page.", person.DisplayName] : l["{0} owns this guide.", person.DisplayName]);
             }
 
             var max = PermissionRules.Cap(person.Role);
@@ -163,13 +163,13 @@ public sealed class GrantService(
     }
 
     /// <summary>
-    /// COL-05 (ADR 0041): when a guide changes owner, its previous owner keeps <paramref name="level"/> on it (no more
+    /// COL-05 (ADR 0041, for pages ADR 0074): when a guide or a page changes owner, its previous owner keeps <paramref name="level"/> on it (no more
     /// than their role allows) through a grant, unless they manage everything already (owners and admins) or are no
     /// longer an active member. A grant they have that is as high already stays as it is. Runs in the caller's
     /// transaction, which has checked that the guide may be transferred, and raises <c>access.granted</c> as any grant
     /// does. Returns the level they now hold through a grant on the guide, if any.
     /// </summary>
-    internal async Task<AccessLevel?> KeepPreviousOwnerAsync(Guid actorId, Guid workspaceId, Guid guideId, string title, Guid previousOwnerId, AccessLevel level, CancellationToken cancellationToken)
+    internal async Task<AccessLevel?> KeepPreviousOwnerAsync(Guid actorId, Guid workspaceId, ItemRef item, string title, Guid previousOwnerId, AccessLevel level, CancellationToken cancellationToken)
     {
         var role = await db.WorkspaceMembers.AsNoTracking()
             .Where(m => m.WorkspaceId == workspaceId && m.UserId == previousOwnerId)
@@ -180,7 +180,6 @@ public sealed class GrantService(
             return null;
         }
 
-        var item = ItemRef.Guide(guideId);
         var capped = (AccessLevel)Math.Min((int)level, (int)PermissionRules.Cap(held));
         var previous = await Grants(item)
             .Where(g => g.PrincipalType == PrincipalType.User && g.PrincipalId == previousOwnerId)
@@ -200,9 +199,8 @@ public sealed class GrantService(
     /// gives none to an owner), so one they had is taken away, with <c>access.removed</c>. Runs in the caller's
     /// transaction.
     /// </summary>
-    internal async Task DropOwnerGrantAsync(Guid actorId, Guid workspaceId, Guid guideId, string title, Guid ownerId, CancellationToken cancellationToken)
+    internal async Task DropOwnerGrantAsync(Guid actorId, Guid workspaceId, ItemRef item, string title, Guid ownerId, CancellationToken cancellationToken)
     {
-        var item = ItemRef.Guide(guideId);
         if (await db.Grants.Where(g => g.ItemType == item.Type && g.ItemId == item.Id && g.PrincipalType == PrincipalType.User && g.PrincipalId == ownerId)
             .ExecuteDeleteAsync(cancellationToken) > 0)
         {
@@ -325,7 +323,7 @@ public sealed class GrantService(
     /// <summary>The item, when the person manages it; otherwise "not found" (they cannot see it) or a 403 refusal.</summary>
     private async Task<(Target? Target, AccessResult? Refused)> CheckAsync(Guid userId, ItemRef item, CancellationToken cancellationToken)
     {
-        if (item.Type is not (ItemType.Guide or ItemType.Folder))
+        if (item.Type is not (ItemType.Guide or ItemType.Page or ItemType.Folder))
         {
             return (null, AccessResult.NotFound);
         }
@@ -344,26 +342,35 @@ public sealed class GrantService(
     private IQueryable<Grant> Grants(ItemRef item) =>
         db.Grants.AsNoTracking().Where(g => g.ItemType == item.Type && g.ItemId == item.Id);
 
-    private Task<Target?> ItemAsync(ItemRef item, CancellationToken cancellationToken) => item.Type == ItemType.Guide
-        ? (from g in db.Guides.AsNoTracking()
-           join f in db.Folders.AsNoTracking() on g.FolderId equals f.Id
-           where g.Id == item.Id && g.DeletedUtc == null
-           select new Target(g.WorkspaceId, g.Title, g.OwnerId, db.Users.Where(u => u.Id == g.OwnerId).Select(u => u.DisplayName).FirstOrDefault(), f.Path, f.BoundaryPath, true))
-            .SingleOrDefaultAsync(cancellationToken)
-        : db.Folders.AsNoTracking()
+    private Task<Target?> ItemAsync(ItemRef item, CancellationToken cancellationToken) => item.Type switch
+    {
+        ItemType.Guide => (from g in db.Guides.AsNoTracking()
+                           join f in db.Folders.AsNoTracking() on g.FolderId equals f.Id
+                           where g.Id == item.Id && g.DeletedUtc == null
+                           select new Target(g.WorkspaceId, g.Title, g.OwnerId, db.Users.Where(u => u.Id == g.OwnerId).Select(u => u.DisplayName).FirstOrDefault(), f.Path, f.BoundaryPath, true))
+            .SingleOrDefaultAsync(cancellationToken),
+
+        // USR-05 and USR-06 for pages (ADR 0074): access is given on a page as on a guide.
+        ItemType.Page => (from p in db.Pages.AsNoTracking()
+                          join f in db.Folders.AsNoTracking() on p.FolderId equals f.Id
+                          where p.Id == item.Id && p.DeletedUtc == null
+                          select new Target(p.WorkspaceId, p.Title, p.OwnerId, db.Users.Where(u => u.Id == p.OwnerId).Select(u => u.DisplayName).FirstOrDefault(), f.Path, f.BoundaryPath, true))
+            .SingleOrDefaultAsync(cancellationToken),
+        _ => db.Folders.AsNoTracking()
             .Where(f => f.Id == item.Id && f.DeletedUtc == null && f.Kind == FolderKind.Shared)
             .Select(f => new Target(f.WorkspaceId, f.Name, null, null, f.Path, f.BoundaryPath, false))
-            .SingleOrDefaultAsync(cancellationToken);
+            .SingleOrDefaultAsync(cancellationToken),
+    };
 
     /// <summary>
-    /// Access given on the folders whose grants reach the item: for a guide, its folder and those above it; for a
+    /// Access given on the folders whose grants reach the item: for a guide or a page, its folder and those above it; for a
     /// folder, those above it; in both cases only down from the nearest Restricted folder (ADR 0025). Personal spaces
     /// are left out (only their owner is given access there).
     /// </summary>
     private async Task<IReadOnlyList<InheritedAccess>> InheritedAsync(Guid userId, Target target, CancellationToken cancellationToken)
     {
         var chain = Folder.IdsIn(target.FolderPath).ToList();
-        if (!target.IsGuide && chain.Count > 0)
+        if (!target.IsItem && chain.Count > 0)
         {
             chain.RemoveAt(chain.Count - 1);
         }
@@ -409,5 +416,6 @@ public sealed class GrantService(
                 g.ApiKey))];
     }
 
-    private sealed record Target(Guid WorkspaceId, string Name, Guid? OwnerId, string? OwnerName, string FolderPath, string? BoundaryPath, bool IsGuide);
+    /// <summary>The item access is given on; <see cref="IsItem"/> for a guide or a page (not a folder).</summary>
+    private sealed record Target(Guid WorkspaceId, string Name, Guid? OwnerId, string? OwnerName, string FolderPath, string? BoundaryPath, bool IsItem);
 }

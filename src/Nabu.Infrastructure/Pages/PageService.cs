@@ -3,6 +3,7 @@ using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Nabu.Core.Common;
+using Nabu.Core.Events;
 using Nabu.Core.Guides;
 using Nabu.Core.Imaging;
 using Nabu.Core.Pages;
@@ -52,8 +53,24 @@ public sealed record BlockChanges(string? Html = null, string? Text = null, int?
 /// <summary>PAG-03: a version of a guide that a page can be pinned to.</summary>
 public sealed record PinnableVersion(int Number, GuideVersionKind Kind, string? Name, DateTime CreatedUtc, string Title, bool Published);
 
-/// <summary>PAG-01: a page in the library.</summary>
-public sealed record PageListItem(Guid Id, string Title, Guid FolderId, Guid OwnerId, string OwnerName, DateTime CreatedUtc, DateTime UpdatedUtc);
+/// <summary>
+/// PAG-01: a page in the library, with what the person may do with it, its tags (LIB-04) and whether it is one of
+/// their favourites (LIB-07).
+/// </summary>
+public sealed record PageListItem(Guid Id, string Title, Guid FolderId, Guid OwnerId, string OwnerName, DateTime CreatedUtc, DateTime UpdatedUtc)
+{
+    public AccessLevel Permission { get; init; } = AccessLevel.View;
+
+    public IReadOnlyList<Library.TagView> Tags { get; init; } = [];
+
+    public bool IsFavourite { get; init; }
+}
+
+/// <summary>ADR 0074: one page of the library's pages (LIB-01 paging, as for guides).</summary>
+public sealed record PageListPage(IReadOnlyList<PageListItem> Items, int Total, int Page, int PageSize)
+{
+    public int PageCount => Total == 0 ? 1 : (Total + PageSize - 1) / PageSize;
+}
 
 /// <summary>The outcome of a page command, with the block it changed and the page's blocks in order.</summary>
 public sealed record PageResult(StepOutcome Outcome, string? Error = null, PageBlock? Block = null, IReadOnlyList<PageBlock>? Blocks = null, byte[]? PageRowVersion = null)
@@ -79,6 +96,7 @@ public sealed class PageService(
     ContentStore content,
     IImageProcessor images,
     GuideReaders readers,
+    IDomainEvents events,
     IOptions<PageOptions> options,
     TimeProvider time,
     IStringLocalizer l,
@@ -161,6 +179,7 @@ public sealed class PageService(
             });
         }
 
+        events.Raise(new PageCreated(page.Id, page.Title, chosen?.Key ?? "workspace") { WorkspaceId = workspaceId, ActorUserId = ownerId });
         await db.SaveChangesAsync(cancellationToken);
         logger.LogInformation("Page {PageId} created from template {Template} in workspace {WorkspaceId} by {UserId}.", page.Id, chosen?.Key ?? own!.Id.ToString(), workspaceId, ownerId);
         return OperationResult<Page>.Ok(page);
@@ -204,18 +223,23 @@ public sealed class PageService(
     /// <summary>The most pages the library lists at once.</summary>
     public const int ListLimit = 100;
 
+    /// <summary>How many pages the library shows at a time, above its guides.</summary>
+    public const int DefaultPageSize = 20;
+
     /// <summary>
-    /// PAG-01: the pages the person can see for a view of the library (LIB-03 to LIB-06): in the folder (and below it
-    /// when searching or filtering, as for guides), matching the search in their titles, of the owner, last updated in
-    /// the date range, in the view's order. Pages have no tags, app, status or favourites, so a view filtered by those
-    /// lists none.
+    /// PAG-01 and ADR 0074: the pages the person can see for a view of the library (LIB-03 to LIB-07), as for guides: in
+    /// the folder (and below it when searching or filtering), matching the search in their titles, with the tag, of the
+    /// owner, last updated in the date range, the person's favourites, in the view's order, a page of them at a time.
+    /// Pages have no app or archived status, so a view filtered by those lists none.
     /// </summary>
-    public async Task<IReadOnlyList<PageListItem>> ListAsync(Guid workspaceId, Guid userId, WorkspaceRole role, LibraryQuery query, CancellationToken cancellationToken)
+    public async Task<PageListPage> ListAsync(Guid workspaceId, Guid userId, WorkspaceRole role, LibraryQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
-        if (query.FavouritesOnly || query.TagId is not null || !string.IsNullOrEmpty(query.Domain) || query.Status is not (StatusFilter.Active or StatusFilter.All))
+        var pageSize = Math.Clamp(query.PageSize, 1, ListLimit);
+        var number = Math.Max(1, query.Page);
+        if (!string.IsNullOrEmpty(query.Domain) || query.Status is not (StatusFilter.Active or StatusFilter.All))
         {
-            return [];
+            return new PageListPage([], 0, number, pageSize);
         }
 
         var pages = permissions.VisiblePages(workspaceId, userId, role);
@@ -242,6 +266,16 @@ public sealed class PageService(
             pages = pages.Where(p => p.OwnerId == ownerId);
         }
 
+        if (query.TagId is { } tagId)
+        {
+            pages = pages.Where(p => db.ItemTags.Any(it => it.TagId == tagId && it.ItemType == ItemType.Page && it.ItemId == p.Id));
+        }
+
+        if (query.FavouritesOnly)
+        {
+            pages = pages.Where(p => db.Favourites.Any(f => f.UserId == userId && f.ItemType == ItemType.Page && f.ItemId == p.Id));
+        }
+
         if (query.UpdatedFromUtc is { } from)
         {
             pages = pages.Where(p => p.UpdatedUtc >= from);
@@ -252,6 +286,7 @@ public sealed class PageService(
             pages = pages.Where(p => p.UpdatedUtc < before);
         }
 
+        var total = await pages.CountAsync(cancellationToken);
         var rows = from p in pages
                    join u in db.Users on p.OwnerId equals u.Id
                    select new { Page = p, Owner = u.DisplayName };
@@ -265,9 +300,43 @@ public sealed class PageService(
             _ => rows.OrderByDescending(r => r.Page.UpdatedUtc).ThenBy(r => r.Page.Id),
         };
 
-        return await rows.Take(ListLimit)
+        var found = await rows.Skip((number - 1) * pageSize).Take(pageSize)
             .Select(r => new PageListItem(r.Page.Id, r.Page.Title, r.Page.FolderId, r.Page.OwnerId, r.Owner, r.Page.CreatedUtc, r.Page.UpdatedUtc))
             .ToListAsync(cancellationToken);
+        var ids = found.Select(p => p.Id).ToList();
+        var tags = await db.ItemTags.AsNoTracking()
+            .Where(it => it.ItemType == ItemType.Page && ids.Contains(it.ItemId))
+            .Join(db.Tags.AsNoTracking(), it => it.TagId, t => t.Id, (it, t) => new { it.ItemId, t.Id, t.Name, t.Colour })
+            .ToListAsync(cancellationToken);
+        var favourites = (await db.Favourites.AsNoTracking()
+            .Where(f => f.UserId == userId && f.ItemType == ItemType.Page && ids.Contains(f.ItemId))
+            .Select(f => f.ItemId)
+            .ToListAsync(cancellationToken)).ToHashSet();
+        var items = new List<PageListItem>(found.Count);
+        foreach (var item in found)
+        {
+            items.Add(item with
+            {
+                Permission = await permissions.GetLevelAsync(userId, ItemRef.Page(item.Id), cancellationToken),
+                Tags = [.. tags.Where(t => t.ItemId == item.Id).Select(t => new Library.TagView(t.Id, t.Name, Colour: t.Colour)).OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase)],
+                IsFavourite = favourites.Contains(item.Id),
+            });
+        }
+
+        return new PageListPage(items, total, number, pageSize);
+    }
+
+    /// <summary>LIB-04 and LIB-07 (ADR 0074): the page's tags, by name, and whether it is one of the person's favourites.</summary>
+    public async Task<(IReadOnlyList<Library.TagView> Tags, bool Favourite)> TagsAndFavouriteAsync(PageAccess access, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(access);
+        var pageId = access.Page.Id;
+        var tags = await db.ItemTags.AsNoTracking()
+            .Where(it => it.ItemType == ItemType.Page && it.ItemId == pageId)
+            .Join(db.Tags.AsNoTracking(), it => it.TagId, t => t.Id, (it, t) => new Library.TagView(t.Id, t.Name, 0, t.Colour, 0))
+            .ToListAsync(cancellationToken);
+        var favourite = await db.Favourites.AnyAsync(f => f.UserId == access.UserId && f.ItemType == ItemType.Page && f.ItemId == pageId, cancellationToken);
+        return ([.. tags.OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase)], favourite);
     }
 
     /// <summary>The page's blocks, in order.</summary>
@@ -291,6 +360,11 @@ public sealed class PageService(
         }
 
         var page = access.Page;
+        if (!string.Equals(page.Title, clean, StringComparison.Ordinal))
+        {
+            events.Raise(new PageUpdated(page.Id, clean, ["title"]) { WorkspaceId = page.WorkspaceId, ActorUserId = access.UserId });
+        }
+
         page.Title = clean;
         page.UpdatedUtc = Now;
         db.Entry(page).Property(p => p.RowVersion).OriginalValue = rowVersion;

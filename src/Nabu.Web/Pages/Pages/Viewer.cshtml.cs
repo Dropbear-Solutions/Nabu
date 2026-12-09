@@ -15,9 +15,15 @@ namespace Nabu.Web.Pages.Pages;
 /// each of them now (PAG-03), and a table of contents of its headings and guides (PAG-04).
 /// </summary>
 [Authorize(Policy = Policies.PageView)]
-public sealed class ViewerModel(PageContentBuilder builder, TrashService trash, PageTemplateService templates, IStringLocalizer<SharedResource> l) : PageModel
+public sealed class ViewerModel(PageContentBuilder builder, PageService pages, TrashService trash, PageTemplateService templates, IStringLocalizer<SharedResource> l) : PageModel
 {
     public PageAccess Access { get; private set; } = null!;
+
+    /// <summary>LIB-04 (ADR 0074): the page's tags.</summary>
+    public IReadOnlyList<TagView> Tags { get; private set; } = [];
+
+    /// <summary>LIB-07 (ADR 0074): whether the page is one of the reader's favourites.</summary>
+    public bool IsFavourite { get; private set; }
 
     /// <summary>PAG-05 (ADR 0074): admins may save the page as a template of the workspace.</summary>
     public bool CanSaveAsTemplate => Nabu.Core.Workspaces.WorkspacePermissions.CanManageSettings(Access.Role);
@@ -28,6 +34,7 @@ public sealed class ViewerModel(PageContentBuilder builder, TrashService trash, 
     {
         Access = HttpContext.GetPageAccess();
         Document = await builder.BuildAsync(Access, cancellationToken);
+        (Tags, IsFavourite) = await pages.TagsAndFavouriteAsync(Access, cancellationToken);
         // PAG-02: only a page that shows a player allows it (never on a server that shows uploaded videos only).
         if (Document.Blocks.OfType<PageVideo>().Any(v => v.PlayerUrl is not null))
         {

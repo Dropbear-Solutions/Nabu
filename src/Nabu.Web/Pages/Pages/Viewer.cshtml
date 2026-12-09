@@ -13,6 +13,16 @@
             <a asp-page="/Index" asp-route-folder="@Model.Access.Page.FolderId" class="link-secondary text-decoration-none"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>@L["All guides"]</a>
         </nav>
         <div class="d-flex flex-wrap gap-2">
+            @* LIB-07 for pages (ADR 0074). *@
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="page-favourite" data-page-id="@Model.Access.Page.Id" aria-pressed="@(Model.IsFavourite ? "true" : "false")"
+                    title="@(Model.IsFavourite ? L["Remove from favourites"] : L["Add to favourites"])">
+                <i class="bi @(Model.IsFavourite ? "bi-star-fill" : "bi-star") me-1" aria-hidden="true"></i>@L["Favourite"]
+            </button>
+            @if (Model.Access.CanManage)
+            {
+                @* USR-05 and USR-06 for pages (ADR 0074): who can open the page. *@
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="share-page" data-bs-toggle="modal" data-bs-target="#page-share-dialog"><i class="bi bi-share me-1" aria-hidden="true"></i>@L["Share"]</button>
+            }
             @if (Model.CanSaveAsTemplate)
             {
                 @* PAG-05 (ADR 0074): admins save any page as a template of the workspace. *@
@@ -56,6 +66,16 @@
                     <span><i class="bi bi-person me-1" aria-hidden="true"></i>@Model.Document.OwnerName</span>
                     <span><i class="bi bi-clock me-1" aria-hidden="true"></i><time datetime="@Model.Document.UpdatedUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)">@L["Updated {0}", Dates.MediumWithTime(updated)]</time></span>
                 </p>
+                @if (Model.Tags.Count > 0)
+                {
+                    @* LIB-04 for pages (ADR 0074). *@
+                    <ul class="list-unstyled d-flex flex-wrap gap-1 mt-2 mb-0 d-print-none" id="page-tags" aria-label="@L["Tags"]">
+                        @foreach (var tag in Model.Tags)
+                        {
+                            <li><a class="badge rounded-pill tag-chip tag-colour-@(tag.Colour ?? "grey") text-decoration-none" href="@Url.Page("/Index", new { tag = tag.Id })">@tag.Name</a></li>
+                        }
+                    </ul>
+                }
             </header>
             @if (Model.Document.Blocks.Count == 0)
             {
@@ -146,6 +166,11 @@
 
 @section Scripts {
     <script src="~/js/pages/page-viewer.js" asp-append-version="true"></script>
+    @if (Model.Access.CanManage)
+    {
+        <script src="~/js/access-editor.js" asp-append-version="true"></script>
+        <script src="~/js/pages/folder-share.js" asp-append-version="true"></script>
+    }
 }
 @if (Model.CanSaveAsTemplate)
 {
@@ -172,6 +197,28 @@
                     <button type="submit" class="btn btn-primary" id="save-template">@L["Save template"]</button>
                 </div>
             </form>
+        </div>
+    </div>
+}
+@if (Model.Access.CanManage)
+{
+    <div class="modal fade" id="page-share-dialog" tabindex="-1" aria-labelledby="page-share-title" aria-hidden="true" data-page-id="@Model.Access.Page.Id">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5 text-truncate" id="page-share-title">@L["Share “{0}”", Model.Access.Page.Title]</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Close"]"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-danger" id="page-share-error" role="alert" hidden></div>
+                    <p class="small text-body-secondary">@L["People who can open the page's folder can open the page. Give others access to this page alone here."]</p>
+                    <partial name="/Pages/Shared/_AccessEditor.cshtml" model="@("page-share")" />
+                </div>
+                <div class="modal-footer">
+                    <span class="small text-success me-auto" id="page-share-status" role="status" aria-live="polite"></span>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@L["Done"]</button>
+                </div>
+            </div>
         </div>
     </div>
 }

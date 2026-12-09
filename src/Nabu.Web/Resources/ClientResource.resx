@@ -24,6 +24,9 @@
   <data name="1 match would be masked." xml:space="preserve">
     <value>1 match would be masked.</value>
   </data>
+  <data name="1 page selected" xml:space="preserve">
+    <value>1 page selected</value>
+  </data>
   <data name="1 row changed." xml:space="preserve">
     <value>1 row changed.</value>
   </data>
@@ -573,6 +576,9 @@
   <data name="Move the {0} selected guides to the trash? They can be restored from the trash." xml:space="preserve">
     <value>Move the {0} selected guides to the trash? They can be restored from the trash.</value>
   </data>
+  <data name="Move the {0} selected items to the trash? They can be restored from the trash." xml:space="preserve">
+    <value>Move the {0} selected items to the trash? They can be restored from the trash.</value>
+  </data>
   <data name="Move to trash" xml:space="preserve">
     <value>Move to trash</value>
   </data>
@@ -1020,6 +1026,9 @@
   <data name="The link works until it is turned off." xml:space="preserve">
     <value>The link works until it is turned off.</value>
   </data>
+  <data name="The page could not be moved." xml:space="preserve">
+    <value>The page could not be moved.</value>
+  </data>
   <data name="The review is finished: what was blurred is now part of the screenshots." xml:space="preserve">
     <value>The review is finished: what was blurred is now part of the screenshots.</value>
   </data>
@@ -1287,6 +1296,9 @@
   <data name="{0} is ready and downloading." xml:space="preserve">
     <value>{0} is ready and downloading.</value>
   </data>
+  <data name="{0} items selected" xml:space="preserve">
+    <value>{0} items selected</value>
+  </data>
   <data name="{0} matches would be masked." xml:space="preserve">
     <value>{0} matches would be masked.</value>
   </data>
@@ -1295,6 +1307,9 @@
   </data>
   <data name="{0} of {1} guides" xml:space="preserve">
     <value>{0} of {1} guides</value>
+  </data>
+  <data name="{0} pages selected" xml:space="preserve">
+    <value>{0} pages selected</value>
   </data>
   <data name="{0} ran out of time on this text, so it found nothing. What runs out of time masks nothing: make the pattern simpler." xml:space="preserve">
     <value>{0} ran out of time on this text, so it found nothing. What runs out of time masks nothing: make the pattern simpler.</value>

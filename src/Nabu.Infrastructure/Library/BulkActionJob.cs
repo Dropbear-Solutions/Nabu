@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
 using Nabu.Core.Events;
+using Nabu.Core.Guides;
 using Nabu.Core.Jobs;
 using Nabu.Core.Library;
 using Nabu.Core.Permissions;
@@ -157,6 +158,11 @@ internal sealed class BulkActionJobHandler(
         var services = scope.ServiceProvider;
         try
         {
+            if (item.ItemType == ItemType.Page)
+            {
+                return await ProcessPageAsync(action, item, culture, services, cancellationToken);
+            }
+
             // Checked now, when the guide's turn comes, never when the action was asked for.
             var access = await services.GetRequiredService<IPermissionService>().FindGuideAsync(item.GuideId, action.RequestedByUserId, cancellationToken);
             if (access is null || access.Guide.WorkspaceId != action.WorkspaceId)
@@ -171,7 +177,7 @@ internal sealed class BulkActionJobHandler(
                 return action.Action switch
                 {
                     BulkActionKind.Move => Moved(await services.GetRequiredService<FolderCommands>().MoveGuideAsync(access, action.FolderId!.Value, cancellationToken)),
-                    BulkActionKind.Tag => ItemResult.From(await services.GetRequiredService<TagService>().AddGuideTagAsync(access, action.TagName!, cancellationToken)),
+                    BulkActionKind.Tag => ItemResult.From(await services.GetRequiredService<TagService>().AddTagAsync(access, action.TagName!, cancellationToken)),
                     BulkActionKind.Delete => ItemResult.From(await services.GetRequiredService<TrashService>().DeleteGuideAsync(access, cancellationToken)),
                     BulkActionKind.Share => ItemResult.From(await services.GetRequiredService<GuideSharingService>().ShareAsync(access, action.TargetUserId!.Value, action.Permission!.Value, cancellationToken)),
                     BulkActionKind.Unshare => ItemResult.From(await services.GetRequiredService<GuideSharingService>().UnshareAsync(access, action.TargetUserId!.Value, cancellationToken)),
@@ -189,6 +195,43 @@ internal sealed class BulkActionJobHandler(
             }
         }
     }
+
+    /// <summary>
+    /// ADR 0074: does the action to one page, with the same commands as for a single page, which check the person's
+    /// permission on it now. Pages have no bulk export yet: each is exported on its own.
+    /// </summary>
+    private async Task<ItemResult> ProcessPageAsync(BulkAction action, BulkActionItem item, string? culture, IServiceProvider services, CancellationToken cancellationToken)
+    {
+        var access = await services.GetRequiredService<IPermissionService>().FindPageAsync(item.GuideId, action.RequestedByUserId, cancellationToken);
+        if (access is null || access.Page.WorkspaceId != action.WorkspaceId)
+        {
+            return action.Action == BulkActionKind.Delete && await DeletedByRequesterAsync(action, item.GuideId, cancellationToken, ItemType.Page)
+                ? ItemResult.Done
+                : ItemResult.NotFound;
+        }
+
+        using (CultureScope.For(culture))
+        {
+            var grants = services.GetRequiredService<GrantService>();
+            return action.Action switch
+            {
+                BulkActionKind.Move => Moved(await services.GetRequiredService<FolderCommands>().MoveItemAsync(access, action.FolderId!.Value, cancellationToken)),
+                BulkActionKind.Tag => ItemResult.From(await services.GetRequiredService<TagService>().AddTagAsync(access, action.TagName!, cancellationToken)),
+                BulkActionKind.Delete => ItemResult.From(await services.GetRequiredService<TrashService>().DeletePageAsync(access, cancellationToken)),
+                BulkActionKind.Share => Granted(await grants.SetAsync(access.UserId, access.Item, PrincipalType.User, action.TargetUserId!.Value, action.Permission == SharePermission.Edit ? AccessLevel.Edit : AccessLevel.View, cancellationToken)),
+                BulkActionKind.Unshare => Granted(await grants.RemoveAsync(access.UserId, access.Item, PrincipalType.User, action.TargetUserId!.Value, cancellationToken)),
+                BulkActionKind.Export => ItemResult.Skipped(l["Pages are not part of bulk exports. Export each page on its own."]),
+                _ => throw new InvalidOperationException($"Bulk action {action.Id} has an unknown action {action.Action}."),
+            };
+        }
+    }
+
+    private static ItemResult Granted(AccessResult result) => result.Outcome switch
+    {
+        LibraryOutcome.Done => ItemResult.Done,
+        LibraryOutcome.NotFound => ItemResult.NotFound,
+        _ => ItemResult.Skipped(result.Error),
+    };
 
     private ItemResult Moved(FolderResult result) => result.Outcome switch
     {
@@ -229,9 +272,9 @@ internal sealed class BulkActionJobHandler(
     /// After a stop between deleting a guide and saving that it was done, the guide is in the trash and so "not found":
     /// it counts as done if the requester deleted it since the action started.
     /// </summary>
-    private Task<bool> DeletedByRequesterAsync(BulkAction action, Guid guideId, CancellationToken cancellationToken) =>
+    private Task<bool> DeletedByRequesterAsync(BulkAction action, Guid itemId, CancellationToken cancellationToken, ItemType type = ItemType.Guide) =>
         db.TrashEntries.AsNoTracking().AnyAsync(
-            e => e.ItemType == ItemType.Guide && e.ItemId == guideId && e.DeletedByUserId == action.RequestedByUserId && e.DeletedUtc >= action.StartedUtc,
+            e => e.ItemType == type && e.ItemId == itemId && e.DeletedByUserId == action.RequestedByUserId && e.DeletedUtc >= action.StartedUtc,
             cancellationToken);
 
     /// <summary>

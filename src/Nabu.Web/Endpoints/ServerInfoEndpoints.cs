@@ -16,9 +16,10 @@ internal static class ServerInfoEndpoints
     /// EXT-02 (ADR 0064): 1: recording API v1.1 (ADR 0045): client step ids, explicit order, chunked screenshots,
     /// sources. 2: the recording policy, <c>GET /recordings/policy</c> (ADR 0047), and the person's colour mode in
     /// <c>GET /me</c> (ADR 0049). 3: v1.0's additions: pages, versions, reviews, analytics, Word and HTML exports, link
-    /// passwords, expiry and embeds, the members, invitations and teams of a workspace, and webhooks.
+    /// passwords, expiry and embeds, the members, invitations and teams of a workspace, and webhooks. 4: pages as guides
+    /// (ADR 0074): the page scopes, and tags, favourites, moving, access, bulk actions and paging for pages.
     /// </summary>
-    public const int ApiMinorVersion = 3;
+    public const int ApiMinorVersion = 4;
 
     public static RouteGroupBuilder MapServerInfoEndpoints(this RouteGroupBuilder api)
     {

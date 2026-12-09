@@ -30,12 +30,18 @@ A token is shown once; Nabu keeps only its hash. Revoke it on the same page as s
 
 | Scope | What it allows |
 |---|---|
-| `guides:read` | The library and search, guides with their steps and images, pages, versions, comments, analytics and exports. |
-| `guides:write` | Creating and changing guides, steps, pages, folders, tags and favourites, and moving them to the trash. |
+| `guides:read` | The library and search, guides with their steps and images, versions, comments, analytics and exports. |
+| `guides:write` | Creating and changing guides, steps, folders, tags and favourites, and moving them to the trash. |
+| `pages:read` | Pages with their blocks and files, versions and comments, and exports. |
+| `pages:write` | Creating and changing pages and their blocks, tags and favourites, moving them between folders and to the trash. |
 | `sharing` | Who can open guides and folders, share links, and folder approvals. |
 | `recordings:write` | Uploading recordings to be made into guides, as the browser extension does. |
 | `audit:read` | The workspace's audit log, for its Owners and Admins. |
 | `workspace:admin` | The workspace's members, invitations and teams, its webhooks, and its redaction settings, for its Owners and Admins. |
+
+Tokens made before pages had scopes of their own reached pages with `guides:read` and `guides:write`; they still do:
+`guides:read` also allows what `pages:read` allows, and `guides:write` what `pages:write` allows. The page scopes reach
+no guides. Who can open a page (`/pages/{id}/access`) needs `sharing`, as for guides.
 
 **The workspace.** Calls work in one workspace. A token that reaches more than one names it in the `X-Nabu-Workspace`
 header, by its address (`acme`) or its ID; a token limited to one workspace, and a key, always use theirs.
@@ -92,6 +98,7 @@ which counts what version 1 has gained; check it before you call something newer
 | 1 | Recording API v1.1: client step IDs, explicit order, screenshots sent in parts, sources (ADR 0045) |
 | 2 | The recording policy (`GET /recordings/policy`) and the colour mode in `GET /me` |
 | 3 | v1.0: pages, versions, reviews, analytics, Word and HTML exports, link passwords, expiry and embeds, members, invitations and teams, webhooks |
+| 4 | Pages as guides (ADR 0074): the `pages:read` and `pages:write` scopes; tags, favourites, moving, access and bulk actions for pages; `GET /pages` a page at a time with filters; callouts, dividers, pinned guides and templates of the workspace |
 
 **Deprecated calls** have a replacement and keep working until version 2. They are marked deprecated in the reference,
 and each answer carries two headers:

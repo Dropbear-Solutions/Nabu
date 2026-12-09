@@ -1106,6 +1106,11 @@ namespace Nabu.Infrastructure.Data.Migrations
                     b.Property<Guid>("GuideId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("ItemType")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
                     b.Property<int>("Outcome")
                         .HasColumnType("int");
 

@@ -500,6 +500,15 @@ library, a search may miss guides for a few minutes after the upgrade. Nothing e
   cache and storage for Nabu, and `TRACE` requests get `405`.
 - The new `user sign-out <email>` and `user sign-out --all --yes` commands sign people out everywhere.
 
+**Pages as guides (ADR 0074).** The migrations `PageCallouts`, `PageGuideVersions`, `WorkspacePageTemplates` and
+`BulkActionPages` add columns and tables; existing pages, blocks and bulk actions keep what they hold. Pages get
+callouts, dividers, guides pinned to a version, templates of the workspace, tags, favourites, moving between folders,
+access given on the page, and bulk actions. The new setting `Pages__AllowExternalVideos` (true by default) can limit
+video blocks to uploaded files ([install.md](install.md)). API clients: page calls now name the scopes `pages:read`
+and `pages:write`; tokens with `guides:read` and `guides:write` keep reaching pages as before. `GET /api/v1/pages`
+still answers up to 100 pages by default, now with `X-Total-Count` and the `page`, `pageSize`, `sort`, `owner`, `tag`,
+`favourites`, `from` and `to` parameters of the guide list. `apiMinorVersion` is 4.
+
 ## How upgrades are tested
 
 Each release's own code made a test install with representative data (people, invitations, recorded and edited

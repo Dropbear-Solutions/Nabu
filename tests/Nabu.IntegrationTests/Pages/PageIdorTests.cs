@@ -4,8 +4,10 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Nabu.Core.Permissions;
 using Nabu.IntegrationTests.Guides;
 using Nabu.IntegrationTests.Infrastructure;
+using Nabu.IntegrationTests.Library;
 using Nabu.Web.Workspaces;
 
 namespace Nabu.IntegrationTests.Pages;
@@ -43,6 +45,18 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
 
         // PAG-05 (ADR 0074): an admin saves the page as a template of the workspace.
         ["POST /api/v1/pages/{pageId}/template"] = () => new { name = "Stolen", description = "pwned" },
+
+        // ADR 0074: tags (LIB-04), favourites (LIB-07), moving (LIB-03) and access on the page (USR-05, USR-06).
+        ["PUT /api/v1/pages/{pageId}/tags"] = () => new { tags = new[] { "pwned" } },
+        ["PUT /api/v1/pages/{pageId}/favourite"] = () => null,
+        ["DELETE /api/v1/pages/{pageId}/favourite"] = () => null,
+        ["PUT /api/v1/pages/{pageId}/folder"] = () => new { folderId = Guid.NewGuid() },
+        ["GET /api/v1/pages/{pageId}/access"] = () => null,
+        ["GET /api/v1/pages/{pageId}/access/candidates"] = () => null,
+        ["PUT /api/v1/pages/{pageId}/access/users/{userId}"] = () => new { level = "Manage" },
+        ["DELETE /api/v1/pages/{pageId}/access/users/{userId}"] = () => null,
+        ["PUT /api/v1/pages/{pageId}/access/teams/{teamId}"] = () => new { level = "Manage" },
+        ["DELETE /api/v1/pages/{pageId}/access/teams/{teamId}"] = () => null,
     };
 
     public static TheoryData<string> Routes => [.. RouteBodies.Keys];
@@ -230,7 +244,8 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
         }
 
         var path = parts[1].Replace("{pageId}", pageId.ToString(), StringComparison.Ordinal).Replace("{blockId}", block.ToString(), StringComparison.Ordinal)
-            .Replace("{guideId}", app.Guide.Id.ToString(), StringComparison.Ordinal).Replace("{rowId}", app.Guide.ImageStepId.ToString(), StringComparison.Ordinal);
+            .Replace("{guideId}", app.Guide.Id.ToString(), StringComparison.Ordinal).Replace("{rowId}", app.Guide.ImageStepId.ToString(), StringComparison.Ordinal)
+            .Replace("{userId}", Guid.NewGuid().ToString(), StringComparison.Ordinal).Replace("{teamId}", Guid.NewGuid().ToString(), StringComparison.Ordinal);
         if (route == "DELETE /api/v1/pages/{pageId}/blocks/{blockId}")
         {
             path += "?rowVersion=" + Uri.EscapeDataString(Stale);
@@ -268,5 +283,10 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
         blocks.Single(b => b.Id == app.Page.ImageId).RowVersion.Should().Equal(Convert.FromBase64String(app.Page.Image.GetProperty("rowVersion").GetString()!), "nobody here may replace the image");
         (await GuideData.QueryAsync(app.Factory, db => db.TrashEntries.AnyAsync(ct))).Should().BeFalse("nobody here may move the page to the trash");
         (await GuideData.QueryAsync(app.Factory, db => db.WorkspacePageTemplates.AnyAsync(ct))).Should().BeFalse("nobody here may save the page as a template");
+        (await GuideData.QueryAsync(app.Factory, db => db.ItemTags.AnyAsync(t => t.ItemType == ItemType.Page, ct))).Should().BeFalse("nobody here may tag the page");
+        (await GuideData.QueryAsync(app.Factory, db => db.Favourites.AnyAsync(f => f.ItemType == ItemType.Page, ct))).Should().BeFalse("nobody here may favourite the page");
+        (await GuideData.QueryAsync(app.Factory, db => db.Grants.AnyAsync(g => g.ItemType == ItemType.Page, ct))).Should().BeFalse("nobody here may give access to the page");
+        var space = await app.Factory.PersonalSpaceAsync(await app.Factory.WorkspaceIdAsync(GuideFixture.Acme), await app.Factory.UserIdAsync(GuideFixture.Ed));
+        page.FolderId.Should().Be(space!.Id, "nobody here may move the page");
     }
 }

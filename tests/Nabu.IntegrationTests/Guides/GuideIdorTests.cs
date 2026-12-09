@@ -106,6 +106,8 @@ public sealed class GuideIdorTests(GuideFixture app) : IClassFixture<GuideFixtur
         var guidePolicies = new[] { Policies.GuideView, Policies.GuideComment, Policies.GuideEdit, Policies.GuideManage };
         var endpoints = app.Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
             .Where(e => e.RoutePattern.Parameters.Any(p => p.Name == "guideId"))
+            // PAG-03 (ADR 0074): a page's routes that name a guide check the page first; PageIdorTests covers them.
+            .Where(e => e.RoutePattern.Parameters.All(p => p.Name != "pageId"))
             .ToList();
 
         endpoints.Should().NotBeEmpty();

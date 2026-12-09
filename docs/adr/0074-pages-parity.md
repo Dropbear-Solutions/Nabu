@@ -49,6 +49,24 @@ an air-gapped server refuses, and templates that admins save from their own page
   version they may not read shows the guide live instead), and YouTube and Vimeo videos on a server that shows uploaded
   videos only. Admins delete templates on the workspace's Page templates page; pages made from one do not change. A
   workspace keeps at most 50.
+- **One code path for guides and pages in the library (LIB-03 to LIB-09, USR-05, USR-06).** The commands that worked
+  on a guide now take an `IItemAccess`, which a guide's access and a page's access both are: the item, its workspace,
+  folder, owner and title, and what the person may do with it. Tags, favourites, moving between folders (with the same
+  checks: Manage on the item and the right to add to the folder), access given on the item to people and teams, and
+  ownership's grants are that one code; there is no page copy of any of it. Pages get the same API (`PUT
+  /pages/{id}/tags`, `PUT` and `DELETE /pages/{id}/favourite`, `PUT /pages/{id}/folder`, `/pages/{id}/access`), the
+  same tag box, favourite star and access dialog, the same drag and drop into folders, and the library's filters (tag,
+  favourites, owner, dates, search) and paging apply to its list of pages as to its guides. A tag counts its pages
+  apart from its guides on the Tags page.
+- **Bulk actions take pages (LIB-09).** A bulk action names guides and pages (`guideIds`, `pageIds`; at most 500 in
+  all). Its items keep their one `GuideId` column for the item's ID and gain an `ItemType` (guide by default, so
+  existing rows stay guides); each page is moved, tagged, deleted, shared or unshared by the same commands as one
+  page, which check the person's permission when the job reaches it. Bulk exports stay guides only: a page in one is
+  skipped with a reason, until pages have their own export in the bulk export's zip.
+- **Scopes of their own, without breaking tokens (SEC-08).** Page endpoints need `pages:read` or `pages:write`. Before
+  this change the guide scopes reached pages, so a token holding `guides:read` still satisfies `pages:read`, and
+  `guides:write` satisfies `pages:write`; the reverse is not true. A person choosing scopes for a new token sees the
+  page scopes as their own. `apiMinorVersion` is 4.
 
 ## Consequences
 
@@ -57,3 +75,4 @@ an air-gapped server refuses, and templates that admins save from their own page
   on import, as it does any entry it cannot read.
 - Templates of the workspace are not part of the workspace file (DEP-13): they are workspace settings made from
   pages, and the pages themselves travel.
+- A token that has only the page scopes cannot start bulk actions, which need `guides:read` as before.

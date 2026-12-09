@@ -28,21 +28,48 @@
 
     // ------------------------------------------------------------ selection
 
+    // ADR 0074: pages are selected with guides; the request sends them apart.
+    const pages = new Set();
+
     function boxes() {
       return $results.find('input.guide-select');
     }
 
+    function pageBoxes() {
+      return $results.find('input.page-select');
+    }
+
+    function count() {
+      return selected.size + pages.size;
+    }
+
     function update() {
-      // Only guides still on the page stay selected after the results change.
+      // Only guides and pages still on the page stay selected after the results change.
       const visible = new Set(boxes().map(function () { return this.value; }).get());
       Array.from(selected).forEach(function (id) {
         if (!visible.has(id)) {
           selected.delete(id);
         }
       });
+      const visiblePages = new Set(pageBoxes().map(function () { return this.value; }).get());
+      Array.from(pages).forEach(function (id) {
+        if (!visiblePages.has(id)) {
+          pages.delete(id);
+        }
+      });
       boxes().each(function () { this.checked = selected.has(this.value); });
-      $('#bulk-count').text(selected.size === 1 ? t('1 guide selected') : t('{0} guides selected', window.nabu.formatNumber(selected.size)));
-      $bar.prop('hidden', selected.size === 0);
+      pageBoxes().each(function () { this.checked = pages.has(this.value); });
+      let text;
+      if (pages.size === 0) {
+        text = selected.size === 1 ? t('1 guide selected') : t('{0} guides selected', window.nabu.formatNumber(selected.size));
+      } else if (selected.size === 0) {
+        text = pages.size === 1 ? t('1 page selected') : t('{0} pages selected', window.nabu.formatNumber(pages.size));
+      } else {
+        text = t('{0} items selected', window.nabu.formatNumber(count()));
+      }
+
+      $('#bulk-count').text(text);
+      $bar.prop('hidden', count() === 0);
     }
 
     $results.on('change', 'input.guide-select', function () {
@@ -55,15 +82,27 @@
       update();
     });
 
+    $results.on('change', 'input.page-select', function () {
+      if (this.checked) {
+        pages.add(this.value);
+      } else {
+        pages.delete(this.value);
+      }
+
+      update();
+    });
+
     $(document).on('nabu:library-updated', update);
 
     $('#bulk-select-page').on('click', function () {
       boxes().each(function () { selected.add(this.value); });
+      pageBoxes().each(function () { pages.add(this.value); });
       update();
     });
 
     $('#bulk-clear').on('click', function () {
       selected.clear();
+      pages.clear();
       update();
     });
 
@@ -105,9 +144,11 @@
       $dialog.find('[data-bulk-field]').each(function () {
         $(this).prop('hidden', $(this).data('bulk-field') !== action);
       });
-      $('#bulk-delete-question').text(selected.size === 1
+      $('#bulk-delete-question').text(pages.size === 0 && selected.size === 1
         ? t('Move the selected guide to the trash? It can be restored from the trash.')
-        : t('Move the {0} selected guides to the trash? They can be restored from the trash.', window.nabu.formatNumber(selected.size)));
+        : pages.size === 0
+          ? t('Move the {0} selected guides to the trash? They can be restored from the trash.', window.nabu.formatNumber(selected.size))
+          : t('Move the {0} selected items to the trash? They can be restored from the trash.', window.nabu.formatNumber(count())));
       $('#bulk-submit')
         .text(action === 'delete' ? t('Move to trash') : t('Start'))
         .toggleClass('btn-danger', action === 'delete')
@@ -122,7 +163,7 @@
 
     $('#bulk-form').on('submit', function (event) {
       event.preventDefault();
-      const request = { action: action, guideIds: Array.from(selected) };
+      const request = { action: action, guideIds: Array.from(selected), pageIds: Array.from(pages) };
       if (action === 'move') {
         request.folderId = $('#bulk-folder').val();
       } else if (action === 'tag') {
@@ -144,6 +185,7 @@
         .done(function (status) {
           bootstrap.Modal.getInstance($dialog[0]).hide();
           selected.clear();
+          pages.clear();
           update();
           track(status);
         })
