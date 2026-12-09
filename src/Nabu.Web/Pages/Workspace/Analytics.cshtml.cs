@@ -8,9 +8,9 @@ using Nabu.Web.Workspaces;
 namespace Nabu.Web.Pages.Workspace;
 
 /// <summary>
-/// ANL-01 and ANL-03 (ADR 0063): how much the workspace's guides are read, for its Owners and Admins (the /Workspace
-/// folder policy), at <c>/w/{slug}/analytics</c>: views and unique viewers over the last 7, 30 or 90 days, and the
-/// guides read most and least.
+/// ANL-01 and ANL-03 (ADR 0063): how much the workspace's guides and (ADR 0074) pages are read, for its Owners and
+/// Admins (the /Workspace folder policy), at <c>/w/{slug}/analytics</c>: views and unique viewers over the last 7, 30
+/// or 90 days, and the guides and pages read most and least.
 /// </summary>
 public sealed class AnalyticsModel(CurrentWorkspace current, AnalyticsReports reports, IStringLocalizer<SharedResource> l) : PageModel
 {

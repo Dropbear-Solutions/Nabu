@@ -96,6 +96,10 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
         ["POST /api/v1/pages/{pageId}/exports"] = () => new { format = "Html" },
         ["GET /api/v1/pages/{pageId}/exports/{exportId}"] = () => null,
         ["GET /api/v1/pages/{pageId}/exports/{exportId}/file"] = () => null,
+
+        // ANL-01 and ANL-02 (ADR 0074): how often the page is read, and by whom.
+        ["GET /api/v1/pages/{pageId}/analytics"] = () => null,
+        ["GET /pages/{pageId}/analytics"] = () => null,
     };
 
     public static TheoryData<string> Routes => [.. RouteBodies.Keys];
@@ -339,5 +343,6 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
         (await GuideData.QueryAsync(app.Factory, db => db.PageReviews.AnyAsync(ct))).Should().BeFalse("nobody here may send the page for review");
         (await GuideData.QueryAsync(app.Factory, db => db.Comments.AnyAsync(c => c.ItemType == ItemType.Page, ct))).Should().BeFalse("nobody here may comment on the page");
         (await GuideData.QueryAsync(app.Factory, db => db.ExportFiles.AnyAsync(e => e.PageId == app.Page.Id, ct))).Should().BeFalse("nobody here may export the page");
+        (await GuideData.QueryAsync(app.Factory, db => db.PageViews.AnyAsync(ct))).Should().BeFalse("nobody here read the page, and its owner is not counted");
     }
 }

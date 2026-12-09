@@ -231,6 +231,96 @@ namespace Nabu.Infrastructure.Data.Migrations
                     b.ToTable("GuideViewTotals", (string)null);
                 });
 
+            modelBuilder.Entity("Nabu.Core.Analytics.PageView", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("PageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("Source")
+                        .HasColumnType("tinyint");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ViewedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("VisitorHash")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("binary(16)")
+                        .IsFixedLength();
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .HasFilter("[UserId] IS NOT NULL");
+
+                    b.HasIndex("ViewedUtc");
+
+                    b.HasIndex("WorkspaceId", "ViewedUtc");
+
+                    b.HasIndex("PageId", "VisitorHash", "ViewedUtc");
+
+                    b.ToTable("PageViews", (string)null);
+                });
+
+            modelBuilder.Entity("Nabu.Core.Analytics.PageViewDay", b =>
+                {
+                    b.Property<Guid>("PageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Views")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Visitors")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("PageId", "Day");
+
+                    b.HasIndex("WorkspaceId", "Day");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("WorkspaceId", "Day"), new[] { "Views", "Visitors" });
+
+                    b.ToTable("PageViewDays", (string)null);
+                });
+
+            modelBuilder.Entity("Nabu.Core.Analytics.PageViewTotal", b =>
+                {
+                    b.Property<Guid>("PageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("LastViewedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("Views")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("PageId");
+
+                    b.HasIndex("WorkspaceId");
+
+                    b.ToTable("PageViewTotals", (string)null);
+                });
+
             modelBuilder.Entity("Nabu.Core.Comments.Comment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2883,6 +2973,33 @@ namespace Nabu.Infrastructure.Data.Migrations
                     b.HasOne("Nabu.Core.Guides.Guide", null)
                         .WithOne()
                         .HasForeignKey("Nabu.Core.Analytics.GuideViewTotal", "GuideId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nabu.Core.Analytics.PageView", b =>
+                {
+                    b.HasOne("Nabu.Core.Pages.Page", null)
+                        .WithMany()
+                        .HasForeignKey("PageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nabu.Core.Analytics.PageViewDay", b =>
+                {
+                    b.HasOne("Nabu.Core.Pages.Page", null)
+                        .WithMany()
+                        .HasForeignKey("PageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nabu.Core.Analytics.PageViewTotal", b =>
+                {
+                    b.HasOne("Nabu.Core.Pages.Page", null)
+                        .WithOne()
+                        .HasForeignKey("Nabu.Core.Analytics.PageViewTotal", "PageId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

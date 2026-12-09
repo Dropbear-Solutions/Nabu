@@ -645,10 +645,12 @@ public sealed class WorkspaceService(
             if (mode == Nabu.Core.Analytics.AnalyticsMode.Anonymous)
             {
                 await db.GuideViews.Where(v => v.WorkspaceId == workspaceId && v.UserId != null).ExecuteUpdateAsync(s => s.SetProperty(v => v.UserId, (Guid?)null), ct);
+                await db.PageViews.Where(v => v.WorkspaceId == workspaceId && v.UserId != null).ExecuteUpdateAsync(s => s.SetProperty(v => v.UserId, (Guid?)null), ct);
             }
             else if (mode == Nabu.Core.Analytics.AnalyticsMode.Off)
             {
                 await db.GuideViews.Where(v => v.WorkspaceId == workspaceId).ExecuteDeleteAsync(ct);
+                await db.PageViews.Where(v => v.WorkspaceId == workspaceId).ExecuteDeleteAsync(ct);
             }
 
             events.Raise(new WorkspaceSettingsChanged(new Dictionary<string, string> { ["analytics"] = mode.ToString().ToLowerInvariant() })

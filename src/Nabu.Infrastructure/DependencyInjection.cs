@@ -225,7 +225,7 @@ public static class DependencyInjection
         // ANL-01 to ANL-06 (ADR 0063): readings of guides, their daily counts and the reports on them.
         services.AddOptions<Analytics.AnalyticsOptions>().Bind(configuration.GetSection(Analytics.AnalyticsOptions.SectionName)).ValidateDataAnnotations().ValidateOnStart();
         services.AddSingleton<Analytics.AnalyticsSalts>();
-        services.AddScoped<Analytics.GuideViewRecorder>();
+        services.AddScoped<Analytics.ViewRecorder>();
         services.AddScoped<Analytics.AnalyticsReports>();
         services.AddScoped<IMaintenanceTask, Analytics.AnalyticsCleanupTask>();
 

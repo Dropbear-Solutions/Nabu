@@ -216,16 +216,16 @@
                 </form>
             </section>
 
-            @* ANL-06 (ADR 0063): what is recorded about who reads the workspace's guides. *@
+            @* ANL-06 (ADR 0063): what is recorded about who reads the workspace's guides and (ADR 0074) pages. *@
             <section class="card card-body mt-4" aria-labelledby="analytics-heading" id="analytics">
                 <h2 class="h5" id="analytics-heading">@L["Analytics"]</h2>
                 <form method="post" asp-page-handler="Analytics" id="analytics-form">
                     <fieldset>
-                        <legend class="form-label fs-6">@L["What is recorded when someone reads a guide"]</legend>
+                        <legend class="form-label fs-6">@L["What is recorded when someone reads a guide or a page"]</legend>
                         @foreach (var (mode, id, label, help) in new[]
                         {
                             (Nabu.Core.Analytics.AnalyticsMode.Anonymous, "analytics-anonymous", L["Count views, without names (recommended)"].Value, L["Views and unique viewers are counted. Nobody is named, and nobody can be followed from one day to the next."].Value),
-                            (Nabu.Core.Analytics.AnalyticsMode.Named, "analytics-named", L["Count views, and name the members who read each guide"].Value, L["The people who manage a guide also see which members of the workspace read it in the last {0} days. Tell your members before you turn this on.", Model.ViewRetentionDays].Value),
+                            (Nabu.Core.Analytics.AnalyticsMode.Named, "analytics-named", L["Count views, and name the members who read each guide or page"].Value, L["The people who manage a guide or a page also see which members of the workspace read it in the last {0} days. Tell your members before you turn this on.", Model.ViewRetentionDays].Value),
                             (Nabu.Core.Analytics.AnalyticsMode.Off, "analytics-off", L["Record nothing"].Value, L["The readings recorded so far are deleted; the number of views on each day stays."].Value),
                         })
                         {

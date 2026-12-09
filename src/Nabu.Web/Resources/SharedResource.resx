@@ -663,6 +663,9 @@
   <data name="Back to the guide" xml:space="preserve">
     <value>Back to the guide</value>
   </data>
+  <data name="Back to the page" xml:space="preserve">
+    <value>Back to the page</value>
+  </data>
   <data name="Back to your guides" xml:space="preserve">
     <value>Back to your guides</value>
   </data>
@@ -1071,8 +1074,8 @@
   <data name="Copy it now: it is shown only this once. Nabu keeps only a fingerprint of it and cannot show it again." xml:space="preserve">
     <value>Copy it now: it is shown only this once. Nabu keeps only a fingerprint of it and cannot show it again.</value>
   </data>
-  <data name="Count views, and name the members who read each guide" xml:space="preserve">
-    <value>Count views, and name the members who read each guide</value>
+  <data name="Count views, and name the members who read each guide or page" xml:space="preserve">
+    <value>Count views, and name the members who read each guide or page</value>
   </data>
   <data name="Count views, without names (recommended)" xml:space="preserve">
     <value>Count views, without names (recommended)</value>
@@ -1170,11 +1173,14 @@
   <data name="Days deleted guides and folders stay in the trash" xml:space="preserve">
     <value>Days deleted guides and folders stay in the trash</value>
   </data>
-  <data name="Days run from midnight to midnight UTC. A viewer is counted once a day for each guide they read, and a guide's owner is not counted." xml:space="preserve">
-    <value>Days run from midnight to midnight UTC. A viewer is counted once a day for each guide they read, and a guide's owner is not counted.</value>
+  <data name="Days run from midnight to midnight UTC. A viewer is counted once a day for each guide or page they read, and its owner is not counted." xml:space="preserve">
+    <value>Days run from midnight to midnight UTC. A viewer is counted once a day for each guide or page they read, and its owner is not counted.</value>
   </data>
   <data name="Days run from midnight to midnight UTC. Someone who reads the guide again within half an hour counts once, and someone who comes back on another day counts as another viewer. The guide's owner is not counted." xml:space="preserve">
     <value>Days run from midnight to midnight UTC. Someone who reads the guide again within half an hour counts once, and someone who comes back on another day counts as another viewer. The guide's owner is not counted.</value>
+  </data>
+  <data name="Days run from midnight to midnight UTC. Someone who reads the page again within half an hour counts once, and someone who comes back on another day counts as another viewer. The page's owner is not counted." xml:space="preserve">
+    <value>Days run from midnight to midnight UTC. Someone who reads the page again within half an hour counts once, and someone who comes back on another day counts as another viewer. The page's owner is not counted.</value>
   </data>
   <data name="Deactivate" xml:space="preserve">
     <value>Deactivate</value>
@@ -1748,6 +1754,9 @@
   </data>
   <data name="Guide moved to the trash" xml:space="preserve">
     <value>Guide moved to the trash</value>
+  </data>
+  <data name="Guide or page" xml:space="preserve">
+    <value>Guide or page</value>
   </data>
   <data name="Guide restored from the trash" xml:space="preserve">
     <value>Guide restored from the trash</value>
@@ -2526,8 +2535,8 @@
   <data name="No folders yet." xml:space="preserve">
     <value>No folders yet.</value>
   </data>
-  <data name="No guide was read in this period." xml:space="preserve">
-    <value>No guide was read in this period.</value>
+  <data name="No guide or page was read in this period." xml:space="preserve">
+    <value>No guide or page was read in this period.</value>
   </data>
   <data name="No guides match these filters" xml:space="preserve">
     <value>No guides match these filters</value>
@@ -2879,6 +2888,9 @@
   </data>
   <data name="Pages of the list of pages" xml:space="preserve">
     <value>Pages of the list of pages</value>
+  </data>
+  <data name="Pages read" xml:space="preserve">
+    <value>Pages read</value>
   </data>
   <data name="Parts of a web page the browser extension blurs in every screenshot on the person's own computer, before anything is uploaded, and whose text it leaves out of steps, for example &lt;code&gt;{0}&lt;/code&gt;." xml:space="preserve">
     <value>Parts of a web page the browser extension blurs in every screenshot on the person's own computer, before anything is uploaded, and whose text it leaves out of steps, for example &lt;code&gt;{0}&lt;/code&gt;.</value>
@@ -3849,9 +3861,6 @@
   <data name="Something went wrong. Try again." xml:space="preserve">
     <value>Something went wrong. Try again.</value>
   </data>
-  <data name="Sort by newest, oldest, name, namedescending, created or createdoldest." xml:space="preserve">
-    <value>Sort by newest, oldest, name, namedescending, created or createdoldest.</value>
-  </data>
   <data name="Sort by newest, oldest, name, namedescending, created, createdoldest or mostviewed." xml:space="preserve">
     <value>Sort by newest, oldest, name, namedescending, created, createdoldest or mostviewed.</value>
   </data>
@@ -4290,8 +4299,8 @@
   <data name="The pattern ends with a backslash that escapes nothing." xml:space="preserve">
     <value>The pattern ends with a backslash that escapes nothing.</value>
   </data>
-  <data name="The people who manage a guide also see which members of the workspace read it in the last {0} days. Tell your members before you turn this on." xml:space="preserve">
-    <value>The people who manage a guide also see which members of the workspace read it in the last {0} days. Tell your members before you turn this on.</value>
+  <data name="The people who manage a guide or a page also see which members of the workspace read it in the last {0} days. Tell your members before you turn this on." xml:space="preserve">
+    <value>The people who manage a guide or a page also see which members of the workspace read it in the last {0} days. Tell your members before you turn this on.</value>
   </data>
   <data name="The readings recorded so far are deleted; the number of views on each day stays." xml:space="preserve">
     <value>The readings recorded so far are deleted; the number of views on each day stays.</value>
@@ -4428,8 +4437,8 @@
   <data name="Their personal space still holds folders, guides or pages. Deactivate them and choose who receives it." xml:space="preserve">
     <value>Their personal space still holds folders, guides or pages. Deactivate them and choose who receives it.</value>
   </data>
-  <data name="There are no guides yet." xml:space="preserve">
-    <value>There are no guides yet.</value>
+  <data name="There are no guides or pages yet." xml:space="preserve">
+    <value>There are no guides or pages yet.</value>
   </data>
   <data name="There is already a tag called {0}." xml:space="preserve">
     <value>There is already a tag called {0}.</value>
@@ -4658,6 +4667,9 @@
   </data>
   <data name="This workspace does not name the people who read its guides. Its owners and admins can change that in the workspace's settings." xml:space="preserve">
     <value>This workspace does not name the people who read its guides. Its owners and admins can change that in the workspace's settings.</value>
+  </data>
+  <data name="This workspace does not name the people who read its pages. Its owners and admins can change that in the workspace's settings." xml:space="preserve">
+    <value>This workspace does not name the people who read its pages. Its owners and admins can change that in the workspace's settings.</value>
   </data>
   <data name="This workspace has 1 guest." xml:space="preserve">
     <value>This workspace has 1 guest.</value>
@@ -5100,8 +5112,8 @@
   <data name="What is blurred stays a layer until its review ends; then it is drawn into the screenshot for good. Choose whether the screenshot as it was is kept." xml:space="preserve">
     <value>What is blurred stays a layer until its review ends; then it is drawn into the screenshot for good. Choose whether the screenshot as it was is kept.</value>
   </data>
-  <data name="What is recorded when someone reads a guide" xml:space="preserve">
-    <value>What is recorded when someone reads a guide</value>
+  <data name="What is recorded when someone reads a guide or a page" xml:space="preserve">
+    <value>What is recorded when someone reads a guide or a page</value>
   </data>
   <data name="What it is for, so you can tell your tokens apart." xml:space="preserve">
     <value>What it is for, so you can tell your tokens apart.</value>

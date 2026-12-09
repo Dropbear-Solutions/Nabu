@@ -35,7 +35,7 @@ public sealed class GuideModel(
     GuideReaders readers,
     Pages.PageContentBuilder pageBuilder,
     Workspaces.CurrentWorkspace current,
-    Nabu.Infrastructure.Analytics.GuideViewRecorder views,
+    Nabu.Infrastructure.Analytics.ViewRecorder views,
     Workspaces.PageBrand brand,
     Microsoft.Extensions.Localization.IStringLocalizer<SharedResource> l) : PageModel
 {
@@ -112,6 +112,8 @@ public sealed class GuideModel(
                 OpenInNabuUrl = Url.Page("/Pages/Viewer", new { pageId = page.Id });
             }
 
+            // ANL-01 (ADR 0074): a page read through its link counts as a guide does.
+            await views.RecordAsync(Analytics.ViewRequests.From(HttpContext, page, userId, Core.Analytics.ViewSource.ShareLink), cancellationToken);
             return Page();
         }
 

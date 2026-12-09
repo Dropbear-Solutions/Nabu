@@ -22,7 +22,7 @@ namespace Nabu.Web.Pages.Links;
 /// </summary>
 [AllowAnonymous]
 [EnableRateLimiting(RateLimits.ShareLink)]
-public sealed class EmbedModel(SharingService sharing, NabuDbContext db, GuideReaders readers, Pages.PageContentBuilder pageBuilder, Nabu.Infrastructure.Analytics.GuideViewRecorder views, Workspaces.PageBrand brand) : PageModel
+public sealed class EmbedModel(SharingService sharing, NabuDbContext db, GuideReaders readers, Pages.PageContentBuilder pageBuilder, Nabu.Infrastructure.Analytics.ViewRecorder views, Workspaces.PageBrand brand) : PageModel
 {
     public GuideContent? Guide { get; private set; }
 
@@ -69,6 +69,8 @@ public sealed class EmbedModel(SharingService sharing, NabuDbContext db, GuideRe
                 SecurityHeaders.AllowVideoPlayers(HttpContext);
             }
 
+            // ANL-01 (ADR 0074): a page read inside another site counts as a guide does.
+            await views.RecordAsync(Analytics.ViewRequests.From(HttpContext, page, userId: null, Core.Analytics.ViewSource.Embed), cancellationToken);
             return Page();
         }
 

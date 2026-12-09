@@ -60,6 +60,8 @@
             }
             @if (Model.Access.CanEdit)
             {
+                @* ANL-01 (ADR 0074): how often it is read, for the people who can change it, as for a guide. *@
+                <a asp-page="/Pages/Analytics" asp-route-pageId="@Model.Access.Page.Id" class="btn btn-sm btn-outline-secondary" id="page-analytics"><i class="bi bi-bar-chart-line me-1" aria-hidden="true"></i>@L["Views"]</a>
                 <a asp-page="/Pages/Editor" asp-route-pageId="@Model.Access.Page.Id" class="btn btn-sm btn-outline-primary" id="edit-page"><i class="bi bi-pencil me-1" aria-hidden="true"></i>@L["Edit"]</a>
             }
         </div>

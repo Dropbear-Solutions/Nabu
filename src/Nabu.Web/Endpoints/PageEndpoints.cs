@@ -320,7 +320,7 @@ internal static class PageEndpoints
 
         if (!GuideEndpoints.TryParseSort(sort, out var order))
         {
-            return Invalid(l["Sort by newest, oldest, name, namedescending, created or createdoldest."], "sort");
+            return Invalid(l["Sort by newest, oldest, name, namedescending, created, createdoldest or mostviewed."], "sort");
         }
 
         // EDT-12 (ADR 0074): pages have a status, filtered as guides' is.

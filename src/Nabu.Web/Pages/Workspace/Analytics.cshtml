@@ -2,6 +2,7 @@
 @model Nabu.Web.Pages.Workspace.AnalyticsModel
 @using System.Globalization
 @using Nabu.Core.Analytics
+@using Nabu.Core.Permissions
 @{
     ViewData["Title"] = L["Analytics"].Value;
     var report = Model.Report;
@@ -18,7 +19,7 @@
         </div>
     }
 
-    <div class="row row-cols-1 row-cols-sm-3 g-3 mb-4" id="analytics-figures">
+    <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-3 mb-4" id="analytics-figures">
         <div class="col">
             <div class="card card-body stat-tile h-100">
                 <div class="small text-body-secondary">@L["Views"]</div>
@@ -37,18 +38,24 @@
                 <div class="stat-value" id="guides-read">@report.GuidesRead.ToString("N0", CultureInfo.CurrentCulture)</div>
             </div>
         </div>
+        <div class="col">
+            <div class="card card-body stat-tile h-100">
+                <div class="small text-body-secondary">@L["Pages read"]</div>
+                <div class="stat-value" id="pages-read">@report.PagesRead.ToString("N0", CultureInfo.CurrentCulture)</div>
+            </div>
+        </div>
     </div>
 
     <section class="card card-body mb-4" aria-labelledby="views-chart-caption">
         <partial name="_ViewsChart" model="Model.Chart" />
-        <p class="small text-body-secondary mt-2 mb-0">@L["Days run from midnight to midnight UTC. A viewer is counted once a day for each guide they read, and a guide's owner is not counted."]</p>
+        <p class="small text-body-secondary mt-2 mb-0">@L["Days run from midnight to midnight UTC. A viewer is counted once a day for each guide or page they read, and its owner is not counted."]</p>
     </section>
 
     <div class="row g-4">
         @foreach (var (id, heading, rows, empty) in new[]
         {
-            ("most-viewed", L["Most viewed"].Value, report.MostViewed, L["No guide was read in this period."].Value),
-            ("least-viewed", L["Least viewed"].Value, report.LeastViewed, L["There are no guides yet."].Value),
+            ("most-viewed", L["Most viewed"].Value, report.MostViewed, L["No guide or page was read in this period."].Value),
+            ("least-viewed", L["Least viewed"].Value, report.LeastViewed, L["There are no guides or pages yet."].Value),
         })
         {
             <div class="col-lg-6">
@@ -64,7 +71,7 @@
                             <table class="table table-sm align-middle mb-0">
                                 <thead>
                                     <tr>
-                                        <th scope="col">@L["Guide"]</th>
+                                        <th scope="col">@L["Guide or page"]</th>
                                         <th scope="col" class="text-end">@L["Views"]</th>
                                         <th scope="col" class="text-end">@L["Unique viewers"]</th>
                                         <th scope="col">@L["Last viewed"]</th>
@@ -74,7 +81,18 @@
                                     @foreach (var row in rows)
                                     {
                                         <tr>
-                                            <td translate="no"><a asp-page="/Guides/Analytics" asp-route-guideId="@row.GuideId">@row.Title</a></td>
+                                            <td>
+                                                @if (row.Item.Type == ItemType.Page)
+                                                {
+                                                    @* ADR 0074: pages are ranked with guides, and say they are pages. *@
+                                                    <a asp-page="/Pages/Analytics" asp-route-pageId="@row.Item.Id" translate="no">@row.Title</a>
+                                                    <span class="badge text-bg-secondary ms-1">@L["Page"]</span>
+                                                }
+                                                else
+                                                {
+                                                    <a asp-page="/Guides/Analytics" asp-route-guideId="@row.Item.Id" translate="no">@row.Title</a>
+                                                }
+                                            </td>
                                             <td class="text-end font-tabular">@row.Views.ToString("N0", CultureInfo.CurrentCulture)</td>
                                             <td class="text-end font-tabular">@row.Visitors.ToString("N0", CultureInfo.CurrentCulture)</td>
                                             <td>@(row.LastViewedUtc is { } at ? Dates.Medium(User.ToUserTime(at)) : L["Never"].Value)</td>

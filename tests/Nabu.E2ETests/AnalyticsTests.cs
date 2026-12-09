@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using Nabu.Core.Analytics;
 using Nabu.Core.Guides;
+using Nabu.Core.Permissions;
 using Nabu.E2ETests.Infrastructure;
 using Nabu.Infrastructure.Analytics;
 using Nabu.Infrastructure.Data;
@@ -95,10 +96,10 @@ public sealed class AnalyticsTests(ServerFixture fixture) : IClassFixture<Server
         db.Guides.Add(guide);
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var recorder = services.GetRequiredService<GuideViewRecorder>();
+        var recorder = services.GetRequiredService<ViewRecorder>();
         foreach (var browser in new[] { "Firefox/140.0", "Chrome/140.0", "Safari/605.1.15" })
         {
-            var counted = await recorder.RecordAsync(new ViewRequest(guide.Id, workspace, owner, null, ViewSource.ShareLink, "203.0.113.7", "Mozilla/5.0 " + browser), TestContext.Current.CancellationToken);
+            var counted = await recorder.RecordAsync(new ViewRequest(ItemRef.Guide(guide.Id), workspace, owner, null, ViewSource.ShareLink, "203.0.113.7", "Mozilla/5.0 " + browser), TestContext.Current.CancellationToken);
             counted.Should().BeTrue();
         }
 

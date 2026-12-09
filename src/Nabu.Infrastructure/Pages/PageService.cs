@@ -314,6 +314,11 @@ public sealed class PageService(
             LibrarySort.NameDescending => rows.OrderByDescending(r => r.Page.Title).ThenBy(r => r.Page.Id),
             LibrarySort.Created => rows.OrderByDescending(r => r.Page.CreatedUtc).ThenBy(r => r.Page.Id),
             LibrarySort.CreatedOldest => rows.OrderBy(r => r.Page.CreatedUtc).ThenBy(r => r.Page.Id),
+
+            // LIB-06 (ADR 0074): pages by their readings, as guides.
+            LibrarySort.MostViewed => rows
+                .OrderByDescending(r => db.PageViewTotals.Where(t => t.PageId == r.Page.Id).Select(t => t.Views).FirstOrDefault())
+                .ThenByDescending(r => r.Page.UpdatedUtc).ThenBy(r => r.Page.Id),
             _ => rows.OrderByDescending(r => r.Page.UpdatedUtc).ThenBy(r => r.Page.Id),
         };
 

@@ -20,6 +20,7 @@ public sealed class ViewerModel(
     PageService pages,
     TrashService trash,
     PageTemplateService templates,
+    Nabu.Infrastructure.Analytics.ViewRecorder views,
     Microsoft.Extensions.Options.IOptions<Nabu.Infrastructure.Exports.ExportOptions> exportOptions,
     IStringLocalizer<SharedResource> l) : PageModel
 {
@@ -48,6 +49,12 @@ public sealed class ViewerModel(
         if (Document.Blocks.OfType<PageVideo>().Any(v => v.PlayerUrl is not null))
         {
             SecurityHeaders.AllowVideoPlayers(HttpContext);
+        }
+
+        // ANL-01 (ADR 0074): someone read it, unless all they saw is that it waits for approval.
+        if (!Document.NotPublished)
+        {
+            await views.RecordAsync(Analytics.ViewRequests.From(HttpContext, Access.Page, Access.UserId, Core.Analytics.ViewSource.Viewer), cancellationToken);
         }
     }
 

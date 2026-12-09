@@ -520,6 +520,11 @@ Webhooks gain the events `page.created`, `page.updated`, `page.published` and `p
 only once someone ticks them on its page (or names them through the API). A webhook that receives `comment.added` now
 receives comments on pages too: their message has `data.page` where a guide's has `data.guide`.
 
+`PageViews` adds the tables `PageViews`, `PageViewDays` and `PageViewTotals`, where readings of pages are counted as
+those of guides are (ANL-01, ADR 0074). Nothing existing changes, and pages have no readings before the upgrade. In
+the workspace's analytics, the rankings now list pages beside guides; in people's data downloads, `pagesRead` comes
+beside `guidesRead`.
+
 ## How upgrades are tested
 
 Each release's own code made a test install with representative data (people, invitations, recorded and edited

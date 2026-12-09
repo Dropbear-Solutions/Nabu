@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.AspNetCore.Http;
 using Nabu.Core.Analytics;
 using Nabu.Core.Guides;
+using Nabu.Core.Permissions;
 using Nabu.Infrastructure.Analytics;
 using Nabu.Web.Analytics;
 using Nabu.Web.Localization;
@@ -20,18 +21,18 @@ public sealed class AnalyticsTests
     [Fact]
     public void A_reader_has_one_hash_a_day_in_a_workspace_and_no_other()
     {
-        var signedIn = GuideViewRecorder.VisitorHash(Today, Workspace, Reader, "10.0.0.1", "Firefox");
+        var signedIn = ViewRecorder.VisitorHash(Today, Workspace, Reader, "10.0.0.1", "Firefox");
 
         signedIn.Should().HaveCount(16);
-        GuideViewRecorder.VisitorHash(Today, Workspace, Reader, "192.168.1.9", "Chrome").Should().Equal(signedIn, "someone signed in is themselves wherever they read from");
-        GuideViewRecorder.VisitorHash(Tomorrow, Workspace, Reader, "10.0.0.1", "Firefox").Should().NotEqual(signedIn, "another day, another salt");
-        GuideViewRecorder.VisitorHash(Today, OtherWorkspace, Reader, "10.0.0.1", "Firefox").Should().NotEqual(signedIn, "another workspace cannot match its readers with this one's");
+        ViewRecorder.VisitorHash(Today, Workspace, Reader, "192.168.1.9", "Chrome").Should().Equal(signedIn, "someone signed in is themselves wherever they read from");
+        ViewRecorder.VisitorHash(Tomorrow, Workspace, Reader, "10.0.0.1", "Firefox").Should().NotEqual(signedIn, "another day, another salt");
+        ViewRecorder.VisitorHash(Today, OtherWorkspace, Reader, "10.0.0.1", "Firefox").Should().NotEqual(signedIn, "another workspace cannot match its readers with this one's");
 
-        var visitor = GuideViewRecorder.VisitorHash(Today, Workspace, null, "10.0.0.1", "Firefox");
+        var visitor = ViewRecorder.VisitorHash(Today, Workspace, null, "10.0.0.1", "Firefox");
         visitor.Should().NotEqual(signedIn);
-        GuideViewRecorder.VisitorHash(Today, Workspace, null, "10.0.0.1", "Firefox").Should().Equal(visitor);
-        GuideViewRecorder.VisitorHash(Today, Workspace, null, "10.0.0.2", "Firefox").Should().NotEqual(visitor);
-        GuideViewRecorder.VisitorHash(Today, Workspace, null, "10.0.0.1", "Chrome").Should().NotEqual(visitor);
+        ViewRecorder.VisitorHash(Today, Workspace, null, "10.0.0.1", "Firefox").Should().Equal(visitor);
+        ViewRecorder.VisitorHash(Today, Workspace, null, "10.0.0.2", "Firefox").Should().NotEqual(visitor);
+        ViewRecorder.VisitorHash(Today, Workspace, null, "10.0.0.1", "Chrome").Should().NotEqual(visitor);
     }
 
     [Theory]
@@ -50,7 +51,7 @@ public sealed class AnalyticsTests
     [InlineData("   ")]
     [InlineData(null)]
     public void Robots_and_link_previews_are_not_readers(string? userAgent) =>
-        GuideViewRecorder.IsRobot(userAgent).Should().BeTrue();
+        ViewRecorder.IsRobot(userAgent).Should().BeTrue();
 
     [Theory]
     [InlineData("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0")]
@@ -59,7 +60,7 @@ public sealed class AnalyticsTests
     [InlineData("Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36")]
     [InlineData("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/140.0.0.0 Safari/537.36")]
     public void Browsers_are_readers(string userAgent) =>
-        GuideViewRecorder.IsRobot(userAgent).Should().BeFalse();
+        ViewRecorder.IsRobot(userAgent).Should().BeFalse();
 
     [Fact]
     public void Only_a_page_someone_opens_is_a_reading()
@@ -69,8 +70,15 @@ public sealed class AnalyticsTests
         var read = ViewRequests.From(Request("GET"), guide, Reader, ViewSource.Viewer);
         read.Should().NotBeNull();
         read!.Prefetch.Should().BeFalse();
-        (read.GuideId, read.WorkspaceId, read.OwnerId, read.UserId, read.Source, read.Address, read.UserAgent)
-            .Should().Be((guide.Id, Workspace, guide.OwnerId, Reader, ViewSource.Viewer, "203.0.113.7", "Firefox"));
+        (read.Item, read.WorkspaceId, read.OwnerId, read.UserId, read.Source, read.Address, read.UserAgent)
+            .Should().Be((ItemRef.Guide(guide.Id), Workspace, guide.OwnerId, Reader, ViewSource.Viewer, "203.0.113.7", "Firefox"));
+
+        // ADR 0074: a page is read as a guide is.
+        var page = new Nabu.Core.Pages.Page { WorkspaceId = Workspace, OwnerId = Guid.CreateVersion7() };
+        var readPage = ViewRequests.From(Request("GET"), page, Reader, ViewSource.ShareLink);
+        (readPage!.Item, readPage.WorkspaceId, readPage.OwnerId, readPage.Source).Should().Be((ItemRef.Page(page.Id), Workspace, page.OwnerId, ViewSource.ShareLink));
+        ViewRequests.From(Request("GET", ("Sec-Purpose", "prefetch")), page, Reader, ViewSource.Viewer)!.Prefetch.Should().BeTrue();
+        ViewRequests.From(Request("HEAD"), page, Reader, ViewSource.Viewer).Should().BeNull();
 
         ViewRequests.From(Request("HEAD"), guide, Reader, ViewSource.Viewer).Should().BeNull();
         ViewRequests.From(Request("POST"), guide, Reader, ViewSource.Viewer).Should().BeNull();
@@ -84,9 +92,9 @@ public sealed class AnalyticsTests
     public async Task Prefetches_robots_and_the_owner_are_turned_away_before_anything_is_read()
     {
         // No database: a reading that is not counted never reaches it.
-        var recorder = new GuideViewRecorder(null!, null!, Microsoft.Extensions.Options.Options.Create(new AnalyticsOptions()), TimeProvider.System, Microsoft.Extensions.Logging.Abstractions.NullLogger<GuideViewRecorder>.Instance);
+        var recorder = new ViewRecorder(null!, null!, Microsoft.Extensions.Options.Options.Create(new AnalyticsOptions()), TimeProvider.System, Microsoft.Extensions.Logging.Abstractions.NullLogger<ViewRecorder>.Instance);
         var owner = Guid.CreateVersion7();
-        var view = new ViewRequest(Guid.CreateVersion7(), Workspace, owner, Reader, ViewSource.Viewer, "203.0.113.7", "Firefox/140.0");
+        var view = new ViewRequest(ItemRef.Guide(Guid.CreateVersion7()), Workspace, owner, Reader, ViewSource.Viewer, "203.0.113.7", "Firefox/140.0");
 
         (await recorder.RecordAsync(null, TestContext.Current.CancellationToken)).Should().BeFalse();
         (await recorder.RecordAsync(view with { Prefetch = true }, TestContext.Current.CancellationToken)).Should().BeFalse();

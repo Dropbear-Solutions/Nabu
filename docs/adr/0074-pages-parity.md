@@ -142,6 +142,15 @@ an air-gapped server refuses, and templates that admins save from their own page
   `blocks` once editing has paused). `comment.added` stays one event for every comment: a webhook that asked for
   comments gets those on pages too, which name the `page` (and the comment's `blockId`) where a guide's name the
   `guide`. The same `WebhookPayloads` builds both, from an item's kind and ID.
+- **Analytics (ANL-01 to ANL-03, ANL-06, LIB-06; ADR 0063).** A page is counted when it opens in the viewer, through
+  its link or inside another site, by the same recorder, rules and privacy modes as a guide: its owner, repeats within
+  half an hour, robots, prefetches and a page that only says it waits for approval are not counted. Its readings have
+  tables of their own (`PageViews`, `PageViewDays`, `PageViewTotals`) rather than an item column on the guides', so
+  they go with the page by a cascade like a guide's, and the guides' tables and their keys stay as they are; the
+  readings share their columns through base classes, and the recorder, the reports, the clean-up, the privacy setting
+  and people's data treat both kinds the same. A page's report is the guide's (`/pages/{id}/analytics`, and the
+  API's); the workspace's report counts pages read and ranks guides and pages in one list, pages marked as such; the
+  library orders pages by views too.
 - **Notifications about pages (COL-06, ADR 0041).** Comments, access given, ownership and reviews notify about pages as
   about guides: notifications name the page and link to it (or to its editor's review panel), and nobody is told about
   a page they cannot open.

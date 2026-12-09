@@ -1,98 +1,9 @@
 @page "/guides/{guideId:guid}/analytics"
 @model Nabu.Web.Pages.Guides.AnalyticsModel
-@using System.Globalization
-@using Nabu.Core.Analytics
-@using Nabu.Infrastructure.Analytics
 @{
     ViewData["Title"] = L["Views of {0}", Model.Access.Guide.Title].Value;
-    var report = Model.Report;
 }
-<div class="container py-4">
-    <nav aria-label="@L["Back"]" class="mb-2">
-        <a asp-page="/Guides/Viewer" asp-route-guideId="@Model.Access.Guide.Id" class="link-secondary text-decoration-none"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>@L["Back to the guide"]</a>
-    </nav>
-    <h1 class="h3 mb-3">@L["Views of {0}", Model.Access.Guide.Title]</h1>
-
-    @* One row of filters above everything they scope. *@
-    <partial name="_AnalyticsPeriods" model="report.Period" />
-
-    @if (report.Mode == AnalyticsMode.Off)
-    {
-        <div class="alert alert-secondary" role="note" id="analytics-off">@L["Analytics are turned off in this workspace: nothing new is recorded."]</div>
-    }
-
-    <div class="row row-cols-2 row-cols-lg-4 g-3 mb-4" id="analytics-figures">
-        <div class="col">
-            <div class="card card-body stat-tile h-100">
-                <div class="small text-body-secondary">@L["Views"]</div>
-                <div class="stat-value" id="views-period">@report.Views.ToString("N0", CultureInfo.CurrentCulture)</div>
-            </div>
-        </div>
-        <div class="col">
-            <div class="card card-body stat-tile h-100">
-                <div class="small text-body-secondary">@L["Unique viewers"]</div>
-                <div class="stat-value" id="visitors-period">@report.Visitors.ToString("N0", CultureInfo.CurrentCulture)</div>
-            </div>
-        </div>
-        <div class="col">
-            <div class="card card-body stat-tile h-100">
-                <div class="small text-body-secondary">@L["Views since it was first read"]</div>
-                <div class="stat-value" id="views-total">@report.TotalViews.ToString("N0", CultureInfo.CurrentCulture)</div>
-            </div>
-        </div>
-        <div class="col">
-            <div class="card card-body stat-tile h-100">
-                <div class="small text-body-secondary">@L["Last viewed"]</div>
-                <div class="stat-value" id="last-viewed">@(report.LastViewedUtc is { } last ? Dates.Medium(User.ToUserTime(last)) : L["Never"].Value)</div>
-            </div>
-        </div>
-    </div>
-
-    <section class="card card-body mb-4" aria-labelledby="views-chart-caption">
-        <partial name="_ViewsChart" model="Model.Chart" />
-        <p class="small text-body-secondary mt-2 mb-0">@L["Days run from midnight to midnight UTC. Someone who reads the guide again within half an hour counts once, and someone who comes back on another day counts as another viewer. The guide's owner is not counted."]</p>
-    </section>
-
-    @if (Model.Access.CanManage)
-    {
-        <section class="card card-body" aria-labelledby="readers-heading" id="readers">
-            <h2 class="h6" id="readers-heading">@L["Who viewed it"]</h2>
-            @if (report.Readers is { Count: > 0 } readers)
-            {
-                <p class="small text-body-secondary">@L["Members of the workspace who read it in the last {0} days, most recent first. People reading through a link anyone can open are not named.", Model.RetentionDays]</p>
-                <div class="table-responsive">
-                    <table class="table table-sm align-middle mb-0">
-                        <thead>
-                            <tr>
-                                <th scope="col">@L["Person"]</th>
-                                <th scope="col" class="text-end">@L["Views"]</th>
-                                <th scope="col">@L["Last viewed"]</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var reader in readers)
-                            {
-                                <tr>
-                                    <td translate="no">@reader.Name</td>
-                                    <td class="text-end font-tabular">@reader.Views.ToString("N0", CultureInfo.CurrentCulture)</td>
-                                    <td>@Dates.MediumWithTime(User.ToUserTime(reader.LastViewedUtc))</td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            }
-            else if (report.Mode == AnalyticsMode.Named)
-            {
-                <p class="mb-0 text-body-secondary">@L["No member of the workspace has read it in the last {0} days.", Model.RetentionDays]</p>
-            }
-            else
-            {
-                <p class="mb-0 text-body-secondary" id="readers-anonymous">@L["This workspace does not name the people who read its guides. Its owners and admins can change that in the workspace's settings."]</p>
-            }
-        </section>
-    }
-</div>
+<partial name="_ItemAnalytics" model="Model.View" />
 @section Scripts {
     <script src="~/lib/chart.js/dist/chart.umd.min.js" asp-append-version="true"></script>
     <script src="~/js/pages/analytics.js" asp-append-version="true"></script>
