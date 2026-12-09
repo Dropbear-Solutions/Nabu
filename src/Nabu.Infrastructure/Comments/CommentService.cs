@@ -295,15 +295,16 @@ public sealed partial class CommentService(
     }
 
     /// <summary>
-    /// COL-02 and C9: people to offer when the author types <c>@</c> and a name: first those who can see the guide, then
-    /// members who cannot (marked, so the author is warned). Guests who cannot see it, other workspaces' people and API
-    /// keys are never offered.
+    /// COL-02 and C9: people to offer when the author types <c>@</c> and a name: only those who can see the guide. A
+    /// member who cannot see it is offered only when the author types their whole email address (marked, so the author
+    /// is warned that a mention gives no access), so the typeahead never lists who else is in the workspace. Guests are
+    /// offered nobody (USR-07: they never see the member list); other workspaces' people and API keys never appear.
     /// </summary>
     public async Task<IReadOnlyList<MentionCandidate>> MentionCandidatesAsync(GuideAccess access, string? query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(access);
         var text = (query ?? string.Empty).Trim();
-        if (!access.CanComment || text.Length is 0 or > 100)
+        if (!access.CanComment || access.Role == WorkspaceRole.Guest || text.Length is 0 or > 100)
         {
             return [];
         }
@@ -325,7 +326,7 @@ public sealed partial class CommentService(
             {
                 canSee.Add(new MentionCandidate(member.Id, member.DisplayName, member.Email, true));
             }
-            else if (member.Role != WorkspaceRole.Guest)
+            else if (member.Role != WorkspaceRole.Guest && string.Equals(member.Email, text, StringComparison.OrdinalIgnoreCase))
             {
                 cannotSee.Add(new MentionCandidate(member.Id, member.DisplayName, member.Email, false));
             }

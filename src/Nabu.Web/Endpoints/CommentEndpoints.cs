@@ -31,7 +31,7 @@ public static class CommentEndpoints
             .RequireAuthorization(Policies.GuideComment)
             .RequireApiScope(ApiScopes.GuidesRead)
             .WithName("ListMentionCandidates")
-            .WithSummary("People whose name or email address matches q: first those who can see the guide, then other members of the workspace, who would not be notified.");
+            .WithSummary("COL-02: people who can see the guide whose name or email address matches q; a member who cannot see it only when q is their whole email address (canSee false: a mention would not notify them). Empty for Guests.");
         comments.MapPatch("/{commentId:guid}", EditAsync)
             .RequireAuthorization(Policies.GuideComment)
             .RequireApiScope(ApiScopes.GuidesWrite)
