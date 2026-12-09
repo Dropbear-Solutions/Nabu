@@ -204,6 +204,9 @@
   <data name="A site the browser extension records, written the same way. With at least one allowed site, it records only on allowed sites." xml:space="preserve">
     <value>A site the browser extension records, written the same way. With at least one allowed site, it records only on allowed sites.</value>
   </data>
+  <data name="A step from the desktop recorder must name its app." xml:space="preserve">
+    <value>A step from the desktop recorder must name its app.</value>
+  </data>
   <data name="A step keeps the order it was first sent with." xml:space="preserve">
     <value>A step keeps the order it was first sent with.</value>
   </data>
@@ -885,8 +888,8 @@
   <data name="Choose what analytics record." xml:space="preserve">
     <value>Choose what analytics record.</value>
   </data>
-  <data name="Choose what the rule matches: a pattern, a CSS selector, a window name, or a blocked or allowed site." xml:space="preserve">
-    <value>Choose what the rule matches: a pattern, a CSS selector, a window name, or a blocked or allowed site.</value>
+  <data name="Choose what the rule matches: a pattern, a CSS selector, a window or control name, or a blocked or allowed site." xml:space="preserve">
+    <value>Choose what the rule matches: a pattern, a CSS selector, a window or control name, or a blocked or allowed site.</value>
   </data>
   <data name="Choose what to do with the guides: move, tag, delete, share, unshare or export." xml:space="preserve">
     <value>Choose what to do with the guides: move, tag, delete, share, unshare or export.</value>
@@ -924,17 +927,35 @@
   <data name="Click here" xml:space="preserve">
     <value>Click here</value>
   </data>
+  <data name="Click in {0}" xml:space="preserve">
+    <value>Click in {0}</value>
+  </data>
   <data name="Click the {0} button" xml:space="preserve">
     <value>Click the {0} button</value>
+  </data>
+  <data name="Click the {0} button in {1}" xml:space="preserve">
+    <value>Click the {0} button in {1}</value>
   </data>
   <data name="Click the {0} link" xml:space="preserve">
     <value>Click the {0} link</value>
   </data>
+  <data name="Click the {0} link in {1}" xml:space="preserve">
+    <value>Click the {0} link in {1}</value>
+  </data>
+  <data name="Click the {0} menu item in {1}" xml:space="preserve">
+    <value>Click the {0} menu item in {1}</value>
+  </data>
   <data name="Click the {0} tab" xml:space="preserve">
     <value>Click the {0} tab</value>
   </data>
+  <data name="Click the {0} tab in {1}" xml:space="preserve">
+    <value>Click the {0} tab in {1}</value>
+  </data>
   <data name="Click {0}" xml:space="preserve">
     <value>Click {0}</value>
+  </data>
+  <data name="Click {0} in {1}" xml:space="preserve">
+    <value>Click {0} in {1}</value>
   </data>
   <data name="Client ID" xml:space="preserve">
     <value>Client ID</value>
@@ -998,6 +1019,12 @@
   </data>
   <data name="Contents" xml:space="preserve">
     <value>Contents</value>
+  </data>
+  <data name="Control name" xml:space="preserve">
+    <value>Control name</value>
+  </data>
+  <data name="Controls the Windows desktop recorder blurs in the same way, and whose names and values it leaves out of steps. A rule matches a control whose name or automation ID is the same, ignoring case." xml:space="preserve">
+    <value>Controls the Windows desktop recorder blurs in the same way, and whose names and values it leaves out of steps. A rule matches a control whose name or automation ID is the same, ignoring case.</value>
   </data>
   <data name="Copy" xml:space="preserve">
     <value>Copy</value>
@@ -1242,8 +1269,14 @@
   <data name="Double-click here" xml:space="preserve">
     <value>Double-click here</value>
   </data>
+  <data name="Double-click in {0}" xml:space="preserve">
+    <value>Double-click in {0}</value>
+  </data>
   <data name="Double-click {0}" xml:space="preserve">
     <value>Double-click {0}</value>
+  </data>
+  <data name="Double-click {0} in {1}" xml:space="preserve">
+    <value>Double-click {0} in {1}</value>
   </data>
   <data name="Down" xml:space="preserve">
     <value>Down</value>
@@ -1352,6 +1385,9 @@
   </data>
   <data name="Enter a CSS selector of up to {0} characters." xml:space="preserve">
     <value>Enter a CSS selector of up to {0} characters.</value>
+  </data>
+  <data name="Enter a control name of up to {0} characters." xml:space="preserve">
+    <value>Enter a control name of up to {0} characters.</value>
   </data>
   <data name="Enter a folder name of up to {0} characters." xml:space="preserve">
     <value>Enter a folder name of up to {0} characters.</value>
@@ -2292,6 +2328,9 @@
   <data name="Nabu could not connect to the receiver." xml:space="preserve">
     <value>Nabu could not connect to the receiver.</value>
   </data>
+  <data name="Nabu desktop recorder" xml:space="preserve">
+    <value>Nabu desktop recorder</value>
+  </data>
   <data name="Nabu does not know the national ID format “{0}”." xml:space="preserve">
     <value>Nabu does not know the national ID format “{0}”.</value>
   </data>
@@ -2559,6 +2598,9 @@
   <data name="Only Editors and admins can make new tags." xml:space="preserve">
     <value>Only Editors and admins can make new tags.</value>
   </data>
+  <data name="Only a recording from the desktop recorder can name apps and controls." xml:space="preserve">
+    <value>Only a recording from the desktop recorder can name apps and controls.</value>
+  </data>
   <data name="Only a step can have an image." xml:space="preserve">
     <value>Only a step can have an image.</value>
   </data>
@@ -2772,8 +2814,8 @@
   <data name="Pattern to try (optional)" xml:space="preserve">
     <value>Pattern to try (optional)</value>
   </data>
-  <data name="Pattern, CSS selector, window name or site" xml:space="preserve">
-    <value>Pattern, CSS selector, window name or site</value>
+  <data name="Pattern, CSS selector, window or control name, or site" xml:space="preserve">
+    <value>Pattern, CSS selector, window or control name, or site</value>
   </data>
   <data name="Pending invitations ({0})" xml:space="preserve">
     <value>Pending invitations ({0})</value>
@@ -3552,6 +3594,9 @@
   <data name="Sign out the browser extension" xml:space="preserve">
     <value>Sign out the browser extension</value>
   </data>
+  <data name="Sign out the desktop recorder" xml:space="preserve">
+    <value>Sign out the desktop recorder</value>
+  </data>
   <data name="Sign out, then open the link again." xml:space="preserve">
     <value>Sign out, then open the link again.</value>
   </data>
@@ -3759,8 +3804,14 @@
   <data name="Switch to another tab" xml:space="preserve">
     <value>Switch to another tab</value>
   </data>
+  <data name="Switch to another window" xml:space="preserve">
+    <value>Switch to another window</value>
+  </data>
   <data name="Switch to tab: {0}" xml:space="preserve">
     <value>Switch to tab: {0}</value>
+  </data>
+  <data name="Switch to {0}" xml:space="preserve">
+    <value>Switch to {0}</value>
   </data>
   <data name="Switch workspace" xml:space="preserve">
     <value>Switch workspace</value>
@@ -3978,6 +4029,12 @@
   <data name="The description is too long." xml:space="preserve">
     <value>The description is too long.</value>
   </data>
+  <data name="The desktop recorder is signed out. It has to sign in again before it can record." xml:space="preserve">
+    <value>The desktop recorder is signed out. It has to sign in again before it can record.</value>
+  </data>
+  <data name="The desktop recorder uploads steps with PUT and event format version 2." xml:space="preserve">
+    <value>The desktop recorder uploads steps with PUT and event format version 2.</value>
+  </data>
   <data name="The email address or password is incorrect. After {0} failed attempts an account is locked for {1} minutes." xml:space="preserve">
     <value>The email address or password is incorrect. After {0} failed attempts an account is locked for {1} minutes.</value>
   </data>
@@ -4155,8 +4212,8 @@
   <data name="The signing key of “{0}”" xml:space="preserve">
     <value>The signing key of “{0}”</value>
   </data>
-  <data name="The source must be browser." xml:space="preserve">
-    <value>The source must be browser.</value>
+  <data name="The source must be browser or desktop." xml:space="preserve">
+    <value>The source must be browser or desktop.</value>
   </data>
   <data name="The step changed while it was being uploaded. Send it again." xml:space="preserve">
     <value>The step changed while it was being uploaded. Send it again.</value>
@@ -4731,6 +4788,12 @@
   <data name="Use this video" xml:space="preserve">
     <value>Use this video</value>
   </data>
+  <data name="Used another app" xml:space="preserve">
+    <value>Used another app</value>
+  </data>
+  <data name="Used {0}" xml:space="preserve">
+    <value>Used {0}</value>
+  </data>
   <data name="User name" xml:space="preserve">
     <value>User name</value>
   </data>
@@ -4941,8 +5004,8 @@
   <data name="Window name" xml:space="preserve">
     <value>Window name</value>
   </data>
-  <data name="Windows the desktop recorder covers, by their title. They apply once the Windows desktop recorder is available, in version 1.0." xml:space="preserve">
-    <value>Windows the desktop recorder covers, by their title. They apply once the Windows desktop recorder is available, in version 1.0.</value>
+  <data name="Windows the Windows desktop recorder blurs in every screenshot on the person's own computer, before anything is uploaded, and whose titles it leaves out of steps. A rule matches every window whose title contains it, ignoring case." xml:space="preserve">
+    <value>Windows the Windows desktop recorder blurs in every screenshot on the person's own computer, before anything is uploaded, and whose titles it leaves out of steps. A rule matches every window whose title contains it, ignoring case.</value>
   </data>
   <data name="With two-factor sign-in, signing in with your password also needs a code from an authenticator app on your phone, such as Microsoft Authenticator, Google Authenticator or a password manager." xml:space="preserve">
     <value>With two-factor sign-in, signing in with your password also needs a code from an authenticator app on your phone, such as Microsoft Authenticator, Google Authenticator or a password manager.</value>

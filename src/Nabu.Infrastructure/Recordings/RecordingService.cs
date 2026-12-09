@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
 using Nabu.Core.Common;
+using Nabu.Core.Features;
 using Nabu.Core.Generation;
 using Nabu.Core.Guides;
 using Nabu.Core.Imaging;
@@ -56,7 +57,10 @@ public sealed record CompleteResult(
     IReadOnlyList<Guid>? MissingImageStepIds = null);
 
 /// <summary>ADR 0045: what a recording API v1.1 client says when it starts a recording.</summary>
-/// <param name="Source">What is recording; only <see cref="RecordingSource.Browser"/> is accepted for now.</param>
+/// <param name="Source">
+/// What is recording. <see cref="RecordingSource.Desktop"/> is accepted only while the server's
+/// <c>Features:DesktopUpload</c> is on (DSK-06, ADR 0068).
+/// </param>
 /// <param name="ClientId">The id the client gave the recording, so starting it again returns the same one.</param>
 public sealed record StartRecordingRequest(RecordingSource Source = RecordingSource.Browser, Guid? ClientId = null);
 
@@ -71,12 +75,15 @@ public sealed record StartRecordingResult(Recording? Recording, bool Created, st
 /// screenshot, then completes it; a job then generates the guide (GEN-01). Only the person who recorded can see or
 /// change a recording, and only while they may still record in its workspace. Recording API v1.1 (ADR 0045, the
 /// other part of this class) identifies steps by the id the client gave them and takes large screenshots in chunks.
+/// The Windows desktop recorder (DSK-06, ADR 0068) uploads through the same calls, with <c>source: desktop</c>, while
+/// <c>Features:DesktopUpload</c> is on.
 /// </summary>
 public sealed partial class RecordingService(
     NabuDbContext db,
     IBlobStore blobs,
     IImageProcessor images,
     IJobQueue jobs,
+    IFeatureFlags features,
     TimeProvider time,
     IStringLocalizer l,
     ILogger<RecordingService> logger)
@@ -118,9 +125,9 @@ public sealed partial class RecordingService(
             return new StartRecordingResult(null, false, l["Viewers cannot record guides."]);
         }
 
-        if (request.Source != RecordingSource.Browser)
+        if (request.Source != RecordingSource.Browser && !(request.Source == RecordingSource.Desktop && features.IsEnabled(Feature.DesktopUpload)))
         {
-            // The desktop recorder (v1.0) is reserved: it will add app and window details this server cannot take yet.
+            // DSK-06 (ADR 0020, ADR 0068): the desktop recorder's uploads wait for Features:DesktopUpload.
             return new StartRecordingResult(null, false, l["This server does not take recordings from the desktop recorder yet."]);
         }
 
@@ -172,6 +179,12 @@ public sealed partial class RecordingService(
         if (!RecordedEvent.TryParse(eventJson, out var parsed, out var error))
         {
             return new UploadResult(UploadOutcome.Invalid, error);
+        }
+
+        if (recording.Source != RecordingSource.Browser)
+        {
+            // The v0.1 call is for v0.1 browser extensions; the desktop recorder speaks v1.1 only.
+            return new UploadResult(UploadOutcome.Invalid, l["The desktop recorder uploads steps with PUT and event format version 2."]);
         }
 
         var existing = await db.RecordingEvents.AsNoTracking()

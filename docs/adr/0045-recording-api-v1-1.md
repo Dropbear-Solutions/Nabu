@@ -26,7 +26,7 @@ not send it, which clients read as 0. Every v0.1 call is unchanged and keeps wor
 
 | Call | Result |
 |---|---|
-| `POST /recordings` | Optional JSON body `{ "source": "browser", "clientId": "…" }`. 201 for a new recording; 200 with the same recording when this person already started one with that `clientId` (the answer was lost), 409 if that was in another workspace. `source` is `browser` (the default); `desktop` is reserved for the desktop recorder and refused (400) until it exists; anything else is 400. The response adds `source`. |
+| `POST /recordings` | Optional JSON body `{ "source": "browser", "clientId": "…" }`. 201 for a new recording; 200 with the same recording when this person already started one with that `clientId` (the answer was lost), 409 if that was in another workspace. `source` is `browser` (the default); `desktop` is for the desktop recorder, refused (400) unless the server's `Features:DesktopUpload` is on (ADR 0068); anything else is 400. The response adds `source`. |
 | `PUT /recordings/{id}/steps/{stepId}` | `multipart/form-data`: `event` (format version 2) and either `image` (the screenshot, up to 25 MB as before) or `imageBytes` (the size of a screenshot that follows in chunks). 200 with `{ id, order, hasImage, imageBytes, receivedBytes }`. Idempotent per `stepId`: sending the step again replaces its event; a new `image` replaces the screenshot; the same `imageBytes` keeps what arrived of it; neither removes it. A step keeps its order (409 otherwise) and an order belongs to one step (409). |
 | `PUT /recordings/{id}/steps/{stepId}/image` | NFR-07: raw bytes with `Content-Range: bytes start-end/total`, at most 4 MB a request, `total` as announced. A chunk must start where the received bytes end: 200 with `{ receivedBytes, totalBytes, complete }`; a chunk that arrived already is accepted again and not stored; a gap is 409 with `receivedBytes`, where the client continues. A step that did not announce this size is 409 (send the step first). |
 | `POST /recordings/{id}/complete` | JSON `{ "stepIds": [...] }` (v1.1) or `{ "eventCount": n }` (v0.1), not both. With step ids: steps that have not arrived and screenshots still arriving are 409 with `missingStepIds` and `missingImageStepIds`; steps the server holds that are not listed are left out of the guide and deleted. |
@@ -115,8 +115,8 @@ wait; starting a new recording does not wait for them.
   be repeated, and the server's answer says where to continue.
 - A new extension uploads to a v0.1 server, without key presses, tab switches and screenshots on request; a v0.1
   extension uploads to a new server as before. Removing the v0.1 calls is for the deprecation policy of EXT-02.
-- The desktop recorder (v1.0) will start recordings with `source: desktop` and add its app and window details to
-  format 2; the server refuses it until then.
+- The desktop recorder (v1.0) starts recordings with `source: desktop` and adds its app, control, capture and point
+  details to format 2 (ADR 0068, `apiMinorVersion` 4); the server refuses it unless `Features:DesktopUpload` is on.
 - Recordings waiting on a computer are only as safe as that computer's browser profile: clearing the extension's data
   or uninstalling it deletes them. The popup says they are kept on this computer.
 - Generated text for the new steps is English, like the other templates (L10N-03 comes with M21).

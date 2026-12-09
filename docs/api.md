@@ -84,7 +84,9 @@ least twelve months, and the release notes and [the upgrading notes](upgrading.m
 security problems are the only exception.
 
 **What a server can do.** `GET /api/v1/server-info` (no token needed) answers `apiVersion` (1) and `apiMinorVersion`,
-which counts what version 1 has gained; check it before you call something newer than the servers you talk to:
+which counts what version 1 has gained; check it before you call something newer than the servers you talk to. It also
+answers `desktopRecorder`: whether this server takes recordings from the Windows desktop recorder
+(`Features:DesktopUpload`, see [desktop-recorder.md](desktop-recorder.md)).
 
 | `apiMinorVersion` | Added |
 |---|---|
@@ -92,6 +94,7 @@ which counts what version 1 has gained; check it before you call something newer
 | 1 | Recording API v1.1: client step IDs, explicit order, screenshots sent in parts, sources (ADR 0045) |
 | 2 | The recording policy (`GET /recordings/policy`) and the colour mode in `GET /me` |
 | 3 | v1.0: pages, versions, reviews, analytics, Word and HTML exports, link passwords, expiry and embeds, members, invitations and teams, webhooks |
+| 4 | The Windows desktop recorder (ADR 0068): `source: desktop` while the server takes it, the desktop fields and events of event format 2, the `usedApp` step action, `controlNames` in the recording policy and the `ControlName` rule kind |
 
 **Deprecated calls** have a replacement and keep working until version 2. They are marked deprecated in the reference,
 and each answer carries two headers:

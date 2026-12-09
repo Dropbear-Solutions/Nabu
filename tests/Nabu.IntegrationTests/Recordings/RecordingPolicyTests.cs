@@ -13,7 +13,7 @@ namespace Nabu.IntegrationTests.Recordings;
 /// <summary>
 /// PRV-04, PRV-05 and CAP-16 (ADR 0046, ADR 0047): the workspace's recording policy, which the browser extension reads
 /// before it records: strict mode (an Owner or Admin requires it on the Redaction page), the detectors and patterns
-/// strict mode uses, the CSS selectors always blurred, window names, and the blocked and allowed sites, which are rules
+/// strict mode uses, the CSS selectors always blurred, window and control names, and the blocked and allowed sites, which are rules
 /// of their own kinds. Only enabled rules are in it, only the current workspace's, and only for those who can record.
 /// </summary>
 public sealed class RecordingPolicyTests(GuideFixture app) : IClassFixture<GuideFixture>
@@ -36,6 +36,7 @@ public sealed class RecordingPolicyTests(GuideFixture app) : IClassFixture<Guide
             await CreateRuleAsync("CssSelector", "Old form", ".old-form", enabled: false),
             await CreateRuleAsync("Pattern", "Employee numbers", @"EMP-\d{5}"),
             await CreateRuleAsync("WindowName", "Payroll", "Payroll – Employees"),
+            await CreateRuleAsync("ControlName", "Salary field", " SalaryBox "),
             await CreateRuleAsync("BlockedSite", "Our bank", " https://*.Bank.Example/login "),
             await CreateRuleAsync("AllowedSite", "Intranet", "intranet.example"),
         };
@@ -59,6 +60,7 @@ public sealed class RecordingPolicyTests(GuideFixture app) : IClassFixture<Guide
                 .Should().Equal((created[2], @"EMP-\d{5}"));
             policy.GetProperty("selectors").EnumerateArray().Select(s => s.GetString()).Should().Equal(["#account-number"], "a rule turned off is left out");
             policy.GetProperty("windowNames").EnumerateArray().Select(s => s.GetString()).Should().Equal("Payroll – Employees");
+            policy.GetProperty("controlNames").EnumerateArray().Select(s => s.GetString()).Should().Equal(["SalaryBox"], "the desktop recorder blurs these controls (DSK-07)");
             policy.GetProperty("sites").GetProperty("blocked").EnumerateArray().Select(s => s.GetString()).Should().Equal(["*.bank.example"], "sites are stored as the extension matches them");
             policy.GetProperty("sites").GetProperty("allowed").EnumerateArray().Select(s => s.GetString()).Should().Equal("intranet.example");
 
