@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Nabu.Core.Permissions;
 using Nabu.IntegrationTests.Accounts;
 using Nabu.IntegrationTests.Guides;
@@ -159,6 +160,47 @@ public sealed class PageLibraryTests(PageFixture app) : IClassFixture<PageFixtur
     }
 
     [Fact]
+    public async Task Pages_are_found_by_the_words_of_their_blocks_as_guides_are_by_their_steps_LIB_02()
+    {
+        // NFR-03 (ADR 0080): a full-text index on every word of a page, filled in the background.
+        var id = (await Ed.CreatePageAsync("Wombat handbook", app.Handbook.Id)).Id();
+        var heading = await Ed.AddBlockAsync(id, "Heading", new { text = "Quokka feeding", level = 2 });
+        await Ed.AddBlockAsync(id, "Text", new { html = "<p>Bring the <strong>numbat</strong> crate.</p>" });
+        await Ed.AddBlockAsync(id, "Callout", new { html = "<p>Mind the dingoes.</p>", calloutStyle = "Warning" });
+        var hidden = (await Olive.CreatePageAsync("Payroll wombat notes", app.Payroll.Id)).Id();
+        await Olive.AddBlockAsync(hidden, "Text", new { html = "<p>The numbat budget.</p>" });
+
+        (await ListUntilAsync(Olive, "q=numbat", found => found.Contains(id) && found.Contains(hidden))).Should().BeEquivalentTo([id, hidden]);
+        (await ListAsync(Vic, "q=numbat")).Should().Equal([id], "rich text is searched, and only pages Vic can see");
+        (await ListAsync(Vic, "q=quokka")).Should().Equal([id], "headings are searched");
+        (await ListAsync(Vic, "q=dingo")).Should().Equal([id], "callouts are searched, by the start of a word");
+        (await ListAsync(Vic, "q=wombat numbat")).Should().Equal([id], "the title and the blocks together");
+        (await ListAsync(Vic, "q=numbat kangaroo")).Should().BeEmpty("every word must match");
+        (await ListAsync(Vic, "q=umbat")).Should().BeEmpty("full-text search matches the start of words");
+        (await Vic.OpenAsync("/w/acme?q=quokka")).QuerySelectorAll("#page-list a[href^='/pages/']").Select(a => a.TextContent.Trim()).Should().Equal("Wombat handbook");
+
+        // Edits are followed: a heading's new words are found, its old ones no longer.
+        await Ed.UpdatedBlockAsync(id, heading, new { text = "Bilby feeding" });
+        (await ListUntilAsync(Vic, "q=bilby", found => found.Contains(id))).Should().Equal(id);
+        (await ListUntilAsync(Vic, "q=quokka", found => !found.Contains(id))).Should().BeEmpty();
+
+        // Without Full-Text Search the same rule applies with simple matching (ADR 0014).
+        await using var scope = app.Factory.Services.CreateAsyncScope();
+        var off = new Nabu.Infrastructure.Data.FullTextSearch(
+            Microsoft.Extensions.Options.Options.Create(new Nabu.Infrastructure.Data.DatabaseOptions { FullTextSearch = false }),
+            TimeProvider.System,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Nabu.Infrastructure.Data.FullTextSearch>.Instance);
+        var pages = ActivatorUtilities.CreateInstance<Nabu.Infrastructure.Pages.PageService>(scope.ServiceProvider, off);
+        var acme = await app.Factory.WorkspaceIdAsync(GuideFixture.Acme);
+        var vic = await app.Factory.UserIdAsync(GuideFixture.Vic);
+        async Task<IEnumerable<Guid>> FindAsync(string q) =>
+            (await pages.ListAsync(acme, vic, Nabu.Core.Workspaces.WorkspaceRole.Viewer, new Nabu.Infrastructure.Guides.LibraryQuery(q), Ct)).Items.Select(p => p.Id);
+        (await FindAsync("numbat bilby")).Should().Equal(id);
+        (await FindAsync("umbat")).Should().Equal([id], "simple matching also finds the middle of words");
+        (await FindAsync("numbat kangaroo")).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Pages_have_scopes_of_their_own_and_tokens_with_the_guide_scopes_keep_reaching_them()
     {
         var id = (await Ed.CreatePageAsync("Token page", app.Handbook.Id)).Id();
@@ -186,6 +228,22 @@ public sealed class PageLibraryTests(PageFixture app) : IClassFixture<PageFixtur
     {
         var list = await JsonAsync(browser.SendJsonAsync(HttpMethod.Get, "/api/v1/pages?" + query, null, antiforgery: false));
         return [.. list.EnumerateArray().Select(p => p.GetProperty("id").GetGuid())];
+    }
+
+    /// <summary>Lists until <paramref name="done"/> holds (Full-Text Search indexes in the background) or 45 seconds pass.</summary>
+    private static async Task<List<Guid>> ListUntilAsync(TestBrowser browser, string query, Func<List<Guid>, bool> done)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(45);
+        while (true)
+        {
+            var found = await ListAsync(browser, query);
+            if (done(found) || DateTime.UtcNow > deadline)
+            {
+                return found;
+            }
+
+            await Task.Delay(250, Ct);
+        }
     }
 
     private static async Task<JsonElement> JsonAsync(Task<HttpResponseMessage> sending)
