@@ -71,7 +71,7 @@ internal sealed class StorageCleanupTask(
     /// <summary>
     /// ADR 0027: content-addressed images. A blob is marked when the sweep first finds no step showing it, unmarked if
     /// one does again, and deleted when still unused <see cref="OrphanGracePeriod"/> after it was marked. EDT-12 (ADR
-    /// 0057): a version that keeps a screenshot counts as showing it.
+    /// 0057): a version that keeps a screenshot counts as showing it; PAG-05 (ADR 0074): so does a page template.
     /// </summary>
     public async Task<int> SweepContentAsync(DateTime now, CancellationToken cancellationToken)
     {
@@ -81,12 +81,14 @@ internal sealed class StorageCleanupTask(
             WHERE b.[OrphanedUtc] IS NOT NULL AND (EXISTS (SELECT 1 FROM [Steps] AS s WHERE s.[ImageBlobKey] = b.[Key])
                 OR EXISTS (SELECT 1 FROM [Steps] AS s WHERE s.[OriginalBlobKey] = b.[Key])
                 OR EXISTS (SELECT 1 FROM [GuideVersionImages] AS v WHERE v.[BlobKey] = b.[Key] AND v.[KeepsBlob] = 1)
-                OR EXISTS (SELECT 1 FROM [PageBlocks] AS p WHERE p.[FileKey] = b.[Key]));
+                OR EXISTS (SELECT 1 FROM [PageBlocks] AS p WHERE p.[FileKey] = b.[Key])
+                OR EXISTS (SELECT 1 FROM [WorkspacePageTemplateFiles] AS t WHERE t.[FileKey] = b.[Key]));
             UPDATE b SET [OrphanedUtc] = {now} FROM [Blobs] AS b
             WHERE b.[OrphanedUtc] IS NULL AND NOT EXISTS (SELECT 1 FROM [Steps] AS s WHERE s.[ImageBlobKey] = b.[Key])
                 AND NOT EXISTS (SELECT 1 FROM [Steps] AS s WHERE s.[OriginalBlobKey] = b.[Key])
                 AND NOT EXISTS (SELECT 1 FROM [GuideVersionImages] AS v WHERE v.[BlobKey] = b.[Key] AND v.[KeepsBlob] = 1)
-                AND NOT EXISTS (SELECT 1 FROM [PageBlocks] AS p WHERE p.[FileKey] = b.[Key]);
+                AND NOT EXISTS (SELECT 1 FROM [PageBlocks] AS p WHERE p.[FileKey] = b.[Key])
+                AND NOT EXISTS (SELECT 1 FROM [WorkspacePageTemplateFiles] AS t WHERE t.[FileKey] = b.[Key]);
             """,
             cancellationToken);
 
@@ -121,7 +123,8 @@ internal sealed class StorageCleanupTask(
             if (!unused
                 || await db.Steps.IgnoreQueryFilters().AnyAsync(s => s.ImageBlobKey == key || s.OriginalBlobKey == key, ct)
                 || await db.GuideVersionImages.AnyAsync(v => v.BlobKey == key && v.KeepsBlob, ct)
-                || await db.PageBlocks.AnyAsync(p => p.FileKey == key, ct))
+                || await db.PageBlocks.AnyAsync(p => p.FileKey == key, ct)
+                || await db.WorkspacePageTemplateFiles.AnyAsync(t => t.FileKey == key, ct))
             {
                 await transaction.RollbackAsync(ct);
                 return false;
@@ -219,6 +222,7 @@ internal sealed class StorageCleanupTask(
         referenced.AddRange(await db.Steps.IgnoreQueryFilters().Where(s => keys.Contains(s.OriginalBlobKey)).Select(s => s.OriginalBlobKey!).ToListAsync(cancellationToken));
         referenced.AddRange(await db.GuideVersionImages.Where(v => v.KeepsBlob && keys.Contains(v.BlobKey)).Select(v => v.BlobKey).ToListAsync(cancellationToken));
         referenced.AddRange(await db.PageBlocks.Where(p => p.FileKey != null && keys.Contains(p.FileKey)).Select(p => p.FileKey!).ToListAsync(cancellationToken));
+        referenced.AddRange(await db.WorkspacePageTemplateFiles.Where(t => keys.Contains(t.FileKey)).Select(t => t.FileKey).ToListAsync(cancellationToken));
         referenced.AddRange(await db.ImageRenditions.Where(r => keys.Contains(r.BlobKey)).Select(r => r.BlobKey).ToListAsync(cancellationToken));
         referenced.AddRange(await db.ExportFiles.Where(e => keys.Contains(e.BlobKey)).Select(e => e.BlobKey!).ToListAsync(cancellationToken));
 

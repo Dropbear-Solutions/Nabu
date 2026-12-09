@@ -103,12 +103,24 @@ public sealed class PageService(
             return OperationResult<Page>.Fail(l["You cannot add pages to this folder."]);
         }
 
-        if (PageTemplates.Find(template, l) is not { } chosen)
+        // PAG-05 (ADR 0074): a built-in template by its key, or one of the workspace's own by its ID.
+        var chosen = PageTemplates.Find(template, l);
+        WorkspacePageTemplate? own = null;
+        PageSnapshot? snapshot = null;
+        if (chosen is null && Guid.TryParse(template, out var templateId))
+        {
+            own = await db.WorkspacePageTemplates.AsNoTracking().SingleOrDefaultAsync(t => t.Id == templateId && t.WorkspaceId == workspaceId, cancellationToken);
+            snapshot = PageSnapshot.FromJson(own?.Content);
+        }
+
+        if (chosen is null && snapshot is null)
         {
             return OperationResult<Page>.Fail(l["Choose one of the page templates."]);
         }
 
-        var name = string.IsNullOrWhiteSpace(title) ? (chosen.Key == PageTemplates.Blank ? l["Untitled page"].Value : chosen.Name) : title;
+        var name = !string.IsNullOrWhiteSpace(title) ? title
+            : own is not null ? own.Name
+            : chosen!.Key == PageTemplates.Blank ? l["Untitled page"].Value : chosen.Name;
         if (CleanTitle(name) is not { } clean)
         {
             return OperationResult<Page>.Fail(l["Enter a title of up to {0} characters.", Page.TitleMaxLength]);
@@ -127,8 +139,13 @@ public sealed class PageService(
             UpdatedUtc = now,
         };
         db.Pages.Add(page);
+        if (snapshot is not null)
+        {
+            db.PageBlocks.AddRange(new PageSnapshot(snapshot.Title, await UsableBlocksAsync(snapshot, workspaceId, ownerId, cancellationToken)).ToBlocks(page.Id, now));
+        }
+
         var order = 0;
-        foreach (var block in chosen.Blocks)
+        foreach (var block in chosen?.Blocks ?? [])
         {
             var text = sanitizer.Sanitize($"<p>{System.Net.WebUtility.HtmlEncode(block.Text)}</p>");
             db.PageBlocks.Add(new PageBlock
@@ -145,8 +162,43 @@ public sealed class PageService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
-        logger.LogInformation("Page {PageId} created from template {Template} in workspace {WorkspaceId} by {UserId}.", page.Id, chosen.Key, workspaceId, ownerId);
+        logger.LogInformation("Page {PageId} created from template {Template} in workspace {WorkspaceId} by {UserId}.", page.Id, chosen?.Key ?? own!.Id.ToString(), workspaceId, ownerId);
         return OperationResult<Page>.Ok(page);
+    }
+
+    /// <summary>
+    /// PAG-05 (ADR 0074): the blocks of a workspace template that a new page of this person starts with. A guide they
+    /// cannot see is left out (a template never shows a guide to someone it is not shared with), a pin to a version
+    /// they may not read shows the guide as it is now, and YouTube and Vimeo videos are left out on a server that shows
+    /// uploaded videos only (PAG-02).
+    /// </summary>
+    private async Task<IReadOnlyList<PageSnapshotBlock>> UsableBlocksAsync(PageSnapshot snapshot, Guid workspaceId, Guid userId, CancellationToken cancellationToken)
+    {
+        var usable = new List<PageSnapshotBlock>();
+        foreach (var block in snapshot.Blocks)
+        {
+            switch (block.Kind)
+            {
+                case PageBlockKind.Guide when block.GuideId is { } guideId:
+                    var pinnable = await PinnableVersionsAsync(workspaceId, userId, guideId, cancellationToken);
+                    if (pinnable is null)
+                    {
+                        continue;
+                    }
+
+                    usable.Add(block.GuideVersionNumber is { } pinned && !pinnable.Any(v => v.Number == pinned) ? block with { GuideVersionNumber = null } : block);
+                    break;
+                case PageBlockKind.Guide:
+                    break;
+                case PageBlockKind.Video when block.VideoProvider is not VideoProvider.Upload && !options.Value.AllowExternalVideos:
+                    break;
+                default:
+                    usable.Add(block);
+                    break;
+            }
+        }
+
+        return usable;
     }
 
     /// <summary>The most pages the library lists at once.</summary>
@@ -617,11 +669,17 @@ public sealed class PageService(
     public async Task<IReadOnlyList<PinnableVersion>> PinnableVersionsAsync(PageAccess access, Guid guideId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(access);
-        var guide = await db.Guides.AsNoTracking().SingleOrDefaultAsync(g => g.Id == guideId && g.WorkspaceId == access.Page.WorkspaceId && g.DeletedUtc == null, cancellationToken);
-        var level = guide is null ? AccessLevel.None : await permissions.GetLevelAsync(access.UserId, ItemRef.Guide(guideId), cancellationToken);
+        return await PinnableVersionsAsync(access.Page.WorkspaceId, access.UserId, guideId, cancellationToken) ?? [];
+    }
+
+    /// <summary>As above; null when the guide is not one of the workspace's that the person can see.</summary>
+    private async Task<IReadOnlyList<PinnableVersion>?> PinnableVersionsAsync(Guid workspaceId, Guid userId, Guid guideId, CancellationToken cancellationToken)
+    {
+        var guide = await db.Guides.AsNoTracking().SingleOrDefaultAsync(g => g.Id == guideId && g.WorkspaceId == workspaceId && g.DeletedUtc == null, cancellationToken);
+        var level = guide is null ? AccessLevel.None : await permissions.GetLevelAsync(userId, ItemRef.Guide(guideId), cancellationToken);
         if (guide is null || level < AccessLevel.View)
         {
-            return [];
+            return null;
         }
 
         var versions = await db.GuideVersions.AsNoTracking()

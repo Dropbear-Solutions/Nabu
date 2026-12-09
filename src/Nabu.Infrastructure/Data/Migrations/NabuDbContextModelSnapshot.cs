@@ -1473,6 +1473,58 @@ namespace Nabu.Infrastructure.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Nabu.Core.Pages.WorkspacePageTemplate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("CreatedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WorkspaceId", "Name");
+
+                    b.ToTable("WorkspacePageTemplates", (string)null);
+                });
+
+            modelBuilder.Entity("Nabu.Core.Pages.WorkspacePageTemplateFile", b =>
+                {
+                    b.Property<Guid>("TemplateId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("FileKey")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.HasKey("TemplateId", "FileKey");
+
+                    b.HasIndex("FileKey");
+
+                    b.ToTable("WorkspacePageTemplateFiles", (string)null);
+                });
+
             modelBuilder.Entity("Nabu.Core.Permissions.Folder", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2919,6 +2971,24 @@ namespace Nabu.Infrastructure.Data.Migrations
                     b.HasOne("Nabu.Core.Pages.Page", null)
                         .WithMany()
                         .HasForeignKey("PageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nabu.Core.Pages.WorkspacePageTemplate", b =>
+                {
+                    b.HasOne("Nabu.Core.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nabu.Core.Pages.WorkspacePageTemplateFile", b =>
+                {
+                    b.HasOne("Nabu.Core.Pages.WorkspacePageTemplate", null)
+                        .WithMany()
+                        .HasForeignKey("TemplateId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

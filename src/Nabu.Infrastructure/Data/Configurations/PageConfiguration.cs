@@ -65,3 +65,34 @@ internal sealed class PageBlockConfiguration : IEntityTypeConfiguration<PageBloc
         // then says the guide was deleted.
     }
 }
+
+/// <summary>PAG-05 (ADR 0074): the workspace's own page templates.</summary>
+internal sealed class WorkspacePageTemplateConfiguration : IEntityTypeConfiguration<WorkspacePageTemplate>
+{
+    public void Configure(EntityTypeBuilder<WorkspacePageTemplate> builder)
+    {
+        builder.ToTable("WorkspacePageTemplates");
+        builder.Property(t => t.Name).HasMaxLength(WorkspacePageTemplate.NameMaxLength).IsRequired();
+        builder.Property(t => t.Description).HasMaxLength(WorkspacePageTemplate.DescriptionMaxLength).IsRequired();
+        builder.Property(t => t.Content).IsRequired();
+        builder.HasIndex(t => new { t.WorkspaceId, t.Name });
+        builder.HasOne<Workspace>().WithMany().HasForeignKey(t => t.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+
+        // Who saved it is kept as a record only: deleting that person keeps the template.
+    }
+}
+
+/// <summary>PAG-05 (ADR 0074): the stored files a template uses (ADR 0027).</summary>
+internal sealed class WorkspacePageTemplateFileConfiguration : IEntityTypeConfiguration<WorkspacePageTemplateFile>
+{
+    public void Configure(EntityTypeBuilder<WorkspacePageTemplateFile> builder)
+    {
+        builder.ToTable("WorkspacePageTemplateFiles");
+        builder.HasKey(f => new { f.TemplateId, f.FileKey });
+        builder.Property(f => f.FileKey).HasMaxLength(BlobKeys.MaxLength);
+
+        // ADR 0027: the storage clean-up asks whether a template uses a file.
+        builder.HasIndex(f => f.FileKey);
+        builder.HasOne<WorkspacePageTemplate>().WithMany().HasForeignKey(f => f.TemplateId).OnDelete(DeleteBehavior.Cascade);
+    }
+}

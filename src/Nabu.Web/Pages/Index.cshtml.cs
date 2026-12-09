@@ -28,6 +28,7 @@ public sealed class IndexModel(
     GuideService guides,
     FolderCommands folders,
     PageService pages,
+    PageTemplateService pageTemplates,
     Microsoft.Extensions.Options.IOptions<Nabu.Infrastructure.Exports.ExportOptions> exportOptions,
     IStringLocalizer<SharedResource> l) : PageModel
 {
@@ -101,6 +102,9 @@ public sealed class IndexModel(
     /// <summary>PAG-05: the templates a new page can start from, in the person's language.</summary>
     public IReadOnlyList<PageTemplate> Templates => PageTemplates.All(l);
 
+    /// <summary>PAG-05 (ADR 0074): the workspace's own templates, shown after the built-in ones.</summary>
+    public IReadOnlyList<WorkspaceTemplateItem> WorkspaceTemplates { get; private set; } = [];
+
     public bool IsFavourites => string.Equals(View, FavouritesView, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Whether any filter beyond the folder or view is on (the filters panel starts open).</summary>
@@ -158,6 +162,11 @@ public sealed class IndexModel(
         Library = await library.ListAsync(Session.WorkspaceId, Session.UserId, Session.Role, query, cancellationToken);
         PageItems = await pages.ListAsync(Session.WorkspaceId, Session.UserId, Session.Role, query, cancellationToken);
         Options = await library.FilterOptionsAsync(Session.WorkspaceId, Session.UserId, Session.Role, cancellationToken);
+        if (CanCreate)
+        {
+            WorkspaceTemplates = await pageTemplates.ListAsync(Session.WorkspaceId, cancellationToken);
+        }
+
         return Page();
     }
 

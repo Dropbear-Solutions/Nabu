@@ -40,6 +40,9 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
         // PAG-03 (ADR 0074): the versions a guide block can be pinned to, and the screenshots of a pinned version.
         ["GET /api/v1/pages/{pageId}/guides/{guideId}/versions"] = () => null,
         ["GET /pages/{pageId}/blocks/{blockId}/rows/{rowId}/image"] = () => null,
+
+        // PAG-05 (ADR 0074): an admin saves the page as a template of the workspace.
+        ["POST /api/v1/pages/{pageId}/template"] = () => new { name = "Stolen", description = "pwned" },
     };
 
     public static TheoryData<string> Routes => [.. RouteBodies.Keys];
@@ -264,5 +267,6 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
         blocks.Should().OnlyContain(b => !b.Html.Contains("pwned") && !b.Text.Contains("pwned"));
         blocks.Single(b => b.Id == app.Page.ImageId).RowVersion.Should().Equal(Convert.FromBase64String(app.Page.Image.GetProperty("rowVersion").GetString()!), "nobody here may replace the image");
         (await GuideData.QueryAsync(app.Factory, db => db.TrashEntries.AnyAsync(ct))).Should().BeFalse("nobody here may move the page to the trash");
+        (await GuideData.QueryAsync(app.Factory, db => db.WorkspacePageTemplates.AnyAsync(ct))).Should().BeFalse("nobody here may save the page as a template");
     }
 }

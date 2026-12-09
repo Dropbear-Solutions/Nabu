@@ -13,6 +13,11 @@
             <a asp-page="/Index" asp-route-folder="@Model.Access.Page.FolderId" class="link-secondary text-decoration-none"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>@L["All guides"]</a>
         </nav>
         <div class="d-flex flex-wrap gap-2">
+            @if (Model.CanSaveAsTemplate)
+            {
+                @* PAG-05 (ADR 0074): admins save any page as a template of the workspace. *@
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="save-page-template" data-bs-toggle="modal" data-bs-target="#save-template-dialog"><i class="bi bi-file-earmark-plus me-1" aria-hidden="true"></i>@L["Save as template"]</button>
+            }
             @if (Model.Access.CanManage)
             {
                 <form method="post" asp-page-handler="Trash" asp-route-pageId="@Model.Access.Page.Id" class="d-inline"
@@ -27,6 +32,7 @@
         </div>
     </div>
 
+    <partial name="_StatusMessage" />
     <div class="row g-4">
         @if (Model.Document.Contents.Count > 1)
         {
@@ -140,4 +146,32 @@
 
 @section Scripts {
     <script src="~/js/pages/page-viewer.js" asp-append-version="true"></script>
+}
+@if (Model.CanSaveAsTemplate)
+{
+    <div class="modal fade" id="save-template-dialog" tabindex="-1" aria-labelledby="save-template-title" aria-hidden="true">
+        <div class="modal-dialog">
+            <form class="modal-content" method="post" asp-page-handler="SaveTemplate" asp-route-pageId="@Model.Access.Page.Id">
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5" id="save-template-title">@L["Save as template"]</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Close"]"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-body-secondary">@L["Members will see this template when they make a page, and start with a copy of this page as it is now. Guides on it are left out for people who cannot see them."]</p>
+                    <div class="mb-3">
+                        <label class="form-label" for="template-name">@L["Name"]</label>
+                        <input class="form-control" id="template-name" name="name" value="@Model.Access.Page.Title" maxlength="@Nabu.Core.Pages.WorkspacePageTemplate.NameMaxLength" required autocomplete="off" />
+                    </div>
+                    <div class="mb-0">
+                        <label class="form-label" for="template-description">@L["Description"]</label>
+                        <textarea class="form-control" id="template-description" name="description" rows="2" maxlength="@Nabu.Core.Pages.WorkspacePageTemplate.DescriptionMaxLength"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@L["Cancel"]</button>
+                    <button type="submit" class="btn btn-primary" id="save-template">@L["Save template"]</button>
+                </div>
+            </form>
+        </div>
+    </div>
 }

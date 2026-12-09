@@ -42,7 +42,12 @@ internal static class PageEndpoints
             .RequireAuthorization(Policies.WorkspaceMember)
             .RequireApiScope(ApiScopes.GuidesRead)
             .WithName("ListPageTemplates")
-            .WithSummary("The templates a page can start from (PAG-05), in the caller's language.");
+            .WithSummary("The templates a page can start from (PAG-05), in the caller's language: the built-in ones, then the workspace's own (workspace true), whose key is their ID.");
+        pages.MapDelete("/templates/{templateId:guid}", DeleteTemplateAsync)
+            .RequireAuthorization(Policies.WorkspaceAdmin)
+            .RequireApiScope(ApiScopes.GuidesWrite)
+            .WithName("DeletePageTemplate")
+            .WithSummary("PAG-05: deletes one of the workspace's own page templates (admins). Pages made from it do not change.");
         pages.MapPost("/", CreateAsync)
             .RequireAuthorization(Policies.WorkspaceEditor)
             .RequireApiScope(ApiScopes.GuidesWrite)
@@ -88,6 +93,11 @@ internal static class PageEndpoints
             .RequireApiScope(ApiScopes.GuidesRead)
             .WithName("ListPinnablePageGuideVersions")
             .WithSummary("PAG-03: the versions of a guide that the caller may pin a block of this page to, newest first: any version for someone who can edit the guide, and only versions published to its readers otherwise.");
+        pages.MapPost("/{pageId:guid}/template", SaveTemplateAsync)
+            .RequireAuthorization(Policies.PageView)
+            .RequireApiScope(ApiScopes.GuidesWrite)
+            .WithName("SavePageAsTemplate")
+            .WithSummary("PAG-05: saves the page, as it is now, as a template of the workspace (admins), with a name (the page's title when empty) and a description.");
         pages.MapPost("/{pageId:guid}/blocks/{blockId:guid}/file", UploadAsync)
             .RequireAuthorization(Policies.PageEdit)
             .RequireApiScope(ApiScopes.GuidesWrite)
@@ -236,8 +246,62 @@ internal static class PageEndpoints
         return TypedResults.Ok<IReadOnlyList<PinnableVersionResponse>>([.. versions.Select(v => new PinnableVersionResponse(v.Number, v.Kind, v.Name, v.CreatedUtc, v.Title, v.Published))]);
     }
 
-    private static Ok<IReadOnlyList<PageTemplateResponse>> Templates(IStringLocalizer<SharedResource> l) =>
-        TypedResults.Ok<IReadOnlyList<PageTemplateResponse>>([.. PageTemplates.All(l).Select(t => new PageTemplateResponse(t.Key, t.Name, t.Description))]);
+    private static async Task<Results<Ok<IReadOnlyList<PageTemplateResponse>>, ForbidHttpResult>> Templates(
+        CurrentWorkspace current,
+        PageTemplateService templates,
+        IStringLocalizer<SharedResource> l,
+        CancellationToken cancellationToken)
+    {
+        if (await current.GetAsync(cancellationToken) is not { } session)
+        {
+            return TypedResults.Forbid();
+        }
+
+        var own = await templates.ListAsync(session.WorkspaceId, cancellationToken);
+        return TypedResults.Ok<IReadOnlyList<PageTemplateResponse>>(
+        [
+            .. PageTemplates.All(l).Select(t => new PageTemplateResponse(t.Key, t.Name, t.Description)),
+            .. own.Select(t => new PageTemplateResponse(t.Id.ToString(), t.Name, t.Description, Workspace: true)),
+        ]);
+    }
+
+    private static async Task<Results<Created<PageTemplateResponse>, ValidationProblem, ForbidHttpResult>> SaveTemplateAsync(
+        SavePageTemplateRequest request,
+        HttpContext context,
+        PageTemplateService templates,
+        CancellationToken cancellationToken)
+    {
+        // PAG-05: the page check comes first (404 for a page the caller cannot see), then the admin check.
+        var access = context.GetPageAccess();
+        if (!Core.Workspaces.WorkspacePermissions.CanManageSettings(access.Role))
+        {
+            return TypedResults.Forbid();
+        }
+
+        var saved = await templates.SaveAsync(access, request.Name, request.Description, cancellationToken);
+        if (!saved.Succeeded)
+        {
+            return Invalid(saved.Error!);
+        }
+
+        var template = saved.Value!;
+        return TypedResults.Created("/api/v1/pages/templates", new PageTemplateResponse(template.Id.ToString(), template.Name, template.Description, Workspace: true));
+    }
+
+    private static async Task<Results<NoContent, NotFound, ForbidHttpResult>> DeleteTemplateAsync(
+        Guid templateId,
+        CurrentWorkspace current,
+        PageTemplateService templates,
+        CancellationToken cancellationToken)
+    {
+        if (await current.GetAsync(cancellationToken) is not { } session)
+        {
+            return TypedResults.Forbid();
+        }
+
+        var result = await templates.DeleteAsync(session.WorkspaceId, session.UserId, session.Role, templateId, cancellationToken);
+        return result.Succeeded ? TypedResults.NoContent() : TypedResults.NotFound();
+    }
 
     private static async Task<Results<Created<PageResponse>, ValidationProblem, ForbidHttpResult>> CreateAsync(
         CreatePageRequest request,
@@ -477,7 +541,10 @@ internal sealed record ReorderPageBlocksRequest(IReadOnlyList<Guid>? BlockIds);
 
 internal sealed record PageSummaryResponse(Guid Id, string Title, Guid FolderId, PersonResponse Owner, DateTime UpdatedUtc, AccessLevel Permission);
 
-internal sealed record PageTemplateResponse(string Key, string Name, string Description);
+/// <summary>PAG-05: a template; <paramref name="Workspace"/> for one of the workspace's own, whose key is its ID.</summary>
+internal sealed record PageTemplateResponse(string Key, string Name, string Description, bool Workspace = false);
+
+internal sealed record SavePageTemplateRequest(string? Name, string? Description);
 
 internal sealed record PageSavedResponse(string RowVersion, string Title);
 

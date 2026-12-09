@@ -657,6 +657,9 @@
   <data name="Blocked site" xml:space="preserve">
     <value>Blocked site</value>
   </data>
+  <data name="Blocks" xml:space="preserve">
+    <value>Blocks</value>
+  </data>
   <data name="Blocks of the page" xml:space="preserve">
     <value>Blocks of the page</value>
   </data>
@@ -1200,6 +1203,12 @@
   <data name="Delete the team “{0}”? The access it was given is removed; its members keep their own." xml:space="preserve">
     <value>Delete the team “{0}”? The access it was given is removed; its members keep their own.</value>
   </data>
+  <data name="Delete the template {0}" xml:space="preserve">
+    <value>Delete the template {0}</value>
+  </data>
+  <data name="Delete the template “{0}”? Pages made from it do not change." xml:space="preserve">
+    <value>Delete the template “{0}”? Pages made from it do not change.</value>
+  </data>
   <data name="Delete the webhook “{0}” and its log? Nothing more is sent to it." xml:space="preserve">
     <value>Delete the webhook “{0}” and its log? Nothing more is sent to it.</value>
   </data>
@@ -1370,6 +1379,9 @@
   </data>
   <data name="Enter a CSS selector of up to {0} characters." xml:space="preserve">
     <value>Enter a CSS selector of up to {0} characters.</value>
+  </data>
+  <data name="Enter a description of up to {0} characters." xml:space="preserve">
+    <value>Enter a description of up to {0} characters.</value>
   </data>
   <data name="Enter a folder name of up to {0} characters." xml:space="preserve">
     <value>Enter a folder name of up to {0} characters.</value>
@@ -2136,6 +2148,9 @@
   <data name="Manage notifications" xml:space="preserve">
     <value>Manage notifications</value>
   </data>
+  <data name="Manage templates" xml:space="preserve">
+    <value>Manage templates</value>
+  </data>
   <data name="Manage two-factor sign-in" xml:space="preserve">
     <value>Manage two-factor sign-in</value>
   </data>
@@ -2190,8 +2205,14 @@
   <data name="Members of {0}" xml:space="preserve">
     <value>Members of {0}</value>
   </data>
+  <data name="Members see these templates next to the built-in ones when they make a page. To add one, open a page and choose “Save as template”. Deleting a template does not change the pages made from it." xml:space="preserve">
+    <value>Members see these templates next to the built-in ones when they make a page. To add one, open a page and choose “Save as template”. Deleting a template does not change the pages made from it.</value>
+  </data>
   <data name="Members who sign in with a password must set up an authenticator app before they can open this workspace. People who sign in with Microsoft or another identity provider are not asked: their provider's own sign-in protects them." xml:space="preserve">
     <value>Members who sign in with a password must set up an authenticator app before they can open this workspace. People who sign in with Microsoft or another identity provider are not asked: their provider's own sign-in protects them.</value>
+  </data>
+  <data name="Members will see this template when they make a page, and start with a copy of this page as it is now. Guides on it are left out for people who cannot see them." xml:space="preserve">
+    <value>Members will see this template when they make a page, and start with a copy of this page as it is now. Guides on it are left out for people who cannot see them.</value>
   </data>
   <data name="Mentions" xml:space="preserve">
     <value>Mentions</value>
@@ -2490,6 +2511,9 @@
   <data name="No teams yet." xml:space="preserve">
     <value>No teams yet.</value>
   </data>
+  <data name="No templates yet." xml:space="preserve">
+    <value>No templates yet.</value>
+  </data>
   <data name="No unread notifications" xml:space="preserve">
     <value>No unread notifications</value>
   </data>
@@ -2510,6 +2534,9 @@
   </data>
   <data name="None yet" xml:space="preserve">
     <value>None yet</value>
+  </data>
+  <data name="None yet. Open a page and choose “Save as template” to add one." xml:space="preserve">
+    <value>None yet. Open a page and choose “Save as template” to add one.</value>
   </data>
   <data name="Not known" xml:space="preserve">
     <value>Not known</value>
@@ -2586,11 +2613,17 @@
   <data name="Only a workspace's owners can erase a deactivated member's data." xml:space="preserve">
     <value>Only a workspace's owners can erase a deactivated member's data.</value>
   </data>
+  <data name="Only admins can delete templates." xml:space="preserve">
+    <value>Only admins can delete templates.</value>
+  </data>
   <data name="Only admins can manage teams." xml:space="preserve">
     <value>Only admins can manage teams.</value>
   </data>
   <data name="Only admins can rename or delete tags." xml:space="preserve">
     <value>Only admins can rename or delete tags.</value>
+  </data>
+  <data name="Only admins can save pages as templates." xml:space="preserve">
+    <value>Only admins can save pages as templates.</value>
   </data>
   <data name="Only an owner can change another owner." xml:space="preserve">
     <value>Only an owner can change another owner.</value>
@@ -2747,6 +2780,12 @@
   </data>
   <data name="Page restored from the trash" xml:space="preserve">
     <value>Page restored from the trash</value>
+  </data>
+  <data name="Page templates" xml:space="preserve">
+    <value>Page templates</value>
+  </data>
+  <data name="Page templates of this workspace" xml:space="preserve">
+    <value>Page templates of this workspace</value>
   </data>
   <data name="Page:" xml:space="preserve">
     <value>Page:</value>
@@ -3216,6 +3255,9 @@
   <data name="Save" xml:space="preserve">
     <value>Save</value>
   </data>
+  <data name="Save as template" xml:space="preserve">
+    <value>Save as template</value>
+  </data>
   <data name="Save now" xml:space="preserve">
     <value>Save now</value>
   </data>
@@ -3225,6 +3267,9 @@
   <data name="Save settings" xml:space="preserve">
     <value>Save settings</value>
   </data>
+  <data name="Save template" xml:space="preserve">
+    <value>Save template</value>
+  </data>
   <data name="Save the rule {0}" xml:space="preserve">
     <value>Save the rule {0}</value>
   </data>
@@ -3233,6 +3278,12 @@
   </data>
   <data name="Save to Sent Items" xml:space="preserve">
     <value>Save to Sent Items</value>
+  </data>
+  <data name="Saved" xml:space="preserve">
+    <value>Saved</value>
+  </data>
+  <data name="Saved as the template “{0}”. Members can now start pages from it." xml:space="preserve">
+    <value>Saved as the template “{0}”. Members can now start pages from it.</value>
   </data>
   <data name="Say “Made with Nabu” on shared guides" xml:space="preserve">
     <value>Say “Made with Nabu” on shared guides</value>
@@ -3849,6 +3900,12 @@
   <data name="Teams" xml:space="preserve">
     <value>Teams</value>
   </data>
+  <data name="Template deleted." xml:space="preserve">
+    <value>Template deleted.</value>
+  </data>
+  <data name="Templates of this workspace" xml:space="preserve">
+    <value>Templates of this workspace</value>
+  </data>
   <data name="Tenant" xml:space="preserve">
     <value>Tenant</value>
   </data>
@@ -4437,6 +4494,9 @@
   <data name="This step has no image." xml:space="preserve">
     <value>This step has no image.</value>
   </data>
+  <data name="This template no longer exists." xml:space="preserve">
+    <value>This template no longer exists.</value>
+  </data>
   <data name="This test email was sent by Nabu through the {0} provider. No action is needed." xml:space="preserve">
     <value>This test email was sent by Nabu through the {0} provider. No action is needed.</value>
   </data>
@@ -4445,6 +4505,9 @@
   </data>
   <data name="This video is on a site this server does not show." xml:space="preserve">
     <value>This video is on a site this server does not show.</value>
+  </data>
+  <data name="This workspace already has {0} templates. Delete one first." xml:space="preserve">
+    <value>This workspace already has {0} templates. Delete one first.</value>
   </data>
   <data name="This workspace does not allow guests. An owner or admin can allow them in the workspace settings." xml:space="preserve">
     <value>This workspace does not allow guests. An owner or admin can allow them in the workspace settings.</value>

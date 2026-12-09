@@ -39,9 +39,21 @@ an air-gapped server refuses, and templates that admins save from their own page
   setting. Video blocks get one: `Pages:AllowExternalVideos` (true by default). Set to false, the page editor offers
   uploaded MP4 files only, the API refuses YouTube and Vimeo addresses, and a page that already holds such a video (made
   before, or imported) shows a note in its place and does not allow the two players in its `frame-src`.
+- **Templates of the workspace (PAG-05).** An admin saves any page they can see as a template, with a name and a
+  description. The template keeps a snapshot of the page's blocks as they are then (JSON in
+  `WorkspacePageTemplates.Content`), so later changes to the page do not change it, and it shares the page's stored
+  files rather than copying them: `WorkspacePageTemplateFiles` lists them, and the storage clean-up keeps a file while a
+  template uses it (ADR 0027). Every Editor and above sees the workspace's templates after the six built-in ones in
+  "New page" (and in `GET /api/v1/pages/templates`, where the key of a workspace template is its ID). A page made from
+  one starts with a copy of its blocks, except a guide the person making it cannot see, which is left out (a pin to a
+  version they may not read shows the guide live instead), and YouTube and Vimeo videos on a server that shows uploaded
+  videos only. Admins delete templates on the workspace's Page templates page; pages made from one do not change. A
+  workspace keeps at most 50.
 
 ## Consequences
 
 - A workspace file with callouts or dividers keeps schema version 2: adding a kind of block adds values, not meaning.
   A Nabu from before this change cannot read the page entries that hold them, and notes each such page as unreadable
   on import, as it does any entry it cannot read.
+- Templates of the workspace are not part of the workspace file (DEP-13): they are workspace settings made from
+  pages, and the pages themselves travel.

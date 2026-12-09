@@ -15,9 +15,12 @@ namespace Nabu.Web.Pages.Pages;
 /// each of them now (PAG-03), and a table of contents of its headings and guides (PAG-04).
 /// </summary>
 [Authorize(Policy = Policies.PageView)]
-public sealed class ViewerModel(PageContentBuilder builder, TrashService trash, IStringLocalizer<SharedResource> l) : PageModel
+public sealed class ViewerModel(PageContentBuilder builder, TrashService trash, PageTemplateService templates, IStringLocalizer<SharedResource> l) : PageModel
 {
     public PageAccess Access { get; private set; } = null!;
+
+    /// <summary>PAG-05 (ADR 0074): admins may save the page as a template of the workspace.</summary>
+    public bool CanSaveAsTemplate => Nabu.Core.Workspaces.WorkspacePermissions.CanManageSettings(Access.Role);
 
     public PageContent Document { get; private set; } = null!;
 
@@ -30,6 +33,17 @@ public sealed class ViewerModel(PageContentBuilder builder, TrashService trash, 
         {
             SecurityHeaders.AllowVideoPlayers(HttpContext);
         }
+    }
+
+    /// <summary>PAG-05 (ADR 0074): saves the page as a template of the workspace (admins).</summary>
+    public async Task<IActionResult> OnPostSaveTemplateAsync(string? name, string? description, CancellationToken cancellationToken)
+    {
+        Access = HttpContext.GetPageAccess();
+        var result = await templates.SaveAsync(Access, name, description, cancellationToken);
+        TempData[result.Succeeded ? "StatusMessage" : "ErrorMessage"] = result.Succeeded
+            ? l["Saved as the template “{0}”. Members can now start pages from it.", result.Value!.Name].Value
+            : result.Error;
+        return RedirectToPage(new { pageId = Access.Page.Id });
     }
 
     /// <summary>LIB-08: moves the page to the trash (Manage needed) and returns to the library, where "Undo" restores it.</summary>
