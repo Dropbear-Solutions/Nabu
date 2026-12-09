@@ -213,7 +213,7 @@ internal static class NabuWebSetup
         api.MapShareEndpoints();
         api.MapAccessEndpoints();
         api.MapCommentEndpoints();
-        api.MapGuideOwnerEndpoints();
+        api.MapOwnerEndpoints();
         api.MapRedactionEndpoints();
         api.MapAuditEndpoints();
         api.MapRedactionSettingsEndpoints();

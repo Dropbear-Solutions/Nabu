@@ -89,7 +89,7 @@ public sealed class PageLibraryTests(PageFixture app) : IClassFixture<PageFixtur
         (await Vic.SendJsonAsync(HttpMethod.Put, $"/api/v1/pages/{id}/access/users/{vic}", new { level = "Manage" })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await Ed.SendJsonAsync(HttpMethod.Put, $"/api/v1/pages/{id}/access/users/{vic}", new { level = "Edit" }).RefusedAsync()).Should().Contain("is a Viewer in this workspace");
         var viewer = await Ed.OpenAsync($"/pages/{id}");
-        viewer.QuerySelector("#page-share-dialog").Should().NotBeNull();
+        viewer.QuerySelector("#share-dialog")!.GetAttribute("data-url").Should().Be($"/api/v1/pages/{id}");
         (await Vic.OpenAsync($"/pages/{id}")).QuerySelector("#share-page").Should().BeNull();
         (await Ed.SendJsonAsync(HttpMethod.Delete, $"/api/v1/pages/{id}/access/users/{vic}", null)).StatusCode.Should().Be(HttpStatusCode.NoContent);
         (await Vic.GetAsync($"/pages/{id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);

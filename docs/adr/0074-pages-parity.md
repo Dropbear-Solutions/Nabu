@@ -102,6 +102,12 @@ an air-gapped server refuses, and templates that admins save from their own page
   shows the steps of the guides it embeds, and a comment there belongs to the guide. Mentions notify only people who
   can see the page, the mention box offers only them, and a Guest is offered nobody. The comments go when the page is
   deleted forever.
+- **Ownership (COL-05, ADR 0041).** A page is given away as a guide is, by the same `OwnershipService` (until now
+  `GuideOwnershipService`) through `IItemAccess`, at `POST /api/v1/pages/{id}/owner` with its `/candidates`: its owner
+  and the workspace's owners and admins may; the new owner is an active editor or above; a page in the previous
+  owner's personal space moves to the new owner's (`page.moved`); the previous owner keeps Edit. The page's viewer now
+  has the guides' share dialog (`_ShareDialog.cshtml`, which takes `IItemAccess` and the item's API address), so
+  people and teams, and the transfer, are the same code for both.
 - **Notifications about pages (COL-06, ADR 0041).** Comments, access given, ownership and reviews notify about pages as
   about guides: notifications name the page and link to it (or to its editor's review panel), and nobody is told about
   a page they cannot open.

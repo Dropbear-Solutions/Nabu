@@ -168,7 +168,7 @@ public static class DependencyInjection
         services.AddSingleton<ShareLinkPasswordAttempts>();
 
         // COL-05 (ADR 0041): giving a guide to someone else.
-        services.AddScoped<GuideOwnershipService>();
+        services.AddScoped<OwnershipService>();
         services.AddScoped<GuideMediaService>();
         services.AddScoped<ContentStore>();
         services.AddScoped<GuideMediaAuthorizer>();

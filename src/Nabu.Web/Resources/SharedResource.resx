@@ -2697,6 +2697,9 @@
   <data name="Only the page's owner or a workspace admin can delete it." xml:space="preserve">
     <value>Only the page's owner or a workspace admin can delete it.</value>
   </data>
+  <data name="Only the page's owner or a workspace owner or admin can transfer it." xml:space="preserve">
+    <value>Only the page's owner or a workspace owner or admin can transfer it.</value>
+  </data>
   <data name="Only the person who wrote a comment can change it." xml:space="preserve">
     <value>Only the person who wrote a comment can change it.</value>
   </data>
@@ -2906,6 +2909,9 @@
   </data>
   <data name="People who can own this guide" xml:space="preserve">
     <value>People who can own this guide</value>
+  </data>
+  <data name="People who can own this page" xml:space="preserve">
+    <value>People who can own this page</value>
   </data>
   <data name="Period" xml:space="preserve">
     <value>Period</value>
@@ -4211,6 +4217,9 @@
   </data>
   <data name="The new owner manages the guide. If it is in the current owner's personal space, it moves to the new owner's. The current owner can still edit it, unless they are a workspace owner or admin (who can do everything anyway)." xml:space="preserve">
     <value>The new owner manages the guide. If it is in the current owner's personal space, it moves to the new owner's. The current owner can still edit it, unless they are a workspace owner or admin (who can do everything anyway).</value>
+  </data>
+  <data name="The new owner manages the page. If it is in the current owner's personal space, it moves to the new owner's. The current owner can still edit it, unless they are a workspace owner or admin (who can do everything anyway)." xml:space="preserve">
+    <value>The new owner manages the page. If it is in the current owner's personal space, it moves to the new owner's. The current owner can still edit it, unless they are a workspace owner or admin (who can do everything anyway).</value>
   </data>
   <data name="The new owner must be an active editor, admin or owner of this workspace." xml:space="preserve">
     <value>The new owner must be an active editor, admin or owner of this workspace.</value>

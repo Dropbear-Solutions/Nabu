@@ -672,6 +672,9 @@
   <data name="Nobody found who can own this guide." xml:space="preserve">
     <value>Nobody found who can own this guide.</value>
   </data>
+  <data name="Nobody found who can own this page." xml:space="preserve">
+    <value>Nobody found who can own this page.</value>
+  </data>
   <data name="Nobody found." xml:space="preserve">
     <value>Nobody found.</value>
   </data>
@@ -1340,6 +1343,9 @@
   </data>
   <data name="{0} is now the owner of this guide." xml:space="preserve">
     <value>{0} is now the owner of this guide.</value>
+  </data>
+  <data name="{0} is now the owner of this page." xml:space="preserve">
+    <value>{0} is now the owner of this page.</value>
   </data>
   <data name="{0} is ready and downloading." xml:space="preserve">
     <value>{0} is ready and downloading.</value>

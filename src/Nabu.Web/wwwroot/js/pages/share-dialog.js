@@ -11,7 +11,9 @@
     return;
   }
 
-  const base = '/api/v1/guides/' + $dialog.data('guide-id');
+  // ADR 0074: a guide's or a page's address under /api/v1.
+  const base = $dialog.attr('data-url');
+  const hasLink = $('#share-link-access').length > 0;
   const $error = $('#share-error');
   const $linkAccess = $('#share-link-access');
   const $linkCreateGroup = $('#share-link-create-group');
@@ -113,7 +115,7 @@
     // SHR-06: the code other sites paste, for a link anyone can open without a password.
     $('#share-link-embed').prop('hidden', !link.embedUrl);
     if (link.embedUrl) {
-      $('#share-link-embed-code').val('<iframe src="' + attribute(link.embedUrl) + '" title="' + attribute($dialog.attr('data-guide-title')) + '" width="100%" height="640" loading="lazy"></iframe>');
+      $('#share-link-embed-code').val('<iframe src="' + attribute(link.embedUrl) + '" title="' + attribute($dialog.attr('data-title')) + '" width="100%" height="640" loading="lazy"></iframe>');
       $('#share-link-embed-help').text(embedSites > 0
         ? t('Only the sites your workspace lists can show it.')
         : t('No site may show this workspace\'s guides yet: an admin lists them in the workspace settings.'));
@@ -282,7 +284,7 @@
     $status.text('');
     $dialog.removeAttr('data-ready');
     shown = $.Deferred();
-    loaded = $.when(access.open(base + '/access'), loadLink()).fail(showError);
+    loaded = $.when(access.open(base + '/access'), hasLink ? loadLink() : null).fail(showError);
     $.when(loaded, shown).done(function () { $dialog.attr('data-ready', 'true'); });
   }).on('shown.bs.modal', function () {
     shown.resolve();

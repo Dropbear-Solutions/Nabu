@@ -28,8 +28,8 @@
             </button>
             @if (Model.Access.CanManage)
             {
-                @* USR-05 and USR-06 for pages (ADR 0074): who can open the page. *@
-                <button type="button" class="btn btn-sm btn-outline-secondary" id="share-page" data-bs-toggle="modal" data-bs-target="#page-share-dialog"><i class="bi bi-share me-1" aria-hidden="true"></i>@L["Share"]</button>
+                @* USR-05, USR-06 and COL-05 for pages (ADR 0074): who can open the page, and who owns it, in the guides' dialog. *@
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="share-page" data-bs-toggle="modal" data-bs-target="#share-dialog"><i class="bi bi-share me-1" aria-hidden="true"></i>@L["Share"]</button>
             }
             @if (Model.CanSaveAsTemplate)
             {
@@ -197,7 +197,7 @@
     @if (Model.Access.CanManage)
     {
         <script src="~/js/access-editor.js" asp-append-version="true"></script>
-        <script src="~/js/pages/folder-share.js" asp-append-version="true"></script>
+        <script src="~/js/pages/share-dialog.js" asp-append-version="true"></script>
     }
 }
 @if (Model.CanSaveAsTemplate)
@@ -230,23 +230,5 @@
 }
 @if (Model.Access.CanManage)
 {
-    <div class="modal fade" id="page-share-dialog" tabindex="-1" aria-labelledby="page-share-title" aria-hidden="true" data-page-id="@Model.Access.Page.Id">
-        <div class="modal-dialog modal-lg modal-dialog-scrollable">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h2 class="modal-title fs-5 text-truncate" id="page-share-title">@L["Share “{0}”", Model.Access.Page.Title]</h2>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Close"]"></button>
-                </div>
-                <div class="modal-body">
-                    <div class="alert alert-danger" id="page-share-error" role="alert" hidden></div>
-                    <p class="small text-body-secondary">@L["People who can open the page's folder can open the page. Give others access to this page alone here."]</p>
-                    <partial name="/Pages/Shared/_AccessEditor.cshtml" model="@("page-share")" />
-                </div>
-                <div class="modal-footer">
-                    <span class="small text-success me-auto" id="page-share-status" role="status" aria-live="polite"></span>
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@L["Done"]</button>
-                </div>
-            </div>
-        </div>
-    </div>
+    <partial name="/Pages/Guides/_ShareDialog.cshtml" model="Model.Access" />
 }

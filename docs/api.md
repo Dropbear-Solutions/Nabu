@@ -98,7 +98,7 @@ which counts what version 1 has gained; check it before you call something newer
 | 1 | Recording API v1.1: client step IDs, explicit order, screenshots sent in parts, sources (ADR 0045) |
 | 2 | The recording policy (`GET /recordings/policy`) and the colour mode in `GET /me` |
 | 3 | v1.0: pages, versions, reviews, analytics, Word and HTML exports, link passwords, expiry and embeds, members, invitations and teams, webhooks |
-| 4 | Pages as guides (ADR 0074): the `pages:read` and `pages:write` scopes; tags, favourites, moving, access and bulk actions for pages; `GET /pages` a page at a time with filters; callouts, dividers, pinned guides and templates of the workspace; a page status, `/pages/{id}/versions`, `/pages/{id}/reviews` and `/pages/{id}/comments` |
+| 4 | Pages as guides (ADR 0074): the `pages:read` and `pages:write` scopes; tags, favourites, moving, access and bulk actions for pages; `GET /pages` a page at a time with filters; callouts, dividers, pinned guides and templates of the workspace; a page status, `/pages/{id}/versions`, `/pages/{id}/reviews`, `/pages/{id}/comments` and `/pages/{id}/owner` |
 
 **Deprecated calls** have a replacement and keep working until version 2. They are marked deprecated in the reference,
 and each answer carries two headers:

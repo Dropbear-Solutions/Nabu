@@ -82,6 +82,10 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
         ["DELETE /api/v1/pages/{pageId}/comments/{commentId}"] = () => null,
         ["POST /api/v1/pages/{pageId}/comments/{commentId}/resolve"] = () => null,
         ["POST /api/v1/pages/{pageId}/comments/{commentId}/reopen"] = () => null,
+
+        // COL-05 (ADR 0074): ownership.
+        ["POST /api/v1/pages/{pageId}/owner"] = () => new OwnerBody(),
+        ["GET /api/v1/pages/{pageId}/owner/candidates"] = () => null,
     };
 
     public static TheoryData<string> Routes => [.. RouteBodies.Keys];
@@ -156,7 +160,7 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
     public async Task Anonymous_callers_get_401_from_the_api_and_the_sign_in_page_otherwise(string route)
     {
         using var anonymous = new TestBrowser(app.Factory);
-        using var request = Request(route, app.Page.Id);
+        using var request = await RequestAsync(route, app.Page.Id);
 
         var response = await anonymous.Client.SendAsync(request, TestContext.Current.CancellationToken);
 
@@ -245,19 +249,19 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
     private async Task<HttpResponseMessage> SendAsCookieAsync(string person, string route)
     {
         var browser = app.Browser(person);
-        using var request = Request(route, app.Page.Id);
+        using var request = await RequestAsync(route, app.Page.Id);
         request.Headers.Add("RequestVerificationToken", await browser.AntiforgeryTokenAsync());
         return await browser.Client.SendAsync(request, TestContext.Current.CancellationToken);
     }
 
     private async Task<HttpResponseMessage> SendAsync(HttpClient client, string route)
     {
-        using var request = Request(route, app.Page.Id);
+        using var request = await RequestAsync(route, app.Page.Id);
         return await client.SendAsync(request, TestContext.Current.CancellationToken);
     }
 
     /// <summary>The request a legitimate caller would send: JSON, or a multipart upload; each file route names a block of its kind.</summary>
-    private HttpRequestMessage Request(string route, Guid pageId)
+    private async Task<HttpRequestMessage> RequestAsync(string route, Guid pageId)
     {
         var parts = route.Split(' ', 2);
         var block = parts[1].EndsWith("/video", StringComparison.Ordinal) ? app.Page.VideoId
@@ -281,6 +285,9 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
         var request = new HttpRequestMessage(HttpMethod.Parse(parts[0]), new Uri(path, UriKind.Relative));
         switch (RouteBodies[route]())
         {
+            case OwnerBody:
+                request.Content = JsonContent.Create(new { userId = await app.Factory.UserIdAsync(GuideFixture.Eve) });
+                break;
             case UploadBody upload:
                 var form = new MultipartFormDataContent();
                 var file = new ByteArrayContent(upload.Image);
@@ -315,6 +322,7 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
         (await GuideData.QueryAsync(app.Factory, db => db.Grants.AnyAsync(g => g.ItemType == ItemType.Page, ct))).Should().BeFalse("nobody here may give access to the page");
         var space = await app.Factory.PersonalSpaceAsync(await app.Factory.WorkspaceIdAsync(GuideFixture.Acme), await app.Factory.UserIdAsync(GuideFixture.Ed));
         page.FolderId.Should().Be(space!.Id, "nobody here may move the page");
+        page.OwnerId.Should().Be(await app.Factory.UserIdAsync(GuideFixture.Ed), "nobody here may give the page away");
         (await GuideData.QueryAsync(app.Factory, db => db.PageVersions.AnyAsync(v => v.Kind != GuideVersionKind.Automatic || v.Name != null, ct)))
             .Should().BeFalse("nobody here may save, name or restore a version of the page");
         (await GuideData.QueryAsync(app.Factory, db => db.PageReviews.AnyAsync(ct))).Should().BeFalse("nobody here may send the page for review");

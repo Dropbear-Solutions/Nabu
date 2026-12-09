@@ -1,6 +1,6 @@
-// USR-05 and USR-06: the share dialog of a folder (Pages/Guides/_FolderDialogs.cshtml) and, ADR 0074, of a page
-// (Pages/Pages/Viewer.cshtml): people and teams with their access to the item, through access-editor.js. Every change
-// is saved at once.
+// USR-05 and USR-06: the share dialog of a folder (Pages/Guides/_FolderDialogs.cshtml): people and teams with their
+// access to it, through access-editor.js. Every change is saved at once. (A page has the guides' share dialog,
+// share-dialog.js, ADR 0074.)
 (function ($) {
   'use strict';
 
@@ -53,11 +53,6 @@
     const $folder = $('#folder-share-dialog');
     if ($folder.length) {
       wire($folder, 'folder-share', '/api/v1/folders/' + $folder.data('folder-id') + '/access');
-    }
-
-    const $page = $('#page-share-dialog');
-    if ($page.length) {
-      wire($page, 'page-share', '/api/v1/pages/' + $page.data('page-id') + '/access');
     }
   });
 })(jQuery);
