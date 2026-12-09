@@ -1,12 +1,17 @@
+using System.IO.Compression;
 using System.Net;
+using System.Text;
 using Azure.Storage.Blobs;
+using DocumentFormat.OpenXml.Packaging;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Nabu.Infrastructure.Identity;
 using Nabu.Infrastructure.Media;
 using Nabu.IntegrationTests.Accounts;
 using Nabu.IntegrationTests.Guides;
 using Nabu.IntegrationTests.Infrastructure;
 using Nabu.IntegrationTests.Library;
+using Nabu.IntegrationTests.Pages;
 using Nabu.IntegrationTests.Recordings;
 using Nabu.Web.Configuration;
 
@@ -17,7 +22,8 @@ namespace Nabu.IntegrationTests.Storage;
 /// disk. A recording becomes a guide with its screenshots in Azure; readers get renditions and the image flattened with
 /// its layers; exports are written and downloaded; a workspace file carries the screenshots out and back in; a backup
 /// holds the files and a restore puts a lost one back; and deleting the guide for good removes its files from Azure
-/// once nothing shows them.
+/// once nothing shows them. v0.5 acceptance criterion 12 for the v1.0 features too: a page's images, videos and files,
+/// the workspace's logo, the personal-data zip, and the Word and HTML exports.
 /// </summary>
 public sealed class AzureFeatureTests(AzuriteFixture azurite, SqlServerFixture sql) : IClassFixture<AzuriteFixture>, IAsyncLifetime
 {
@@ -130,5 +136,87 @@ public sealed class AzureFeatureTests(AzuriteFixture azurite, SqlServerFixture s
         {
             (await azure.GetBlobClient(step.ImageBlobKey).ExistsAsync(Ct)).Value.Should().BeFalse("nothing shows it any more");
         }
+    }
+
+    [Fact]
+    public async Task Pages_the_logo_the_personal_data_zip_and_word_and_html_exports_keep_their_files_on_Azure()
+    {
+        var azure = new BlobContainerClient(azurite.ConnectionString, Container);
+        using var api = _factory.BearerClient(await _factory.AccessTokenAsync(_owner));
+
+        // PAG-02: a page's image, uploaded video and file are stored in Azure, and served from it, with the image's
+        // renditions (GEN-07).
+        var pageId = (await _owner.CreatePageAsync("Expenses handbook")).Id();
+        var image = await _owner.UploadedAsync(pageId, await _owner.AddBlockAsync(pageId, "Image", new { text = "The expenses form" }), TestImages.Png(1280, 720), "form.png", "image/png");
+        var video = await _owner.UploadedAsync(pageId, await _owner.AddBlockAsync(pageId, "Video"), PageApi.Mp4, "intro.mp4", "video/mp4");
+        var file = await _owner.UploadedAsync(pageId, await _owner.AddBlockAsync(pageId, "File", new { text = "The policy" }), "Claim within 30 days."u8.ToArray(), "policy.txt", "text/plain");
+        var pageFiles = await GuideData.QueryAsync(_factory, db => db.PageBlocks.Where(b => b.PageId == pageId && b.FileKey != null).Select(b => b.FileKey!).ToListAsync(Ct));
+        pageFiles.Should().HaveCount(3);
+        foreach (var key in pageFiles)
+        {
+            (await azure.GetBlobClient(key).ExistsAsync(Ct)).Value.Should().BeTrue("a page's files are kept in Azure");
+        }
+
+        var imageUrl = image.GetProperty("fileUrl").GetString()!;
+        var picture = await _owner.GetAsync(imageUrl);
+        picture.StatusCode.Should().Be(HttpStatusCode.OK);
+        picture.Content.Headers.ContentType!.MediaType.Should().Be("image/webp");
+        (await _owner.GetAsync(imageUrl + "&w=400")).StatusCode.Should().Be(HttpStatusCode.OK, "a rendition 400 pixels wide is made");
+        var renditions = await GuideData.QueryAsync(_factory, db => db.ImageRenditions.Select(r => r.BlobKey).ToListAsync(Ct));
+        renditions.Should().NotBeEmpty();
+        foreach (var key in renditions)
+        {
+            (await azure.GetBlobClient(key).ExistsAsync(Ct)).Value.Should().BeTrue("renditions are kept in Azure");
+        }
+
+        (await (await _owner.GetAsync(video.GetProperty("fileUrl").GetString()!)).Content.ReadAsByteArrayAsync(Ct)).Should().Equal(PageApi.Mp4);
+        (await (await _owner.GetAsync(file.GetProperty("fileUrl").GetString()!)).Content.ReadAsStringAsync(Ct)).Should().Be("Claim within 30 days.");
+
+        // BRD-01, BRD-02: the workspace's logo is kept in Azure, and heads the Word and HTML exports, which are written to
+        // Azure with the screenshots and the page's image read from it (EXP-03, EXP-06, ADR 0074).
+        await _owner.OpenAsync("/w/acme/settings");
+        await _owner.SubmitAsync("form[action*='handler=Logo']", file: ("logo", "logo.png", TestImages.Png(300, 100), "image/png"));
+        var logo = await GuideData.QueryAsync(_factory, db => db.Workspaces.Where(w => w.Name == "Acme").Select(w => w.LogoBlobKey).SingleAsync(Ct));
+        logo.Should().NotBeNull();
+        (await azure.GetBlobClient(logo!).ExistsAsync(Ct)).Value.Should().BeTrue("the logo is kept in Azure");
+        var guide = await _factory.CreateGuideAsync("owner@example.com", "Claiming expenses", uniqueImage: true);
+
+        var (word, _, docx) = await Exports.ExportAsync(_factory, api, () => api.RequestExportAsync(guide.Id, "Word"));
+        using (var document = WordprocessingDocument.Open(new MemoryStream(docx), isEditable: false))
+        {
+            document.MainDocumentPart!.Document!.Body!.Descendants<DocumentFormat.OpenXml.Drawing.Wordprocessing.DocProperties>().Select(d => d.Description!.Value)
+                .Should().HaveCount(2, "the logo and the screenshot, both read from Azure").And.Contain("Acme");
+        }
+
+        var (html, _, single) = await Exports.ExportAsync(_factory, api, () => api.RequestExportAsync(guide.Id, "Html"));
+        Encoding.UTF8.GetString(single).Should().Contain("<img class=\"logo\" src=\"data:image/png;base64,").And.Contain("Claiming expenses");
+        var (pageExport, _, pageDocx) = await Exports.ExportAsync(_factory, _owner.Client, () => _owner.RequestPageExportAsync(pageId, "Word"));
+        using (var document = WordprocessingDocument.Open(new MemoryStream(pageDocx), isEditable: false))
+        {
+            document.MainDocumentPart!.ImageParts.Should().HaveCountGreaterThanOrEqualTo(2, "the logo and the page's image, both read from Azure");
+        }
+
+        foreach (var id in new[] { word.Id, html.Id, pageExport.Id })
+        {
+            var key = await GuideData.QueryAsync(_factory, db => db.ExportFiles.Where(e => e.Id == id).Select(e => e.BlobKey!).SingleAsync(Ct));
+            (await azure.GetBlobClient(key).ExistsAsync(Ct)).Value.Should().BeTrue("exports are written to Azure");
+        }
+
+        // ADM-09 (ADR 0075): the personal-data zip carries the person's picture out of Azure.
+        await _owner.OpenAsync("/Account/Profile");
+        (await _owner.SubmitAsync("form[action*='handler=Avatar']", file: ("avatar", "me.png", TestImages.Png(300, 300), "image/png"))).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var ownerId = await _factory.UserIdAsync("owner@example.com");
+        var avatar = await GuideData.QueryAsync(_factory, db => db.Users.Where(u => u.Id == ownerId).Select(u => u.AvatarBlobKey).SingleAsync(Ct));
+        avatar.Should().NotBeNull();
+        var stored = (await azure.GetBlobClient(avatar!).DownloadContentAsync(Ct)).Value.Content.ToArray();
+        var download = await _owner.GetAsync("/Account/Profile?handler=DownloadData");
+        download.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var zip = new ZipArchive(new MemoryStream(await download.Content.ReadAsByteArrayAsync(Ct)));
+        zip.GetEntry(PersonalDataService.DataFileName).Should().NotBeNull();
+        var entry = zip.Entries.Should().ContainSingle(e => e.FullName.StartsWith("avatar", StringComparison.Ordinal)).Subject;
+        await using var content = await entry.OpenAsync(Ct);
+        using var copy = new MemoryStream();
+        await content.CopyToAsync(copy, Ct);
+        copy.ToArray().Should().Equal(stored, "the zip holds the picture as Azure keeps it");
     }
 }
