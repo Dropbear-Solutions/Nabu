@@ -104,6 +104,16 @@ The released recorder is distributed as a compiled program that includes DevExpr
 - [Repository secrets for CI (maintainers)](docs/ci-secrets.md)
 - [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [Code of conduct](CODE_OF_CONDUCT.md)
 
+## Community
+
+- **Bugs and ideas:** [GitHub Issues](https://github.com/benringrose/Nabu/issues), with the bug report or feature
+  request form.
+- **Security problems:** report them privately, as [SECURITY.md](SECURITY.md) explains, never in a public issue.
+- **Contributing code or translations:** [CONTRIBUTING.md](CONTRIBUTING.md) and
+  [docs/translating.md](docs/translating.md).
+- **Discussion and chat:** a forum and a chat channel (Discord or Matrix) are being set up; their links will be here
+  when they open.
+
 ## Licence
 
 [AGPL-3.0-only](LICENSE). If you run a modified version for others over a network, you must offer them its

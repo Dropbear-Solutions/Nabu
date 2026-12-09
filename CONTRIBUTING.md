@@ -6,6 +6,12 @@ get a step-by-step guide with annotated screenshots.
 By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md). Nabu is licensed under
 [AGPL-3.0](LICENSE); contributions are accepted under the same licence.
 
+## Where to talk
+
+Bugs and feature requests go in [GitHub Issues](https://github.com/benringrose/Nabu/issues); security problems are
+reported privately ([SECURITY.md](SECURITY.md)). A forum and a chat channel (Discord or Matrix) are being set up, and
+the [README](README.md#community) will link to them when they open (OSS-12).
+
 ## Find something to work on
 
 - Every feature has an ID in [docs/Feature-Requirements.md](docs/Feature-Requirements.md) (for example `CAP-03`)
