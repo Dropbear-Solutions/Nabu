@@ -66,6 +66,19 @@ The strict mode test reads the uploaded screenshots with Tesseract, so `tesserac
 (`NABU_E2E_SCREENSHOTS=<folder>` keeps them to look at). The Firefox test needs Firefox and geckodriver: on the `PATH`,
 or named by `NABU_FIREFOX` and `NABU_GECKODRIVER`; without them it is skipped (CI always runs it).
 
+The Windows desktop recorder is a separate solution in `desktop/` ([docs/desktop-recorder.md](docs/desktop-recorder.md)):
+
+```bash
+dotnet build desktop/Nabu.Recorder.Oss.slnf                  # everything but the DevExpress app, on any OS
+dotnet test desktop/tests/Nabu.Recorder.Core.Tests
+dotnet test desktop/tests/Nabu.Recorder.UiTests --filter Category=Desktop   # Windows desktop only; skipped elsewhere
+```
+
+`desktop/src/Nabu.Recorder.App` uses DevExpress WPF, a commercial component: building it needs a DevExpress licence
+key. You do not need one to work on the recorder's core, its Windows layer or its tests. Never commit a DevExpress
+licence key or feed address; keep DevExpress out of every project but `Nabu.Recorder.App`, and keep the server free of
+anything from `desktop/`.
+
 ## Rules the build enforces
 
 - Nullable reference types are on and **warnings are errors**. Analyzers and `.editorconfig` style rules run

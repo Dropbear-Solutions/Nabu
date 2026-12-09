@@ -117,11 +117,11 @@ a `Z`.
 | `id` | string (UUID) | The step's ID on the server it came from. |
 | `kind` | string | Version 2 only: `step` here (see [Version 2](#version-2-section-headings-and-callouts)). |
 | `number` | integer | 1 for the first step, then 2, 3 and so on, with no gaps. |
-| `action` | string | What the step does: `click`, `type`, `navigate`, `select`, `keyPress` (a keyboard shortcut), `switchTab` (moving to another tab or window), `screenshot` (a screenshot taken on request while recording), or `manual` for a step someone wrote by hand. Readers should treat an unknown value as `manual`. |
+| `action` | string | What the step does: `click`, `type`, `navigate`, `select`, `keyPress` (a keyboard shortcut), `switchTab` (moving to another tab or window), `screenshot` (a screenshot taken on request while recording), `usedApp` (the Windows desktop recorder saw an app it must not capture, such as a password manager; such a step has no screenshot), or `manual` for a step someone wrote by hand. Readers should treat an unknown value as `manual`. |
 | `instructionHtml` | string | The instruction as rich text. |
 | `instructionText` | string | The same instruction as plain text. |
-| `pageUrl` | string, optional | The address of the page the step was recorded on. |
-| `pageTitle` | string, optional | That page's title. |
+| `pageUrl` | string, optional | The address of the page the step was recorded on. Steps from the desktop recorder have none. |
+| `pageTitle` | string, optional | That page's title; for a step from the desktop recorder, the window's title. |
 | `typedValue` | string, optional | For `type` steps, the text typed. Never present for password or one-time-code fields: Nabu does not record what is typed into them (PRV-01). |
 | `image` | object, optional | The step's screenshot (below). Left out when the step has none. |
 

@@ -1,4 +1,5 @@
 using System.Reflection;
+using Nabu.Core.Features;
 
 namespace Nabu.Web.Endpoints;
 
@@ -6,6 +7,8 @@ namespace Nabu.Web.Endpoints;
 /// CAP-25: the extension's options page calls this anonymously to check that a URL really is a Nabu server. Clients
 /// also read which API it speaks: <c>apiVersion</c> is the major version in the address (<c>/api/v1</c>), and
 /// <c>apiMinorVersion</c> counts what was added to it since v0.1, which servers before it do not send (read: 0).
+/// <c>desktopRecorder</c> says whether the server takes recordings from the Windows desktop recorder (DSK-06, ADR 0068),
+/// so the recorder can say so before the person signs in.
 /// </summary>
 internal static class ServerInfoEndpoints
 {
@@ -16,23 +19,33 @@ internal static class ServerInfoEndpoints
     /// EXT-02 (ADR 0064): 1: recording API v1.1 (ADR 0045): client step ids, explicit order, chunked screenshots,
     /// sources. 2: the recording policy, <c>GET /recordings/policy</c> (ADR 0047), and the person's colour mode in
     /// <c>GET /me</c> (ADR 0049). 3: v1.0's additions: pages, versions, reviews, analytics, Word and HTML exports, link
-    /// passwords, expiry and embeds, the members, invitations and teams of a workspace, and webhooks.
+    /// passwords, expiry and embeds, the members, invitations and teams of a workspace, and webhooks. 4: the Windows
+    /// desktop recorder (ADR 0068): <c>source: desktop</c> while <c>Features:DesktopUpload</c> is on, the desktop fields
+    /// and events of event format 2, a step's <c>usedApp</c> action, <c>controlNames</c> in the recording policy and the
+    /// <c>ControlName</c> rule kind.
     /// </summary>
-    public const int ApiMinorVersion = 3;
+    public const int ApiMinorVersion = 4;
 
     public static RouteGroupBuilder MapServerInfoEndpoints(this RouteGroupBuilder api)
     {
-        api.MapGet("/server-info", () => TypedResults.Ok(new ServerInfo("Nabu", AppVersion.Current, ApiVersion, ApiMinorVersion)))
+        api.MapGet("/server-info", (IFeatureFlags features) => TypedResults.Ok(new ServerInfo("Nabu", AppVersion.Current, ApiVersion, ApiMinorVersion)
+            {
+                DesktopRecorder = features.IsEnabled(Feature.DesktopUpload),
+            }))
             .WithTags("Server")
             .AllowAnonymous()
             .AllowAnyApiScope()
             .WithName("GetServerInfo")
-            .WithSummary("Identifies the server as Nabu and returns its version and API version (major and minor).");
+            .WithSummary("Identifies the server as Nabu and returns its version, its API version (major and minor), and whether it takes recordings from the Windows desktop recorder.");
         return api;
     }
 }
 
-internal sealed record ServerInfo(string Product, string Version, int ApiVersion, int ApiMinorVersion);
+internal sealed record ServerInfo(string Product, string Version, int ApiVersion, int ApiMinorVersion)
+{
+    /// <summary>DSK-06 (ADR 0068): the server takes recordings from the Windows desktop recorder (<c>Features:DesktopUpload</c>).</summary>
+    public bool DesktopRecorder { get; init; }
+}
 
 internal static class AppVersion
 {

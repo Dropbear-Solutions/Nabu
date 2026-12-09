@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using Nabu.Core.Features;
 using Nabu.Infrastructure.Identity;
 using Nabu.Web.Accounts;
 using OpenIddict.Abstractions;
@@ -39,10 +40,17 @@ internal static class ConnectEndpoints
         IOpenIddictApplicationManager applications,
         IOpenIddictAuthorizationManager authorizations,
         IOptions<IdentityOptions> identityOptions,
+        IFeatureFlags features,
         TimeProvider time)
     {
         var request = context.GetOpenIddictServerRequest() ?? throw new InvalidOperationException("The OpenID Connect request cannot be retrieved.");
         var cancellationToken = context.RequestAborted;
+
+        // DSK-06: the desktop recorder signs in only while Features:DesktopUpload is on.
+        if (!OpenIdServer.IsClientEnabled(request.ClientId, features))
+        {
+            return Error(Errors.UnauthorizedClient, "This server does not take sign-ins from the desktop recorder.");
+        }
 
         // The person signs in on the normal web login page (password or Microsoft), which then returns here.
         var cookie = await context.AuthenticateAsync(IdentityConstants.ApplicationScheme);
@@ -103,12 +111,18 @@ internal static class ConnectEndpoints
         SignInManager<NabuUser> signIn,
         IOptions<IdentityOptions> identityOptions,
         IOptions<SignInSessionOptions> sessions,
+        IFeatureFlags features,
         TimeProvider time)
     {
         var request = context.GetOpenIddictServerRequest() ?? throw new InvalidOperationException("The OpenID Connect request cannot be retrieved.");
         if (!request.IsAuthorizationCodeGrantType() && !request.IsRefreshTokenGrantType())
         {
             return Error(Errors.UnsupportedGrantType, "The grant type is not supported.");
+        }
+
+        if (!OpenIdServer.IsClientEnabled(request.ClientId, features))
+        {
+            return Error(Errors.InvalidGrant, "This server does not take sign-ins from the desktop recorder.");
         }
 
         // The principal stored in the code or refresh token, already validated by OpenIddict.

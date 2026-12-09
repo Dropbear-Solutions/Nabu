@@ -72,6 +72,19 @@ through every step for both proxy options in about 15 minutes, then the browser 
 | The workspace's logo and colour in the app and on shared guides (made readable), "Made with Nabu" as a setting | BRD-01, BRD-04, IMG-07 | Done |
 | Step text and guide titles in the language of the person who recorded (English for now) | L10N-03 (templates) | Done |
 | Accessibility: WCAG 2.2 AA checked by axe-core on every page in light and dark mode, the editor and viewer by keyboard alone, alt text from step text, reduced motion | A11Y-01–04, A11Y-06 | Done |
+| Windows desktop recorder: hooks, UI Automation, per-monitor screenshots, excluded apps, redaction on the computer, offline queue, MSIX, Group Policy and Intune | DSK-01–07, DSK-10, DSK-11, DSK-14, CAP-13 | Built; UI tests to be confirmed on Windows |
+
+## The Windows desktop recorder
+
+`desktop/` holds the recorder for Windows desktop apps ([docs/desktop-recorder.md](docs/desktop-recorder.md)). It is
+its own solution, `desktop/Nabu.Recorder.sln`, with its own build settings and package versions (OSS-13, ADR 0068):
+`Nabu.sln` does not reference it, and nothing of it reaches the server or the Docker image.
+
+Its windows use **DevExpress WPF** (DSK-14), a commercial component that is not open source. Only
+`Nabu.Recorder.App` uses it; the core, the Windows layer, the test app and every test build without it
+(`desktop/Nabu.Recorder.Oss.slnf`, also on Linux). Building the app needs a DevExpress licence key: the project's CI
+takes it from a repository secret and never stores it, and contributors without a licence work on everything else.
+The released recorder is distributed as a compiled program that includes DevExpress under the maintainer's licence.
 
 ## Documentation
 
@@ -79,6 +92,7 @@ through every step for both proxy options in about 15 minutes, then the browser 
 - [Feature requirements and roadmap](docs/Feature-Requirements.md)
 - [Setting up Microsoft sign-in and email](docs/microsoft-setup.md)
 - [The browser extension: installing, signing in, recording, privacy](docs/extension.md)
+- [The Windows desktop recorder: recording, privacy, deployment and policy](docs/desktop-recorder.md)
 - [Redaction: what is hidden in guides, original screenshots and custom rules](docs/redaction.md)
 - [The Nabu guide file format (export)](docs/guide-format.md)
 - [Analytics: what is recorded when someone reads a guide](docs/analytics.md)

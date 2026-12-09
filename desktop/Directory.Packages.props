@@ -1,0 +1,40 @@
+<Project>
+  <!--
+    Central package management for the desktop recorder only (OSS-13): the server's Directory.Packages.props is not
+    imported. Every package here is MIT or Apache-2.0, except DevExpress, which is commercial and used only by
+    Nabu.Recorder.App (DSK-14, ADR 0068). Its packages are on nuget.org; building the app needs a licence key, which CI
+    takes from a repository secret (docs/desktop-recorder.md).
+  -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+    <!-- DSK-14: DevExpress v26.1, one fix for all its packages; -p:DevExpressVersion=26.1.x builds with another. -->
+    <DevExpressVersion Condition="'$(DevExpressVersion)' == ''">26.1.7</DevExpressVersion>
+  </PropertyGroup>
+  <ItemGroup Label="Recorder core">
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
+    <!-- DSK-07: the same blur as the server's (ADR 0011), on the person's computer. MIT. -->
+    <PackageVersion Include="SkiaSharp" Version="4.159.0" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
+  </ItemGroup>
+  <ItemGroup Label="Windows">
+    <!-- DSK-01 to DSK-05: P/Invoke and COM declarations generated from Win32 metadata. MIT. -->
+    <PackageVersion Include="Microsoft.Windows.CsWin32" Version="0.3.371" />
+    <!-- DSK-06: OpenID Connect sign-in with PKCE through the system browser (RFC 8252). Apache-2.0. -->
+    <PackageVersion Include="Duende.IdentityModel.OidcClient" Version="7.1.1" />
+    <!-- DSK-06: the refresh token, encrypted for the Windows account (DPAPI). MIT. -->
+    <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="10.0.15" />
+  </ItemGroup>
+  <ItemGroup Label="User interface (DSK-14): commercial, built only where a DevExpress licence key is configured">
+    <PackageVersion Include="DevExpress.Wpf.Core" Version="$(DevExpressVersion)" />
+    <PackageVersion Include="DevExpress.Wpf.Themes.Win11Light" Version="$(DevExpressVersion)" />
+    <PackageVersion Include="DevExpress.Wpf.Themes.Win11Dark" Version="$(DevExpressVersion)" />
+  </ItemGroup>
+  <ItemGroup Label="Testing">
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageVersion Include="xunit.v3" Version="3.2.2" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
+    <PackageVersion Include="AwesomeAssertions" Version="9.6.0" />
+    <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.11.1" />
+  </ItemGroup>
+</Project>

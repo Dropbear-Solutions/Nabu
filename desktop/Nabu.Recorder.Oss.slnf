@@ -1,0 +1,12 @@
+{
+  "solution": {
+    "path": "Nabu.Recorder.sln",
+    "projects": [
+      "src\\Nabu.Recorder.Core\\Nabu.Recorder.Core.csproj",
+      "src\\Nabu.Recorder.Windows\\Nabu.Recorder.Windows.csproj",
+      "tests\\Nabu.Recorder.Core.Tests\\Nabu.Recorder.Core.Tests.csproj",
+      "tests\\Nabu.Recorder.TestApp\\Nabu.Recorder.TestApp.csproj",
+      "tests\\Nabu.Recorder.UiTests\\Nabu.Recorder.UiTests.csproj"
+    ]
+  }
+}

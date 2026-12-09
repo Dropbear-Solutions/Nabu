@@ -71,7 +71,14 @@
                 {
                     <li class="list-group-item d-flex flex-wrap align-items-center gap-2" data-extension-id="@extension.Id">
                         <div class="me-auto">
-                            <div><i class="bi bi-puzzle me-2 text-body-secondary" aria-hidden="true"></i>@L["Nabu browser extension"]</div>
+                            @if (extension.Desktop)
+                            {
+                                <div><i class="bi bi-display me-2 text-body-secondary" aria-hidden="true"></i>@L["Nabu desktop recorder"]</div>
+                            }
+                            else
+                            {
+                                <div><i class="bi bi-puzzle me-2 text-body-secondary" aria-hidden="true"></i>@L["Nabu browser extension"]</div>
+                            }
                             <div class="small text-body-secondary">
                                 @if (extension.SignedInUtc is { } signedIn)
                                 {
@@ -84,7 +91,7 @@
                             </div>
                         </div>
                         <form method="post" asp-page-handler="SignOutExtension" asp-route-id="@extension.Id">
-                            <button type="submit" class="btn btn-sm btn-outline-secondary" aria-label="@L["Sign out the browser extension"]">@L["Sign out"]</button>
+                            <button type="submit" class="btn btn-sm btn-outline-secondary" aria-label="@(extension.Desktop ? L["Sign out the desktop recorder"] : L["Sign out the browser extension"])">@L["Sign out"]</button>
                         </form>
                     </li>
                 }

@@ -69,6 +69,22 @@ licence texts of bundled native libraries into `licenses/` next to the applicati
 
 The extension package also contains `LICENSE` and this file.
 
+## Windows desktop recorder (`desktop/`, shipped in the MSIX package)
+
+The recorder is a separate solution (OSS-13, ADR 0068) and is not part of the server or its image. DevExpress is the
+one component here that is not open source; see "The Windows desktop recorder" in README.md.
+
+| Component | Licence | Used for |
+|---|---|---|
+| .NET 10 runtime and Windows Desktop (WPF), self-contained in the package | MIT | Runtime and windows |
+| Microsoft.Windows.CsWin32 (build time only: generates the Win32 and COM declarations compiled into the recorder) | MIT | Hooks, UI Automation, capture and DPI calls (DSK-01 to DSK-04) |
+| Microsoft.Windows.SDK.NET (C#/WinRT projection, WinRT.Runtime) | MIT | Windows.Graphics.Capture (DSK-03) |
+| Duende.IdentityModel.OidcClient 7.1.1 (+ Duende.IdentityModel) | Apache-2.0 | OpenID Connect sign-in with PKCE through the system browser (DSK-06) |
+| System.Security.Cryptography.ProtectedData | MIT | Encrypting the refresh token with DPAPI (DSK-06) |
+| Microsoft.Extensions.Logging.Abstractions | MIT | Logging interfaces |
+| SkiaSharp (+ `SkiaSharp.NativeAssets.Win32`) | MIT; native library bundles Skia (BSD-3-Clause) and others, as for the server | Encoding and blurring step screenshots on the computer (PRV-04) |
+| DevExpress WPF v26.1 (DevExpress.Wpf.Core, Win11 themes, and the DevExpress libraries they need) | Commercial (DevExpress EULA), licensed to the maintainer; redistributed in the compiled app only, as the EULA allows | The recorder's windows and tray icon (DSK-14). Desktop only: never in the server, and not needed to build or test anything else (`desktop/Nabu.Recorder.Oss.slnf`) |
+
 ## Tests and tooling (not shipped)
 
 | Component | Licence |

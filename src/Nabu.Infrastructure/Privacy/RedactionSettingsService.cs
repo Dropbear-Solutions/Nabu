@@ -298,7 +298,7 @@ public sealed partial class RedactionSettingsService(
 
         if (!RedactionChecks.TryParseKind(kind, out var parsed))
         {
-            return RedactionResult.Refused<RedactionRuleView>("kind", l["Choose what the rule matches: a pattern, a CSS selector, a window name, or a blocked or allowed site."]);
+            return RedactionResult.Refused<RedactionRuleView>("kind", l["Choose what the rule matches: a pattern, a CSS selector, a window or control name, or a blocked or allowed site."]);
         }
 
         var check = RedactionChecks.CheckRule(parsed, name, value, l);

@@ -19,6 +19,12 @@ public enum StepActionType
 
     /// <summary>CAP-12: a screenshot the person asked for while recording; its text is for them to write.</summary>
     Screenshot = 7,
+
+    /// <summary>
+    /// DSK-07 (ADR 0068): the person used an app the desktop recorder must not capture, such as a password manager
+    /// ("Used <b>KeePassXC</b>"). It never has a screenshot.
+    /// </summary>
+    UsedApp = 8,
 }
 
 /// <summary>

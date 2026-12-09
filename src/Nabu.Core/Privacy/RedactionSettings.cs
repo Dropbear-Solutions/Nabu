@@ -25,7 +25,11 @@ public enum RedactionRuleKind
     /// </summary>
     CssSelector = 1,
 
-    /// <summary>A window or control name the desktop recorder covers (DSK).</summary>
+    /// <summary>
+    /// PRV-05, DSK (ADR 0068): a window the desktop recorder blurs in every screenshot, on the person's computer before
+    /// anything is uploaded, and whose title it leaves out of steps. It matches a window whose title contains it, ignoring
+    /// case.
+    /// </summary>
     WindowName = 2,
 
     /// <summary>CAP-16 (ADR 0046): a site where the browser extension never records (a <see cref="SitePatterns"/> pattern).</summary>
@@ -33,6 +37,13 @@ public enum RedactionRuleKind
 
     /// <summary>CAP-16 (ADR 0046): a site the browser extension records on; with at least one, it records only on these.</summary>
     AllowedSite = 4,
+
+    /// <summary>
+    /// PRV-05, DSK (ADR 0068): a control the desktop recorder blurs in every screenshot, on the person's computer, and
+    /// whose name and value it leaves out of steps. It matches a control whose UI Automation name or automation id is
+    /// the same, ignoring case.
+    /// </summary>
+    ControlName = 5,
 }
 
 /// <summary>PRV-05 (ADR 0042): a workspace's own redaction rule, managed by its Owners and Admins.</summary>

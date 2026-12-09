@@ -54,8 +54,8 @@ leaves the step with the screenshot it has. Versions never keep an original aliv
 
 ## Custom rules
 
-A workspace can have up to 100 rules of its own, each with a name: patterns, selectors, window names and sites count
-together. A rule can be turned off without deleting it, and deleting one does not unblur what it found in guides
+A workspace can have up to 100 rules of its own, each with a name: patterns, selectors, window and control names and
+sites count together. A rule can be turned off without deleting it, and deleting one does not unblur what it found in guides
 already made.
 
 - **Pattern**: a [.NET regular expression](https://learn.microsoft.com/dotnet/standard/base-types/regular-expression-language-quick-reference),
@@ -66,8 +66,12 @@ already made.
   before anything is uploaded, for example `#account-number`. Their text is left out of the steps too. Selectors reach
   into frames and open Shadow DOM: each frame is checked with the same selectors. A selector cannot contain `{`, `}`,
   `<` or `>`.
-- **Window name**: windows the Windows desktop recorder covers, by their title, once that recorder is available
-  (version 1.0).
+- **Window name**: windows the [Windows desktop recorder](desktop-recorder.md) blurs whole, on the person's computer
+  before anything is uploaded: every window whose title contains the name, ignoring case, for example `Payroll`. The
+  window's title and controls are left out of the steps too.
+- **Control name**: controls of a desktop app the desktop recorder blurs, and leaves out of the steps: a control whose
+  UI Automation name or automation ID is the name, ignoring case, for example `SalaryBox`. Find a control's name and ID
+  with Accessibility Insights or Inspect.
 - **Blocked site**: a site the browser extension never records, follows or takes a screenshot of. Write `bank.example`
   for that site only, or `*.bank.example` for it and every site under it. A blocked site wins over everything else.
 - **Allowed site**: a site the browser extension records, written the same way. Once a workspace has an allowed site,
