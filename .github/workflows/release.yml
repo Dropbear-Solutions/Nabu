@@ -22,7 +22,7 @@ jobs:
           fetch-depth: 0
       - name: The tag matches every version number in the code
         run: python3 eng/changelog.py --check-version "${GITHUB_REF_NAME#v}"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
