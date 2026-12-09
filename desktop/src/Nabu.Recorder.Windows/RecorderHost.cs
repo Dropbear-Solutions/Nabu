@@ -171,7 +171,16 @@ public sealed partial class RecorderHost : IAsyncDisposable
                 return StartOutcome.SignInNeeded;
             }
 
-            var (policy, _) = await _policies.ResolveAsync(server, null, c => client.GetPolicyAsync(null, c), Settings.StrictMode, cancellationToken);
+            RedactionPolicy policy;
+            try
+            {
+                (policy, _) = await _policies.ResolveAsync(server, null, c => client.GetPolicyAsync(null, c), Settings.StrictMode, cancellationToken);
+            }
+            catch (RecordingApiException e)
+            {
+                return e.NeedsSignIn ? StartOutcome.SignInNeeded : StartOutcome.ServerRefuses;
+            }
+
             var recording = await _queue.CreateAsync(server, null, DateTimeOffset.UtcNow, cancellationToken);
             var session = new RecorderSession(_desktop, _queue, recording, Settings, policy, TimeProvider.System, _loggers.CreateLogger<RecorderSession>())
             {
