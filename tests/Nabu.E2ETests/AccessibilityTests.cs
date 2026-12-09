@@ -4,24 +4,47 @@ using Deque.AxeCore.Commons;
 using Deque.AxeCore.Playwright;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
+using Nabu.Core.Ai;
 using Nabu.Core.Guides;
 using Nabu.Core.Imaging;
+using Nabu.Core.Webhooks;
 using Nabu.Core.Workspaces;
 using Nabu.E2ETests.Infrastructure;
+using Nabu.Infrastructure.Ai;
 using Nabu.Infrastructure.Data;
 using Nabu.Infrastructure.Permissions;
 using Nabu.Infrastructure.Pages;
 using Nabu.Infrastructure.Storage;
+using Nabu.Infrastructure.Webhooks;
 using SkiaSharp;
 
 namespace Nabu.E2ETests;
+
+/// <summary>
+/// A server for <see cref="AccessibilityTests"/>: AI on, with <see cref="FakeAi"/> as its provider, so the AI pages and
+/// panels have something to show, and people may create their own accounts, so the registration page exists.
+/// </summary>
+public sealed class AccessibilityServerFixture(SqlServerFixture sql) : ServerFixture(sql)
+{
+    protected override IReadOnlyDictionary<string, string?>? Settings { get; } = new Dictionary<string, string?>
+    {
+        ["AI:Enabled"] = "true",
+        ["AI:Default:Provider"] = "OpenAiCompatible",
+        ["AI:Default:Endpoint"] = "http://ai.test/v1",
+        ["AI:Default:Model"] = "test-model",
+        ["AI:MonthlyTokenLimitPerWorkspace"] = "1000000",
+        ["Authentication:LocalAccounts:AllowSelfRegistration"] = "true",
+    };
+
+    protected override void ConfigureServices(IServiceCollection services) => services.AddSingleton<IAiClientFactory>(new FakeAi());
+}
 
 /// <summary>
 /// A11Y-01 (ADR 0067): every page of the web app and the viewer, signed in and out, in light and in dark mode, with its
 /// dialogs open, passes axe-core's WCAG 2.0, 2.1 and 2.2 level A and AA rules. A failure lists each broken rule with the
 /// elements that break it, so one run says everything there is to fix.
 /// </summary>
-public sealed class AccessibilityTests(ServerFixture fixture) : IClassFixture<ServerFixture>, IAsyncLifetime
+public sealed class AccessibilityTests(AccessibilityServerFixture fixture, SqlServerFixture sql) : IClassFixture<AccessibilityServerFixture>, IAsyncLifetime
 {
     /// <summary>The rule sets of WCAG 2.2 level AA, which includes every rule of the levels and versions below it.</summary>
     public static readonly string[] WcagTags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
@@ -47,6 +70,7 @@ public sealed class AccessibilityTests(ServerFixture fixture) : IClassFixture<Se
 
         await WebFlows.CreateOwnerOrSignInAsync(page, server, TestAccount.Owner);
         var (guideId, pageId) = await SeedAsync(server);
+        var (webhookId, invitation) = await SeedAdministrationAsync(server);
         await page.GotoAsync($"{server.BaseUrl}/");
         var library = page.Url.Split('?')[0].TrimEnd('/');
         var share = await ShareLinkAsync(page, server, guideId);
@@ -66,7 +90,10 @@ public sealed class AccessibilityTests(ServerFixture fixture) : IClassFixture<Se
             library + "/audit",
             library + "/analytics",
             library + "/webhooks",
+            library + $"/webhooks/{webhookId}",
             library + "/apikeys",
+            library + "/ai",
+            library + "/templates",
             $"{server.BaseUrl}/guides/{guideId}",
             $"{server.BaseUrl}/guides/{guideId}?mode=steps",
             $"{server.BaseUrl}/guides/{guideId}?mode=text",
@@ -75,6 +102,7 @@ public sealed class AccessibilityTests(ServerFixture fixture) : IClassFixture<Se
             $"{server.BaseUrl}/guides/{guideId}/redactions",
             $"{server.BaseUrl}/pages/{pageId}",
             $"{server.BaseUrl}/pages/{pageId}/edit",
+            $"{server.BaseUrl}/pages/{pageId}/analytics",
             $"{server.BaseUrl}/Account/Profile",
             $"{server.BaseUrl}/Account/Notifications",
             $"{server.BaseUrl}/Account/Tokens",
@@ -118,6 +146,25 @@ public sealed class AccessibilityTests(ServerFixture fixture) : IClassFixture<Se
             await Assertions.Expect(page.Locator("#history-panel")).ToBeVisibleAsync();
             await RecordAsync(page, "history panel", problems, scheme);
 
+            // AI-02 (ADR 0062): the AI panel with a suggestion and its change, word by word.
+            await page.GotoAsync($"{server.BaseUrl}/guides/{guideId}/edit");
+            await page.Locator("#open-ai").ClickAsync();
+            await Assertions.Expect(page.Locator("#ai-panel")).ToBeVisibleAsync();
+            if (await page.Locator("#ai-list > li").CountAsync() == 0)
+            {
+                await page.Locator("[data-ai-request='StepText']").ClickAsync();
+            }
+
+            await Assertions.Expect(page.Locator("#ai-list > li").First).ToBeVisibleAsync();
+            await RecordAsync(page, "AI panel", problems, scheme);
+
+            // AI-06: a document made with AI from the selected guides, asked for in a dialog.
+            await page.GotoAsync(library);
+            await page.GetByLabel("Select Book a desk").First.CheckAsync();
+            await page.Locator("#ai-document-open").ClickAsync();
+            await Assertions.Expect(page.Locator("#ai-document-instruction")).ToBeVisibleAsync();
+            await RecordAsync(page, "AI document dialog", problems, scheme);
+
             // EDT-10 (ADR 0076): without the extension, "Capture for step N" opens a dialog that says how to get it.
             await page.GotoAsync($"{server.BaseUrl}/guides/{guideId}/edit");
             var capture = page.GetByRole(AriaRole.Button, new() { Name = "Capture for step 1", IncludeHidden = true });
@@ -135,6 +182,23 @@ public sealed class AccessibilityTests(ServerFixture fixture) : IClassFixture<Se
             await page.Locator("#toggle-filters").ClickAsync();
             await Assertions.Expect(page.Locator("#library-filters")).ToBeVisibleAsync();
             await RecordAsync(page, "library filters", problems, scheme);
+        }
+
+        // Signed out, in a browser of its own: registering, an invitation, and a share link with a password (SHR-04). The
+        // first-account page is only there while a server has no accounts, so it is checked on a new server.
+        await ProtectAsync(page, server, guideId);
+        await using var stranger = await Browser.LaunchAsync(withExtension: false);
+        var anonymous = await stranger.Context.NewPageAsync();
+        await using var empty = new NabuServer(sql.NewDatabaseConnectionString(), null);
+        foreach (var scheme in new[] { ColorScheme.Light, ColorScheme.Dark })
+        {
+            await anonymous.EmulateMediaAsync(new() { ColorScheme = scheme });
+            await CheckAsync(anonymous, $"{server.BaseUrl}/Account/Register", problems, scheme);
+            await CheckAsync(anonymous, $"{server.BaseUrl}/Invitations/Accept?token={invitation}", problems, scheme);
+            await Assertions.Expect(anonymous.GetByText(TestAccount.Owner.WorkspaceName).First).ToBeVisibleAsync();
+            await CheckAsync(anonymous, share, problems, scheme);
+            await Assertions.Expect(anonymous.GetByRole(AriaRole.Heading, new() { Name = "This guide is protected" })).ToBeVisibleAsync();
+            await CheckAsync(anonymous, $"{empty.BaseUrl}/Setup", problems, scheme);
         }
 
         problems.ToString().Should().BeEmpty("every page must pass the WCAG 2.2 AA rules of axe-core");
@@ -326,6 +390,58 @@ public sealed class AccessibilityTests(ServerFixture fixture) : IClassFixture<Se
         var link = dialog.Locator("#share-link-url");
         await Assertions.Expect(link).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("/s/[A-Za-z0-9_-]{43}$"));
         return await link.InputValueAsync();
+    }
+
+    /// <summary>SHR-04 (ADR 0060): gives the guide's share link a password, in the share dialog.</summary>
+    private static async Task ProtectAsync(IPage page, NabuServer server, Guid guideId)
+    {
+        await page.GotoAsync($"{server.BaseUrl}/guides/{guideId}");
+        await page.Locator("#share-guide").ClickAsync();
+        var dialog = page.Locator("#share-dialog");
+        await Assertions.Expect(dialog).ToHaveAttributeAsync("data-ready", "true");
+        await dialog.GetByLabel("Password", new() { Exact = true }).FillAsync("correct horse battery");
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Set password" }).ClickAsync();
+        await Assertions.Expect(dialog.Locator("#share-status")).ToHaveTextAsync("Password set. Visitors must give it to open the link.");
+    }
+
+    /// <summary>
+    /// AI on for the owner's workspace (AI-01); a webhook with a delivered, a failed and a waiting message in its log
+    /// (EXT-03); and an invitation, whose token is returned, as its email would carry it (USR-04).
+    /// </summary>
+    private static async Task<(Guid Webhook, string Invitation)> SeedAdministrationAsync(NabuServer server)
+    {
+        var (owner, workspace) = await TestData.MemberAsync(server, TestAccount.Owner.Email);
+        await using var scope = server.Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var ct = TestContext.Current.CancellationToken;
+        var now = DateTime.UtcNow;
+        (await services.GetRequiredService<AiSettingsService>().SaveAsync(workspace, owner, new AiSettingsInput(true, false, AiProvider.None, null, null, null, null, false, null), ct))
+            .Should().BeNull();
+
+        var (created, error) = await services.GetRequiredService<WebhookService>()
+            .CreateAsync(workspace, owner, new WebhookInput("Help desk", "http://127.0.0.1:9/nabu", [WebhookEvents.GuidePublished]), ct);
+        created.Should().NotBeNull(error?.ToString());
+        var db = services.GetRequiredService<NabuDbContext>();
+        db.WebhookDeliveries.AddRange(
+            new WebhookDelivery { WebhookId = created!.WebhookId, WorkspaceId = workspace, Event = WebhookEvents.GuidePublished, Payload = """{"type":"guide.published"}""", Status = WebhookDeliveryStatus.Succeeded, Attempts = 1, CreatedUtc = now.AddHours(-2), LastAttemptUtc = now.AddHours(-2), ResponseStatus = 204, DurationMs = 85 },
+            new WebhookDelivery { WebhookId = created.WebhookId, WorkspaceId = workspace, Event = WebhookEvents.GuidePublished, Payload = """{"type":"guide.published"}""", Status = WebhookDeliveryStatus.Failed, Attempts = 8, CreatedUtc = now.AddHours(-1), LastAttemptUtc = now.AddMinutes(-5), ResponseStatus = 500, Error = "The receiver answered 500.", DurationMs = 40 },
+            new WebhookDelivery { WebhookId = created.WebhookId, WorkspaceId = workspace, Event = WebhookEvents.GuidePublished, Payload = """{"type":"guide.published"}""", Status = WebhookDeliveryStatus.Pending, Attempts = 2, CreatedUtc = now.AddMinutes(-10), LastAttemptUtc = now.AddMinutes(-2), NextAttemptUtc = now.AddMinutes(10), Error = "Connection refused" });
+
+        // The token and its hash, made as the server makes them (SecretTokens): only the hash is stored.
+        var token = System.Buffers.Text.Base64Url.EncodeToString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+        db.Invitations.Add(new Invitation
+        {
+            WorkspaceId = workspace,
+            Email = "newcomer@example.com",
+            NormalizedEmail = "NEWCOMER@EXAMPLE.COM",
+            Role = WorkspaceRole.Editor,
+            TokenHash = System.Security.Cryptography.SHA256.HashData(Encoding.ASCII.GetBytes(token)),
+            InvitedByUserId = owner,
+            CreatedUtc = now,
+            ExpiresUtc = now + Invitation.Lifetime,
+        });
+        await db.SaveChangesAsync(ct);
+        return (created.WebhookId, token);
     }
 
     /// <summary>A guide with a section, a screenshot, a callout and a text step, and a page from a template.</summary>

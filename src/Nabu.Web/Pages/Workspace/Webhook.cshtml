@@ -125,7 +125,7 @@
                                         @if (delivery.Status == WebhookDeliveryStatus.Failed)
                                         {
                                             <form method="post" asp-page-handler="Redeliver" asp-route-webhookId="@Model.Webhook.Id" asp-route-deliveryId="@delivery.Id">
-                                                <button type="submit" class="btn btn-sm btn-outline-secondary" aria-label="@L["Send the {0} message of {1} again", delivery.Event, Dates.MediumWithTime(User.ToUserTime(delivery.CreatedUtc))]">@L["Send again"]</button>
+                                                <button type="submit" class="btn btn-sm btn-outline-secondary" aria-label="@L["Send again: the {0} message of {1}", delivery.Event, Dates.MediumWithTime(User.ToUserTime(delivery.CreatedUtc))]">@L["Send again"]</button>
                                             </form>
                                         }
                                     </div>
