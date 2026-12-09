@@ -44,8 +44,14 @@ Run the tests:
 
 ```bash
 dotnet test --project tests/Nabu.UnitTests
-NABU_TEST_SQL_IMAGE=nabu-sqlserver-fts:2025 dotnet test --project tests/Nabu.IntegrationTests   # needs Docker
+NABU_TEST_SQL_IMAGE=nabu-sqlserver-fts:2025 dotnet test --project tests/Nabu.IntegrationTests \
+  --filter "Category!=Upgrade&Category!=UpgradeBaseline&Category!=Performance"   # needs Docker
 ```
+
+As in CI, two kinds of integration test run on their own: the upgrades from v0.1 and v0.5 (`--filter
+"Category=Upgrade"`), and the search at 100,000 guides (`--filter "Category=Performance"`, NFR-03), whose database
+of about 2,000,000 steps needs some 20 GB of disk. Try that one with fewer guides first, for example
+`NABU_PERF_GUIDES=5000`.
 
 The browser extension lives in `src/extension` ([docs/extension.md](docs/extension.md)):
 
