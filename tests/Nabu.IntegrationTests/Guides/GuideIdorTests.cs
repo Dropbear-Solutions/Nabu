@@ -91,6 +91,8 @@ public sealed class GuideIdorTests(GuideFixture app) : IClassFixture<GuideFixtur
         ["POST /api/v1/guides/{guideId}/comments/{commentId}/reopen"] = () => null,
         ["GET /guides/{guideId}"] = () => null,
         ["GET /guides/{guideId}/edit"] = () => null,
+        // PRV-06 (ADR 0075): "Review all", the guide's blurred areas awaiting review.
+        ["GET /guides/{guideId}/redactions"] = () => null,
         ["GET /guides/{guideId}/analytics"] = () => null,
         ["GET /guides/{guideId}/steps/{stepId}/image"] = () => null,
         ["GET /guides/{guideId}/steps/{stepId}/editable"] = () => null,
