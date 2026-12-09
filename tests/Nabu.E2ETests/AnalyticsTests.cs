@@ -41,6 +41,8 @@ public sealed class AnalyticsTests(ServerFixture fixture) : IClassFixture<Server
         await Assertions.Expect(page.Locator("#visitors-period")).ToHaveTextAsync("3");
         var chart = page.GetByRole(AriaRole.Img, new() { NameRegex = new System.Text.RegularExpressions.Regex("^Views per day from .+: 3 in all") });
         await Assertions.Expect(chart).ToBeVisibleAsync();
+        // The canvas and its label come with the page; Chart.js draws on it once its script has run.
+        await page.WaitForFunctionAsync("() => window.Chart && window.Chart.getChart(document.getElementById('views-chart'))");
         (await page.EvaluateAsync<int>("() => window.Chart.getChart(document.getElementById('views-chart')).data.datasets[0].data.reduce((a, b) => a + b, 0)"))
             .Should().Be(3, "the chart draws the page's figures");
         var box = await chart.BoundingBoxAsync();
