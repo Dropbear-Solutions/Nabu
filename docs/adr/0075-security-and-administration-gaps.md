@@ -28,3 +28,28 @@ workspace admin could only end a member's sign-ins by deactivating them, which a
   Owner, and nobody signs themselves out this way (their Sessions page does that, keeping the browser they use).
 - **Personal access tokens stay.** They are not sign-ins: scripts use them, and the person revokes them on their
   Tokens page (deactivation revokes them, ADR 0037).
+
+### Rules for share links (ADM-03, SHR-05)
+
+ADR 0044 let a workspace turn links for anyone off. Two more settings, under **Sharing outside the workspace**:
+
+- **Require a password on links that anyone can open.** Only links anyone can open: a link for members already needs
+  a sign-in. A password means the link has no embed code (ADR 0060 embeds only links without one), so the setting
+  says so.
+- **Most days a link can work** (1 to 3,650, empty for no limit), for every link. As with the expiry people choose
+  (ADR 0060), it counts whole days in the person's time zone: the last day can be at most that many days after
+  today. A new link with no expiry chosen gets that last day rather than being refused, so making a link stays one
+  click; a later day, or no end, is refused.
+
+**When the rules apply.** To a link being made, and to a link being opened to anyone (it gets what a new link for
+anyone would need: its password first, and the last allowed day if it had none or a later one). Removing the
+password of a link anyone can open, removing an expiry, or choosing a later day than allowed is refused on every link,
+older ones included. Otherwise a link made before the rules is left as it is: turning a rule on must not break links
+people already use, and revoking them is one click on the settings page (SHR-11). The settings page counts the links that work now and
+do not meet the rules, with the end of the last allowed day judged generously (the limit plus one day, the most
+any time zone can add), so a link made under the rules is never counted.
+
+**Where.** The rules are `LinkPolicy` in `Nabu.Core`, apart from guides. Pages have no share links yet (ADR 0059);
+when they do, they take the same rules from the same class. The API refuses a link that breaks them with the same
+messages as the dialog, and `GET /api/v1/guides/{id}/link` returns `requirePublicLinkPassword` and `maxExpiryDays`
+so clients can ask for a password or offer the right days first. Both settings travel in the workspace file.

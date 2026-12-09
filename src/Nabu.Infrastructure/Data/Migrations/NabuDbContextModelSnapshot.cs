@@ -1940,6 +1940,9 @@ namespace Nabu.Infrastructure.Data.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
+                    b.Property<int?>("MaxLinkExpiryDays")
+                        .HasColumnType("int");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -1956,6 +1959,9 @@ namespace Nabu.Infrastructure.Data.Migrations
                     b.Property<string>("RedactionSettingsJson")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
+
+                    b.Property<bool>("RequirePublicLinkPassword")
+                        .HasColumnType("bit");
 
                     b.Property<bool>("RequireTwoFactor")
                         .HasColumnType("bit");

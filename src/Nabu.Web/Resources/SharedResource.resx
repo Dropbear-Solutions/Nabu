@@ -30,6 +30,12 @@
   <data name="1 guide matching “{0}”" xml:space="preserve">
     <value>1 guide matching “{0}”</value>
   </data>
+  <data name="1 link that anyone can open has no password." xml:space="preserve">
+    <value>1 link that anyone can open has no password.</value>
+  </data>
+  <data name="1 link works for longer than allowed." xml:space="preserve">
+    <value>1 link works for longer than allowed.</value>
+  </data>
   <data name="1 match would be masked." xml:space="preserve">
     <value>1 match would be masked.</value>
   </data>
@@ -140,6 +146,9 @@
   </data>
   <data name="A heading is of level 2 or 3." xml:space="preserve">
     <value>A heading is of level 2 or 3.</value>
+  </data>
+  <data name="A link's last day can be at most this many days after the day it is set, and a new link gets that day unless someone chooses an earlier one. Leave it empty for no limit." xml:space="preserve">
+    <value>A link's last day can be at most this many days after the day it is set, and a new link gets that day unless someone chooses an earlier one. Leave it empty for no limit.</value>
   </data>
   <data name="A link's password has {0} to {1} characters." xml:space="preserve">
     <value>A link's password has {0} to {1} characters.</value>
@@ -741,6 +750,9 @@
   <data name="Change password" xml:space="preserve">
     <value>Change password</value>
   </data>
+  <data name="Change them in their guide's share dialog, or turn them off under Share links below." xml:space="preserve">
+    <value>Change them in their guide's share dialog, or turn them off under Share links below.</value>
+  </data>
   <data name="Change this in the settings" xml:space="preserve">
     <value>Change this in the settings</value>
   </data>
@@ -869,6 +881,9 @@
   </data>
   <data name="Choose from 0 to {0} approvals." xml:space="preserve">
     <value>Choose from 0 to {0} approvals.</value>
+  </data>
+  <data name="Choose how many days links can work: 1 to {0}, or leave it empty for no limit." xml:space="preserve">
+    <value>Choose how many days links can work: 1 to {0}, or leave it empty for no limit.</value>
   </data>
   <data name="Choose one of the colours offered." xml:space="preserve">
     <value>Choose one of the colours offered.</value>
@@ -2064,6 +2079,15 @@
   <data name="Linked. You can sign in with {0}." xml:space="preserve">
     <value>Linked. You can sign in with {0}.</value>
   </data>
+  <data name="Links in this workspace stop working within {0} days, so this one needs a last day." xml:space="preserve">
+    <value>Links in this workspace stop working within {0} days, so this one needs a last day.</value>
+  </data>
+  <data name="Links in this workspace work for at most {0} days. Choose an earlier day." xml:space="preserve">
+    <value>Links in this workspace work for at most {0} days. Choose an earlier day.</value>
+  </data>
+  <data name="Links made before these rules keep working as they are:" xml:space="preserve">
+    <value>Links made before these rules keep working as they are:</value>
+  </data>
   <data name="Links work for 3 hours. &lt;a href=&quot;{0}&quot;&gt;Send a new link&lt;/a&gt;." xml:space="preserve">
     <value>Links work for 3 hours. &lt;a href="{0}"&gt;Send a new link&lt;/a&gt;.</value>
   </data>
@@ -2235,6 +2259,9 @@
   <data name="More actions" xml:space="preserve">
     <value>More actions</value>
   </data>
+  <data name="Most days a link can work" xml:space="preserve">
+    <value>Most days a link can work</value>
+  </data>
   <data name="Most viewed" xml:space="preserve">
     <value>Most viewed</value>
   </data>
@@ -2375,6 +2402,9 @@
   </data>
   <data name="New guides" xml:space="preserve">
     <value>New guides</value>
+  </data>
+  <data name="New links for anyone, and links changed to anyone, must have a password, and theirs cannot be removed. A link with a password cannot be shown in other sites." xml:space="preserve">
+    <value>New links for anyone, and links changed to anyone, must have a password, and theirs cannot be removed. A link with a password cannot be shown in other sites.</value>
   </data>
   <data name="New manual guide" xml:space="preserve">
     <value>New manual guide</value>
@@ -2673,6 +2703,9 @@
   <data name="Open the screenshot of step {0} full size" xml:space="preserve">
     <value>Open the screenshot of step {0} full size</value>
   </data>
+  <data name="Open to anyone" xml:space="preserve">
+    <value>Open to anyone</value>
+  </data>
   <data name="Open workspace settings" xml:space="preserve">
     <value>Open workspace settings</value>
   </data>
@@ -2756,6 +2789,9 @@
   </data>
   <data name="Password changed" xml:space="preserve">
     <value>Password changed</value>
+  </data>
+  <data name="Password for the link" xml:space="preserve">
+    <value>Password for the link</value>
   </data>
   <data name="Password reset" xml:space="preserve">
     <value>Password reset</value>
@@ -3068,6 +3104,9 @@
   </data>
   <data name="Replies" xml:space="preserve">
     <value>Replies</value>
+  </data>
+  <data name="Require a password on links that anyone can open" xml:space="preserve">
+    <value>Require a password on links that anyone can open</value>
   </data>
   <data name="Require strict mode" xml:space="preserve">
     <value>Require strict mode</value>
@@ -4434,6 +4473,15 @@
   <data name="This token does not have the {0} scope this needs." xml:space="preserve">
     <value>This token does not have the {0} scope this needs.</value>
   </data>
+  <data name="This workspace asks for a password on links that anyone can open, so this one keeps its password." xml:space="preserve">
+    <value>This workspace asks for a password on links that anyone can open, so this one keeps its password.</value>
+  </data>
+  <data name="This workspace asks for a password on links that anyone can open. Set a password for the link." xml:space="preserve">
+    <value>This workspace asks for a password on links that anyone can open. Set a password for the link.</value>
+  </data>
+  <data name="This workspace asks for a password on links that anyone can open. Visitors must give it." xml:space="preserve">
+    <value>This workspace asks for a password on links that anyone can open. Visitors must give it.</value>
+  </data>
   <data name="This workspace does not allow guests. An owner or admin can allow them in the workspace settings." xml:space="preserve">
     <value>This workspace does not allow guests. An owner or admin can allow them in the workspace settings.</value>
   </data>
@@ -5546,6 +5594,12 @@
   </data>
   <data name="{0} is your only way to sign in to this server, so it can't be unlinked." xml:space="preserve">
     <value>{0} is your only way to sign in to this server, so it can't be unlinked.</value>
+  </data>
+  <data name="{0} links that anyone can open have no password." xml:space="preserve">
+    <value>{0} links that anyone can open have no password.</value>
+  </data>
+  <data name="{0} links work for longer than allowed." xml:space="preserve">
+    <value>{0} links work for longer than allowed.</value>
   </data>
   <data name="{0} made you the owner of {1}" xml:space="preserve">
     <value>{0} made you the owner of {1}</value>

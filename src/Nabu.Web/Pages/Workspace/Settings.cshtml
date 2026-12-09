@@ -255,6 +255,33 @@
                         <label class="form-check-label" for="allow-public-links">@L["Allow share links that anyone can open"]</label>
                     </div>
                     <div class="form-text mb-3" id="allow-public-links-help">@L["Turned off, links for anyone work only for the workspace's members, and new ones cannot be made. Turned back on, those links work for anyone again."]</div>
+                    @* ADM-03 and SHR-05 (ADR 0075): rules for links made or changed from now on. *@
+                    <div class="form-check form-switch mb-1">
+                        <input class="form-check-input" type="checkbox" role="switch" id="require-link-password" name="RequirePublicLinkPassword" value="true" checked="@Model.RequirePublicLinkPassword" aria-describedby="require-link-password-help" />
+                        <label class="form-check-label" for="require-link-password">@L["Require a password on links that anyone can open"]</label>
+                    </div>
+                    <div class="form-text mb-3" id="require-link-password-help">@L["New links for anyone, and links changed to anyone, must have a password, and theirs cannot be removed. A link with a password cannot be shown in other sites."]</div>
+                    <label class="form-label" for="max-link-days">@L["Most days a link can work"]</label>
+                    <input type="number" class="form-control mb-1" id="max-link-days" name="MaxLinkExpiryDays" value="@Model.MaxLinkExpiryDays"
+                           min="1" max="@Nabu.Core.Workspaces.LinkPolicy.MaxDays" step="1" inputmode="numeric" aria-describedby="max-link-days-help" />
+                    <div class="form-text mb-3" id="max-link-days-help">@L["A link's last day can be at most this many days after the day it is set, and a new link gets that day unless someone chooses an earlier one. Leave it empty for no limit."]</div>
+                    @if (Model.LinksOutsidePolicy.WithoutPassword + Model.LinksOutsidePolicy.TooLong > 0)
+                    {
+                        <div class="alert alert-warning small" id="links-outside-policy">
+                            <p class="mb-1">@L["Links made before these rules keep working as they are:"]</p>
+                            <ul class="mb-1">
+                                @if (Model.LinksOutsidePolicy.WithoutPassword > 0)
+                                {
+                                    <li id="links-without-password">@(Model.LinksOutsidePolicy.WithoutPassword == 1 ? L["1 link that anyone can open has no password."] : L["{0} links that anyone can open have no password.", Model.LinksOutsidePolicy.WithoutPassword])</li>
+                                }
+                                @if (Model.LinksOutsidePolicy.TooLong > 0)
+                                {
+                                    <li id="links-too-long">@(Model.LinksOutsidePolicy.TooLong == 1 ? L["1 link works for longer than allowed."] : L["{0} links work for longer than allowed.", Model.LinksOutsidePolicy.TooLong])</li>
+                                }
+                            </ul>
+                            <p class="mb-0">@L["Change them in their guide's share dialog, or turn them off under Share links below."]</p>
+                        </div>
+                    }
                     <div class="form-check form-switch mb-1">
                         <input class="form-check-input" type="checkbox" role="switch" id="allow-guests" name="AllowGuests" value="true" checked="@Model.AllowGuests" aria-describedby="allow-guests-help" />
                         <label class="form-check-label" for="allow-guests">@L["Allow guests"]</label>

@@ -103,6 +103,15 @@ public sealed class SettingsModel(
     /// <summary>ADM-03 (ADR 0044): people from outside can be invited as Guests.</summary>
     public bool AllowGuests { get; private set; } = true;
 
+    /// <summary>ADM-03 (ADR 0075): links anyone can open must have a password.</summary>
+    public bool RequirePublicLinkPassword { get; private set; }
+
+    /// <summary>ADM-03 and SHR-05 (ADR 0075): the most days a link works; null for no limit.</summary>
+    public int? MaxLinkExpiryDays { get; private set; }
+
+    /// <summary>ADM-03 and SHR-05 (ADR 0075): links that work now but were made before the rules and do not meet them.</summary>
+    public (int WithoutPassword, int TooLong) LinksOutsidePolicy { get; private set; }
+
     /// <summary>ADM-03: the workspace's Guests, whether they have access now or not.</summary>
     public int Guests { get; private set; }
 
@@ -179,15 +188,25 @@ public sealed class SettingsModel(
         return RedirectToPage(null, null, "trash");
     }
 
-    /// <summary>ADM-03 (ADR 0044): whether links for anyone and guests are allowed.</summary>
-    public async Task<IActionResult> OnPostSharingAsync(bool allowPublicLinks, bool allowGuests, CancellationToken cancellationToken)
+    /// <summary>
+    /// ADM-03 (ADR 0044): whether links for anyone and guests are allowed. ADM-03 and SHR-05 (ADR 0075): a password on
+    /// links anyone can open, and the most days a link works (empty for no limit).
+    /// </summary>
+    public async Task<IActionResult> OnPostSharingAsync(bool allowPublicLinks, bool allowGuests, bool requirePublicLinkPassword, int? maxLinkExpiryDays, CancellationToken cancellationToken)
     {
         if (await current.GetAsync(cancellationToken) is not { IsAdmin: true } session)
         {
             return Forbid();
         }
 
-        var result = await workspaces.SetSharingPolicyAsync(session.WorkspaceId, session.UserId, allowPublicLinks, allowGuests, cancellationToken);
+        if (ModelState.TryGetValue(nameof(maxLinkExpiryDays), out var days) && days.Errors.Count > 0)
+        {
+            TempData["ErrorMessage"] = l["Choose how many days links can work: 1 to {0}, or leave it empty for no limit.", LinkPolicy.MaxDays].Value;
+            return RedirectToPage(null, null, "sharing-policy");
+        }
+
+        var policy = new SharingPolicy(allowPublicLinks, allowGuests, requirePublicLinkPassword, maxLinkExpiryDays);
+        var result = await workspaces.SetSharingPolicyAsync(session.WorkspaceId, session.UserId, policy, cancellationToken);
         TempData[result.Succeeded ? "StatusMessage" : "ErrorMessage"] = result.Succeeded ? l["Settings saved."].Value : result.Error;
         return RedirectToPage(null, null, "sharing-policy");
     }
@@ -475,6 +494,9 @@ public sealed class SettingsModel(
         RequireTwoFactor = workspace?.RequireTwoFactor == true;
         AllowPublicLinks = workspace?.AllowPublicLinks != false;
         AllowGuests = workspace?.AllowGuests != false;
+        RequirePublicLinkPassword = workspace?.RequirePublicLinkPassword == true;
+        MaxLinkExpiryDays = workspace?.MaxLinkExpiryDays;
+        LinksOutsidePolicy = await sharing.CountLinksOutsidePolicyAsync(session.WorkspaceId, cancellationToken);
         EmbedSitesText ??= workspace?.EmbedOrigins;
         AnalyticsMode = workspace?.AnalyticsMode ?? default;
         BrandColour ??= workspace?.BrandColour;

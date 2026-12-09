@@ -24,6 +24,12 @@ public sealed record MembershipInfo(Guid WorkspaceId, string WorkspaceName, Work
 
 public sealed record MemberView(Guid UserId, string DisplayName, string Email, WorkspaceRole Role, DateTime JoinedUtc);
 
+/// <summary>
+/// ADM-03 (ADR 0044 and 0075): a workspace's sharing policies: links for anyone, guests, a password on links anyone
+/// can open, and the most days a link works (null for no limit).
+/// </summary>
+public sealed record SharingPolicy(bool AllowPublicLinks, bool AllowGuests, bool RequirePublicLinkPassword = false, int? MaxLinkExpiryDays = null);
+
 public sealed record InvitationView(Guid Id, string Email, WorkspaceRole Role, string InvitedBy, DateTime CreatedUtc, DateTime ExpiresUtc);
 
 public enum InvitationState
@@ -386,18 +392,38 @@ public sealed class WorkspaceService(
     /// <summary>
     /// ADM-03 (ADR 0044): the workspace's sharing policies. Turning links for anyone off makes the existing ones work for
     /// members only (and the default link access becomes members if it was anyone); turning guests off takes their
-    /// access away. Nothing is deleted, so turning either back on restores what there was. Audited.
+    /// access away. Nothing is deleted, so turning either back on restores what there was. ADM-03 and SHR-05 (ADR 0075):
+    /// the rules for links, a password on links anyone can open and the most days a link works, apply to links made or
+    /// changed from then on. Audited.
     /// </summary>
-    public async Task<OperationResult> SetSharingPolicyAsync(Guid workspaceId, Guid actorId, bool allowPublicLinks, bool allowGuests, CancellationToken cancellationToken)
+    public async Task<OperationResult> SetSharingPolicyAsync(Guid workspaceId, Guid actorId, SharingPolicy policy, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(policy);
+        var (allowPublicLinks, allowGuests, requirePassword, maxLinkExpiryDays) = policy;
         var actor = await GetActorAsync(workspaceId, actorId, cancellationToken);
         if (actor is null || !WorkspacePermissions.CanManageSettings(actor.Value.Role))
         {
             return OperationResult.Fail(l["You don't have permission to change this workspace's settings."]);
         }
 
-        var current = await db.Workspaces.AsNoTracking().Where(w => w.Id == workspaceId).Select(w => new { w.AllowPublicLinks, w.AllowGuests, w.DefaultLinkAccess }).SingleAsync(cancellationToken);
+        if (!LinkPolicy.IsValidMaxExpiryDays(maxLinkExpiryDays))
+        {
+            return OperationResult.Fail(l["Choose how many days links can work: 1 to {0}, or leave it empty for no limit.", LinkPolicy.MaxDays]);
+        }
+
+        var current = await db.Workspaces.AsNoTracking().Where(w => w.Id == workspaceId)
+            .Select(w => new { w.AllowPublicLinks, w.AllowGuests, w.DefaultLinkAccess, w.RequirePublicLinkPassword, w.MaxLinkExpiryDays }).SingleAsync(cancellationToken);
         var changes = new Dictionary<string, string>();
+        if (requirePassword != current.RequirePublicLinkPassword)
+        {
+            changes["publicLinkPassword"] = requirePassword ? "required" : "not required";
+        }
+
+        if (maxLinkExpiryDays != current.MaxLinkExpiryDays)
+        {
+            changes["maxLinkExpiryDays"] = maxLinkExpiryDays is { } days ? days.ToString(System.Globalization.CultureInfo.InvariantCulture) : "none";
+        }
+
         if (current.AllowPublicLinks != allowPublicLinks)
         {
             changes["publicLinks"] = allowPublicLinks ? "allowed" : "not allowed";
@@ -422,7 +448,11 @@ public sealed class WorkspaceService(
         await db.InTransactionAsync(async ct =>
         {
             var updated = await db.Workspaces.Where(w => w.Id == workspaceId).ExecuteUpdateAsync(
-                s => s.SetProperty(w => w.AllowPublicLinks, allowPublicLinks).SetProperty(w => w.AllowGuests, allowGuests).SetProperty(w => w.DefaultLinkAccess, defaultLinkAccess),
+                s => s.SetProperty(w => w.AllowPublicLinks, allowPublicLinks)
+                    .SetProperty(w => w.AllowGuests, allowGuests)
+                    .SetProperty(w => w.DefaultLinkAccess, defaultLinkAccess)
+                    .SetProperty(w => w.RequirePublicLinkPassword, requirePassword)
+                    .SetProperty(w => w.MaxLinkExpiryDays, maxLinkExpiryDays),
                 ct);
             events.Raise(new WorkspaceSettingsChanged(changes) { WorkspaceId = workspaceId, ActorUserId = actorId });
             return updated;

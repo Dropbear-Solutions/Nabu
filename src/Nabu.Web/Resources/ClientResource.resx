@@ -531,6 +531,9 @@
   <data name="Link revoked. It no longer opens the guide." xml:space="preserve">
     <value>Link revoked. It no longer opens the guide.</value>
   </data>
+  <data name="Links in this workspace work for at most {0} days." xml:space="preserve">
+    <value>Links in this workspace work for at most {0} days.</value>
+  </data>
   <data name="Loading…" xml:space="preserve">
     <value>Loading…</value>
   </data>
@@ -1076,6 +1079,9 @@
   </data>
   <data name="This step already has an image. Use “Replace image” in its menu to change it." xml:space="preserve">
     <value>This step already has an image. Use “Replace image” in its menu to change it.</value>
+  </data>
+  <data name="This workspace asks for a password on links that anyone can open. Choose one of {0} to {1} characters." xml:space="preserve">
+    <value>This workspace asks for a password on links that anyone can open. Choose one of {0} to {1} characters.</value>
   </data>
   <data name="Thread reopened." xml:space="preserve">
     <value>Thread reopened.</value>

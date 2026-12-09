@@ -94,6 +94,8 @@ public sealed partial class WorkspaceExporter(NabuDbContext db, IBlobStore blobs
                     DefaultLinkAccess = workspace.DefaultLinkAccess,
                     AllowPublicLinks = workspace.AllowPublicLinks,
                     AllowGuests = workspace.AllowGuests,
+                    RequirePublicLinkPassword = workspace.RequirePublicLinkPassword,
+                    MaxLinkExpiryDays = workspace.MaxLinkExpiryDays,
                     TrashRetentionDays = workspace.TrashRetentionDays,
                     AutoZoom = workspace.AutoZoom,
                     RequireTwoFactor = workspace.RequireTwoFactor,
