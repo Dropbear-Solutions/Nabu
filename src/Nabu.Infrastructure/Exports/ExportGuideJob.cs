@@ -349,13 +349,21 @@ internal sealed partial class ExportGuideJobHandler(
         var readable = await readers.ReadAsync(guide, seesDraft, cancellationToken)
             ?? throw new ExportUnavailableException(NotPublished);
         var document = await LoadAsync(guide, readable, format, folder, progress.Part(0, 60), cancellationToken);
-        await WriteDocumentAsync(document, format, await CultureOfAsync(requesterId, cancellationToken), file, progress.Part(60, 95), cancellationToken);
+        var requester = await RequesterAsync(requesterId, cancellationToken);
+        document = document with { TimeZone = requester.TimeZone };
+        await WriteDocumentAsync(document, format, requester.Culture, file, progress.Part(60, 95), cancellationToken);
         return document;
     }
 
-    /// <summary>L10N-01: the language of the person who asked for the export.</summary>
-    private Task<string?> CultureOfAsync(Guid requesterId, CancellationToken cancellationToken) =>
-        db.Users.Where(u => u.Id == requesterId).Select(u => u.Culture).SingleOrDefaultAsync(cancellationToken);
+    /// <summary>
+    /// L10N-01 and L10N-06 (ADR 0080): the language, and the culture and time zone of the dates, of the person who
+    /// asked for the export.
+    /// </summary>
+    private async Task<(string? Culture, string? TimeZone)> RequesterAsync(Guid requesterId, CancellationToken cancellationToken)
+    {
+        var requester = await db.Users.Where(u => u.Id == requesterId).Select(u => new { u.Culture, u.TimeZone }).SingleOrDefaultAsync(cancellationToken);
+        return (requester?.Culture, requester?.TimeZone);
+    }
 
     /// <summary>Writes <paramref name="document"/> in <paramref name="format"/> to <paramref name="file"/>.</summary>
     private async Task WriteDocumentAsync(ExportDocument document, ExportFormat format, string? culture, string file, ExportProgress progress, CancellationToken cancellationToken)

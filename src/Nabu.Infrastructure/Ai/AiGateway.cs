@@ -1,9 +1,11 @@
 using System.Diagnostics;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
 using Nabu.Core.Ai;
+using Nabu.Core.Common;
 using Nabu.Infrastructure.Data;
 
 namespace Nabu.Infrastructure.Ai;
@@ -47,17 +49,24 @@ public sealed partial class AiGateway(
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { AllowTrailingCommas = true, ReadCommentHandling = JsonCommentHandling.Skip };
 
-    /// <summary>The message for a workspace that cannot use AI now.</summary>
-    public string Unavailable(AiStatus status)
+    /// <summary>
+    /// The message for a workspace that cannot use AI now, in the current culture. L10N-06 (ADR 0080): the day AI comes
+    /// back is the day in <paramref name="timeZone"/> (the person's; UTC when null), as the workspace's AI page shows it.
+    /// </summary>
+    public string Unavailable(AiStatus status, string? timeZone)
     {
         ArgumentNullException.ThrowIfNull(status);
         return status.Off switch
         {
-            AiOffReason.LimitReached => l["This workspace has used its AI allowance for this month. AI is off until {0:d}.", status.ResetsUtc].Value,
+            AiOffReason.LimitReached => l["This workspace has used its AI allowance for this month. AI is off until {0}.", LocalDates.Medium(status.ResetsUtc, timeZone)].Value,
             AiOffReason.NoProvider => l["AI is on, but no AI provider is set up. An admin can set one up in the workspace's AI settings."].Value,
             _ => l["AI is turned off for this workspace."].Value,
         };
     }
+
+    /// <summary>L10N-06: the time zone of the person who asked, if a person asked.</summary>
+    private async Task<string?> TimeZoneOfAsync(Guid? userId, CancellationToken cancellationToken) =>
+        userId is { } id ? await db.Users.Where(u => u.Id == id).Select(u => u.TimeZone).SingleOrDefaultAsync(cancellationToken) : null;
 
     public async Task<AiAnswer<T>> AskAsync<T>(AiAsk ask, Func<T, string?> check, CancellationToken cancellationToken)
         where T : class
@@ -67,7 +76,7 @@ public sealed partial class AiGateway(
         var status = await settings.StatusAsync(ask.WorkspaceId, cancellationToken);
         if (!status.Available || await settings.ConnectionAsync(ask.WorkspaceId, cancellationToken) is not { } connection)
         {
-            return new AiAnswer<T>(null, Unavailable(status), status);
+            return new AiAnswer<T>(null, Unavailable(status, await TimeZoneOfAsync(ask.UserId, cancellationToken)), status);
         }
 
         // AI-08: the values are masked already; the whole prompt is masked once more, in case a workspace's own
@@ -166,7 +175,7 @@ public sealed partial class AiGateway(
         var status = await settings.StatusAsync(workspaceId, cancellationToken);
         if (!status.Available || await settings.ConnectionAsync(workspaceId, cancellationToken) is not { } connection)
         {
-            return Unavailable(status);
+            return Unavailable(status, await TimeZoneOfAsync(userId, cancellationToken));
         }
 
         using var client = clients.Create(connection, connection.Model);

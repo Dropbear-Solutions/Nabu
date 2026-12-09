@@ -10,10 +10,12 @@ using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Nabu.Core.Common;
 using Nabu.Core.Guides;
 using Nabu.Core.Jobs;
 using Nabu.Core.Storage;
 using Nabu.Infrastructure.Exports;
+using Nabu.IntegrationTests.Accounts;
 using Nabu.IntegrationTests.Infrastructure;
 using Nabu.IntegrationTests.Recordings;
 using SkiaSharp;
@@ -45,11 +47,20 @@ public sealed partial class ExportTests(GuideFixture app) : IClassFixture<GuideF
         var entries = Exports.ZipEntries(file);
         entries.Select(e => e.Key).Should().Equal("guide.md", "images/step-001.png");
         var (owner, updated) = await OwnerAndUpdatedAsync(app.Guide.Id);
+
+        // L10N-06 (ADR 0080): the day it was changed, in the culture of Vic's profile (and UTC, Vic's time zone).
+        var culture = await GuideData.QueryAsync(app.Factory, db => db.Users.Where(u => u.Email == GuideFixture.Vic).Select(u => u.Culture).SingleAsync(TestContext.Current.CancellationToken));
+        string updatedOn;
+        using (Nabu.Infrastructure.Localization.CultureScope.For(culture))
+        {
+            updatedOn = LocalDates.Medium(updated);
+        }
+
         Encoding.UTF8.GetString(entries[0].Value).Should().Be(
             $"""
             # How to file an expense
 
-            *2 steps · by {owner} · updated {updated:yyyy-MM-dd} · recorded on expenses.example.com*
+            *2 steps · by {owner} · updated {updatedOn} · recorded on expenses.example.com*
 
             ## Step 1
 
@@ -63,6 +74,33 @@ public sealed partial class ExportTests(GuideFixture app) : IClassFixture<GuideF
 
             """.Replace("\r\n", "\n", StringComparison.Ordinal));
         AssertBlurred(entries[1].Value);
+    }
+
+    [Fact]
+    public async Task L10N06_exports_and_the_print_view_give_dates_in_the_requesters_culture_and_time_zone_ADR_0080()
+    {
+        const string dora = "dora@dates.example";
+        await app.Factory.CreateOwnerOfNewWorkspaceAsync(dora, "Dates");
+        var guide = await app.Factory.CreateGuideAsync(dora, "A dated guide");
+
+        // Changed late in the UTC day: in Auckland it is the next day already.
+        await GuideData.ExecuteAsync(app.Factory, async db =>
+        {
+            await db.Guides.Where(g => g.Id == guide.Id).ExecuteUpdateAsync(g => g.SetProperty(x => x.UpdatedUtc, new DateTime(2026, 12, 5, 16, 30, 0, DateTimeKind.Utc)), TestContext.Current.CancellationToken);
+            await db.Users.Where(u => u.Email == dora).ExecuteUpdateAsync(u => u.SetProperty(x => x.Culture, "de-DE").SetProperty(x => x.TimeZone, "Pacific/Auckland"), TestContext.Current.CancellationToken);
+        });
+        using var browser = new TestBrowser(app.Factory);
+        await browser.SignInAsync(dora);
+
+        foreach (var format in new[] { "Markdown", "Html" })
+        {
+            var (_, _, file) = await Exports.ExportAsync(app.Factory, browser.Client, () => browser.RequestExportAsync(guide.Id, format));
+            var text = format == "Markdown" ? Encoding.UTF8.GetString(Exports.ZipEntries(file)[0].Value) : Encoding.UTF8.GetString(file);
+            text.Should().Contain("updated 6. Dez. 2026 · recorded on expenses.example.com", format);
+        }
+
+        (await browser.OpenAsync($"/guides/{guide.Id}/print")).QuerySelector("p.details")!.TextContent
+            .Should().Contain("updated 6. Dez. 2026", "SHR-10: the print view is the reader's");
     }
 
     [Fact]

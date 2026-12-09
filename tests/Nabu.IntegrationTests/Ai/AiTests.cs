@@ -374,11 +374,28 @@ public sealed class AiTests(AiFixture app) : IClassFixture<AiFixture>
         app.Ai.Answer("""{"steps": [{"number": 1, "text": "Click **A**"}]}""");
 
         (await AskAsServiceAsync(admin, guideId)).Error.Should().BeNull();
-        var refused = await AskAsServiceAsync(admin, guideId);
 
-        refused.Error.Should().Be("This workspace has used its AI allowance for this month. AI is off until " + refused.Status!.ResetsUtc.ToString("d", System.Globalization.CultureInfo.CurrentCulture) + ".");
+        // L10N-06 (ADR 0080): the day AI comes back is the day in the admin's time zone, in their culture.
+        await GuideData.ExecuteAsync(app.Factory, db => db.Users.Where(u => u.Email == admin).ExecuteUpdateAsync(u => u.SetProperty(x => x.TimeZone, "Pacific/Honolulu"), Ct));
+        AiSuggestResult refused;
+        using (Nabu.Infrastructure.Localization.CultureScope.For("en-GB"))
+        {
+            refused = await AskAsServiceAsync(admin, guideId);
+        }
+
+        var honolulu = TimeZoneInfo.ConvertTimeFromUtc(refused.Status!.ResetsUtc, TimeZoneInfo.FindSystemTimeZoneById("Pacific/Honolulu"));
+        honolulu.Day.Should().NotBe(refused.Status.ResetsUtc.Day, "AI comes back at midnight UTC, the evening before in Honolulu");
+        refused.Error.Should().Be("This workspace has used its AI allowance for this month. AI is off until "
+            + honolulu.ToString("d MMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("en-GB")) + ".");
         refused.Status.Off.Should().Be(AiOffReason.LimitReached);
         app.Ai.Requests.Should().HaveCount(1, "nothing is sent once the limit is reached");
+
+        // The editor's AI panel says the same.
+        using var browser = new TestBrowser(app.Factory);
+        await browser.SignInAsync(admin);
+        var panel = (await browser.OpenAsync($"/guides/{guideId}/edit")).QuerySelector("#ai-off")!;
+        panel.HasAttribute("hidden").Should().BeFalse();
+        panel.TextContent.Should().Be(refused.Error);
     }
 
     [Fact]

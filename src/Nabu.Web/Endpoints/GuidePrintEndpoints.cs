@@ -110,6 +110,8 @@ internal static class GuidePrintEndpoints
         var headers = context.Response.Headers;
         headers.ContentSecurityPolicy = $"default-src 'none'; img-src 'self'; style-src 'nonce-{nonce}'; script-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
         headers.CacheControl = "no-store";
-        return Results.Content(GuidePrintView.RenderForBrowser(print.Document, l, print.UrlOf, nonce, Script), "text/html; charset=utf-8");
+        // L10N-06: its dates in the reader's culture (the request's) and time zone (UTC for visitors).
+        var document = print.Document with { TimeZone = context.User.GetTimeZoneId() };
+        return Results.Content(GuidePrintView.RenderForBrowser(document, l, print.UrlOf, nonce, Script), "text/html; charset=utf-8");
     }
 }

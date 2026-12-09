@@ -5274,9 +5274,6 @@
   <data name="This workspace has no webhooks yet." xml:space="preserve">
     <value>This workspace has no webhooks yet.</value>
   </data>
-  <data name="This workspace has used its AI allowance for this month. AI is off until {0:d}." xml:space="preserve">
-    <value>This workspace has used its AI allowance for this month. AI is off until {0:d}.</value>
-  </data>
   <data name="This workspace has used its AI allowance for this month. AI is off until {0}." xml:space="preserve">
     <value>This workspace has used its AI allowance for this month. AI is off until {0}.</value>
   </data>

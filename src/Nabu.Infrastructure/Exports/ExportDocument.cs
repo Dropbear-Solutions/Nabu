@@ -40,6 +40,12 @@ public sealed record ExportDocument(
     /// <summary>BRD-02 (ADR 0061): the workspace's logo, colour and footer text, for the formats people read.</summary>
     public ExportBranding Branding { get; init; } = ExportBranding.None;
 
+    /// <summary>
+    /// L10N-06 (ADR 0080): the time zone (an IANA id) of the person the document is for, in which its dates are
+    /// written, in the current culture; UTC when null.
+    /// </summary>
+    public string? TimeZone { get; init; }
+
     /// <summary>The full path of a step's image file.</summary>
     public string ImagePath(ExportImage image)
     {

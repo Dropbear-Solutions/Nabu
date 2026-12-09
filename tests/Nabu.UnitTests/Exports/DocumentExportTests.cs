@@ -132,6 +132,7 @@ public sealed partial class DocumentExportTests : IDisposable
     [Fact]
     public async Task Word_export_is_a_valid_document_with_the_guide_in_order()
     {
+        using var culture = Nabu.Infrastructure.Localization.CultureScope.For("en-GB");
         using var word = await WordAsync(Full() with { Branding = Contoso });
 
         var errors = new OpenXmlValidator(FileFormatVersions.Office2019).Validate(word, Ct).Select(e => $"{e.Path?.XPath}: {e.Description}").ToList();
@@ -141,7 +142,7 @@ public sealed partial class DocumentExportTests : IDisposable
         Describe(body).Should().Equal(
             "picture: Contoso & Co",
             "Title: Order a laptop",
-            "NabuDetails: 3 steps · by Ada _Admin_ · updated 2026-12-05 · recorded on shop.example.com",
+            "NabuDetails: 3 steps · by Ada _Admin_ · updated 5 Dec 2026 · recorded on shop.example.com",
             "Before you start: ask your manager.",
             "step: Click Order",
             "NabuPicture: picture: Screenshot of step 1: Click Order",
