@@ -34,13 +34,15 @@ export function showSiteBanner(text: SiteBannerText): void {
     'right: 0',
     'z-index: 2147483647',
     'display: block',
+    // Only the banner itself takes clicks: the page beside it stays usable.
+    'pointer-events: none',
   ].map((rule) => `${rule} !important`).join('; '));
   const root = host.attachShadow({ mode: 'closed' });
   const style = document.createElement('style');
   style.textContent = `
 :host { all: initial; }
 * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-.banner { display: flex; align-items: flex-start; gap: 16px; margin: 8px auto; max-width: 760px; padding: 12px 16px;
+.banner { display: flex; align-items: flex-start; gap: 16px; margin: 8px auto; max-width: 760px; padding: 12px 16px; pointer-events: auto;
   border: 1px solid #ffe69c; border-radius: 8px; background: #fff3cd; color: #664d03; font-size: 14px; line-height: 20px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2); }
 .text { flex: 1; }

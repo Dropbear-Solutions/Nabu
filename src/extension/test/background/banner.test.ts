@@ -33,6 +33,8 @@ group('the banner on a blocked site (CAP-16)', () => {
     expect(host.shadowRoot).toBeNull();
     expect(host.getAttribute('style')).toContain('position: fixed !important');
     expect(host.getAttribute('style')).toContain('z-index: 2147483647 !important');
+    // The strip beside the banner lets clicks through to the page.
+    expect(host.getAttribute('style')).toContain('pointer-events: none !important');
     expect(document.body.textContent).toBe('TopBank');
   });
 
