@@ -48,6 +48,15 @@ internal sealed class UiAutomationWorker : IDisposable
     public Task<ElementSnapshot?> FocusedElementAsync(CancellationToken cancellationToken) =>
         RunAsync(RequestLimit, automation => Snapshot(automation.GetFocusedElementBuildCache(_elementCache!)), cancellationToken);
 
+    /// <summary>For the UI tests: the control with <paramref name="automationId"/> in <paramref name="window"/>.</summary>
+    internal Task<ElementSnapshot?> FindAsync(nint window, string automationId, CancellationToken cancellationToken) =>
+        RunAsync(RequestLimit, automation =>
+        {
+            var root = automation.ElementFromHandle((HWND)window);
+            var condition = automation.CreatePropertyCondition(UIA_PROPERTY_ID.UIA_AutomationIdPropertyId, automationId);
+            return Snapshot(root?.FindFirstBuildCache(TreeScope.TreeScope_Descendants, condition, _elementCache!));
+        }, cancellationToken);
+
     /// <summary>The control's value with ValuePattern; never for a password control, which is checked again here.</summary>
     public Task<string?> ReadValueAsync(ElementSnapshot element, CancellationToken cancellationToken)
     {

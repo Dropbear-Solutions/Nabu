@@ -78,6 +78,10 @@ public sealed class WindowsDesktop : IDesktop, IDisposable
         return monitor is null ? Task.FromResult<CapturedFrame?>(null) : _capture.CaptureMonitorAsync(monitor.Bounds, cancellationToken);
     }
 
+    /// <summary>For the UI tests: the control with <paramref name="automationId"/> in <paramref name="window"/>.</summary>
+    internal Task<ElementSnapshot?> FindAsync(nint window, string automationId, CancellationToken cancellationToken) =>
+        _automation.FindAsync(window, automationId, cancellationToken);
+
     /// <summary>The double-click time the person set in Windows.</summary>
     public static TimeSpan DoubleClickTime() => TimeSpan.FromMilliseconds(PInvoke.GetDoubleClickTime());
 
