@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    DSK-01 to DSK-11 (ADR 0068): everything of the desktop recorder that does not need Windows: the events it sends,
+    DPI and capture maths, excluded apps, redaction, the recording policy, the offline queue and the upload. It builds
+    and is tested on any operating system; Nabu.Recorder.Windows supplies the hooks, UI Automation and capture.
+  -->
+  <PropertyGroup>
+    <RootNamespace>Nabu.Recorder.Core</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="SkiaSharp" />
+  </ItemGroup>
+
+  <!--
+    PRV-03 (ADR 0042, ADR 0068): the server's detectors, compiled in unchanged so strict mode finds on the person's
+    computer exactly what the server finds. They keep their namespace, Nabu.Core.Privacy; nothing else of the server is
+    referenced.
+  -->
+  <ItemGroup Label="Linked from the server">
+    <Compile Include="..\..\..\src\Nabu.Core\Privacy\SensitiveText.cs" Link="Privacy\Server\SensitiveText.cs" />
+    <Compile Include="..\..\..\src\Nabu.Core\Privacy\Checksums.cs" Link="Privacy\Server\Checksums.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Nabu.Recorder.Core.Tests" />
+  </ItemGroup>
+</Project>

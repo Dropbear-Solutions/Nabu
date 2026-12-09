@@ -1,0 +1,36 @@
+<Project>
+  <!--
+    OSS-13 (ADR 0068): the Windows desktop recorder is its own solution, Nabu.Recorder.sln, and does not import the
+    server's Directory.Build.props or Directory.Packages.props, so the server never depends on it and its packages
+    (DevExpress among them) never reach the server's restore. The rules are the server's (NFR-15): nullable on,
+    analyzers on, warnings are errors. The repository's .editorconfig applies here too.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <AnalysisMode>Recommended</AnalysisMode>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+    <Deterministic>true</Deterministic>
+    <EnableSourceLink>false</EnableSourceLink>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+    <Authors>Nabu contributors</Authors>
+    <Product>Nabu desktop recorder</Product>
+    <Copyright>Copyright (c) Nabu contributors</Copyright>
+    <PackageLicenseExpression>AGPL-3.0-only</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/benringrose/Nabu</RepositoryUrl>
+    <!-- MSIX versions have four parts; packaging/build-msix.ps1 adds the fourth. -->
+    <VersionPrefix>1.0.0</VersionPrefix>
+
+    <!-- The Windows target of the recorder's Windows projects: Windows 10 2004 and later (Windows.Graphics.Capture with borderless capture). -->
+    <NabuWindowsTargetFramework>net10.0-windows10.0.19041.0</NabuWindowsTargetFramework>
+    <!-- Lets the Windows projects that do not use DevExpress build, and their code be checked, on Linux and macOS. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+</Project>
