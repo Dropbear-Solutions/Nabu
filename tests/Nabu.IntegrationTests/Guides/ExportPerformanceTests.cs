@@ -18,7 +18,10 @@ namespace Nabu.IntegrationTests.Guides;
 /// PDF in under 10 seconds, from asking for the export to its file being ready to download. Chromium is started by the
 /// server's first PDF and kept running, so the time is measured after one export has warmed it, as it is in use. The
 /// guide's images are prepared the way recording prepares them (GEN-01 renders every step's renditions).
+/// It runs in <see cref="TimedCollection"/>, alone, as the time a person waits is measured on a server not busy with
+/// other tests.
 /// </summary>
+[Collection(TimedCollection.Name)]
 public sealed class ExportPerformanceTests(GuideFixture app) : IClassFixture<GuideFixture>
 {
     private const int StepCount = 50;

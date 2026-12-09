@@ -51,6 +51,11 @@ public sealed class Firefox : IDisposable
     public static Firefox Launch(string firefox, string geckodriver)
     {
         Environment.SetEnvironmentVariable("SE_AVOID_STATS", "true");
+        // Recent Firefox (161 on the CI runners) refuses WebDriver commands in privileged pages, which include the
+        // extension's own moz-extension:// pages this test works in, unless it is started with system access. That is
+        // what geckodriver's --allow-system-access sets, and Firefox inherits it from geckodriver. Only this throwaway
+        // test browser gets it.
+        Environment.SetEnvironmentVariable("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1");
         var service = FirefoxDriverService.CreateDefaultService(Path.GetDirectoryName(geckodriver)!, Path.GetFileName(geckodriver));
         service.HideCommandPromptWindow = true;
         service.SuppressInitialDiagnosticInformation = true;
