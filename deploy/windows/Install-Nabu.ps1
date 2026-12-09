@@ -95,6 +95,8 @@ param(
 Set-StrictMode -Version 3.0
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+# Read by Get-ConnectionString.
+$script:TrustSqlCertificate = $TrustServerCertificate
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
 function Write-Step([string] $Message) {
@@ -122,7 +124,7 @@ function Get-ConnectionString([string] $Catalog) {
     $builder['Initial Catalog'] = $Catalog
     $builder['Integrated Security'] = $true
     $builder['Encrypt'] = $true
-    $builder['TrustServerCertificate'] = $TrustServerCertificate
+    $builder['TrustServerCertificate'] = $script:TrustSqlCertificate
     return $builder.ConnectionString
 }
 
@@ -150,10 +152,14 @@ function Save-PoolVariable($Pool, [string] $Name, [string] $Value) {
     [void] $variables.Add($variable)
 }
 
-function Remove-PoolVariable($Pool, [string] $Name) {
+function Remove-PoolVariable {
+    [CmdletBinding(SupportsShouldProcess)]
+    param($Pool, [string] $Name)
     $variables = $Pool.GetCollection('environmentVariables')
     foreach ($existing in @($variables)) {
-        if ($existing['name'] -eq $Name) { $variables.Remove($existing) }
+        if ($existing['name'] -eq $Name -and $PSCmdlet.ShouldProcess($Name, 'Remove the application pool variable')) {
+            $variables.Remove($existing)
+        }
     }
 }
 
