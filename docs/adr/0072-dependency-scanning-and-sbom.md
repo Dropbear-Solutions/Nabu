@@ -1,6 +1,6 @@
 # 72. Dependency scanning and SBOMs
 
-- Status: Accepted
+- Status: Accepted; amended 2026-12-09 (the Docker image's SBOM is attached to the release in CycloneDX too)
 - Date: 2026-12-08
 - Requirement: NFR-12
 - Builds on: ADR 0048 (reproducible extension builds), ADR 0054 (air-gapped installs: libraries served from the app)
@@ -59,3 +59,17 @@ format named in the brief, and every scanner reads it.
 - NuGet's own audit at restore stays as .NET sets it (warnings): failing every restore on a new advisory would also
   stop builds without access to nuget.org's vulnerability data, such as air-gapped ones.
 - The CycloneDX tools run only in CI, at release time; neither is part of what Nabu ships.
+
+## Amendment (2026-12-09): the Docker image's SBOM on the release
+
+The image's SBOM was only an attestation in the registry, in SPDX, read with `docker buildx imagetools inspect`. Someone
+checking a release had to know that, and had two formats to read. Now the **Docker image** workflow also attaches it to
+the GitHub release as `nabu-{version}-docker-image.cdx.json`, in CycloneDX like the other three:
+
+- After pushing, it reads the attestation BuildKit made (Syft's scan of the image: the operating system's packages, the
+  .NET runtime and Nabu's assemblies) and `eng/dependencies.py image-sbom` turns it into CycloneDX: every package with
+  its version, package URL, CPE and declared licence. Nothing new is installed or downloaded for it, and no new GitHub
+  Action is used: Python, `docker buildx` and `gh` are on the runner already.
+- The **Release** workflow creates the release and the two workflows start together, so the step waits for the release
+  (up to 30 minutes) before uploading. The workflow needs `contents: write` for that.
+- The attestation stays in the registry as before; the file on the release is the same list in the other format.

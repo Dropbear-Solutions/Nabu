@@ -3,6 +3,7 @@
 
     python3 eng/dependencies.py check            # exit 1 when a dependency has a published advisory
     python3 eng/dependencies.py web-sbom OUT     # a CycloneDX SBOM of the libraries served from wwwroot/lib
+    python3 eng/dependencies.py image-sbom IN OUT  # the Docker image's SPDX attestation (IN) as CycloneDX (OUT)
 
 `check` looks at every kind of dependency Nabu has:
 
@@ -13,7 +14,8 @@
 
 Only names and versions of open-source packages are sent, from CI, never from a Nabu server. `web-sbom` writes the
 libman libraries as CycloneDX components with their npm package URLs; the server's and the extension's SBOMs come from
-the CycloneDX tools (see release.yml).
+the CycloneDX tools (see release.yml). `image-sbom` turns the SBOM BuildKit attaches to the Docker image (SPDX, made by
+Syft) into CycloneDX, so the release carries the image's packages in the same format (see docker-publish.yml).
 
 An advisory checked and found not to affect Nabu goes into eng/accepted-advisories.json with the reason and a date to
 look again; it is then reported but does not fail the check, until that date passes. An accepted advisory that no
@@ -180,6 +182,62 @@ def web_sbom(libraries: list[tuple[str, str]], version: str, licences: dict[str,
     }
 
 
+def spdx_document(data: dict) -> dict:
+    """The SPDX document in what `docker buildx imagetools inspect --format '{{ json .SBOM }}'` prints, in BuildKit's
+    in-toto attestation, or on its own; for an image of several platforms, the linux/amd64 one (the one Nabu builds)."""
+    if "predicate" in data:
+        data = data["predicate"]
+    if "SPDX" in data:
+        data = data["SPDX"]
+    if "spdxVersion" not in data:
+        platforms = {key: value for key, value in data.items() if isinstance(value, dict)}
+        chosen = platforms.get("linux/amd64") or next(iter(platforms.values()), None)
+        if chosen is None:
+            raise ValueError("no SPDX document found")
+        return spdx_document(chosen)
+    return data
+
+
+def image_sbom(spdx: dict, image: str, version: str) -> dict:
+    """NFR-12 (ADR 0072): a CycloneDX 1.6 document of the Docker image, from the SPDX SBOM BuildKit attests (made by
+    Syft): every operating-system package and .NET assembly, with its package URL, CPE and declared licence."""
+    components: dict[str, dict] = {}
+    for package in spdx.get("packages", []):
+        if package.get("primaryPackagePurpose") == "FILE" or not package.get("name"):
+            continue  # the scanned folder itself, not a package in it
+        refs = package.get("externalRefs", [])
+        package_url = next((r["referenceLocator"] for r in refs if r.get("referenceType") == "purl"), None)
+        cpe = next((r["referenceLocator"] for r in refs if r.get("referenceType") == "cpe23Type"), None)
+        component = {"type": "library", "bom-ref": package_url or package["SPDXID"], "name": package["name"]}
+        if package.get("versionInfo"):
+            component["version"] = package["versionInfo"]
+        if package_url:
+            component["purl"] = package_url
+        if cpe:
+            component["cpe"] = cpe
+        licence = package.get("licenseDeclared")
+        if licence and licence not in ("NOASSERTION", "NONE"):
+            component["licenses"] = [{"expression": licence}]
+        components.setdefault(component["bom-ref"], component)
+    tools = [{"type": "application", "name": "eng/dependencies.py image-sbom"}]
+    for creator in spdx.get("creationInfo", {}).get("creators", []):
+        if creator.startswith("Tool: "):
+            name, _, tool_version = creator[len("Tool: "):].rpartition("-v")
+            tools.append({"type": "application", "name": name or tool_version, **({"version": tool_version} if name else {})})
+    return {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.6",
+        "serialNumber": f"urn:uuid:{uuid.uuid4()}",
+        "version": 1,
+        "metadata": {
+            "timestamp": datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+            "tools": {"components": tools},
+            "component": {"type": "container", "bom-ref": f"{image}:{version}", "name": image, "version": version},
+        },
+        "components": sorted(components.values(), key=lambda c: (c["name"].lower(), c.get("version", ""))),
+    }
+
+
 def npm_licence(name: str, version: str, get=_get_json) -> str | None:
     """The SPDX licence the npm registry gives for a package version, if it gives one."""
     try:
@@ -196,7 +254,21 @@ def main(argv: list[str]) -> int:
     sbom = commands.add_parser("web-sbom", help="write a CycloneDX SBOM of the libraries in wwwroot/lib")
     sbom.add_argument("output", type=pathlib.Path)
     sbom.add_argument("--version", default="0.0.0", help="Nabu's version, for the SBOM's metadata")
+    image = commands.add_parser("image-sbom", help="turn the Docker image's SPDX attestation into a CycloneDX SBOM")
+    image.add_argument("input", type=pathlib.Path, help="the output of: docker buildx imagetools inspect IMAGE --format '{{ json .SBOM }}'")
+    image.add_argument("output", type=pathlib.Path)
+    image.add_argument("--image", default="ghcr.io/benringrose/nabu", help="the image's name, for the SBOM's metadata")
+    image.add_argument("--version", default="0.0.0", help="Nabu's version, for the SBOM's metadata")
     args = parser.parse_args(argv)
+
+    if args.command == "image-sbom":
+        document = image_sbom(spdx_document(json.loads(args.input.read_text(encoding="utf-8"))), args.image, args.version)
+        if not document["components"]:
+            print(f"FAIL: {args.input} lists no packages", file=sys.stderr)
+            return 1
+        args.output.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+        print(f"Wrote {len(document['components'])} packages of {args.image}:{args.version} to {args.output}")
+        return 0
 
     if args.command == "web-sbom":
         libraries = web_libraries()

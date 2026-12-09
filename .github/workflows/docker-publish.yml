@@ -6,7 +6,7 @@ on:
     tags: ["v*.*.*"]
 
 permissions:
-  contents: read
+  contents: write # to attach the image's SBOM to the release
   packages: write
 
 jobs:
@@ -44,3 +44,21 @@ jobs:
           # as attestations: docker buildx imagetools inspect ghcr.io/<owner>/nabu:<version> --format '{{ json .SBOM }}'.
           sbom: true
           provenance: mode=max
+      # NFR-12 (ADR 0072): the same SBOM in CycloneDX, attached to the GitHub release next to the server's, the
+      # extension's and the web libraries'. The Release workflow creates the release; it may finish after this one.
+      - name: Attach the image's SBOM to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ghcr.io/${{ github.repository_owner }}/nabu
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          IMAGE="${IMAGE,,}" # GHCR names are lower case
+          docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{ json .SBOM }}' > "$RUNNER_TEMP/image.spdx.json"
+          python3 eng/dependencies.py image-sbom "$RUNNER_TEMP/image.spdx.json" \
+            "$RUNNER_TEMP/nabu-$VERSION-docker-image.cdx.json" --image "$IMAGE" --version "$VERSION"
+          for attempt in $(seq 1 30); do
+            gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 && break
+            echo "Waiting for the release $GITHUB_REF_NAME ($attempt/30)"
+            sleep 60
+          done
+          gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP/nabu-$VERSION-docker-image.cdx.json" --clobber
