@@ -5,7 +5,7 @@ Nabu's security target is level 2 of the OWASP [Application Security Verificatio
 every level 1 and level 2 requirement and says how Nabu meets it, with the code, test or document that shows it. The
 requirement texts below are short paraphrases; the standard's own wording is in its
 [CSV](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/docs_en/OWASP_Application_Security_Verification_Standard_5.0.0_en.csv).
-The hardening this review led to is [ADR 0073](adr/0073-asvs-level-2-hardening.md).
+The hardening this review led to is [ADR 0073](../adr/0073-asvs-level-2-hardening.md).
 
 **Scope:** the Nabu server (web pages, API, OpenID Connect server for the extension, jobs and commands) and the browser
 extension's use of it, as shipped in the Docker image and the Windows Server package, run as the install guides say.
@@ -87,7 +87,7 @@ closes each, are listed under [What is not met](#what-is-not-met).
 |---|---|---|---|---|
 | 2.1.1 | 1 | Documented input validation rules | Met | Each input model's attributes and checks; the API's are in its OpenAPI document and reference page (ADR 0064). |
 | 2.1.2 | 2 | Documented rules for combined items | Partly | Enforced in code and described in the ADRs (recording chunks, approvals, sharing levels); there is no single list. |
-| 2.1.3 | 2 | Documented business limits | Met | Upload sizes, rate limits, retention and job limits are in [install.md](install.md) and ADRs 0009, 0032, 0045. |
+| 2.1.3 | 2 | Documented business limits | Met | Upload sizes, rate limits, retention and job limits are in [install.md](../install.md) and ADRs 0009, 0032, 0045. |
 | 2.2.1 | 1 | Positive validation | Met | Types, ranges, lengths and allow-lists on every input. |
 | 2.2.2 | 1 | Validation on the server | Met | Browser checks (password rules, forms) are conveniences; the server checks again. |
 | 2.2.3 | 2 | Related items combined reasonably | Met | For example dates in order, a folder in the same workspace, a step in the same guide. |
@@ -141,7 +141,7 @@ closes each, are listed under [What is not met](#what-is-not-met).
 
 | ID | L | Requirement | Status | How |
 |---|---|---|---|---|
-| 5.1.1 | 2 | Documented file types and sizes | Met | Screenshots (PNG, JPEG, WebP; up to 25 MB), page videos (MP4, up to 90 MB), avatars and logos ([install.md](install.md), ADR 0009, 0059, 0066). |
+| 5.1.1 | 2 | Documented file types and sizes | Met | Screenshots (PNG, JPEG, WebP; up to 25 MB), page videos (MP4, up to 90 MB), avatars and logos ([install.md](../install.md), ADR 0009, 0059, 0066). |
 | 5.2.1 | 1 | Size limits | Met | Request size limits per endpoint; chunked recording uploads with per-chunk and per-recording limits (ADR 0045). |
 | 5.2.2 | 1 | Extension matches content | Met | Images are decoded and re-encoded (SkiaSharp); videos must start with an MP4 `ftyp` box (`PageService.IsMp4`). |
 | 5.2.3 | 2 | Compressed files checked before extraction | N/A | People cannot upload archives; only the operator's `workspace import` reads one, a file they chose. |
@@ -157,7 +157,7 @@ closes each, are listed under [What is not met](#what-is-not-met).
 |---|---|---|---|---|
 | 6.1.1 | 1 | Documented brute-force controls without malicious lockout | Met | Lockout for 15 minutes after 5 failures, per account, plus per-address rate limits (ADR 0009, SEC-11; `Identity:Lockout`). Lockout is temporary, so it cannot shut someone out for good. |
 | 6.1.2 | 2 | Documented context words | Met | ADR 0073: "nabu", the person's email address and its parts, and their name. |
-| 6.1.3 | 2 | Every authentication pathway documented | Met | [sign-in.md](sign-in.md), ADRs 0008, 0010, 0036 to 0039: password with optional authenticator app, Microsoft, other OpenID Connect providers, the extension's tokens, personal access tokens and API keys. |
+| 6.1.3 | 2 | Every authentication pathway documented | Met | [sign-in.md](../sign-in.md), ADRs 0008, 0010, 0036 to 0039: password with optional authenticator app, Microsoft, other OpenID Connect providers, the extension's tokens, personal access tokens and API keys. |
 | 6.2.1 | 1 | At least 8 characters | Met | 12 by default; below 8 stops the server starting (`PasswordPolicyTests`). |
 | 6.2.2 | 1 | Users can change their password | Met | **Change password**. |
 | 6.2.3 | 1 | Change needs the current password | Met | Current and new password. |
@@ -172,12 +172,12 @@ closes each, are listed under [What is not met](#what-is-not-met).
 | 6.2.12 | 2 | Breached passwords refused | Configure | `Identity:Password:BreachedPasswordCheck:Enabled` (off by default, maintainer decision Q14) checks new passwords against Have I Been Pwned's range API, sending the first five characters of the SHA-1 only, and fails open; or an operator loads a breached-password list as the block list. |
 | 6.3.1 | 1 | Brute-force controls in place | Met | As 6.1.1, for passwords, authenticator codes and recovery codes (`TwoFactorTests`). |
 | 6.3.2 | 1 | No default accounts | Met | The first account is made with a one-time setup code from the server's log (ADR 0008). |
-| 6.3.3 | 2 | Multi-factor sign-in required | Configure | Required server-wide with `Authentication:LocalAccounts:Require2fa=true`, per workspace in its settings, or by signing in through a provider that requires it ([sign-in.md](sign-in.md)). |
+| 6.3.3 | 2 | Multi-factor sign-in required | Configure | Required server-wide with `Authentication:LocalAccounts:Require2fa=true`, per workspace in its settings, or by signing in through a provider that requires it ([sign-in.md](../sign-in.md)). |
 | 6.3.4 | 2 | No undocumented pathways | Met | Every pathway passes the same checks (deactivated, locked out, confirmed; `NabuSignInManager.CanSignInAsync`). |
 | 6.4.1 | 1 | Initial codes random and short-lived | Met | Setup code, invitations and password-reset links are random, single-use and expire (resets after 3 hours). |
 | 6.4.2 | 1 | No hints or secret questions | Met | None. |
 | 6.4.3 | 2 | Password reset keeps multi-factor | Met | A reset leaves two-factor sign-in on; the next sign-in still asks for a code. |
-| 6.4.4 | 2 | Lost factor needs identity proofing | Met | No self-service bypass; the operator resets two-factor sign-in after checking who is asking (`user reset-2fa`, [sign-in.md](sign-in.md)). |
+| 6.4.4 | 2 | Lost factor needs identity proofing | Met | No self-service bypass; the operator resets two-factor sign-in after checking who is asking (`user reset-2fa`, [sign-in.md](../sign-in.md)). |
 | 6.5.1 | 2 | One-time codes used once | Met | Authenticator codes accepted once (ADR 0036); recovery codes once (`RecoveryCodeStorageTests`). |
 | 6.5.2 | 2 | Lookup secrets hashed | Met | Recovery codes are salted PBKDF2 hashes (ADR 0073). |
 | 6.5.3 | 2 | Secrets from a CSPRNG | Met | `RandomNumberGenerator` for authenticator keys and recovery codes. |
@@ -326,7 +326,7 @@ from environment variables, Docker secrets or user secrets; CI rejects them in c
 | 12.2.1 | 1 | TLS to external services | Met | Microsoft Graph and Entra ID, providers' metadata (HTTPS required unless the operator allows otherwise for a test provider), webhooks `https` only by default, SMTP with STARTTLS by default. |
 | 12.2.2 | 1 | Publicly trusted certificates | Met | Outbound TLS uses the operating system's trust store. |
 | 12.3.1 | 2 | Encrypted internal connections | Configure | The Compose files encrypt the SQL Server connection (`Encrypt=True`). |
-| 12.3.2 | 2 | Server certificates validated | Partly | Inside the Compose network the SQL Server certificate is not validated (`TrustServerCertificate=True`, SQL Server's own certificate); with SQL Server elsewhere, give it a trusted certificate and drop that setting ([install.md](install.md)). |
+| 12.3.2 | 2 | Server certificates validated | Partly | Inside the Compose network the SQL Server certificate is not validated (`TrustServerCertificate=True`, SQL Server's own certificate); with SQL Server elsewhere, give it a trusted certificate and drop that setting ([install.md](../install.md)). |
 | 12.3.3 | 2 | TLS for internal HTTP | Configure | Nabu makes no internal HTTP calls except to an OpenTelemetry collector the operator names (ADR 0053). |
 | 12.3.4 | 2 | Trusted internal certificates | Configure | As 12.3.2 and 12.3.3. |
 
@@ -341,7 +341,7 @@ from environment variables, Docker secrets or user secrets; CI rejects them in c
 | 13.2.4 | 2 | Allow-list of external systems | Configure | Outbound connections are few and named (ADR 0054); webhooks refuse private addresses; enforce an egress allow-list at the firewall. |
 | 13.2.5 | 2 | Server allow-list | Configure | As 13.2.4. |
 | 13.3.1 | 2 | Secrets management | Met | Environment variables, Docker secrets or user secrets only; CI rejects committed secrets. |
-| 13.3.2 | 2 | Least privilege for secrets | Configure | Keep `deploy/.env` and `web.env` readable by the administrator only ([install.md](install.md)). |
+| 13.3.2 | 2 | Least privilege for secrets | Configure | Keep `deploy/.env` and `web.env` readable by the administrator only ([install.md](../install.md)). |
 | 13.4.1 | 1 | No source control metadata deployed | Met | The image holds only the published application. |
 | 13.4.2 | 2 | Debug off in production | Met | The developer exception page only in Development. |
 | 13.4.3 | 2 | No directory listings | Met | None. |
@@ -376,7 +376,7 @@ from environment variables, Docker secrets or user secrets; CI rejects them in c
 
 | ID | L | Requirement | Status | How |
 |---|---|---|---|---|
-| 15.1.1 | 1 | Remediation time frames documented | Met | [SECURITY.md](../SECURITY.md). |
+| 15.1.1 | 1 | Remediation time frames documented | Met | [SECURITY.md](../../SECURITY.md). |
 | 15.1.2 | 2 | Inventory of components | Met | CycloneDX SBOMs with each release and image (ADR 0072). |
 | 15.1.3 | 2 | Resource-heavy functions documented | Met | Exports, PDF rendering, OCR, bulk actions and imports run as jobs with limits (ADR 0017, 0032, 0042, 0061). |
 | 15.2.1 | 1 | Components within their time frames | Met | The dependency gate on every push, weekly and before each release (ADR 0072). |
@@ -394,7 +394,7 @@ from environment variables, Docker secrets or user secrets; CI rejects them in c
 
 | ID | L | Requirement | Status | How |
 |---|---|---|---|---|
-| 16.1.1 | 2 | Logging inventory | Met | [observability.md](observability.md) (logs, traces, metrics) and the audit log (ADR 0023, 0044). |
+| 16.1.1 | 2 | Logging inventory | Met | [observability.md](../observability.md) (logs, traces, metrics) and the audit log (ADR 0023, 0044). |
 | 16.2.1 | 2 | Who, what, when, where | Met | Audit entries record time, actor, address, target and details; with OpenTelemetry on, logs are tied to the request's trace (ADR 0053), and error pages show the request ID. |
 | 16.2.2 | 2 | UTC timestamps | Met | UTC everywhere. |
 | 16.2.3 | 2 | Documented destinations only | Met | Standard output, OpenTelemetry when enabled, and the audit database. |

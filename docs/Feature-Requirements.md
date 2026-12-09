@@ -432,7 +432,7 @@ Each feature has an ID (e.g. `CAP-03`) so issues, PRs and commits can reference 
 
 ### Security & privacy
 
-- [x] **NFR-09** OWASP ASVS Level 2 as the target — `v1` (v1: every level 1 and 2 requirement of ASVS 5.0.0 recorded in `docs/asvs.md`, 203 of 253 met as shipped, 10 by documented configuration, 29 not applicable; the gaps the review found closed (ADR 0073); 2 open (breached-password check, antivirus) and 9 partly met, each with what would close it)
+- [x] **NFR-09** OWASP ASVS Level 2 as the target — `v1` (v1: every level 1 and 2 requirement of ASVS 5.0.0 recorded in `docs/security/asvs-l2.md`, 203 of 253 met as shipped, 10 by documented configuration, 29 not applicable; the gaps the review found closed (ADR 0073); 2 open (breached-password check, antivirus) and 9 partly met, each with what would close it)
 - [x] **NFR-10** Extension asks for the minimum permissions; host permissions are requested only when recording starts — `MVP`
 - [x] **NFR-11** No telemetry sent to the project maintainers by default (opt-in only) — `MVP`
 - [x] **NFR-12** Dependency scanning and a published SBOM for each release — `v1` (v1: Dependabot; every NuGet, npm and `wwwroot/lib` dependency checked against published advisories on every push, every Monday and before each release, with reviewed exceptions; CycloneDX SBOMs attached to each release and the Docker image; ADR 0072)
