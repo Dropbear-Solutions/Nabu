@@ -378,6 +378,9 @@
   <data name="Action on several guides" xml:space="preserve">
     <value>Action on several guides</value>
   </data>
+  <data name="Action on several guides finished" xml:space="preserve">
+    <value>Action on several guides finished</value>
+  </data>
   <data name="Actions" xml:space="preserve">
     <value>Actions</value>
   </data>
@@ -1727,6 +1730,9 @@
   </data>
   <data name="Events" xml:space="preserve">
     <value>Events</value>
+  </data>
+  <data name="Every action" xml:space="preserve">
+    <value>Every action</value>
   </data>
   <data name="Every area in that screenshot stays blurred." xml:space="preserve">
     <value>Every area in that screenshot stays blurred.</value>
@@ -3237,6 +3243,9 @@
   <data name="Page media ({0})" xml:space="preserve">
     <value>Page media ({0})</value>
   </data>
+  <data name="Page moved" xml:space="preserve">
+    <value>Page moved</value>
+  </data>
   <data name="Page moved to the trash" xml:space="preserve">
     <value>Page moved to the trash</value>
   </data>
@@ -3245,6 +3254,30 @@
   </data>
   <data name="Page restored from the trash" xml:space="preserve">
     <value>Page restored from the trash</value>
+  </data>
+  <data name="Page restored to an older version" xml:space="preserve">
+    <value>Page restored to an older version</value>
+  </data>
+  <data name="Page review decided" xml:space="preserve">
+    <value>Page review decided</value>
+  </data>
+  <data name="Page review withdrawn" xml:space="preserve">
+    <value>Page review withdrawn</value>
+  </data>
+  <data name="Page sent for review" xml:space="preserve">
+    <value>Page sent for review</value>
+  </data>
+  <data name="Page status changed" xml:space="preserve">
+    <value>Page status changed</value>
+  </data>
+  <data name="Page template" xml:space="preserve">
+    <value>Page template</value>
+  </data>
+  <data name="Page template deleted" xml:space="preserve">
+    <value>Page template deleted</value>
+  </data>
+  <data name="Page template saved" xml:space="preserve">
+    <value>Page template saved</value>
   </data>
   <data name="Page templates" xml:space="preserve">
     <value>Page templates</value>

@@ -102,3 +102,19 @@ public sealed record PageReviewWithdrawn(Guid PageId, string Title, Guid ReviewI
         ["version"] = Number.ToString(System.Globalization.CultureInfo.InvariantCulture),
     };
 }
+
+/// <summary>PAG-05 and ADM-04: an admin saved a page as a template of the workspace. Audited.</summary>
+[EventName("page_template.saved")]
+public sealed record PageTemplateSaved(Guid TemplateId, string Name, Guid PageId) : DomainEvent, IAuditedEvent
+{
+    public AuditTarget AuditTarget => new("PageTemplate", TemplateId, Name);
+
+    public IReadOnlyDictionary<string, string> AuditDetails => new Dictionary<string, string> { ["pageId"] = PageId.ToString() };
+}
+
+/// <summary>PAG-05 and ADM-04: an admin deleted one of the workspace's page templates. Audited.</summary>
+[EventName("page_template.deleted")]
+public sealed record PageTemplateDeleted(Guid TemplateId, string Name) : DomainEvent, IAuditedEvent
+{
+    public AuditTarget AuditTarget => new("PageTemplate", TemplateId, Name);
+}

@@ -22,7 +22,7 @@ internal static class AuditEndpoints
             .RequireApiScope(ApiScopes.AuditRead);
         audit.MapGet("", ListAsync)
             .WithName("ListAuditEntries")
-            .WithSummary("The workspace's audit log, newest first, a page at a time (pageSize up to 200, 50 by default); before continues from the last ID of a page. Filters: from and to (UTC; to is exclusive), person (a user ID) and category (Account, Members, Sharing, Content, Comments, Exports, Privacy or Settings).");
+            .WithSummary("The workspace's audit log, newest first, a page at a time (pageSize up to 200, 50 by default); before continues from the last ID of a page. Filters: from and to (UTC; to is exclusive), person (a user ID), category (Account, Members, Sharing, Content, Comments, Exports, Privacy or Settings) and action (one event name, such as guide.deleted).");
         audit.MapGet("/csv", CsvAsync)
             .WithName("DownloadAuditLog")
             .WithSummary("The workspace's audit log as CSV, with the same filters, newest first. Each download is itself in the log (audit.exported).");
@@ -34,6 +34,7 @@ internal static class AuditEndpoints
         DateTime? to,
         Guid? person,
         AuditCategory? category,
+        string? action,
         long? before,
         int? pageSize,
         CurrentWorkspace current,
@@ -45,7 +46,7 @@ internal static class AuditEndpoints
             return TypedResults.Forbid();
         }
 
-        var page = await auditLog.ListAsync(Filter(session.WorkspaceId, from, to, person, category), before, pageSize ?? AuditLogService.DefaultPageSize, cancellationToken);
+        var page = await auditLog.ListAsync(Filter(session.WorkspaceId, from, to, person, category, action), before, pageSize ?? AuditLogService.DefaultPageSize, cancellationToken);
         return TypedResults.Ok(new AuditPageResponse([.. page.Entries.Select(AuditEntryResponse.From)], page.Older));
     }
 
@@ -54,6 +55,7 @@ internal static class AuditEndpoints
         DateTime? to,
         Guid? person,
         AuditCategory? category,
+        string? action,
         HttpContext context,
         CurrentWorkspace current,
         AuditLogService auditLog,
@@ -67,19 +69,22 @@ internal static class AuditEndpoints
         }
 
         await events.PublishAsync(
-            new AuditLogExported((category ?? AuditCategory.All).ToString(), Iso(from), Iso(to)) { WorkspaceId = session.WorkspaceId, ActorUserId = session.UserId },
+            new AuditLogExported((category ?? AuditCategory.All).ToString(), Iso(from), Iso(to), Action(action)) { WorkspaceId = session.WorkspaceId, ActorUserId = session.UserId },
             cancellationToken);
         var response = context.Response;
         response.ContentType = AuditCsv.ContentType;
         response.Headers.ContentDisposition = $"attachment; filename=\"nabu-audit-{session.Current.Slug}-{DateTime.UtcNow:yyyyMMdd}.csv\"";
         response.Headers.CacheControl = "no-store";
         await using var writer = new StreamWriter(response.Body, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-        await AuditCsv.WriteAsync(writer, auditLog.AllAsync(Filter(session.WorkspaceId, from, to, person, category), cancellationToken), l, cancellationToken);
+        await AuditCsv.WriteAsync(writer, auditLog.AllAsync(Filter(session.WorkspaceId, from, to, person, category, action), cancellationToken), l, cancellationToken);
         return TypedResults.Empty;
     }
 
-    private static AuditFilter Filter(Guid workspaceId, DateTime? from, DateTime? to, Guid? person, AuditCategory? category) =>
-        new(workspaceId, Utc(from), Utc(to), person, category ?? AuditCategory.All);
+    private static AuditFilter Filter(Guid workspaceId, DateTime? from, DateTime? to, Guid? person, AuditCategory? category, string? action) =>
+        new(workspaceId, Utc(from), Utc(to), person, category ?? AuditCategory.All, Action: Action(action));
+
+    /// <summary>ADM-04: the action filter, trimmed; none when empty.</summary>
+    private static string? Action(string? action) => string.IsNullOrWhiteSpace(action) ? null : action.Trim();
 
     private static DateTime? Utc(DateTime? value) => value is { } v ? (v.Kind == DateTimeKind.Local ? v.ToUniversalTime() : DateTime.SpecifyKind(v, DateTimeKind.Utc)) : null;
 

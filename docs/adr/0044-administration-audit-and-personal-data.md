@@ -150,6 +150,17 @@ against it changed four things.
   personal space go to the person chosen, and their data is erased. Should the erasure still fail after that, the
   member stays deactivated and the page says why.
 
+### Amendment, December 2026 (WP-5, ADM-04): one action, and page templates
+
+- **Filter by one action.** Besides the kind of event, the log is filtered by one action, by its stable name
+  (`guide.deleted`): a list on the Audit page, grouped by kind, and `action` in `GET /api/v1/audit` and
+  `/api/v1/audit/csv`. The list is read from the events that are audited, so a new audited event can be chosen without
+  a list to keep up to date; a unit test checks that each has a description and a kind. A downloaded log records the
+  action it was filtered by (`audit.exported`, detail `action`).
+- **Page templates.** Saving a page as a workspace template and deleting a template are audited
+  (`page_template.saved`, with the page's ID, and `page_template.deleted`), through the outbox in the same transaction
+  as the change, like every other audited event.
+
 ## Consequences
 
 - A workspace's admins see when its members sign in. That is the point, and the ADR names it so it is a decision.

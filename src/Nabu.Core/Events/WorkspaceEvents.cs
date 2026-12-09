@@ -120,10 +120,10 @@ public sealed record MemberSignedOut(Guid UserId, string Role, int Sessions) : D
 
 /// <summary>
 /// ADM-04 (ADR 0044): an Owner or Admin downloaded the workspace's audit log as CSV. Audited, so who copied the log
-/// out is in the log too. The details are the filter's category and dates, never a person.
+/// out is in the log too. The details are the filter's category, action and dates, never a person.
 /// </summary>
 [EventName("audit.exported")]
-public sealed record AuditLogExported(string Category, string? From, string? To) : DomainEvent, IAuditedEvent
+public sealed record AuditLogExported(string Category, string? From, string? To, string? Action = null) : DomainEvent, IAuditedEvent
 {
     public AuditTarget AuditTarget => new("Workspace", WorkspaceId);
 
@@ -140,6 +140,11 @@ public sealed record AuditLogExported(string Category, string? From, string? To)
             if (To is not null)
             {
                 details["to"] = To;
+            }
+
+            if (Action is not null)
+            {
+                details["action"] = Action;
             }
 
             return details;

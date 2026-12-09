@@ -225,7 +225,9 @@ recent activity) and the **Audit log**, which reads the audit database set up by
 dates, person and kind of event, and downloaded as CSV. A workspace's log includes its members' sign-ins and account
 changes. The workspace settings gain **Sharing outside the workspace**: links that anyone can open, and guests, can each
 be turned off; both stay on after the upgrade. Turning either off keeps the links and the guests' access, which come
-back when it is turned on again.
+back when it is turned on again. In v1.0 the log can also be filtered by one action (on the page, and with `action`,
+an event name such as `guide.deleted`, in the API), and saving or deleting a workspace page template is in it
+(`page_template.saved`, `page_template.deleted`).
 
 **People's data (ADR 0044).** Nothing to do. Everyone can download their own data, and delete their account once they
 own no guides, from their profile. A workspace's owner can erase the data of a member who was deactivated there and
@@ -423,8 +425,8 @@ gains `reviewDueUtc`; a client that saves a view must send the redactions back, 
 marking kept those it keeps (detected regions cannot be added or moved). An editor's step image is now
 `/guides/{id}/steps/{stepId}/editable` (blurs drawn in); `/guides/{id}/steps/{stepId}/original` answers only for the
 workspace's owners and admins. `POST /api/v1/guides/{id}/redactions/finish` ends the review of a guide's screenshots
-(`guides:write`). The audit log is at `GET /api/v1/audit` (`from`, `to`, `person`, `category`, `before`,
-`pageSize` up to 200) and `GET /api/v1/audit/csv`, for workspace owners and admins, with the new `audit:read` scope.
+(`guides:write`). The audit log is at `GET /api/v1/audit` (`from`, `to`, `person`, `category`, `action` (v1.0),
+`before`, `pageSize` up to 200) and `GET /api/v1/audit/csv`, for workspace owners and admins, with the new `audit:read` scope.
 `PUT /api/v1/guides/{id}/link` refuses `Anyone` with 400 in a workspace that does not allow such links. Recording API
 v1.1 (see `docs/extension.md`): `POST /api/v1/recordings` takes an optional `{source, clientId}` (the same `clientId`
 returns the same recording with 200) and its response gains `source`; `PUT /api/v1/recordings/{id}/steps/{stepId}`
