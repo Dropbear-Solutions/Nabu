@@ -233,7 +233,9 @@ belongs to no other workspace. The server's operator can do both from the comman
 `dotnet Nabu.Web.dll user export someone@example.com data.zip` and
 `dotnet Nabu.Web.dll user erase someone@example.com --yes` (with Docker Compose, `docker compose exec web dotnet
 Nabu.Web.dll ...`). Erasing cannot be undone: the account is kept, anonymised and locked, because guides and the audit
-log refer to it.
+log refer to it. In v1.0 an erased person's comments stay, under "Deleted user #id", instead of being cleared; owners
+and admins can download a member's data from the Members page (for someone in no other workspace); an owner can
+deactivate and erase a member in one step; and the audit log names who downloaded someone's data.
 
 **Storage, backups and monitoring (ADRs 0050, 0051, 0053).** Nothing to do; each is there when you want it.
 

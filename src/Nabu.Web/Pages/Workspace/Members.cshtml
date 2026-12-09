@@ -76,6 +76,8 @@
                                             <input type="hidden" name="userId" value="@member.UserId" />
                                             <button type="submit" class="btn btn-sm btn-outline-secondary" aria-label="@L["Sign {0} out everywhere", member.DisplayName]">@L["Sign out everywhere"]</button>
                                         </form>
+                                        @* ADM-09: their data, as the zip they would download themselves. *@
+                                        <a class="btn btn-sm btn-outline-secondary member-data" asp-page-handler="DownloadData" asp-route-userId="@member.UserId" aria-label="@L["Download {0}'s data", member.DisplayName]">@L["Download data"]</a>
                                         <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#deactivate-dialog"
                                                 data-member-id="@member.UserId" data-member-name="@member.DisplayName" aria-label="@L["Deactivate {0}", member.DisplayName]">@L["Deactivate"]</button>
                                         <form method="post" asp-page-handler="Remove" data-confirm="@L["Remove {0} from this workspace? They will lose access to its guides.", member.DisplayName]">
@@ -113,10 +115,13 @@
                                 <td class="text-end">
                                     @if (Model.CanManage(member))
                                     {
-                                        <form method="post" asp-page-handler="Reactivate" data-confirm="@L["Reactivate {0}? They get their role back and can open this workspace again.", member.DisplayName]">
-                                            <input type="hidden" name="userId" value="@member.UserId" />
-                                            <button type="submit" class="btn btn-sm btn-outline-primary" aria-label="@L["Reactivate {0}", member.DisplayName]">@L["Reactivate"]</button>
-                                        </form>
+                                        <div class="d-inline-flex flex-wrap justify-content-end gap-2">
+                                            <form method="post" asp-page-handler="Reactivate" data-confirm="@L["Reactivate {0}? They get their role back and can open this workspace again.", member.DisplayName]">
+                                                <input type="hidden" name="userId" value="@member.UserId" />
+                                                <button type="submit" class="btn btn-sm btn-outline-primary" aria-label="@L["Reactivate {0}", member.DisplayName]">@L["Reactivate"]</button>
+                                            </form>
+                                            <a class="btn btn-sm btn-outline-secondary member-data" asp-page-handler="DownloadData" asp-route-userId="@member.UserId" aria-label="@L["Download {0}'s data", member.DisplayName]">@L["Download data"]</a>
+                                        </div>
                                     }
                                     @if (Model.Session.Role == Nabu.Core.Workspaces.WorkspaceRole.Owner)
                                     {
@@ -125,7 +130,7 @@
                                             <summary class="small text-danger">@L["Erase their data"]</summary>
                                             <form method="post" asp-page-handler="Erase" class="mt-2">
                                                 <input type="hidden" name="userId" value="@member.UserId" />
-                                                <p class="small mb-2">@L["Their name, email and everything that is only theirs are deleted for good; their comments are cleared. This cannot be undone."]</p>
+                                                <p class="small mb-2">@L["Their name, email and everything that is only theirs are deleted for good. Their comments stay, under “Deleted user”. This cannot be undone."]</p>
                                                 <label class="form-label small" for="erase-confirm-@member.UserId">@L["Type their email address to confirm"]</label>
                                                 <div class="input-group input-group-sm">
                                                     <input type="email" class="form-control" id="erase-confirm-@member.UserId" name="confirmEmail" autocomplete="off" required />
@@ -206,6 +211,20 @@
                         }
                     </select>
                     <div class="form-text" id="deactivate-receiver-help">@L["Only editors, admins and owners can receive them."]</div>
+                    @if (Model.Session.Role == Nabu.Core.Workspaces.WorkspaceRole.Owner)
+                    {
+                        @* ADM-09 (ADR 0044): an Owner can erase their data in the same step, once their content has gone to the
+                           person chosen above. members.js shows the confirmation while the box is ticked. *@
+                        <div class="form-check mt-3">
+                            <input class="form-check-input" type="checkbox" name="erase" value="true" id="deactivate-erase" aria-controls="deactivate-erase-confirm" aria-describedby="deactivate-erase-help" />
+                            <label class="form-check-label text-danger" for="deactivate-erase">@L["Also erase their data"]</label>
+                            <div class="form-text" id="deactivate-erase-help">@L["Their name, email and everything that is only theirs are deleted for good. Their comments stay, under “Deleted user”. This cannot be undone."]</div>
+                        </div>
+                        <div class="mt-2" id="deactivate-erase-confirm" hidden>
+                            <label class="form-label small" for="deactivate-confirm-email">@L["Type their email address to confirm"]</label>
+                            <input type="email" class="form-control form-control-sm" id="deactivate-confirm-email" name="confirmEmail" autocomplete="off" />
+                        </div>
+                    }
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@L["Cancel"]</button>

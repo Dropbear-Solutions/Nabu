@@ -90,11 +90,20 @@ public sealed record ExternalLoginUnlinked(Guid UserId, string Provider) : Domai
     public IReadOnlyDictionary<string, string> AuditDetails => new Dictionary<string, string> { ["provider"] = Provider };
 }
 
-/// <summary>ADM-09 (ADR 0044): someone downloaded their own data. Audited.</summary>
+/// <summary>
+/// ADM-09 (ADR 0044): a person's data was downloaded: by themselves, by an Owner or Admin of the only workspace they
+/// belong to, or by the server's operator (<see cref="By"/>); the entry's actor is who downloaded it. Audited.
+/// </summary>
 [EventName("user.data_exported")]
-public sealed record UserDataExported(Guid UserId) : DomainEvent, IAuditedEvent
+public sealed record UserDataExported(Guid UserId, string By = UserDataExported.ByThemselves) : DomainEvent, IAuditedEvent
 {
+    public const string ByThemselves = "self";
+    public const string ByWorkspaceAdmin = "workspace_admin";
+    public const string ByOperator = "operator";
+
     public AuditTarget AuditTarget => new("User", UserId);
+
+    public IReadOnlyDictionary<string, string> AuditDetails => new Dictionary<string, string> { ["by"] = By };
 }
 
 /// <summary>

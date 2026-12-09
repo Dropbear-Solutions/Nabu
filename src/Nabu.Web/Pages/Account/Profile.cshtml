@@ -148,7 +148,7 @@
                 <p><a class="btn btn-outline-secondary" asp-page-handler="DownloadData" id="download-data"><i class="bi bi-download me-1" aria-hidden="true"></i>@L["Download your data"]</a></p>
                 <hr />
                 <h3 class="h6">@L["Delete your account"]</h3>
-                <p class="mb-2">@L["Your name, email and everything that is only yours are deleted, and you can no longer sign in. Guides and comments others rely on stay: your comments are cleared, and guides must first be given to someone else. This cannot be undone."]</p>
+                <p class="mb-2">@L["Your name, email and everything that is only yours are deleted, and you can no longer sign in. Guides and comments others rely on stay: your comments stay under “Deleted user”, and guides must first be given to someone else. This cannot be undone."]</p>
                 @if (Model.ErasureBlockers.Count > 0)
                 {
                     <div class="alert alert-warning" role="alert" id="erasure-blockers">

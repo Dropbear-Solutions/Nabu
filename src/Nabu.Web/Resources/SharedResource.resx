@@ -558,6 +558,9 @@
   <data name="Already have an account? &lt;a href=&quot;{0}&quot;&gt;Sign in&lt;/a&gt;" xml:space="preserve">
     <value>Already have an account? &lt;a href="{0}"&gt;Sign in&lt;/a&gt;</value>
   </data>
+  <data name="Also erase their data" xml:space="preserve">
+    <value>Also erase their data</value>
+  </data>
   <data name="Alt" xml:space="preserve">
     <value>Alt</value>
   </data>
@@ -1485,11 +1488,17 @@
   <data name="Download CSV" xml:space="preserve">
     <value>Download CSV</value>
   </data>
+  <data name="Download data" xml:space="preserve">
+    <value>Download data</value>
+  </data>
   <data name="Download everything Nabu holds about you as a zip file: your profile, workspaces, the guides and pages you own, your comments, notifications, signed-in devices, tokens and what you did, with your profile picture and the screenshots of recordings that did not become guides." xml:space="preserve">
     <value>Download everything Nabu holds about you as a zip file: your profile, workspaces, the guides and pages you own, your comments, notifications, signed-in devices, tokens and what you did, with your profile picture and the screenshots of recordings that did not become guides.</value>
   </data>
   <data name="Download your data" xml:space="preserve">
     <value>Download your data</value>
+  </data>
+  <data name="Download {0}'s data" xml:space="preserve">
+    <value>Download {0}'s data</value>
   </data>
   <data name="Draft" xml:space="preserve">
     <value>Draft</value>
@@ -3020,6 +3029,9 @@
   </data>
   <data name="Only a workspace's owners can erase a deactivated member's data." xml:space="preserve">
     <value>Only a workspace's owners can erase a deactivated member's data.</value>
+  </data>
+  <data name="Only a workspace's owners can erase a member's data." xml:space="preserve">
+    <value>Only a workspace's owners can erase a member's data.</value>
   </data>
   <data name="Only access can be changed on many folders at once." xml:space="preserve">
     <value>Only access can be changed on many folders at once.</value>
@@ -5001,8 +5013,8 @@
   <data name="Their guides and their personal space go to the person you choose. Their shares and team memberships here end." xml:space="preserve">
     <value>Their guides and their personal space go to the person you choose. Their shares and team memberships here end.</value>
   </data>
-  <data name="Their name, email and everything that is only theirs are deleted for good; their comments are cleared. This cannot be undone." xml:space="preserve">
-    <value>Their name, email and everything that is only theirs are deleted for good; their comments are cleared. This cannot be undone.</value>
+  <data name="Their name, email and everything that is only theirs are deleted for good. Their comments stay, under “Deleted user”. This cannot be undone." xml:space="preserve">
+    <value>Their name, email and everything that is only theirs are deleted for good. Their comments stay, under “Deleted user”. This cannot be undone.</value>
   </data>
   <data name="Their personal space still holds folders, guides or pages. Deactivate them and choose who receives it." xml:space="preserve">
     <value>Their personal space still holds folders, guides or pages. Deactivate them and choose who receives it.</value>
@@ -5024,6 +5036,9 @@
   </data>
   <data name="These areas look like personal data, so they are blurred for everyone. Keep the ones that are, and remove the others: a removed area shows again once you apply." xml:space="preserve">
     <value>These areas look like personal data, so they are blurred for everyone. Keep the ones that are, and remove the others: a removed area shows again once you apply.</value>
+  </data>
+  <data name="They are a member of another workspace too. The server's operator can download or erase their data." xml:space="preserve">
+    <value>They are a member of another workspace too. The server's operator can download or erase their data.</value>
   </data>
   <data name="They are a member of another workspace too. The server's operator can erase them." xml:space="preserve">
     <value>They are a member of another workspace too. The server's operator can erase them.</value>
@@ -5982,6 +5997,9 @@
   <data name="You can also paste or drop an image on the step, or take a new screenshot with your browser's screen sharing." xml:space="preserve">
     <value>You can also paste or drop an image on the step, or take a new screenshot with your browser's screen sharing.</value>
   </data>
+  <data name="You can download the data of members you manage only." xml:space="preserve">
+    <value>You can download the data of members you manage only.</value>
+  </data>
   <data name="You can no longer create guides in this workspace." xml:space="preserve">
     <value>You can no longer create guides in this workspace.</value>
   </data>
@@ -6219,8 +6237,8 @@
   <data name="Your name" xml:space="preserve">
     <value>Your name</value>
   </data>
-  <data name="Your name, email and everything that is only yours are deleted, and you can no longer sign in. Guides and comments others rely on stay: your comments are cleared, and guides must first be given to someone else. This cannot be undone." xml:space="preserve">
-    <value>Your name, email and everything that is only yours are deleted, and you can no longer sign in. Guides and comments others rely on stay: your comments are cleared, and guides must first be given to someone else. This cannot be undone.</value>
+  <data name="Your name, email and everything that is only yours are deleted, and you can no longer sign in. Guides and comments others rely on stay: your comments stay under “Deleted user”, and guides must first be given to someone else. This cannot be undone." xml:space="preserve">
+    <value>Your name, email and everything that is only yours are deleted, and you can no longer sign in. Guides and comments others rely on stay: your comments stay under “Deleted user”, and guides must first be given to someone else. This cannot be undone.</value>
   </data>
   <data name="Your new API key “{0}”" xml:space="preserve">
     <value>Your new API key “{0}”</value>
@@ -6587,6 +6605,12 @@
   </data>
   <data name="{0} was deactivated and can no longer sign in, as this was their only workspace. {1} now has their guides and personal space." xml:space="preserve">
     <value>{0} was deactivated and can no longer sign in, as this was their only workspace. {1} now has their guides and personal space.</value>
+  </data>
+  <data name="{0} was deactivated and their data erased. {1} now has their guides and personal space." xml:space="preserve">
+    <value>{0} was deactivated and their data erased. {1} now has their guides and personal space.</value>
+  </data>
+  <data name="{0} was deactivated, but their data could not be erased: {1}" xml:space="preserve">
+    <value>{0} was deactivated, but their data could not be erased: {1}</value>
   </data>
   <data name="{0} was deactivated. {1} now has their guides and personal space." xml:space="preserve">
     <value>{0} was deactivated. {1} now has their guides and personal space.</value>
