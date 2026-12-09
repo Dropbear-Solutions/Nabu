@@ -482,7 +482,8 @@ public sealed class AnalyticsTests(AnalyticsFixture app) : IClassFixture<Analyti
             {
                 using var output = new MemoryStream();
                 await scope.ServiceProvider.GetRequiredService<PersonalDataService>().ExportAsync(vic, output, Ct);
-                JsonDocument.Parse(output.ToArray()).RootElement.GetProperty("pagesRead").EnumerateArray().Select(r => r.GetProperty("pageId").GetGuid())
+                using var data = PersonalDataExport.Json(output.ToArray());
+                data.RootElement.GetProperty("pagesRead").EnumerateArray().Select(r => r.GetProperty("pageId").GetGuid())
                     .Should().Contain(pageId);
             }
 
