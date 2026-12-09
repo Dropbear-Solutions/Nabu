@@ -64,6 +64,22 @@ public enum ViewSource
 }
 
 /// <summary>
+/// ANL-01 (ADR 0080): how a guide was shown when it was read (SHR-07): every step in one list, one step at a time, or
+/// its text only. Stored as numbers: never renumber.
+/// </summary>
+public enum ViewerMode
+{
+    /// <summary>Every step in one list (<c>?mode=scroll</c>, the default).</summary>
+    List = 0,
+
+    /// <summary>One step at a time (<c>?mode=steps</c>).</summary>
+    Slideshow = 1,
+
+    /// <summary>The text only, without screenshots (<c>?mode=text</c>).</summary>
+    Text = 2,
+}
+
+/// <summary>
 /// ANL-01 and ANL-02 (ADR 0063): one reading of a guide or (ADR 0074) a page. <see cref="VisitorHash"/> tells readers
 /// apart within one day only (a keyed hash under that day's salt, which is deleted the next day); <see cref="UserId"/>
 /// is kept only in a workspace whose analytics are <see cref="AnalyticsMode.Named"/>, and only for someone signed in.
@@ -91,6 +107,9 @@ public abstract class ItemView
 public sealed class GuideView : ItemView
 {
     public Guid GuideId { get; set; }
+
+    /// <summary>ANL-01 (ADR 0080): how the guide was shown; null for readings recorded before Nabu kept it.</summary>
+    public ViewerMode? Mode { get; set; }
 }
 
 /// <summary>ANL-01 and ANL-02 (ADR 0074): one reading of a page, as of a guide.</summary>

@@ -342,6 +342,9 @@ namespace Nabu.Infrastructure.Data.Migrations
                     b.Property<Guid>("GuideId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<byte?>("Mode")
+                        .HasColumnType("tinyint");
+
                     b.Property<byte>("Source")
                         .HasColumnType("tinyint");
 

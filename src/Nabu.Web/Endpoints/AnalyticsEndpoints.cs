@@ -21,7 +21,7 @@ internal static class AnalyticsEndpoints
             .RequireAuthorization(Policies.GuideEdit)
             .RequireApiScope(ApiScopes.GuidesRead)
             .WithName("GetGuideAnalytics")
-            .WithSummary("Views and unique viewers of the guide over the last days (7, 30 or 90; 30 by default), day by day, with its views since it was first read; and, where the workspace names readers and the caller manages the guide, who read it.");
+            .WithSummary("Views and unique viewers of the guide over the last days (7, 30 or 90; 30 by default), day by day, with its views since it was first read and how it was shown (all steps, step by step or text only); and, where the workspace names readers and the caller manages the guide, who read it.");
         api.MapGet("/pages/{pageId:guid}/analytics", ItemAsync)
             .WithTags("Analytics")
             .RequireAuthorization(Policies.PageEdit)
@@ -44,11 +44,15 @@ internal static class AnalyticsEndpoints
             report.Views,
             report.Visitors,
             report.Days,
-            report.Readers));
+            report.Readers,
+            report.Modes));
     }
 }
 
-/// <summary>A guide's or a page's readings, as the API gives them; <see cref="Readers"/> is left out unless the caller may see it.</summary>
+/// <summary>
+/// A guide's or a page's readings, as the API gives them; <see cref="Readers"/> is left out unless the caller may see
+/// it. ANL-01 (ADR 0080): <see cref="ViewerModes"/>, for a guide, how it was shown in the period's readings that are kept.
+/// </summary>
 internal sealed record ItemAnalyticsResponse(
     AnalyticsMode Mode,
     int Days,
@@ -57,4 +61,5 @@ internal sealed record ItemAnalyticsResponse(
     int Views,
     int UniqueViewers,
     IReadOnlyList<ViewDay> PerDay,
-    IReadOnlyList<ItemReader>? Readers);
+    IReadOnlyList<ItemReader>? Readers,
+    IReadOnlyList<ModeViews>? ViewerModes);

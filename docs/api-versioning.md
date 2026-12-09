@@ -38,6 +38,7 @@ answers only gain fields.
 | 2 | The recording policy (`GET /recordings/policy`) and the colour mode in `GET /me` |
 | 3 | v1.0: pages, versions, reviews, analytics, Word and HTML exports, link passwords, expiry and embeds, members, invitations and teams, webhooks |
 | 4 | The Windows desktop recorder (ADR 0068): `source: desktop` while the server takes it, the desktop fields and events of event format 2, the `usedApp` step action, `controlNames` in the recording policy and the `ControlName` rule kind; pages as guides (ADR 0074): the `pages:read` and `pages:write` scopes; tags, favourites, moving, access and bulk actions for pages; `GET /pages` a page at a time with filters; callouts, dividers, pinned guides and templates of the workspace; a page status, `/pages/{id}/versions`, `/pages/{id}/reviews`, `/pages/{id}/comments`, `/pages/{id}/owner` and `/pages/{id}/link`; `/pages/{id}/exports` (PDF, Word and HTML), exports in `pageId`, and pages in bulk exports; `/pages/{id}/analytics` and `sort=mostviewed` for pages; the webhook events `page.created`, `page.updated`, `page.published` and `page.deleted`, and `comment.added` for pages |
+| 5 | `viewerModes` in a guide's analytics (ADR 0080) |
 
 ## The headers
 

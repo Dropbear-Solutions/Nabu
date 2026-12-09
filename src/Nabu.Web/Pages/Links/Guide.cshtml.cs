@@ -140,7 +140,7 @@ public sealed class GuideModel(
         }
 
         // ANL-01 (ADR 0063): read through its link.
-        await views.RecordAsync(Analytics.ViewRequests.From(HttpContext, guide, userId, Core.Analytics.ViewSource.ShareLink), cancellationToken);
+        await views.RecordAsync(Analytics.ViewRequests.From(HttpContext, guide, userId, Core.Analytics.ViewSource.ShareLink, Mode), cancellationToken);
         return Page();
     }
 

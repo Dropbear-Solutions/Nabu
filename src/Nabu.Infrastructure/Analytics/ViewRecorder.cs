@@ -48,7 +48,7 @@ public sealed class AnalyticsOptions : IValidatableObject
 /// <summary>
 /// A guide or (ADR 0074) a page being read, as the web app saw it: the item, its workspace and owner, who is signed in
 /// (if anyone), where it was read, and what the request said about the reader (only used to tell readers apart within
-/// a day).
+/// a day). ANL-01 (ADR 0080): and how a guide was shown (<see cref="Mode"/>; null for a page).
 /// </summary>
 public sealed record ViewRequest(
     ItemRef Item,
@@ -58,17 +58,18 @@ public sealed record ViewRequest(
     ViewSource Source,
     string? Address,
     string? UserAgent,
-    bool Prefetch = false);
+    bool Prefetch = false,
+    ViewerMode? Mode = null);
 
 /// <summary>
 /// ADR 0074: the tables a guide's or a page's readings are kept in. Each kind has its own three, with the same columns
 /// but for the item's own ID, so readings go with their guide or page; everything else about them is shared.
 /// </summary>
-internal sealed record ViewTables(string Readings, string Days, string Totals, string ItemColumn)
+internal sealed record ViewTables(string Readings, string Days, string Totals, string ItemColumn, bool HasMode)
 {
-    public static ViewTables Guides { get; } = new("GuideViews", "GuideViewDays", "GuideViewTotals", "GuideId");
+    public static ViewTables Guides { get; } = new("GuideViews", "GuideViewDays", "GuideViewTotals", "GuideId", HasMode: true);
 
-    public static ViewTables Pages { get; } = new("PageViews", "PageViewDays", "PageViewTotals", "PageId");
+    public static ViewTables Pages { get; } = new("PageViews", "PageViewDays", "PageViewTotals", "PageId", HasMode: false);
 
     /// <summary>Guides and pages are read and counted; a folder is not.</summary>
     public static ViewTables Of(ItemType type) => type switch
@@ -166,10 +167,12 @@ public sealed partial class ViewRecorder(NabuDbContext db, AnalyticsSalts salts,
         var source = (byte)view.Source;
 
         // The tables' names are the item kind's own (never anything the request said); every value is a parameter.
+        // ANL-01 (ADR 0080): a guide's reading says how it was shown.
+        var (modeColumn, modeValue) = tables.HasMode ? (", [Mode]", ", {8}") : (string.Empty, string.Empty);
         var sql = FormattableStringFactory.Create(
             $$"""
-            INSERT INTO [{{tables.Readings}}] ([{{tables.ItemColumn}}], [WorkspaceId], [ViewedUtc], [VisitorHash], [UserId], [Source])
-            VALUES ({0}, {1}, {2}, {3}, {4}, {5});
+            INSERT INTO [{{tables.Readings}}] ([{{tables.ItemColumn}}], [WorkspaceId], [ViewedUtc], [VisitorHash], [UserId], [Source]{{modeColumn}})
+            VALUES ({0}, {1}, {2}, {3}, {4}, {5}{{modeValue}});
             UPDATE [{{tables.Days}}] WITH (UPDLOCK, HOLDLOCK) SET [Views] = [Views] + 1, [Visitors] = [Visitors] + {6}
             WHERE [{{tables.ItemColumn}}] = {0} AND [Day] = {7};
             IF @@ROWCOUNT = 0
@@ -185,7 +188,8 @@ public sealed partial class ViewRecorder(NabuDbContext db, AnalyticsSalts salts,
             named,
             source,
             newVisitor,
-            today);
+            today,
+            view.Mode is { } shown ? (byte)shown : null);
         await db.InTransactionAsync(ct => db.Database.ExecuteSqlAsync(sql, ct), cancellationToken);
         return true;
     }

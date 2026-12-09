@@ -517,6 +517,50 @@ public sealed class AnalyticsTests(AnalyticsFixture app) : IClassFixture<Analyti
         }
     }
 
+    [Fact]
+    public async Task ANL01_readings_say_how_the_guide_was_shown_and_its_report_counts_each_way_ADR_0080()
+    {
+        var guide = await app.Factory.CreateGuideAsync(AnalyticsFixture.Ed, "Setting up a phone");
+        await app.Factory.ShareAsync(guide.Id, AnalyticsFixture.Vic, SharePermission.View);
+        await app.Factory.ShareAsync(guide.Id, AnalyticsFixture.Eve, SharePermission.Edit);
+        var made = await app.Browser(AnalyticsFixture.Ed).SendJsonAsync(HttpMethod.Put, $"/api/v1/guides/{guide.Id}/link", new { access = "Anyone" });
+        var link = await made.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        var shared = new Uri(link.GetProperty("url").GetString()!).PathAndQuery;
+        var embed = new Uri(link.GetProperty("embedUrl").GetString()!).PathAndQuery;
+
+        // One step at a time in the viewer and in another site, all steps by default, the text only through the link.
+        (await app.Browser(AnalyticsFixture.Vic).GetAsync($"/guides/{guide.Id}?mode=steps")).StatusCode.Should().Be(HttpStatusCode.OK);
+        await ReadAsync(AnalyticsFixture.Eve, guide.Id);
+        using (var visitor = app.Anonymous())
+        {
+            (await visitor.GetAsync(shared + "?mode=text")).StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        using (var intranet = new TestBrowser(app.Factory))
+        {
+            intranet.Client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0");
+            (await intranet.GetAsync(embed + "?mode=steps")).StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        var views = await GuideData.QueryAsync(app.Factory, db => db.GuideViews.Where(v => v.GuideId == guide.Id).OrderBy(v => v.Id).ToListAsync(Ct));
+        views.Select(v => (v.Source, v.Mode)).Should().Equal(
+            (ViewSource.Viewer, ViewerMode.Slideshow), (ViewSource.Viewer, ViewerMode.List), (ViewSource.ShareLink, ViewerMode.Text), (ViewSource.Embed, ViewerMode.Slideshow));
+
+        // The guide's report and the API count each way, every way listed.
+        var page = await app.Browser(AnalyticsFixture.Eve).OpenAsync($"/guides/{guide.Id}/analytics");
+        page.QuerySelectorAll("#viewer-modes tbody tr").Select(r => (r.GetAttribute("data-viewer-mode"), r.QuerySelector("td:first-child")!.TextContent, r.QuerySelector("td:last-child")!.TextContent))
+            .Should().Equal(("List", "All steps", "1"), ("Slideshow", "Step by step", "2"), ("Text", "Text only", "1"));
+        var report = await (await app.Browser(AnalyticsFixture.Ed).GetAsync($"/api/v1/guides/{guide.Id}/analytics?days=7")).Content.ReadFromJsonAsync<JsonElement>(Ct);
+        report.GetProperty("viewerModes").EnumerateArray().Select(m => (m.GetProperty("mode").GetString(), m.GetProperty("views").GetInt32()))
+            .Should().Equal(("List", 1), ("Slideshow", 2), ("Text", 1));
+
+        // A page has no modes.
+        var pageId = await SharedPageAsync("Phone numbers");
+        var pageReport = await (await app.Browser(AnalyticsFixture.Ed).GetAsync($"/api/v1/pages/{pageId}/analytics")).Content.ReadFromJsonAsync<JsonElement>(Ct);
+        pageReport.GetProperty("viewerModes").ValueKind.Should().Be(JsonValueKind.Null);
+        (await app.Browser(AnalyticsFixture.Ed).OpenAsync($"/pages/{pageId}/analytics")).QuerySelector("#viewer-modes").Should().BeNull();
+    }
+
     /// <summary>A page of Ed's that Eve may edit and Vic may read.</summary>
     private async Task<Guid> SharedPageAsync(string title)
     {

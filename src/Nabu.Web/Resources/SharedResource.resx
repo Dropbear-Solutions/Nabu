@@ -2046,6 +2046,12 @@
   <data name="Home" xml:space="preserve">
     <value>Home</value>
   </data>
+  <data name="How it was shown" xml:space="preserve">
+    <value>How it was shown</value>
+  </data>
+  <data name="How readers had the guide shown when they opened it. Single readings are kept for {0} days, so this counts at most the last {0} days." xml:space="preserve">
+    <value>How readers had the guide shown when they opened it. Single readings are kept for {0} days, so this counts at most the last {0} days.</value>
+  </data>
   <data name="How to create a new {0}" xml:space="preserve">
     <value>How to create a new {0}</value>
   </data>
@@ -4121,6 +4127,9 @@
   </data>
   <data name="Showing guides in other sites" xml:space="preserve">
     <value>Showing guides in other sites</value>
+  </data>
+  <data name="Shown as" xml:space="preserve">
+    <value>Shown as</value>
   </data>
   <data name="Sign in" xml:space="preserve">
     <value>Sign in</value>

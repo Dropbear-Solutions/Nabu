@@ -46,6 +46,7 @@ internal sealed class GuideViewConfiguration : IEntityTypeConfiguration<GuideVie
     public void Configure(EntityTypeBuilder<GuideView> builder)
     {
         ItemViewConfiguration.Readings(builder, "GuideViews");
+        builder.Property(v => v.Mode).HasConversion<byte>();
         builder.HasIndex(v => new { v.GuideId, v.VisitorHash, v.ViewedUtc });
         builder.HasOne<Guide>().WithMany().HasForeignKey(v => v.GuideId).OnDelete(DeleteBehavior.Cascade);
     }

@@ -15,10 +15,14 @@ public sealed record ViewDay(DateOnly Day, int Views, int Visitors);
 /// <summary>ANL-02: one of the workspace's people who read a guide or a page, within the time readings are kept.</summary>
 public sealed record ItemReader(Guid UserId, string Name, int Views, DateTime LastViewedUtc);
 
+/// <summary>ANL-01 (ADR 0080): how many of a guide's readings showed it in one way.</summary>
+public sealed record ModeViews(ViewerMode Mode, int Views);
+
 /// <summary>
 /// ANL-01 and ANL-02: a guide's or (ADR 0074) a page's readings. <see cref="Visitors"/> adds up each day's different
 /// readers, so someone who comes back on another day counts again (ADR 0063). <see cref="Readers"/> is null unless the
-/// workspace names readers and the person asking manages the item.
+/// workspace names readers and the person asking manages the item. ANL-01 (ADR 0080): <see cref="Modes"/> says how a
+/// guide was shown in the readings of the period that are kept, every mode in order (null for a page).
 /// </summary>
 public sealed record ItemAnalytics(
     AnalyticsMode Mode,
@@ -28,7 +32,10 @@ public sealed record ItemAnalytics(
     int Views,
     int Visitors,
     IReadOnlyList<ViewDay> Days,
-    IReadOnlyList<ItemReader>? Readers);
+    IReadOnlyList<ItemReader>? Readers)
+{
+    public IReadOnlyList<ModeViews>? Modes { get; init; }
+}
 
 /// <summary>ANL-03: a guide or (ADR 0074) a page among the most or least read of the period.</summary>
 public sealed record ItemRanking(ItemRef Item, string Title, int Views, int Visitors, DateTime? LastViewedUtc);
@@ -70,19 +77,37 @@ public sealed class AnalyticsReports(NabuDbContext db, IOptions<AnalyticsOptions
     public static int PeriodOf(int? days) => days is { } d && Periods.Contains(d) ? d : DefaultPeriod;
 
     /// <summary>ANL-01 and ANL-02: a guide's or a page's report.</summary>
-    public Task<ItemAnalytics> ForItemAsync(ItemRef item, Guid workspaceId, int days, bool withReaders, CancellationToken cancellationToken)
+    public async Task<ItemAnalytics> ForItemAsync(ItemRef item, Guid workspaceId, int days, bool withReaders, CancellationToken cancellationToken)
     {
         var id = item.Id;
-        return item.Type switch
+        switch (item.Type)
         {
-            ItemType.Guide => ForItemAsync(
-                db.GuideViews.Where(v => v.GuideId == id), db.GuideViewDays.Where(d => d.GuideId == id), db.GuideViewTotals.Where(t => t.GuideId == id),
-                workspaceId, days, withReaders, cancellationToken),
-            ItemType.Page => ForItemAsync(
-                db.PageViews.Where(v => v.PageId == id), db.PageViewDays.Where(d => d.PageId == id), db.PageViewTotals.Where(t => t.PageId == id),
-                workspaceId, days, withReaders, cancellationToken),
-            _ => throw new ArgumentOutOfRangeException(nameof(item), item.Type, "Only guides and pages are read."),
-        };
+            case ItemType.Guide:
+                var readings = db.GuideViews.Where(v => v.GuideId == id);
+                var report = await ForItemAsync(
+                    readings, db.GuideViewDays.Where(d => d.GuideId == id), db.GuideViewTotals.Where(t => t.GuideId == id),
+                    workspaceId, days, withReaders, cancellationToken);
+                return report with { Modes = await ModesAsync(readings, days, cancellationToken) };
+            case ItemType.Page:
+                return await ForItemAsync(
+                    db.PageViews.Where(v => v.PageId == id), db.PageViewDays.Where(d => d.PageId == id), db.PageViewTotals.Where(t => t.PageId == id),
+                    workspaceId, days, withReaders, cancellationToken);
+            default:
+                throw new ArgumentOutOfRangeException(nameof(item), item.Type, "Only guides and pages are read.");
+        }
+    }
+
+    /// <summary>
+    /// ANL-01 (ADR 0080): how a guide was shown in its readings of the period, from the readings kept
+    /// (<c>Analytics:ViewRetentionDays</c>); readings from before Nabu recorded it are left out.
+    /// </summary>
+    private async Task<IReadOnlyList<ModeViews>> ModesAsync(IQueryable<GuideView> readings, int days, CancellationToken cancellationToken)
+    {
+        var since = Range(days).From.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var counts = await readings.AsNoTracking().Where(v => v.ViewedUtc >= since && v.Mode != null)
+            .GroupBy(v => v.Mode!.Value).Select(g => new { Mode = g.Key, Views = g.Count() })
+            .ToListAsync(cancellationToken);
+        return [.. Enum.GetValues<ViewerMode>().Select(mode => new ModeViews(mode, counts.FirstOrDefault(c => c.Mode == mode)?.Views ?? 0))];
     }
 
     public async Task<WorkspaceAnalytics> ForWorkspaceAsync(Guid workspaceId, int days, CancellationToken cancellationToken)

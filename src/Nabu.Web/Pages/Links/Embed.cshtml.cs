@@ -93,7 +93,7 @@ public sealed class EmbedModel(SharingService sharing, NabuDbContext db, GuideRe
         };
 
         // ANL-01 (ADR 0063): read inside another site; nobody is signed in there.
-        await views.RecordAsync(Analytics.ViewRequests.From(HttpContext, guide, userId: null, Core.Analytics.ViewSource.Embed), cancellationToken);
+        await views.RecordAsync(Analytics.ViewRequests.From(HttpContext, guide, userId: null, Core.Analytics.ViewSource.Embed, Mode), cancellationToken);
         return Page();
     }
 }

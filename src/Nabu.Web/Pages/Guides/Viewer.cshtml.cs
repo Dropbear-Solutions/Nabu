@@ -61,7 +61,7 @@ public sealed class ViewerModel(
         if (Guide is not null)
         {
             // ANL-01 (ADR 0063): someone read it.
-            await views.RecordAsync(ViewRequests.From(HttpContext, Access.Guide, Access.UserId, ViewSource.Viewer), cancellationToken);
+            await views.RecordAsync(ViewRequests.From(HttpContext, Access.Guide, Access.UserId, ViewSource.Viewer, Mode), cancellationToken);
         }
     }
 

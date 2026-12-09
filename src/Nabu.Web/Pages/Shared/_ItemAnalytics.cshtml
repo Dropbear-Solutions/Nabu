@@ -62,6 +62,34 @@
             : L["Days run from midnight to midnight UTC. Someone who reads the guide again within half an hour counts once, and someone who comes back on another day counts as another viewer. The guide's owner is not counted."])</p>
     </section>
 
+    @if (report.Modes is { } modes)
+    {
+        @* ANL-01 (ADR 0080): how the guide was shown when it was read. *@
+        <section class="card card-body mb-4" aria-labelledby="modes-heading" id="viewer-modes">
+            <h2 class="h6" id="modes-heading">@L["How it was shown"]</h2>
+            <p class="small text-body-secondary">@L["How readers had the guide shown when they opened it. Single readings are kept for {0} days, so this counts at most the last {0} days.", Model.RetentionDays]</p>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th scope="col">@L["Shown as"]</th>
+                            <th scope="col" class="text-end">@L["Views"]</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var shown in modes)
+                        {
+                            <tr data-viewer-mode="@shown.Mode">
+                                <td>@(shown.Mode switch { ViewerMode.Slideshow => L["Step by step"], ViewerMode.Text => L["Text only"], _ => L["All steps"] })</td>
+                                <td class="text-end font-tabular">@shown.Views.ToString("N0", CultureInfo.CurrentCulture)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+
     @if (Model.Access.CanManage)
     {
         <section class="card card-body" aria-labelledby="readers-heading" id="readers">

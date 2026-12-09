@@ -126,7 +126,7 @@ public sealed class PlatformTests(AppFixture app) : IClassFixture<AppFixture>
         var info = await _client.GetFromJsonAsync<ServerInfoDto>(new Uri("/api/v1/server-info", UriKind.Relative), TestContext.Current.CancellationToken);
         info!.Product.Should().Be("Nabu");
         info.ApiVersion.Should().Be(1);
-        info.ApiMinorVersion.Should().Be(4, "v1.0's additions (EXT-02, ADR 0064), the desktop recorder (ADR 0068) and pages as guides (ADR 0074)");
+        info.ApiMinorVersion.Should().Be(5, "v1.0's additions (EXT-02, ADR 0064), the desktop recorder (ADR 0068), pages as guides (ADR 0074) and ADR 0080's");
     }
 
     [Fact]
