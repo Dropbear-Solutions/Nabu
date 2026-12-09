@@ -159,7 +159,7 @@ A grant is `{ "person": id, "level": "edit" }` or `{ "team": id, "level": "view"
 | Property | Notes |
 |---|---|
 | `id`, `folder`, `owner` | The guide, its folder, and its owner (a person ID). |
-| `title`, `descriptionHtml`, `status`, `sourceDomain`, `createdUtc`, `updatedUtc` | As in the [guide file](guide-format.md). `status` is `draft`, `published`, `inReview` or `archived`. |
+| `title`, `descriptionHtml`, `status`, `language`, `sourceDomain`, `createdUtc`, `updatedUtc` | As in the [guide file](guide-format.md). `status` is `draft`, `published`, `inReview` or `archived`. A file from before v1.0 has no `language`; the guide is read as `en`. |
 | `tags`, `grants` | As for folders. |
 | `steps` | In order. Each has `id`, `kind` (`step`, `section` or `callout`, which also has its `calloutStyle`), `action`, `instructionHtml` (a section's title as one paragraph), `pageUrl`, `pageTitle`, `typedValue`, `target` (what was clicked, as the recorder described it), `needsReview`, `createdUtc`, `updatedUtc`, and for a screenshot: `image` (`path`, `width`, `height`), `view` (the editing layers), `original` (the path of the kept original), `flattenDueUtc` (when an open redaction review ends) and `flattenedUtc`. |
 | `comments` | Each thread's first comment before its replies: `id`, `thread` (the first comment's ID, for a reply), `step`, `author`, `body` (Markdown-lite, with mentions written `@[Name](user:id)`; left out once deleted), `createdUtc`, `editedUtc`, `resolvedUtc`, `resolvedBy`, `deletedUtc`, `deletedBy`. |
@@ -169,7 +169,7 @@ A grant is `{ "person": id, "level": "edit" }` or `{ "team": id, "level": "view"
 | Property | Notes |
 |---|---|
 | `id`, `folder`, `owner` | The page, its folder, and its owner (a person ID). |
-| `title`, `createdUtc`, `updatedUtc` | |
+| `title`, `language`, `createdUtc`, `updatedUtc` | `language` as for guides (L10N-03). |
 | `blocks` | In order. Each has `id`, `kind` (`heading`, `text`, `guide`, `video`, `image` or `file`), `createdUtc` and `updatedUtc`, and the fields of its kind: a heading's `text` and `level` (2 or 3); a text's `html`; a guide block's `guide` (a guide ID in the file); a video's `videoProvider` (`youTube` and `vimeo` with a `videoId`, or `upload` with a `file`); an image's `file`, `width`, `height` and alternative text in `text`; a file's `file` and `fileName`. A video's or file's caption is its `text`. |
 
 Rich text is sanitised HTML as described in the [guide file format](guide-format.md#rich-text). A reader that shows

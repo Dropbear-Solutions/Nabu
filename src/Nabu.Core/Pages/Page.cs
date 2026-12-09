@@ -52,6 +52,9 @@ public sealed class Page
 
     public string Title { get; set; } = string.Empty;
 
+    /// <summary>L10N-03: the language the page is written in (see <see cref="Nabu.Core.Guides.Guide.Language"/>).</summary>
+    public string Language { get; set; } = Nabu.Core.Guides.GuideLanguages.Default;
+
     public DateTime CreatedUtc { get; set; }
 
     public DateTime UpdatedUtc { get; set; }

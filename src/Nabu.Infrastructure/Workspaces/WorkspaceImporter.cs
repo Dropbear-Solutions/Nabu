@@ -500,6 +500,7 @@ public sealed partial class WorkspaceImporter(
             Title = CleanName(record.Title, Guide.TitleMaxLength) ?? l["Untitled guide"].Value,
             DescriptionHtml = description.Html,
             DescriptionText = description.Text,
+            Language = GuideLanguages.For(record.Language),
             SourceDomain = record.SourceDomain is { Length: > 0 and <= Guide.SourceDomainMaxLength } domain && Uri.CheckHostName(domain) != UriHostNameType.Unknown ? domain : null,
             Status = Enum.IsDefined(record.Status) ? record.Status : GuideStatus.Draft,
             CreatedUtc = Past(record.CreatedUtc),
@@ -545,6 +546,7 @@ public sealed partial class WorkspaceImporter(
             OwnerId = OwnerOf(run, record.Owner, page: true),
             FolderId = folder.Id,
             Title = CleanName(record.Title, Page.TitleMaxLength) ?? l["Untitled page"].Value,
+            Language = GuideLanguages.For(record.Language),
             CreatedUtc = Past(record.CreatedUtc),
             UpdatedUtc = Past(record.UpdatedUtc),
         };

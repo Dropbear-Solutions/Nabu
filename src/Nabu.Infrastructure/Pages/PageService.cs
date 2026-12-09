@@ -106,6 +106,8 @@ public sealed class PageService(
             OwnerId = ownerId,
             FolderId = folderId ?? await folders.EnsurePersonalFolderAsync(workspaceId, ownerId, cancellationToken),
             Title = clean,
+            // L10N-03: written in its author's language.
+            Language = Nabu.Core.Guides.GuideLanguages.For(await db.Users.Where(u => u.Id == ownerId).Select(u => u.Culture).SingleOrDefaultAsync(cancellationToken)),
             CreatedUtc = now,
             UpdatedUtc = now,
         };

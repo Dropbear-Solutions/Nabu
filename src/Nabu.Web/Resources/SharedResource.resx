@@ -801,6 +801,9 @@
   <data name="Choose a guide of this workspace that you can see." xml:space="preserve">
     <value>Choose a guide of this workspace that you can see.</value>
   </data>
+  <data name="Choose a language by its code, such as en, fr or pt-BR." xml:space="preserve">
+    <value>Choose a language by its code, such as en, fr or pt-BR.</value>
+  </data>
   <data name="Choose a language from the list." xml:space="preserve">
     <value>Choose a language from the list.</value>
   </data>

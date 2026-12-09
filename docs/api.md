@@ -118,7 +118,7 @@ webhook gets a **signing key** (`whsec_...`), shown once; **New signing key** on
 | Event | When |
 |---|---|
 | `guide.created` | A guide is made, in the editor or from a recording. |
-| `guide.updated` | A guide's title, description, tags, status or folder change, it comes back from the trash, or its steps change. `data.changes` says which: `title`, `description`, `tags`, `status`, `folder`, `restored` or `steps`. Steps are announced once editing has paused for 10 minutes, so a burst of edits makes one message. |
+| `guide.updated` | A guide's title, description, language, tags, status or folder change, it comes back from the trash, or its steps change. `data.changes` says which: `title`, `description`, `language`, `tags`, `status`, `folder`, `restored` or `steps`. Steps are announced once editing has paused for 10 minutes, so a burst of edits makes one message. |
 | `guide.published` | A guide is published. |
 | `guide.deleted` | A guide is moved to the trash. |
 | `comment.added` | Someone comments on a guide. |

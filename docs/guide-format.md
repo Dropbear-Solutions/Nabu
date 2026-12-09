@@ -43,6 +43,7 @@ export the whole workspace instead ([workspace-export.md](workspace-export.md), 
     "descriptionHtml": "<p>For new starters.</p>",
     "descriptionText": "For new starters.",
     "status": "published",
+    "language": "en-GB",
     "owner": "Ada Lovelace",
     "sourceDomain": "shop.example.com",
     "createdUtc": "2026-12-01T09:00:00Z",
@@ -103,6 +104,7 @@ a `Z`.
 | `descriptionHtml` | string | Rich text (see [Rich text](#rich-text)); `""` when there is none. |
 | `descriptionText` | string | The same description as plain text. |
 | `status` | string | `draft` or `published`. |
+| `language` | string | Nabu v1.0 and later: the language the guide is written in, as a culture name such as `en-GB`, `fr` or `pt-BR` (L10N-03). Adding it did not change the schema version; a reader should treat a file without it as `en`. |
 | `owner` | string | The display name of the guide's owner. Email addresses are not included. |
 | `sourceDomain` | string, optional | The website the guide was recorded on, e.g. `shop.example.com`. |
 | `createdUtc`, `updatedUtc` | string (date-time) | When the guide was created and last changed. |

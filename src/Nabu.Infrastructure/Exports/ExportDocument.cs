@@ -29,6 +29,9 @@ public sealed record ExportDocument(
     /// <summary>GEN-06 and EDT-07: whether the guide has rows that are not steps (headings or callouts).</summary>
     public bool HasOtherRows => Steps.Any(s => s.Kind != StepKind.Step);
 
+    /// <summary>L10N-03: the language the guide is written in, as a culture name.</summary>
+    public string Language { get; init; } = GuideLanguages.Default;
+
     /// <summary>BRD-02 (ADR 0061): the workspace's logo, colour and footer text, for the formats people read.</summary>
     public ExportBranding Branding { get; init; } = ExportBranding.None;
 

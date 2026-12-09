@@ -196,6 +196,7 @@ internal sealed class ExportGuideJobHandler(
             imageFolder,
             exported)
         {
+            Language = guide.Language,
             Branding = ExportBranding.AppliesTo(format)
                 ? await LoadBrandingAsync(guide.WorkspaceId, imageFolder, cancellationToken)
                 : ExportBranding.None,

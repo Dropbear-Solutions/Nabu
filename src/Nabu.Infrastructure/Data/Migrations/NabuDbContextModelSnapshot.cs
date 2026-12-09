@@ -385,6 +385,12 @@ namespace Nabu.Infrastructure.Data.Migrations
                     b.Property<Guid>("FolderId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasMaxLength(35)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(35)");
+
                     b.Property<Guid>("OwnerId")
                         .HasColumnType("uniqueidentifier");
 
@@ -1320,6 +1326,12 @@ namespace Nabu.Infrastructure.Data.Migrations
 
                     b.Property<Guid>("FolderId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasMaxLength(35)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(35)");
 
                     b.Property<Guid>("OwnerId")
                         .HasColumnType("uniqueidentifier");

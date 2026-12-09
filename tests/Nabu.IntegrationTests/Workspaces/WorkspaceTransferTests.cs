@@ -128,6 +128,7 @@ public sealed class WorkspaceTransferTests(SqlServerFixture sql) : IAsyncLifetim
         guides.Select(g => g.Title).Should().BeEquivalentTo(["Paying an invoice", "Ed's draft", "Ray's notes", "Welcome"]);
         var invoice = guides.Single(g => g.Title == "Paying an invoice");
         (invoice.OwnerId, invoice.FolderId, invoice.SourceDomain).Should().Be((_edId, invoices.Id, "expenses.example.com"));
+        invoice.Language.Should().Be("fr-FR", "L10N-03: a guide keeps its language");
         var source = await Query(db => db.Steps.Where(s => s.GuideId == _invoice.Id).OrderBy(s => s.SortOrder).ToListAsync(Ct));
         var steps = await Query(db => db.Steps.Where(s => s.GuideId == invoice.Id).OrderBy(s => s.SortOrder).ToListAsync(Ct));
         steps.Select(s => (s.Kind, s.CalloutStyle, s.ActionType, s.InstructionHtml, s.PageUrl, s.ImageWidth, s.ImageHeight, s.ViewJson))
@@ -161,6 +162,7 @@ public sealed class WorkspaceTransferTests(SqlServerFixture sql) : IAsyncLifetim
         pages.Select(p => p.Title).Should().BeEquivalentTo(["Invoice handbook", "Ray's page"]);
         var handbookPage = pages.Single(p => p.Title == "Invoice handbook");
         (handbookPage.OwnerId, handbookPage.FolderId).Should().Be((_edId, invoices.Id));
+        handbookPage.Language.Should().Be("de", "L10N-03: so does a page");
         var blocks = await Query(db => db.PageBlocks.Where(b => b.PageId == handbookPage.Id).OrderBy(b => b.SortOrder).ToListAsync(Ct));
         blocks.Select(b => b.Kind).Should().Equal(PageBlockKind.Heading, PageBlockKind.Text, PageBlockKind.Guide, PageBlockKind.Video, PageBlockKind.Image, PageBlockKind.File, PageBlockKind.Video);
         (blocks[0].Text, blocks[0].Level, blocks[1].Html).Should().Be(("Before you pay", 2, "<p>Check the <strong>order</strong>.</p>"));
@@ -348,6 +350,7 @@ public sealed class WorkspaceTransferTests(SqlServerFixture sql) : IAsyncLifetim
         var invoices = await _factory.CreateFolderAsync(_acme, _oliveId, "Invoices", finance);
         var handbook = await _factory.CreateFolderAsync(_acme, _oliveId, "Handbook");
         _invoice = await _factory.CreateGuideAsync(Ed, "Paying an invoice", invoices.Id, uniqueImage: true);
+        await GuideData.ExecuteAsync(_factory, db => db.Guides.Where(g => g.Id == _invoice.Id).ExecuteUpdateAsync(set => set.SetProperty(g => g.Language, "fr-FR"), Ct));
         await _factory.AddSectionAsync(_invoice.Id, "Before you start", 0);
         await _factory.AddCalloutAsync(_invoice.Id, CalloutStyle.Warning, "Check the purchase order first.", 1);
         var original = await _factory.CreateGuideAsync(Olive, "Welcome", handbook.Id, uniqueImage: true);
@@ -399,7 +402,7 @@ public sealed class WorkspaceTransferTests(SqlServerFixture sql) : IAsyncLifetim
         Page? old = null;
         await GuideData.ExecuteAsync(_factory, async db =>
         {
-            var handbook = new Page { WorkspaceId = _acme, FolderId = invoicesId, OwnerId = _edId, Title = "Invoice handbook", CreatedUtc = now, UpdatedUtc = now };
+            var handbook = new Page { WorkspaceId = _acme, FolderId = invoicesId, OwnerId = _edId, Title = "Invoice handbook", Language = "de", CreatedUtc = now, UpdatedUtc = now };
             var raysSpace = await db.Folders.Where(f => f.WorkspaceId == _acme && f.Kind == FolderKind.Personal && f.OwnerUserId == _rayId).Select(f => f.Id).SingleAsync(Ct);
             _raysPage = new Page { WorkspaceId = _acme, FolderId = raysSpace, OwnerId = _rayId, Title = "Ray's page", CreatedUtc = now, UpdatedUtc = now };
             old = new Page { WorkspaceId = _acme, FolderId = handbookId, OwnerId = _oliveId, Title = "Old page", CreatedUtc = now, UpdatedUtc = now };

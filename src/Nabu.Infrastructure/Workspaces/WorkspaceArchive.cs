@@ -267,6 +267,9 @@ public sealed class GuideRecord
 
     public GuideStatus Status { get; init; }
 
+    /// <summary>L10N-03: the guide's language as a culture name; absent in archives written before v1.0, read as "en".</summary>
+    public string? Language { get; init; }
+
     public string? SourceDomain { get; init; }
 
     public required DateTime CreatedUtc { get; init; }
@@ -372,6 +375,9 @@ public sealed class PageRecord
     public required Guid Owner { get; init; }
 
     public required string Title { get; init; }
+
+    /// <summary>L10N-03: the page's language as a culture name; absent in archives written before v1.0, read as "en".</summary>
+    public string? Language { get; init; }
 
     public required DateTime CreatedUtc { get; init; }
 

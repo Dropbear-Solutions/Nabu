@@ -128,6 +128,33 @@ public sealed class GuideApiTests(GuideFixture app) : IClassFixture<GuideFixture
     }
 
     [Fact]
+    public async Task A_guide_stores_its_language_and_editors_can_change_it()
+    {
+        // L10N-03: a new guide is in its author's profile language.
+        var id = await CreateAsync(GuideFixture.Ed, "Language");
+        var ed = app.Browser(GuideFixture.Ed);
+        var created = await ReadAsync(ed, id);
+        created.GetProperty("language").GetString().Should().Be(await GuideData.QueryAsync(app.Factory, db => db.Users.Where(u => u.Email == GuideFixture.Ed).Select(u => u.Culture).SingleAsync(TestContext.Current.CancellationToken)));
+
+        var saved = await ed.SendJsonAsync(HttpMethod.Patch, $"/api/v1/guides/{id}", new { rowVersion = created.GetProperty("rowVersion").GetString(), language = "pt-br" });
+        saved.StatusCode.Should().Be(HttpStatusCode.OK);
+        var body = await saved.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        body.GetProperty("language").GetString().Should().Be("pt-BR", "the culture name is stored as .NET spells it");
+        (await ReadAsync(ed, id)).GetProperty("language").GetString().Should().Be("pt-BR");
+
+        foreach (var wrong in new[] { "", "not a language", "xx-QQ", new string('a', 40) })
+        {
+            var refused = await ed.SendJsonAsync(HttpMethod.Patch, $"/api/v1/guides/{id}", new { rowVersion = body.GetProperty("rowVersion").GetString(), language = wrong });
+            refused.StatusCode.Should().Be(HttpStatusCode.BadRequest, $"\"{wrong}\" is not a language");
+        }
+
+        (await ReadAsync(ed, id)).GetProperty("language").GetString().Should().Be("pt-BR");
+    }
+
+    private static async Task<JsonElement> ReadAsync(TestBrowser browser, Guid id) =>
+        await (await browser.SendJsonAsync(HttpMethod.Get, $"/api/v1/guides/{id}")).Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+
+    [Fact]
     public async Task Cookie_calls_that_change_something_need_the_antiforgery_token_but_bearer_calls_do_not()
     {
         var id = await CreateAsync(GuideFixture.Ed, "CSRF target");

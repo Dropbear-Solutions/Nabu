@@ -222,7 +222,7 @@ internal static class GuideEndpoints
         }
 
         var access = context.GetGuideAccess();
-        var result = await guides.UpdateAsync(access, new GuideChanges(request.Title, request.DescriptionHtml, request.Status), rowVersion, cancellationToken);
+        var result = await guides.UpdateAsync(access, new GuideChanges(request.Title, request.DescriptionHtml, request.Status, request.Language), rowVersion, cancellationToken);
         return result.Status switch
         {
             ChangeStatus.Saved => TypedResults.Ok(new GuideSavedResponse(
@@ -230,7 +230,8 @@ internal static class GuideEndpoints
                 access.Guide.UpdatedUtc,
                 access.Guide.Title,
                 access.Guide.DescriptionHtml,
-                access.Guide.Status)),
+                access.Guide.Status,
+                access.Guide.Language)),
             ChangeStatus.Conflict => TypedResults.Conflict(ConflictProblem(l)),
             _ => Invalid(result.Error!),
         };
@@ -277,6 +278,7 @@ internal static class GuideEndpoints
             readable.DescriptionHtml,
             guide.SourceDomain,
             guide.Status,
+            guide.Language,
             new PersonResponse(guide.OwnerId, ownerName),
             guide.CreatedUtc,
             readable.UpdatedUtc,
@@ -386,6 +388,7 @@ internal sealed record GuideResponse(
     string DescriptionHtml,
     string? SourceDomain,
     GuideStatus Status,
+    string Language,
     PersonResponse Owner,
     DateTime CreatedUtc,
     DateTime UpdatedUtc,
@@ -394,8 +397,9 @@ internal sealed record GuideResponse(
     IReadOnlyList<StepResponse> Steps);
 
 /// <summary>The guide's new row version and its fields as stored (title tidied, description sanitised).</summary>
-internal sealed record GuideSavedResponse(string RowVersion, DateTime UpdatedUtc, string Title, string DescriptionHtml, GuideStatus Status);
+internal sealed record GuideSavedResponse(string RowVersion, DateTime UpdatedUtc, string Title, string DescriptionHtml, GuideStatus Status, string Language);
 
 internal sealed record CreateGuideRequest(string? Title, string? DescriptionHtml, Guid? FolderId = null);
 
-internal sealed record UpdateGuideRequest(string? RowVersion, string? Title, string? DescriptionHtml, GuideStatus? Status);
+/// <param name="Language">L10N-03: the guide's language as a culture name, such as <c>fr</c> or <c>pt-BR</c>.</param>
+internal sealed record UpdateGuideRequest(string? RowVersion, string? Title, string? DescriptionHtml, GuideStatus? Status, string? Language = null);

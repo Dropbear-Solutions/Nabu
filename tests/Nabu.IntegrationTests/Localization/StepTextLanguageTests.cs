@@ -42,6 +42,7 @@ public sealed class StepTextLanguageTests(SqlServerFixture sql)
         var finnish = await GuideAsync(factory, await Recorder.RecordGuideAsync(factory, api, events));
 
         finnish.Title.Should().Be(Pseudo("How to create a new {0} in {1}", "expense", "Example"));
+        finnish.Language.Should().Be(Finnish, "the guide stores the language it is written in");
         finnish.Steps.Select(s => s.Text).Should().Equal(
             Pseudo("Go to {0}", "Expenses"),
             Pseudo("Click the {0} button", "New expense"),
@@ -55,6 +56,7 @@ public sealed class StepTextLanguageTests(SqlServerFixture sql)
         var english = await GuideAsync(factory, await Recorder.RecordGuideAsync(factory, api, events));
 
         english.Title.Should().Be("How to create a new expense in Example");
+        english.Language.Should().Be("en-GB");
         english.Steps.Select(s => s.Text).Should().Equal("Go to Expenses", "Click the New expense button", "Type \"42\" into Amount", "Click the Save button");
     }
 
@@ -78,11 +80,11 @@ public sealed class StepTextLanguageTests(SqlServerFixture sql)
         var id = recording.GuideId!.Value;
         return await GuideData.QueryAsync(factory, db => db.Guides
             .Where(g => g.Id == id)
-            .Select(g => new WrittenGuide(g.Title, g.Steps.OrderBy(s => s.SortOrder).Select(s => new WrittenStep(s.InstructionText, s.InstructionHtml)).ToList()))
+            .Select(g => new WrittenGuide(g.Title, g.Language, g.Steps.OrderBy(s => s.SortOrder).Select(s => new WrittenStep(s.InstructionText, s.InstructionHtml)).ToList()))
             .SingleAsync(Ct));
     }
 
-    private sealed record WrittenGuide(string Title, List<WrittenStep> Steps);
+    private sealed record WrittenGuide(string Title, string Language, List<WrittenStep> Steps);
 
     private sealed record WrittenStep(string Text, string Html);
 }

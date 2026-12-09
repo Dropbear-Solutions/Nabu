@@ -15,6 +15,7 @@ internal sealed class PageConfiguration : IEntityTypeConfiguration<Page>
         // LIB-08 (ADR 0031): in the trash exactly when it carries the trash entry it was deleted with.
         builder.ToTable("Pages", t => t.HasCheckConstraint("CK_Pages_TrashEntry", TrashConstraint.Sql));
         builder.Property(p => p.Title).HasMaxLength(Page.TitleMaxLength).IsRequired();
+        builder.Property(p => p.Language).HasMaxLength(Nabu.Core.Guides.GuideLanguages.MaxLength).IsUnicode(false).IsRequired();
         builder.Property(p => p.RowVersion).IsRowVersion();
         builder.HasIndex(p => new { p.WorkspaceId, p.UpdatedUtc }).HasFilter("[DeletedUtc] IS NULL");
         builder.HasIndex(p => p.FolderId);

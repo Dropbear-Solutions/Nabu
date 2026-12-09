@@ -22,6 +22,7 @@ internal sealed class GuideConfiguration : IEntityTypeConfiguration<Guide>
             t.HasTrigger(SearchTextTriggers.Guides);
         });
         builder.Property(g => g.Title).HasMaxLength(Guide.TitleMaxLength).IsRequired();
+        builder.Property(g => g.Language).HasMaxLength(GuideLanguages.MaxLength).IsUnicode(false).IsRequired();
         builder.Property(g => g.DescriptionHtml).HasMaxLength(Guide.DescriptionMaxLength * 2).IsRequired();
         builder.Property(g => g.DescriptionText).HasMaxLength(Guide.DescriptionMaxLength).IsRequired();
         builder.Property(g => g.SourceDomain).HasMaxLength(Guide.SourceDomainMaxLength);

@@ -129,6 +129,7 @@ internal sealed class GenerateGuideJobHandler(
             OwnerId = recording.UserId,
             FolderId = await folders.EnsurePersonalFolderAsync(recording.WorkspaceId, recording.UserId, cancellationToken),
             Title = plan.Title,
+            Language = GuideLanguages.For(culture),
             DescriptionHtml = string.Empty,
             DescriptionText = string.Empty,
             SourceDomain = plan.SourceDomain is { Length: <= Guide.SourceDomainMaxLength } domain ? domain : null,
