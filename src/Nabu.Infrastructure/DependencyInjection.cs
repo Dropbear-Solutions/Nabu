@@ -253,12 +253,20 @@ public static class DependencyInjection
         services.AddJobHandler<DispatchOutboxMessage, DispatchOutboxMessageHandler>();
         services.AddScoped<IMaintenanceTask, OutboxCleanupTask>();
 
-        // ADM-04, ADR 0023: the audit log, in its own database that this server may append to and read only.
+        // ADM-04, ADR 0023: the audit log, in its own database that this server may append to and read only. A testing
+        // environment may switch it off (Audit:Enabled), and then needs no audit database.
+        services.AddOptions<AuditOptions>().Bind(configuration.GetSection(AuditOptions.SectionName));
         services.AddDbContext<AuditDbContext>((sp, options) =>
         {
             var connectionString = sp.GetRequiredService<IConfiguration>().GetConnectionString(DatabaseProvisioner.AuditConnectionName);
             if (string.IsNullOrWhiteSpace(connectionString))
             {
+                if (!sp.GetRequiredService<IOptions<AuditOptions>>().Value.Enabled)
+                {
+                    // Nothing reads or writes the audit database while the log is off; using it anyway fails at once.
+                    return;
+                }
+
                 throw new InvalidOperationException(
                     "ConnectionStrings:Audit is not set. The audit log has its own database (ADR 0023): supply ConnectionStrings__Audit and run "
                     + "\"dotnet Nabu.Web.dll db provision\" once (Docker Compose does both). See docs/upgrading.md.");
@@ -366,7 +374,7 @@ public static class DependencyInjection
         ArgumentNullException.ThrowIfNull(builder);
         return builder
             .AddDbContextCheck<NabuDbContext>("database", HealthStatus.Unhealthy, [ReadyTag])
-            .AddDbContextCheck<AuditDbContext>("audit-database", HealthStatus.Unhealthy, [ReadyTag])
+            .AddCheck<AuditDatabaseHealthCheck>("audit-database", HealthStatus.Unhealthy, [ReadyTag])
             .AddCheck<BlobStoreHealthCheck>("blob-store", HealthStatus.Unhealthy, [ReadyTag]);
     }
 }
