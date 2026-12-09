@@ -1,0 +1,17 @@
+#!/bin/sh
+# DEP-06, DEP-09: "nabu <command>" runs one of Nabu's operator commands in the Docker image, with the container's own
+# settings, for example:
+#   docker compose exec web nabu storage migrate --from LocalDisk --to AzureBlob
+#   docker compose exec web nabu workspace export acme /backups/acme.nabu-workspace.zip
+# It is the same as "dotnet Nabu.Web.dll <command>", the image's entry point, so "docker compose run --rm web <command>"
+# and "docker compose --profile tools run --rm tools <command>" run the same commands in a new container. On Windows
+# Server, Invoke-NabuCommand.ps1 does this job.
+set -eu
+if [ "$#" -eq 0 ]; then
+    echo "Usage: nabu <command> [arguments]" >&2
+    echo "Commands: backup, restore <name> --yes, storage migrate [--from <store>] --to <store>, workspace export|import," >&2
+    echo "user export|erase|reset-2fa|sign-out, db provision, --migrate-only. See docs/install.md." >&2
+    exit 2
+fi
+cd /app
+exec dotnet /app/Nabu.Web.dll "$@"

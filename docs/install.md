@@ -301,6 +301,26 @@ docker compose up -d --build
 Database changes are applied when the web server starts (`Database__AutoMigrate=true`, the default).
 Version-specific steps are in [upgrading.md](upgrading.md).
 
+## Nabu's commands
+
+Nabu has a few commands for the server's operator: backups, moving files to Azure, workspace files, and help for people
+who are locked out. In the Docker image they are run by `nabu`, with the container's own settings:
+
+```bash
+docker compose exec web nabu storage migrate --from LocalDisk --to AzureBlob
+```
+
+| Command | What it does | Where to run it |
+|---|---|---|
+| `backup`, `restore <name> --yes` | Backs up and restores both databases and every stored file ([backup.md](backup.md)) | `docker compose --profile tools run --rm tools backup`: they need the SQL Server administrator, which only the `tools` service is given |
+| `storage migrate [--from <store>] --to <store>` | Copies the stored files to Azure Blob storage, or back ([storage.md](storage.md)) | `docker compose exec web nabu ...` |
+| `workspace export`, `workspace import` | Workspace files ([workspace-export.md](workspace-export.md)) | `docker compose exec web nabu ...` |
+| `user export`, `user erase`, `user reset-2fa`, `user sign-out` | People's data and sign-ins ([upgrading.md](upgrading.md), [sign-in.md](sign-in.md)) | `docker compose exec web nabu ...` |
+
+`nabu <command>` is the same as `dotnet Nabu.Web.dll <command>`, the image's entry point, so
+`docker compose run --rm web <command>` runs a command in a new container when the server is stopped. On Windows
+Server, `Invoke-NabuCommand.ps1` runs them ([install-windows.md](install-windows.md)).
+
 ## Servers without internet access (DEP-12)
 
 Nabu needs no internet at runtime: its scripts and styles are part of the image (no CDN), it sends no telemetry,

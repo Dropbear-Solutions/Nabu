@@ -30,7 +30,8 @@ public sealed class AzuriteFixture : IAsyncLifetime
 
 /// <summary>
 /// DEP-06 (ADR 0050): blobs in Azure Storage behave as on the local disk, the server runs on them (encrypted at rest
-/// when switched on, SEC-10), and <c>storage migrate</c> copies a local store to Azure, safely run twice.
+/// when switched on, SEC-10), and <c>storage migrate --from LocalDisk --to AzureBlob</c> copies a local store to Azure,
+/// safely run twice; <c>--from</c> must name the store the server uses.
 /// </summary>
 public sealed class AzureBlobStoreTests(AzuriteFixture azurite, SqlServerFixture sql) : IClassFixture<AzuriteFixture>
 {
@@ -89,8 +90,16 @@ public sealed class AzureBlobStoreTests(AzuriteFixture azurite, SqlServerFixture
         var disk = factory.Services.GetRequiredService<LocalDiskBlobStore>();
         await PutAsync(disk, "exports/old/report.zip", "an export");
 
+        // --from must name the store the server uses; the brief's form names both.
+        using var wrongSource = new StringWriter();
+        (await StorageCommands.MigrateAsync(factory.Services, ["storage", "migrate", "--from", "AzureBlob", "--to", "LocalDisk"], wrongSource)).Should().Be(StorageCommands.Usage);
+        wrongSource.ToString().Should().Contain("stores its files in LocalDisk").And.Contain("--from LocalDisk");
+        (await StorageCommands.MigrateAsync(factory.Services, ["storage", "migrate", "--from", "S3", "--to", "AzureBlob"], TextWriter.Null)).Should().Be(StorageCommands.Usage);
+        (await StorageCommands.MigrateAsync(factory.Services, ["storage", "migrate", "--from", "--to", "AzureBlob"], TextWriter.Null)).Should().Be(StorageCommands.Usage);
+        (await new BlobContainerClient(azurite.ConnectionString, "migrated").ExistsAsync(Ct)).Value.Should().BeFalse("nothing was copied by the refused commands");
+
         using var output = new StringWriter();
-        (await StorageCommands.MigrateAsync(factory.Services, ["storage", "migrate", "--to", "AzureBlob"], output)).Should().Be(StorageCommands.Done, output.ToString());
+        (await StorageCommands.MigrateAsync(factory.Services, ["storage", "migrate", "--from", "LocalDisk", "--to", "AzureBlob"], output)).Should().Be(StorageCommands.Done, output.ToString());
         output.ToString().Should().Contain("0 failed");
 
         var container = new BlobContainerClient(azurite.ConnectionString, "migrated");

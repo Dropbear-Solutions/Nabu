@@ -21,10 +21,32 @@ public sealed partial class StorageMigration(
     AzureBlobStore azure,
     ILogger<StorageMigration> logger)
 {
-    /// <summary>Copies everything to <paramref name="target"/> (<c>LocalDisk</c> or <c>AzureBlob</c>), which must not be the configured store.</summary>
-    public async Task<StorageMigrationResult> CopyAsync(string target, IProgress<int>? progress, CancellationToken cancellationToken)
+    /// <summary>
+    /// Copies everything from <paramref name="source"/> to <paramref name="target"/> (<c>LocalDisk</c> or
+    /// <c>AzureBlob</c>), which must not be the configured store. The source may be null; when named (the brief's
+    /// <c>--from</c>) it must be the configured store: the files come from the store the server uses, read with its
+    /// settings, so naming another one is refused with what to do instead.
+    /// </summary>
+    public async Task<StorageMigrationResult> CopyAsync(string? source, string target, IProgress<int>? progress, CancellationToken cancellationToken)
     {
         var storage = options.Value;
+        var configured = storage.IsAzureBlob ? StorageOptions.AzureBlobProvider : StorageOptions.LocalDiskProvider;
+        if (source is not null)
+        {
+            if (!string.Equals(source, StorageOptions.LocalDiskProvider, StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(source, StorageOptions.AzureBlobProvider, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException($"Copy from {StorageOptions.LocalDiskProvider} or {StorageOptions.AzureBlobProvider}.", nameof(source));
+            }
+
+            if (!string.Equals(source, configured, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    $"The server stores its files in {configured} (Storage:Provider), not in {source}: storage migrate copies from the store " +
+                    $"the server uses. Run it with --from {configured}, or set Storage__Provider={source} first if the files are there.");
+            }
+        }
+
         var toAzure = string.Equals(target, StorageOptions.AzureBlobProvider, StringComparison.OrdinalIgnoreCase);
         var toDisk = string.Equals(target, StorageOptions.LocalDiskProvider, StringComparison.OrdinalIgnoreCase);
         if (!toAzure && !toDisk)
@@ -42,7 +64,7 @@ public sealed partial class StorageMigration(
             throw new InvalidOperationException("Set Storage:AzureBlob:AccountUrl or Storage:AzureBlob:ConnectionString first.");
         }
 
-        IBlobStore source = toAzure ? disk : azure;
+        IBlobStore from = toAzure ? disk : azure;
         IBlobStore destination = toAzure ? azure : disk;
         var items = toAzure ? disk.ListEverythingAsync() : azure.ListEverythingAsync(cancellationToken);
         int copied = 0, there = 0, failed = 0;
@@ -54,7 +76,7 @@ public sealed partial class StorageMigration(
                 {
                     there++;
                 }
-                else if (await CopyOneAsync(source, destination, item.Key, cancellationToken))
+                else if (await CopyOneAsync(from, destination, item.Key, cancellationToken))
                 {
                     copied++;
                 }

@@ -38,6 +38,9 @@ ENV ASPNETCORE_HTTP_PORTS=8080 \
     Backup__Path=/backups
 WORKDIR /app
 COPY --from=build /app ./
+# DEP-06, DEP-09: "nabu <command>" runs the operator commands, e.g. docker compose exec web nabu storage migrate --from
+# LocalDisk --to AzureBlob (docs/install.md, "Nabu's commands").
+COPY --chmod=755 deploy/nabu /usr/local/bin/nabu
 # EXP-01: PDFs are printed by Chromium's headless shell. The Playwright driver published with the app installs the
 # build that matches it, with the system libraries and fonts it needs. The app's user must be able to run both the
 # driver (its node binary is published as rwxr--r--) and the browser. Servers that do without PDF export can set
