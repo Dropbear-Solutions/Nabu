@@ -437,7 +437,8 @@ front (for example `expenses.example.com`), never the page's content, and only t
 
 You choose in the extension's **Settings**, under **Privacy**, what the panel sends (GUI-01, ADR 0076):
 
-- **Only the site's name** (the default): the host name, as above. The panel lists the guides recorded on the site.
+- **Only the site's name** (the default): the host name, as above. The panel lists the guides with a step recorded
+  on the site, including guides that started on another site (for example on a sign-in page).
 - **The page's address**: also the page's address without anything after `?` or `#` (for example
   `https://expenses.example.com/claims/new`), which often holds search words, ids or tokens. Guides with a step on
   that very page come first, marked **On this page**. A server older than this version ignores the address and lists

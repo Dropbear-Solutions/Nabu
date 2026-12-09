@@ -67,7 +67,11 @@ group('guidesForSite and searchGuides (GUI-01, GUI-02)', () => {
       },
     };
     const list = await guidesForSite(api, 'https://app.example.com/claims');
-    expect(asked).toEqual([{ domain: 'app.example.com', pageSize: 20 }, { domain: 'www.app.example.com', pageSize: 20 }, { domain: 'example.com', pageSize: 20 }]);
+    expect(asked).toEqual([
+      { domain: 'app.example.com', site: 'app.example.com', pageSize: 20 },
+      { domain: 'www.app.example.com', site: 'www.app.example.com', pageSize: 20 },
+      { domain: 'example.com', site: 'example.com', pageSize: 20 },
+    ]);
     expect(list.site).toBe('app.example.com');
     expect(list.guides.map((g) => g.id)).toEqual(['1', '2']);
     expect(list.guides[0]).toEqual({ id: '1', title: 'Guide 1', status: 'Draft', sourceDomain: 'app.example.com', owner: 'Ada', stepCount: 3, updatedUtc: '2026-12-07T10:00:00Z' });
@@ -80,22 +84,22 @@ group('guidesForSite and searchGuides (GUI-01, GUI-02)', () => {
         asked.push(query);
         const items = query.domain !== 'app.example.com'
           ? []
-          : [guide('1', 'app.example.com', 'Published', '2026-12-07T10:00:00Z'), { ...guide('2', 'app.example.com', 'Draft', '2026-12-01T10:00:00Z'), onPage: query.site !== undefined }];
+          : [guide('1', 'app.example.com', 'Published', '2026-12-07T10:00:00Z'), { ...guide('2', 'app.example.com', 'Draft', '2026-12-01T10:00:00Z'), onPage: query.site?.startsWith('https://') === true }];
         return { items, total: items.length };
       },
     };
     const url = 'https://app.example.com/claims/new?id=7#receipt';
 
     const byHost = await guidesForSite(api, url);
-    expect(asked.every((query) => !('site' in (query as object)))).toBe(true);
+    expect(asked.every((query) => !(query as { site: string }).site.includes('/'))).toBe(true);
     expect(byHost.guides.map((g) => [g.id, g.onPage])).toEqual([['1', undefined], ['2', undefined]]);
 
     asked.length = 0;
     const byPage = await guidesForSite(api, url, 'page');
     expect(asked).toEqual([
       { domain: 'app.example.com', site: 'https://app.example.com/claims/new', pageSize: 20 },
-      { domain: 'www.app.example.com', pageSize: 20 },
-      { domain: 'example.com', pageSize: 20 },
+      { domain: 'www.app.example.com', site: 'www.app.example.com', pageSize: 20 },
+      { domain: 'example.com', site: 'example.com', pageSize: 20 },
     ]);
     expect(byPage.guides.map((g) => [g.id, g.onPage])).toEqual([['2', true], ['1', undefined]]);
   });

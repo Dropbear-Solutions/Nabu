@@ -220,15 +220,20 @@ public sealed class GuideLibrary(NabuDbContext db, IPermissionService permission
             guides = guides.Where(g => g.OwnerId == ownerId);
         }
 
-        if (!string.IsNullOrEmpty(query.Domain))
+        // GUI-01: `site` for the same host widens `domain` to every step, so an extension that sends both finds a guide
+        // on a site one of its later steps was recorded on, and a server that knows only `domain` answers as before.
+        if (!string.IsNullOrEmpty(query.Domain) && !string.Equals(query.Site?.Host, query.Domain, StringComparison.OrdinalIgnoreCase))
         {
             guides = guides.Where(g => g.SourceDomain == query.Domain);
         }
 
         if (query.Site is { } site)
         {
-            // GUI-01 (ADR 0076): a host name or a page's address; either way, the guides recorded on that host.
-            guides = guides.Where(g => g.SourceDomain == site.Host);
+            // GUI-01 (ADR 0076): a host name or a page's address; either way, the guides recorded on that host, from
+            // their first step or any later one (a guide that signs in on one site and works on another).
+            var host = site.Host;
+            guides = guides.Where(g => g.SourceDomain == host
+                || db.Steps.Any(s => s.GuideId == g.Id && s.PageHost == host && s.Kind == StepKind.Step));
         }
 
         if (query.TagId is { } tagId)

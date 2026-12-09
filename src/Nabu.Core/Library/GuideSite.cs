@@ -1,4 +1,4 @@
-using System.Diagnostics.CodeAnalysis;
+﻿using System.Diagnostics.CodeAnalysis;
 using Nabu.Core.Guides;
 using Nabu.Core.Privacy;
 
@@ -8,7 +8,8 @@ namespace Nabu.Core.Library;
 /// GUI-01 (ADR 0076): the site or page a client looks for guides about, as the browser extension's side panel sends it:
 /// a host name (<c>app.example.com</c>) or a web page's address (<c>https://app.example.com/expenses/new</c>); the
 /// person chooses which in the extension's settings, and the server works with either. Either way the guides are those
-/// recorded on the host (<see cref="Guide.SourceDomain"/>). With an address, <see cref="Page"/> is the page without its
+/// recorded on the host (<see cref="Guide.SourceDomain"/>) or with any step on it (<see cref="Step.PageHost"/>). With
+/// an address, <see cref="Page"/> is the page without its
 /// query and fragment, which change from visit to visit, and guides with a step on that page come first.
 /// </summary>
 /// <param name="Host">The host in lower case and its ASCII form, as recorded guides keep it.</param>

@@ -1,4 +1,4 @@
-namespace Nabu.Core.Guides;
+﻿namespace Nabu.Core.Guides;
 
 /// <summary>What the person did in a step (GEN-02 chooses the sentence from this).</summary>
 public enum StepActionType
@@ -104,6 +104,12 @@ public sealed class Step
 
     public string? PageUrl { get; set; }
 
+    /// <summary>
+    /// GUI-01: the host of <see cref="PageUrl"/> in lower case, computed by the database (<see cref="StepPageHost"/>), so
+    /// the extension's side panel finds a guide on any site one of its steps was recorded on, not only its first.
+    /// </summary>
+    public string? PageHost { get; private set; }
+
     public string? PageTitle { get; set; }
 
     /// <summary>The text typed in a Type step. PRV-01: never set for password or one-time-code fields.</summary>
@@ -201,6 +207,37 @@ public static class StepNumbers
         ArgumentNullException.ThrowIfNull(kinds);
         var number = 0;
         return [.. kinds.Select(kind => kind == StepKind.Step ? ++number : (int?)null)];
+    }
+}
+
+/// <summary>GUI-01: the host of a step's page, as the database works it out from <see cref="Step.PageUrl"/>.</summary>
+public static class StepPageHost
+{
+    /// <summary>The longest host name DNS allows.</summary>
+    public const int MaxLength = 253;
+
+    /// <summary>
+    /// The SQL that computes <see cref="Step.PageHost"/>: what follows <c>://</c> up to the first <c>/</c>, <c>:</c>,
+    /// <c>?</c> or <c>#</c>, in lower case; null without an address. <see cref="Of"/> is the same function in .NET; a
+    /// test keeps them equal.
+    /// </summary>
+    public const string ComputedColumnSql =
+        "CASE WHEN CHARINDEX(N'://', [PageUrl]) > 0 THEN CAST(LOWER(LEFT(SUBSTRING([PageUrl], CHARINDEX(N'://', [PageUrl]) + 3, 2048), "
+        + "PATINDEX(N'%[:/?#]%', SUBSTRING([PageUrl], CHARINDEX(N'://', [PageUrl]) + 3, 2048) + N'/') - 1)) AS nvarchar(253)) END";
+
+    /// <summary>What <see cref="ComputedColumnSql"/> gives for <paramref name="pageUrl"/>.</summary>
+    public static string? Of(string? pageUrl)
+    {
+        var start = pageUrl?.IndexOf("://", StringComparison.Ordinal) ?? -1;
+        if (start < 0)
+        {
+            return null;
+        }
+
+        var rest = pageUrl![(start + 3)..];
+        var end = rest.IndexOfAny([':', '/', '?', '#']);
+        var host = (end < 0 ? rest : rest[..end]).ToLowerInvariant();
+        return host.Length > MaxLength ? host[..MaxLength] : host;
     }
 }
 

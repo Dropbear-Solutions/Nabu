@@ -116,6 +116,14 @@ step's address is the page's, or starts with it followed by `?` or `#`) come fir
 and each item says `onPage`. A guide read in its published version (COL-04) is never marked, since its current steps
 are not the reader's to see. No migration, no index: the page match runs only on the guides of one host.
 
+**Amended (gap check after v1, GUI-01).** The brief matches "on domain and the URLs of recorded steps", and a guide
+often starts on one site (a sign-in page) and does its work on another. So `site` now also finds guides with any step
+recorded on its host, not only those whose first step was. Each step's host is a persisted computed column,
+`Steps.PageHost` (lower case, from `PageUrl`), with an index on it and `GuideId`, so the match stays one index seek per
+host. When `domain` names the same host as `site`, `site` decides; the extension now sends both for every host it asks
+about, so a server older than this filters by `domain` as before. The library's own **App or site** filter keeps
+meaning the site a guide was recorded on.
+
 The extension keeps asking for each related host with `domain` (ADR 0049), and adds `site` with the address to the
 request for the tab's own host only when the person chose it. A server that does not know `site` ignores it and
 answers as before, so no version check is needed. The panel ranks guides on the page first, then as ADR 0049 does,

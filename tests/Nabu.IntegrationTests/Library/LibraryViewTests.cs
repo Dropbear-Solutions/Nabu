@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using AngleSharp.Html.Dom;
@@ -120,6 +120,20 @@ public sealed class LibraryViewTests(SqlServerFixture sql) : IAsyncLifetime
         // The extension also sends the host as domain, which servers that do not know site filter by.
         (await SiteAsync(olive, "domain=expenses.example.com&site=" + Uri.EscapeDataString("https://expenses.example.com/claims"))).Should().Equal(("Fig claims", true), ("Apple expenses", false));
 
+        // A guide is on every site one of its steps was recorded on, not only the one it started on (a guide that signs
+        // in on one site and works on another). The library's own filter stays the site a guide was recorded on.
+        await GuideData.ExecuteAsync(_factory, db => db.Steps.Where(s => s.GuideId == _guides["Banana payroll"] && s.PageUrl != null)
+            .ExecuteUpdateAsync(set => set.SetProperty(s => s.PageUrl, "https://HR.example.com:8443/leave?id=3"), Ct));
+        var hosts = await GuideData.QueryAsync(_factory, db => db.Steps.Where(s => s.GuideId == _guides["Banana payroll"] && s.PageUrl != null)
+            .Select(s => new { s.PageUrl, s.PageHost }).ToListAsync(Ct));
+        hosts.Should().NotBeEmpty().And.OnlyContain(h => h.PageHost == "hr.example.com" && h.PageHost == StepPageHost.Of(h.PageUrl));
+        (await SiteAsync(olive, "site=hr.example.com")).Should().Equal(("Banana payroll", false));
+        (await SiteAsync(olive, "domain=hr.example.com&site=hr.example.com")).Should().Equal(("Banana payroll", false));
+        (await SiteAsync(olive, "site=" + Uri.EscapeDataString("https://hr.example.com:8443/leave"))).Should().Equal(("Banana payroll", true));
+        (await SiteAsync(olive, "site=" + Uri.EscapeDataString("https://payroll.example.com/claims"))).Should().Equal(("Banana payroll", false));
+        (await SiteAsync(olive, "domain=hr.example.com")).Should().BeEmpty();
+        (await SiteAsync(olive, "site=example.com")).Should().BeEmpty("a host is matched whole");
+
         foreach (var bad in new[] { "*.example.com", "ftp://expenses.example.com/", "javascript:alert(1)", "https://user:pw@expenses.example.com/" })
         {
             (await olive.SendJsonAsync(HttpMethod.Get, "/api/v1/guides?site=" + Uri.EscapeDataString(bad))).StatusCode.Should().Be(HttpStatusCode.BadRequest, bad);
@@ -215,6 +229,10 @@ public sealed class LibraryViewTests(SqlServerFixture sql) : IAsyncLifetime
             .SetProperty(g => g.SourceDomain, domain)
             .SetProperty(g => g.CreatedUtc, created)
             .SetProperty(g => g.UpdatedUtc, updated), Ct));
+
+        // As a recorded guide is: its steps are on the site it was recorded on (GUI-01).
+        await GuideData.ExecuteAsync(_factory, db => db.Steps.Where(s => s.GuideId == guide.Id && s.PageUrl != null)
+            .ExecuteUpdateAsync(set => set.SetProperty(s => s.PageUrl, domain == null ? null : $"https://{domain}/"), Ct));
     }
 
     private async Task<TestBrowser> SignInAsync(string email)

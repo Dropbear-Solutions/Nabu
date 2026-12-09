@@ -17,7 +17,7 @@ namespace Nabu.Infrastructure.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -1160,6 +1160,12 @@ namespace Nabu.Infrastructure.Data.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
+                    b.Property<string>("PageHost")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasMaxLength(253)
+                        .HasColumnType("nvarchar(253)")
+                        .HasComputedColumnSql("CASE WHEN CHARINDEX(N'://', [PageUrl]) > 0 THEN CAST(LOWER(LEFT(SUBSTRING([PageUrl], CHARINDEX(N'://', [PageUrl]) + 3, 2048), PATINDEX(N'%[:/?#]%', SUBSTRING([PageUrl], CHARINDEX(N'://', [PageUrl]) + 3, 2048) + N'/') - 1)) AS nvarchar(253)) END", true);
+
                     b.Property<string>("PageTitle")
                         .HasMaxLength(512)
                         .HasColumnType("nvarchar(512)");
@@ -1212,6 +1218,8 @@ namespace Nabu.Infrastructure.Data.Migrations
                         .HasFilter("[OriginalBlobKey] IS NOT NULL");
 
                     b.HasIndex("GuideId", "SortOrder");
+
+                    b.HasIndex("PageHost", "GuideId");
 
                     b.ToTable("Steps", null, t =>
                         {

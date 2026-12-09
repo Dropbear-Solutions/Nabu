@@ -1,3 +1,4 @@
+﻿using Nabu.Core.Guides;
 using Nabu.Core.Library;
 
 namespace Nabu.UnitTests.Library;
@@ -42,4 +43,15 @@ public sealed class GuideSiteTests
     [Fact]
     public void Addresses_longer_than_a_step_keeps_are_refused() =>
         GuideSite.TryParse("https://app.example.com/" + new string('a', 2100), out _).Should().BeFalse();
+
+    [Theory]
+    [InlineData("https://App.Example.com/claims?id=7", "app.example.com")]
+    [InlineData("http://app.example.com:8080/x", "app.example.com")]
+    [InlineData("https://app.example.com", "app.example.com")]
+    [InlineData("https://app.example.com?q=1", "app.example.com")]
+    [InlineData("https://app.example.com#top", "app.example.com")]
+    [InlineData("about:blank", null)]
+    [InlineData(null, null)]
+    public void A_step_s_host_is_what_follows_the_scheme_up_to_the_port_or_path(string? pageUrl, string? host) =>
+        StepPageHost.Of(pageUrl).Should().Be(host);
 }

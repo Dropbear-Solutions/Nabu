@@ -9,9 +9,10 @@ import type { GuidePage, ServerGuide } from './api';
  * relevant first. A search goes to the library's search (LIB-02), in the library's order.
  *
  * GUI-01 (ADR 0076): only host names go to the server, unless the person chose in the settings to send the page's
- * address. Then the request for the tab's own host also carries the address as `site`, without its query and
- * fragment, and the server puts the guides with a step on that page first and marks them (`onPage`). Servers older
- * than that ignore `site`, and the list is as before.
+ * address. Each request also carries `site`: the same host, so the server lists the guides with any step recorded on
+ * it, not only those that started there; or, for the tab's own host when the person chose it, the page's address
+ * without its query and fragment, and the server also puts the guides with a step on that page first and marks them
+ * (`onPage`). Servers older than that ignore `site`, and the list is as before.
  */
 
 /** What the side panel needs from the server. */
@@ -100,8 +101,8 @@ export async function guidesForSite(api: GuideApi, url: string, send: SidePanelA
     return { guides: [], total: 0 };
   }
 
-  const site = send === 'page' ? pageAddress(url) : undefined;
-  const pages = await Promise.all(hosts.map((domain, index) => api.listGuides({ domain, ...(index === 0 && site ? { site } : {}), pageSize: PAGE_SIZE })));
+  const page = send === 'page' ? pageAddress(url) : undefined;
+  const pages = await Promise.all(hosts.map((domain, index) => api.listGuides({ domain, site: index === 0 && page ? page : domain, pageSize: PAGE_SIZE })));
   const seen = new Set<string>();
   const all = pages.flatMap((page) => page.items).filter((guide) => !seen.has(guide.id) && seen.add(guide.id));
   const ranked = rankGuides(all, hosts).slice(0, PAGE_SIZE);

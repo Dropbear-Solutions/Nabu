@@ -65,6 +65,10 @@ internal sealed class StepConfiguration : IEntityTypeConfiguration<Step>
         builder.Property(s => s.InstructionText).HasMaxLength(Step.InstructionMaxLength).IsRequired();
         builder.Property(s => s.TargetJson).HasMaxLength(Step.TargetJsonMaxLength);
         builder.Property(s => s.PageUrl).HasMaxLength(Step.PageUrlMaxLength);
+
+        // GUI-01: the side panel finds the guides with a step on a site by its host.
+        builder.Property(s => s.PageHost).HasMaxLength(StepPageHost.MaxLength).HasComputedColumnSql(StepPageHost.ComputedColumnSql, stored: true);
+        builder.HasIndex(s => new { s.PageHost, s.GuideId });
         builder.Property(s => s.PageTitle).HasMaxLength(Step.PageTitleMaxLength);
         builder.Property(s => s.TypedValue).HasMaxLength(Step.TypedValueMaxLength);
         builder.Property(s => s.ImageBlobKey).HasMaxLength(BlobKeys.MaxLength);
