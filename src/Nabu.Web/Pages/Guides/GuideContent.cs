@@ -1,4 +1,3 @@
-using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Nabu.Core.Guides;
 using Nabu.Core.Imaging;
@@ -147,9 +146,6 @@ public sealed record GuideContentStep(
     /// <summary>A11Y-03: the step's plain text, which the screenshot's alternative text is written from.</summary>
     public string InstructionText { get; init; } = string.Empty;
 
-    /// <summary>The widest the viewer shows an image: <c>.guide-viewer</c> is at most 60rem.</summary>
-    private const int ColumnWidth = 960;
-
     /// <summary>
     /// A viewer step for <paramref name="step"/>; <paramref name="imageUrl"/> makes the address of its flattened
     /// image at a size. The size is that of the flattened image (the crop, if any), so the page reserves the right space.
@@ -166,14 +162,11 @@ public sealed record GuideContentStep(
         var view = StepView.Parse(step.ViewJson).Normalize(width, height);
         var (renderedWidth, renderedHeight) = view.RenderedSize(width, height);
         var zoomed = view.Crop is not null;
-        var srcSet = string.Join(", ", RenditionSizes.For(renderedWidth).Select(size =>
-            string.Create(CultureInfo.InvariantCulture, $"{imageUrl(step, size)} {(size == RenditionSizes.Full ? renderedWidth : size)}w")));
+        var srcSet = ResponsiveImage.SrcSet(renderedWidth, size => imageUrl(step, size));
 
         // The width the image takes on the page: the guide's column, or its own width if narrower (a crop always fills
-        // the column). Plain media conditions only, so every browser understands them.
-        var sizes = zoomed || renderedWidth >= ColumnWidth
-            ? "(min-width: 62rem) 60rem, 100vw"
-            : string.Create(CultureInfo.InvariantCulture, $"(min-width: {renderedWidth + 32}px) {renderedWidth}px, 100vw");
+        // the column).
+        var sizes = ResponsiveImage.Sizes(renderedWidth, fillsColumn: zoomed);
         return new GuideContentStep(step.Id, number, step.InstructionHtml, imageUrl(step, RenditionSizes.Full), renderedWidth, renderedHeight, zoomed, srcSet, sizes)
         {
             InstructionText = step.InstructionText,

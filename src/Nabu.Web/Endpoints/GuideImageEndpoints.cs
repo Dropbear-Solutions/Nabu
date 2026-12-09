@@ -95,6 +95,7 @@ internal static class GuideImageEndpoints
     /// <summary>IMG-08 and PRV-07: the image the editor draws the highlight and crop over, every blur and redaction baked in.</summary>
     private static async Task<Results<RedirectHttpResult, NotFound>> EditableAsync(
         Guid stepId,
+        int? w,
         HttpContext context,
         NabuDbContext db,
         GuideMediaService media,
@@ -102,7 +103,8 @@ internal static class GuideImageEndpoints
     {
         var access = context.GetGuideAccess();
         var step = await db.Steps.AsNoTracking().SingleOrDefaultAsync(s => s.Id == stepId && s.GuideId == access.Guide.Id, cancellationToken);
-        var image = step is not null && access.CanEdit ? await media.EditableAsync(step, MediaAudience.ForUser(access.UserId), cancellationToken) : null;
+        // GEN-07 (ADR 0074): ?w= asks for a smaller copy, for the srcset of the editor's step cards.
+        var image = step is not null && access.CanEdit ? await media.EditableAsync(step, MediaAudience.ForUser(access.UserId), cancellationToken, w) : null;
         return Redirect(context, image);
     }
 

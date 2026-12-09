@@ -1540,6 +1540,13 @@ namespace Nabu.Infrastructure.Data.Migrations
                         .HasMaxLength(40000)
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<byte[]>("ImageSourceHash")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasMaxLength(32)
+                        .HasColumnType("binary(32)")
+                        .HasComputedColumnSql("CASE WHEN [Kind] = 4 AND [FileKey] IS NOT NULL THEN CAST(HASHBYTES('SHA2_256', [FileKey] + NCHAR(10)) AS binary(32)) END", true)
+                        .IsFixedLength();
+
                     b.Property<int>("Kind")
                         .HasColumnType("int");
 
@@ -1583,6 +1590,8 @@ namespace Nabu.Infrastructure.Data.Migrations
 
                     b.HasIndex("GuideId")
                         .HasFilter("[GuideId] IS NOT NULL");
+
+                    b.HasIndex("ImageSourceHash");
 
                     b.HasIndex("PageId", "SortOrder");
 

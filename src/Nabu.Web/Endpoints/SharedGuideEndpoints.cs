@@ -29,8 +29,8 @@ internal static class SharedGuideEndpoints
             .ExcludeFromDescription()
             .WithName("SharedGuideStepImage");
         var block = app.MapGroup("/s/{token}/blocks/{blockId:guid}").AllowAnonymous().RequireRateLimiting(RateLimits.ShareLink).ExcludeFromDescription();
-        block.MapGet("/image", (string token, Guid blockId, HttpContext context, SharingService sharing, PageReaders readers, IBlobStore blobs, Guides.ShareLinkUnlocks unlocks, CancellationToken cancellationToken) =>
-            BlockFileAsync(token, blockId, PageBlockKind.Image, context, sharing, readers, blobs, unlocks, cancellationToken));
+        block.MapGet("/image", (string token, Guid blockId, int? w, HttpContext context, SharingService sharing, PageReaders readers, IBlobStore blobs, Guides.ShareLinkUnlocks unlocks, GuideMediaService media, CancellationToken cancellationToken) =>
+            BlockFileAsync(token, blockId, PageBlockKind.Image, context, sharing, readers, blobs, unlocks, cancellationToken, w, media));
         block.MapGet("/video", (string token, Guid blockId, HttpContext context, SharingService sharing, PageReaders readers, IBlobStore blobs, Guides.ShareLinkUnlocks unlocks, CancellationToken cancellationToken) =>
             BlockFileAsync(token, blockId, PageBlockKind.Video, context, sharing, readers, blobs, unlocks, cancellationToken));
         block.MapGet("/file", (string token, Guid blockId, HttpContext context, SharingService sharing, PageReaders readers, IBlobStore blobs, Guides.ShareLinkUnlocks unlocks, CancellationToken cancellationToken) =>
@@ -54,7 +54,18 @@ internal static class SharedGuideEndpoints
         return link is { Status: ShareLinkStatus.Open, Page: { } page } ? page : null;
     }
 
-    private static async Task<IResult> BlockFileAsync(string token, Guid blockId, PageBlockKind kind, HttpContext context, SharingService sharing, PageReaders readers, IBlobStore blobs, Guides.ShareLinkUnlocks unlocks, CancellationToken cancellationToken)
+    private static async Task<IResult> BlockFileAsync(
+        string token,
+        Guid blockId,
+        PageBlockKind kind,
+        HttpContext context,
+        SharingService sharing,
+        PageReaders readers,
+        IBlobStore blobs,
+        Guides.ShareLinkUnlocks unlocks,
+        CancellationToken cancellationToken,
+        int? width = null,
+        GuideMediaService? media = null)
     {
         if (await LinkedPageAsync(token, context, sharing, unlocks, cancellationToken) is not { } page)
         {
@@ -64,7 +75,7 @@ internal static class SharedGuideEndpoints
 
         // COL-04: a link is for readers.
         var block = await readers.BlockAsync(page, blockId, seesDraft: false, cancellationToken);
-        return await PageEndpoints.ServeBlockAsync(block, kind, context, blobs, cancellationToken);
+        return await PageEndpoints.ServeBlockAsync(block, kind, context, blobs, cancellationToken, width, media);
     }
 
     private static async Task<IResult> PinnedImageAsync(

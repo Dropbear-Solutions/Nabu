@@ -525,6 +525,10 @@ those of guides are (ANL-01, ADR 0074). Nothing existing changes, and pages have
 the workspace's analytics, the rankings now list pages beside guides; in people's data downloads, `pagesRead` comes
 beside `guidesRead`.
 
+`PageImageRenditions` adds the computed column `PageBlocks.ImageSourceHash` and its index (GEN-07, ADR 0074): SQL
+Server computes it for existing image blocks as the migration runs. Page images then get smaller renditions in
+`srcset`, made the first time each size is asked for.
+
 ## How upgrades are tested
 
 Each release's own code made a test install with representative data (people, invitations, recorded and edited

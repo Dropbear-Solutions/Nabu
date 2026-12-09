@@ -154,8 +154,8 @@ internal static class PageEndpoints
     public static IEndpointRouteBuilder MapPageFileEndpoints(this IEndpointRouteBuilder app)
     {
         var page = app.MapGroup("/pages/{pageId:guid}/blocks/{blockId:guid}").ExcludeFromDescription().RequireAuthorization(Policies.PageView);
-        page.MapGet("/image", (Guid blockId, HttpContext context, PageReaders readers, IBlobStore blobs, CancellationToken cancellationToken) =>
-            ServeAsync(blockId, PageBlockKind.Image, context, readers, blobs, cancellationToken));
+        page.MapGet("/image", (Guid blockId, int? w, HttpContext context, PageReaders readers, IBlobStore blobs, GuideMediaService media, CancellationToken cancellationToken) =>
+            ServeAsync(blockId, PageBlockKind.Image, context, readers, blobs, cancellationToken, w, media));
         page.MapGet("/video", (Guid blockId, HttpContext context, PageReaders readers, IBlobStore blobs, CancellationToken cancellationToken) =>
             ServeAsync(blockId, PageBlockKind.Video, context, readers, blobs, cancellationToken));
         page.MapGet("/file", (Guid blockId, HttpContext context, PageReaders readers, IBlobStore blobs, CancellationToken cancellationToken) =>
@@ -247,6 +247,18 @@ internal static class PageEndpoints
     /// <summary>The address of a block's file on its page; the row version makes the browser fetch it again after a change.</summary>
     public static string? FileUrl(Guid pageId, PageBlock block) => FileUrl($"/pages/{pageId}", block);
 
+    /// <summary>
+    /// GEN-07 (ADR 0074): the address of an image block's image under <paramref name="prefix"/> at one of
+    /// <see cref="Core.Imaging.RenditionSizes"/>: the image itself at full size, a smaller rendition otherwise.
+    /// </summary>
+    internal static string? ImageUrl(string prefix, PageBlock block, int size)
+    {
+        var url = FileUrl(prefix, block);
+        return url is null || size == Core.Imaging.RenditionSizes.Full
+            ? url
+            : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{url}&w={size}");
+    }
+
     /// <summary>The address of a block's file under <paramref name="prefix"/>: a page's own, or (ADR 0074) a share link's.</summary>
     internal static string? FileUrl(string prefix, PageBlock block)
     {
@@ -267,19 +279,56 @@ internal static class PageEndpoints
     /// Streams a block's file. Images and videos are shown inline; any other file only ever downloads (with its name),
     /// and nothing is sniffed (PAG-02). Videos answer range requests, so players can seek.
     /// </summary>
-    private static async Task<IResult> ServeAsync(Guid blockId, PageBlockKind kind, HttpContext context, PageReaders readers, IBlobStore blobs, CancellationToken cancellationToken)
+    private static async Task<IResult> ServeAsync(
+        Guid blockId,
+        PageBlockKind kind,
+        HttpContext context,
+        PageReaders readers,
+        IBlobStore blobs,
+        CancellationToken cancellationToken,
+        int? width = null,
+        GuideMediaService? media = null)
     {
         // COL-04 (ADR 0074): a reader of a page in a folder that requires approvals gets the published version's files only.
         var access = context.GetPageAccess();
         var block = await readers.BlockAsync(access.Page, blockId, access.CanEdit, cancellationToken);
-        return await ServeBlockAsync(block, kind, context, blobs, cancellationToken);
+        return await ServeBlockAsync(block, kind, context, blobs, cancellationToken, width, media);
     }
 
-    /// <summary>Streams the file of <paramref name="block"/>, found for its reader (or 404), as <see cref="ServeAsync"/> describes.</summary>
-    internal static async Task<IResult> ServeBlockAsync(PageBlock? block, PageBlockKind kind, HttpContext context, IBlobStore blobs, CancellationToken cancellationToken)
+    /// <summary>
+    /// Streams the file of <paramref name="block"/>, found for its reader (or 404), as <see cref="ServeAsync"/>
+    /// describes. GEN-07 (ADR 0074): an image asked for at a <paramref name="width"/> it is wider than is served as a
+    /// rendition of that size, made first if needed; at its own width or more, as itself.
+    /// </summary>
+    internal static async Task<IResult> ServeBlockAsync(
+        PageBlock? block,
+        PageBlockKind kind,
+        HttpContext context,
+        IBlobStore blobs,
+        CancellationToken cancellationToken,
+        int? width = null,
+        GuideMediaService? media = null)
     {
         ArgumentNullException.ThrowIfNull(context);
-        if (block is null || block.Kind != kind || block.FileKey is not { } key || await blobs.OpenReadAsync(key, cancellationToken) is not { } stream)
+        if (block is null || block.Kind != kind || block.FileKey is not { } key)
+        {
+            return Results.NotFound();
+        }
+
+        var size = kind == PageBlockKind.Image && media is not null
+            ? Core.Imaging.RenditionSizes.Effective(Core.Imaging.RenditionSizes.Parse(width), block.Width ?? 0)
+            : Core.Imaging.RenditionSizes.Full;
+        if (size != Core.Imaging.RenditionSizes.Full)
+        {
+            if (await media!.EnsureRenditionAsync(block, size, cancellationToken) is not { } rendition)
+            {
+                return Results.NotFound();
+            }
+
+            key = rendition.BlobKey;
+        }
+
+        if (await blobs.OpenReadAsync(key, cancellationToken) is not { } stream)
         {
             return Results.NotFound();
         }

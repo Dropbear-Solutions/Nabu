@@ -478,6 +478,21 @@
     return '/guides/' + data.id + '/steps/' + step.id + '/editable' + (version ? '?v=' + encodeURIComponent(version) : '');
   }
 
+  /** GEN-07: the widest the editor shows a step card's image, in CSS pixels (the column is at most 60rem). */
+  const EDITOR_COLUMN = 960;
+
+  /** GEN-07 (ADR 0028): the sizes the server renders, smallest first; the image itself stands in for the rest. */
+  const RENDITION_WIDTHS = [400, 800, 1280, 1920];
+
+  /** GEN-07 (ADR 0074): the editor's image at each size narrower than the image, then the image itself. */
+  function editorSrcset(url, width) {
+    const join = url.indexOf('?') >= 0 ? '&' : '?';
+    return RENDITION_WIDTHS.filter(function (w) { return w < width; })
+      .map(function (w) { return url + join + 'w=' + w + ' ' + w + 'w'; })
+      .concat([url + ' ' + width + 'w'])
+      .join(', ');
+  }
+
   function createStep(model) {
     if (model.kind === SECTION) {
       return createSection(model);
@@ -826,6 +841,18 @@
     img.style.width = percent(W / crop.width);
     img.style.left = percent(-crop.x / crop.width);
     img.style.top = percent(-crop.y / crop.height);
+    // GEN-07 (ADR 0074): the card loads the smallest copy that is sharp at the size it is shown; the image editor
+    // still opens the full image, as it draws over exact pixels (ADR 0028).
+    const srcset = editorSrcset(step.image.url, W);
+    const sizes = 'auto, ' + Math.round((view.crop ? EDITOR_COLUMN : Math.min(W, EDITOR_COLUMN)) * (W / crop.width)) + 'px';
+    if (img.getAttribute('sizes') !== sizes) {
+      img.setAttribute('sizes', sizes);
+    }
+
+    if (img.getAttribute('srcset') !== srcset) {
+      img.setAttribute('srcset', srcset);
+    }
+
     if (img.getAttribute('src') !== step.image.url) {
       img.setAttribute('src', step.image.url);
     }

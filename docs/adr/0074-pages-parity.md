@@ -151,6 +151,15 @@ an air-gapped server refuses, and templates that admins save from their own page
   and people's data treat both kinds the same. A page's report is the guide's (`/pages/{id}/analytics`, and the
   API's); the workspace's report counts pages read and ranks guides and pages in one list, pages marked as such; the
   library orders pages by views too.
+- **Responsive images (GEN-07, NFR-04; ADR 0028).** A page's image blocks get the steps' renditions: `srcset` with a
+  candidate per size narrower than the image, from the block's own address with `?w=` (the page's, or the share
+  link's, which check access each time and stream the rendition as pinned screenshots are), and the image itself at
+  its own width. `GuideMediaService` renders them as a step without layers, so they are stored by what they show in
+  `ImageRenditions`; `PageBlocks.ImageSourceHash`, computed by the database like `Steps.ImageSourceHash`, lets the
+  clean-up keep them while a block shows the image. They are made when first asked for, not ahead of time. The guide
+  editor's step cards get a `srcset` of smaller copies of the editors' image (every blur drawn in, no crop; stored as
+  negative sizes); the image editor itself still opens the full image, as ADR 0028 decided, since it draws over exact
+  pixels.
 - **Notifications about pages (COL-06, ADR 0041).** Comments, access given, ownership and reviews notify about pages as
   about guides: notifications name the page and link to it (or to its editor's review panel), and nobody is told about
   a page they cannot open.

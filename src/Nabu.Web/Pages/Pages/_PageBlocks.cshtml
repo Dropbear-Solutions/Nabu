@@ -70,7 +70,8 @@
             break;
         case PageImage { Url: { } url } image:
             <figure class="page-image my-4" data-block-id="@image.Id">
-                <img src="@url" alt="@image.Alt" width="@image.Width" height="@image.Height" class="img-fluid rounded" loading="lazy" decoding="async" />
+                @* GEN-07 (ADR 0074): the smallest rendition that is sharp on the reader's screen, as for a step. *@
+                <img src="@url" srcset="@image.SrcSet" sizes="@image.Sizes" alt="@image.Alt" width="@image.Width" height="@image.Height" class="img-fluid rounded" loading="lazy" decoding="async" />
             </figure>
             break;
         case PageFile { Url: { } url } file:

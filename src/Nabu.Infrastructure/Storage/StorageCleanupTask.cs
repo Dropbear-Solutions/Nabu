@@ -142,7 +142,8 @@ internal sealed class StorageCleanupTask(
     /// <summary>
     /// ADR 0028: renditions no step shows any more, or made by an older renderer, are marked, then deleted with their
     /// rows once still unused <see cref="OrphanGracePeriod"/> later. Each render writes its own file, so a file is only
-    /// ever deleted together with the row that names it.
+    /// ever deleted together with the row that names it. GEN-07 (ADR 0074): an image block of a page shows its image
+    /// as a step does.
     /// </summary>
     public async Task<int> SweepRenditionsAsync(DateTime now, CancellationToken cancellationToken)
     {
@@ -151,10 +152,12 @@ internal sealed class StorageCleanupTask(
             $"""
             UPDATE r SET [OrphanedUtc] = NULL FROM [ImageRenditions] AS r
             WHERE r.[OrphanedUtc] IS NOT NULL AND r.[RendererVersion] = {version}
-                AND EXISTS (SELECT 1 FROM [Steps] AS s WHERE s.[ImageSourceHash] = r.[SourceHash]);
+                AND (EXISTS (SELECT 1 FROM [Steps] AS s WHERE s.[ImageSourceHash] = r.[SourceHash])
+                    OR EXISTS (SELECT 1 FROM [PageBlocks] AS p WHERE p.[ImageSourceHash] = r.[SourceHash]));
             UPDATE r SET [OrphanedUtc] = {now} FROM [ImageRenditions] AS r
             WHERE r.[OrphanedUtc] IS NULL AND (r.[RendererVersion] <> {version}
-                OR NOT EXISTS (SELECT 1 FROM [Steps] AS s WHERE s.[ImageSourceHash] = r.[SourceHash]));
+                OR (NOT EXISTS (SELECT 1 FROM [Steps] AS s WHERE s.[ImageSourceHash] = r.[SourceHash])
+                    AND NOT EXISTS (SELECT 1 FROM [PageBlocks] AS p WHERE p.[ImageSourceHash] = r.[SourceHash])));
             """,
             cancellationToken);
 
@@ -164,7 +167,8 @@ internal sealed class StorageCleanupTask(
                 $"""
                 DELETE r OUTPUT deleted.[BlobKey] AS [Value] FROM [ImageRenditions] AS r
                 WHERE r.[OrphanedUtc] <= {cutoff} AND (r.[RendererVersion] <> {version}
-                    OR NOT EXISTS (SELECT 1 FROM [Steps] AS s WHERE s.[ImageSourceHash] = r.[SourceHash]))
+                    OR (NOT EXISTS (SELECT 1 FROM [Steps] AS s WHERE s.[ImageSourceHash] = r.[SourceHash])
+                        AND NOT EXISTS (SELECT 1 FROM [PageBlocks] AS p WHERE p.[ImageSourceHash] = r.[SourceHash])))
                 """)
             .ToListAsync(cancellationToken);
         foreach (var key in keys)

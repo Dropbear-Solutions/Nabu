@@ -5,6 +5,7 @@ using System.Text.Json;
 using AngleSharp.Html.Parser;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Nabu.Core.Guides;
 using Nabu.Core.Pages;
 using Nabu.Core.Storage;
 using Nabu.Infrastructure.Library;
@@ -265,6 +266,68 @@ public sealed class PageTests(PageFixture app) : IClassFixture<PageFixture>
         part.StatusCode.Should().Be(HttpStatusCode.PartialContent);
         (await part.Content.ReadAsStringAsync(Ct)).Should().Be("ftyp");
         (await Vic.HtmlAsync($"/pages/{id}")).Should().Contain($"src=\"{upload.GetProperty("fileUrl").GetString()!.Replace("&", "&amp;", StringComparison.Ordinal)}\"");
+    }
+
+    [Fact]
+    public async Task GEN_07_page_images_get_renditions_and_srcset_as_steps_do_ADR_0074()
+    {
+        var id = (await Ed.CreatePageAsync("Wide form", app.Handbook.Id)).Id();
+        var image = await Ed.UploadedAsync(id, await Ed.AddBlockAsync(id, "Image", new { text = "The whole form" }), TestImages.UniquePng(1500, 900), "form.png", "image/png");
+        var width = image.GetProperty("width").GetInt32();
+        width.Should().Be(1500);
+        var url = image.GetProperty("fileUrl").GetString()!;
+        var blockId = image.GetProperty("id").GetGuid();
+
+        // The viewer offers every size narrower than the image, and the image itself at its own width.
+        var img = Parser.ParseDocument(await Vic.HtmlAsync($"/pages/{id}")).QuerySelector(".page-image img")!;
+        img.GetAttribute("src").Should().Be(url);
+        img.GetAttribute("srcset").Should().Be($"{url}&w=400 400w, {url}&w=800 800w, {url}&w=1280 1280w, {url} 1500w");
+        img.GetAttribute("sizes").Should().Be("(min-width: 62rem) 60rem, 100vw");
+
+        // A rendition is made when it is first asked for, and stored by what it shows, as a step's is.
+        (await WidthOfAsync(Vic, $"{url}&w=800")).Should().Be(800);
+        (await WidthOfAsync(Vic, $"{url}&w=401")).Should().Be(800, "the nearest size not smaller");
+        (await WidthOfAsync(Vic, $"{url}&w=5000")).Should().Be(1500, "a size the image does not exceed is the image itself");
+        var block = await GuideData.QueryAsync(app.Factory, db => db.PageBlocks.AsNoTracking().SingleAsync(b => b.Id == blockId, Ct));
+        block.ImageSourceHash.Should().Equal(ImageSource.Hash(block.FileKey!, null), "the database computes the hash the server renders by");
+        var renditions = await GuideData.QueryAsync(app.Factory, db => db.ImageRenditions.AsNoTracking().Where(r => r.SourceHash == block.ImageSourceHash).ToListAsync(Ct));
+        renditions.Select(r => (r.Size, r.Width)).Should().BeEquivalentTo([(800, 800)]);
+        (await app.Browser(GuideFixture.Mallory).GetAsync($"{url}&w=800")).StatusCode.Should().Be(HttpStatusCode.NotFound, "a rendition is no way round the page's permission");
+
+        // The clean-up keeps it while the block shows the image.
+        var now = DateTime.UtcNow;
+        await app.Factory.SweepImagesAsync(now);
+        (await GuideData.QueryAsync(app.Factory, db => db.ImageRenditions.AsNoTracking().SingleAsync(r => r.SourceHash == block.ImageSourceHash, Ct))).OrphanedUtc
+            .Should().BeNull("a page shows it");
+
+        // Through the page's share link, from the link's own addresses.
+        var made = await Ed.SendJsonAsync(HttpMethod.Put, $"/api/v1/pages/{id}/link", new { access = "Anyone" });
+        made.IsSuccessStatusCode.Should().BeTrue(await made.Content.ReadAsStringAsync(Ct));
+        var token = new Uri((await made.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("url").GetString()!).AbsolutePath.Split('/')[^1];
+        using (var visitor = new TestBrowser(app.Factory))
+        {
+            var shared = Parser.ParseDocument(await visitor.HtmlAsync($"/s/{token}")).QuerySelector(".page-image img")!;
+            var candidates = shared.GetAttribute("srcset")!.Split(", ");
+            candidates.Should().HaveCount(4).And.AllSatisfy(c => c.Should().StartWith($"/s/{token}/blocks/{blockId}/image?v="));
+            (await WidthOfAsync(visitor, candidates[0].Split(' ')[0])).Should().Be(400);
+        }
+
+        // Once no block shows the image, its renditions go as a step's do.
+        (await Ed.SendJsonAsync(HttpMethod.Delete, $"/api/v1/pages/{id}/blocks/{blockId}?rowVersion={Uri.EscapeDataString(image.GetProperty("rowVersion").GetString()!)}"))
+            .IsSuccessStatusCode.Should().BeTrue();
+        await app.Factory.SweepImagesAsync(now.AddMinutes(1));
+        (await GuideData.QueryAsync(app.Factory, db => db.ImageRenditions.AsNoTracking().Where(r => r.SourceHash == block.ImageSourceHash).Select(r => r.OrphanedUtc).ToListAsync(Ct)))
+            .Should().AllSatisfy(o => o.Should().NotBeNull());
+    }
+
+    /// <summary>The width of the WebP image an address answers with.</summary>
+    private static async Task<int> WidthOfAsync(TestBrowser browser, string url)
+    {
+        var response = await browser.GetAsync(url);
+        response.StatusCode.Should().Be(HttpStatusCode.OK, url);
+        response.Content.Headers.ContentType!.MediaType.Should().Be("image/webp");
+        using var bitmap = SkiaSharp.SKBitmap.Decode(await response.Content.ReadAsByteArrayAsync(Ct));
+        return bitmap.Width;
     }
 
     [Fact]

@@ -144,9 +144,23 @@ public sealed class PageBlock
 
     public int? Height { get; set; }
 
+    /// <summary>
+    /// GEN-07 (ADR 0074): what an image block's image looks like, as <see cref="Nabu.Core.Guides.Step.ImageSourceHash"/>
+    /// is for a step: the hash of <see cref="FileKey"/> with no layers, computed by the database
+    /// (<see cref="ImageSourceSql"/>), so its renditions are kept while the block shows it. Null for other blocks.
+    /// </summary>
+    public byte[]? ImageSourceHash { get; private set; }
+
     public DateTime CreatedUtc { get; set; }
 
     public DateTime UpdatedUtc { get; set; }
 
     public byte[] RowVersion { get; set; } = [];
+
+    /// <summary>
+    /// The SQL that computes <see cref="ImageSourceHash"/>: <see cref="Nabu.Core.Guides.ImageSource.Hash"/> of the
+    /// image's key and no view, for an image block (kind 4) with a file; a test keeps the two equal.
+    /// </summary>
+    public const string ImageSourceSql =
+        "CASE WHEN [Kind] = 4 AND [FileKey] IS NOT NULL THEN CAST(HASHBYTES('SHA2_256', [FileKey] + NCHAR(10)) AS binary(32)) END";
 }

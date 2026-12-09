@@ -286,12 +286,13 @@ public static class GuideData
 
     /// <summary>
     /// ADR 0028: the renditions readers get of a step's image (they may be shared with copies of the step). The editor's
-    /// image (<see cref="RenditionSizes.Editor"/>, PRV-07) is left out: it exists once an editor has opened the guide.
+    /// image (<see cref="RenditionSizes.Editor"/>, PRV-07) and its smaller copies (GEN-07, ADR 0074) are left out: they
+    /// exist once an editor has opened the guide.
     /// </summary>
     public static Task<List<ImageRendition>> RenditionsAsync(this NabuAppFactory factory, Guid stepId) =>
         QueryAsync(factory, db => (from s in db.Steps.IgnoreQueryFilters()
                                    join r in db.ImageRenditions on s.ImageSourceHash equals r.SourceHash
-                                   where s.Id == stepId && r.Size != RenditionSizes.Editor
+                                   where s.Id == stepId && r.Size >= RenditionSizes.Full
                                    select r).AsNoTracking().ToListAsync(TestContext.Current.CancellationToken));
 
     /// <summary>A flattened image URL for a step, as the viewer would get it for <paramref name="audience"/>.</summary>

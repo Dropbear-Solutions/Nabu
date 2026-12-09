@@ -59,6 +59,10 @@ internal sealed class PageBlockConfiguration : IEntityTypeConfiguration<PageBloc
 
         // PAG-03: the pages a guide is shown on.
         builder.HasIndex(b => b.GuideId).HasFilter("[GuideId] IS NOT NULL");
+
+        // GEN-07 (ADR 0028, ADR 0074): the storage clean-up asks whether an image block shows a rendition's image.
+        builder.Property(b => b.ImageSourceHash).HasMaxLength(32).IsFixedLength().HasComputedColumnSql(PageBlock.ImageSourceSql, stored: true);
+        builder.HasIndex(b => b.ImageSourceHash);
         builder.HasOne<Page>().WithMany().HasForeignKey(b => b.PageId).OnDelete(DeleteBehavior.Cascade);
 
         // A guide shown on a page is a reference without a foreign key: purging the guide leaves the block, which

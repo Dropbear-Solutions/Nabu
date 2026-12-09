@@ -54,21 +54,32 @@ public sealed record PageVideo(Guid Id, VideoProvider? Provider, string? PlayerU
     public bool Blocked { get; init; }
 }
 
-public sealed record PageImage(Guid Id, string? Url, int? Width, int? Height, string Alt) : PageContentBlock(Id);
+/// <summary>
+/// PAG-02: an uploaded image. GEN-07 (ADR 0074): <see cref="SrcSet"/> and <see cref="Sizes"/> offer its renditions, as
+/// a step's screenshot does, so a phone loads a small one.
+/// </summary>
+public sealed record PageImage(Guid Id, string? Url, int? Width, int? Height, string Alt, string? SrcSet = null, string? Sizes = null) : PageContentBlock(Id);
 
 public sealed record PageFile(Guid Id, string? Url, string? FileName, long? Size, string Caption) : PageContentBlock(Id);
 
 /// <summary>
 /// The addresses a page's files are read from: the page's own (which check the reader's permission) or, SHR-02 for
-/// pages (ADR 0074), those of a share link (which check the link).
+/// pages (ADR 0074), those of a share link (which check the link). <see cref="Image"/> is an image block's at one of
+/// <see cref="Core.Imaging.RenditionSizes"/> (GEN-07).
 /// </summary>
-public sealed record PageAddresses(Func<PageBlock, string?> File, Func<Guid, Guid, int, string> PinnedImage)
+public sealed record PageAddresses(Func<PageBlock, string?> File, Func<Guid, Guid, int, string> PinnedImage, Func<PageBlock, int, string?> Image)
 {
     public static PageAddresses OfPage(Guid pageId) =>
-        new(block => PageEndpoints.FileUrl(pageId, block), (blockId, rowId, size) => PageEndpoints.PinnedImagePath(pageId, blockId, rowId, size));
+        new(
+            block => PageEndpoints.FileUrl(pageId, block),
+            (blockId, rowId, size) => PageEndpoints.PinnedImagePath(pageId, blockId, rowId, size),
+            (block, size) => PageEndpoints.ImageUrl($"/pages/{pageId}", block, size));
 
     public static PageAddresses OfLink(string token) =>
-        new(block => SharedGuideEndpoints.BlockFileUrl(token, block), (blockId, rowId, size) => SharedGuideEndpoints.PinnedImagePath(token, blockId, rowId, size));
+        new(
+            block => SharedGuideEndpoints.BlockFileUrl(token, block),
+            (blockId, rowId, size) => SharedGuideEndpoints.PinnedImagePath(token, blockId, rowId, size),
+            (block, size) => PageEndpoints.ImageUrl($"/s/{token}", block, size));
 }
 
 /// <summary>Builds <see cref="PageContent"/> for one reader.</summary>
@@ -157,7 +168,7 @@ public sealed class PageContentBuilder(
                     break;
 
                 case PageBlockKind.Image:
-                    content.Add(new PageImage(block.Id, addresses.File(block), block.Width, block.Height, block.Text));
+                    content.Add(ImageOf(block, addresses));
                     break;
 
                 case PageBlockKind.File:
@@ -167,6 +178,25 @@ public sealed class PageContentBuilder(
         }
 
         return new PageContent(readable.Title, ownerName, readable.UpdatedUtc, content, contents) { Version = readable.PublishedNumber };
+    }
+
+    /// <summary>GEN-07 (ADR 0074): an image block, with its renditions for <c>srcset</c> when its size is known.</summary>
+    private static PageImage ImageOf(PageBlock block, PageAddresses addresses)
+    {
+        var url = addresses.File(block);
+        if (url is null || block is not { Width: { } width and > 0, Height: > 0 })
+        {
+            return new PageImage(block.Id, url, block.Width, block.Height, block.Text);
+        }
+
+        return new PageImage(
+            block.Id,
+            url,
+            block.Width,
+            block.Height,
+            block.Text,
+            Guides.ResponsiveImage.SrcSet(width, size => addresses.Image(block, size)!),
+            Guides.ResponsiveImage.Sizes(width));
     }
 
     /// <summary>
