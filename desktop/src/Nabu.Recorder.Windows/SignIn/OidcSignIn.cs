@@ -183,6 +183,9 @@ public sealed class OidcSignIn(TokenStore store, ILoggerFactory loggers) : IAcce
     /// <summary>HTTP only for a server on this computer (testing), as SettingsMerge.ServerUri allows.</summary>
     private static DiscoveryPolicy Discovery(Uri server) => new() { RequireHttps = !server.IsLoopback };
 
+    // NFR-09 (ASVS 10.5): with no IdentityTokenValidator, OidcClient checks nothing in the ID token (not its signature,
+    // nonce, audience or expiry), and LoginResult.User is built from it unchecked. The recorder never reads it: the
+    // server identifies the person from each access token. Add a validator before using any ID token claim.
     private OidcClientOptions Options(Uri server, string redirectUri, IBrowser? browser) => new()
     {
         Authority = server.AbsoluteUri,

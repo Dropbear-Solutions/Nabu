@@ -7,10 +7,11 @@ requirement texts below are short paraphrases; the standard's own wording is in 
 [CSV](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/docs_en/OWASP_Application_Security_Verification_Standard_5.0.0_en.csv).
 The hardening this review led to is [ADR 0073](../adr/0073-asvs-level-2-hardening.md).
 
-**Scope:** the Nabu server (web pages, API, OpenID Connect server for the extension, jobs and commands) and the browser
-extension's use of it, as shipped in the Docker image and the Windows Server package, run as the install guides say.
-The desktop recorder (M22) is not covered yet. The operator's own infrastructure (proxy, TLS, SQL Server, backups,
-firewall) is covered only where Nabu's documentation tells them what to set.
+**Scope:** the Nabu server (web pages, API, OpenID Connect server for the extension and the desktop recorder, jobs and
+commands) and the browser extension's use of it, as shipped in the Docker image and the Windows Server package, run as
+the install guides say. The Windows desktop recorder (M22), a native client, has [its own section](#the-desktop-recorder)
+for the requirements that apply to it on the computer. The operator's own infrastructure (proxy, TLS, SQL Server,
+backups, firewall) is covered only where Nabu's documentation tells them what to set.
 
 **Status** is one of:
 
@@ -20,8 +21,8 @@ firewall) is covered only where Nabu's documentation tells them what to set.
 - **Open**: not met; the row says why and what would close it.
 - **N/A**: Nabu has no such feature.
 
-Reviewed for v1.0 on 8 December 2026. Review it again for every minor release and whenever a chapter's subject
-changes (a new way to sign in, a new upload type, a new outbound connection).
+Reviewed for v1.0 on 8 December 2026, and the desktop recorder on 9 December 2026. Review it again for every minor
+release and whenever a chapter's subject changes (a new way to sign in, a new upload type, a new outbound connection).
 
 ## Summary
 
@@ -47,7 +48,8 @@ changes (a new way to sign in, a new upload type, a new outbound connection).
 | **All 253 level 1 and 2 requirements** | **203** | **11** | **9** | **1** | **29** |
 
 Rows marked "–" in the tables are guidance and are not counted. The open and partly met requirements, and what
-closes each, are listed under [What is not met](#what-is-not-met).
+closes each, are listed under [What is not met](#what-is-not-met). The desktop recorder's rows are counted in
+[their own section](#the-desktop-recorder), not in this table.
 
 ## V1 Encoding and Sanitization
 
@@ -264,7 +266,7 @@ Nabu is an OpenID Connect **client** (Microsoft and other providers), a **resour
 | 10.4.7 | 2 | Dynamic client registration | N/A | Not offered. |
 | 10.4.8 | 2 | Refresh tokens expire absolutely | Met | 30 days after the extension's sign-in (ADR 0073; `SessionLifetimeTests`). |
 | 10.4.9 | 2 | Tokens revocable | Met | **Sessions**, **Sign out** of an extension; the revocation endpoint. |
-| 10.4.10 | 2 | Confidential clients authenticated | N/A | One public client. |
+| 10.4.10 | 2 | Confidential clients authenticated | N/A | Public clients only: the extension and the desktop recorder. |
 | 10.4.11 | 2 | Only needed scopes | Met | The client may ask for its registered scopes only. |
 | 10.5.1 | 2 | ID token replay | Met | Nonce. |
 | 10.5.2 | 2 | Users by `sub` | Met | As 6.8.1. |
@@ -273,9 +275,9 @@ Nabu is an OpenID Connect **client** (Microsoft and other providers), a **resour
 | 10.5.5 | 2 | Back-channel logout | N/A | Not supported. |
 | 10.6.1 | 2 | Approved response modes | Met | The code flow only; no implicit or hybrid flow. |
 | 10.6.2 | 2 | Forced logout | N/A | No end-session endpoint. |
-| 10.7.1 | 2 | Consent | N/A | The only client is Nabu's own extension, registered by the operator. |
+| 10.7.1 | 2 | Consent | N/A | The only clients are Nabu's own extension and desktop recorder, registered by the operator. |
 | 10.7.2 | 2 | Consent screen | N/A | As 10.7.1. |
-| 10.7.3 | 2 | Review and revoke consent | Met | **Sessions** lists and signs out the extensions. |
+| 10.7.3 | 2 | Review and revoke consent | Met | **Sessions** lists and signs out the extensions and desktop recorders. |
 
 ## V11 Cryptography
 
@@ -423,6 +425,72 @@ from environment variables, Docker secrets or user secrets; CI rejects them in c
 | 17.3.1 | 2 | Signalling floods | N/A | No WebRTC. |
 | 17.3.2 | 2 | Malformed signalling | N/A | No WebRTC. |
 
+## The desktop recorder
+
+The Windows desktop recorder (DSK-01 to DSK-14, ADRs 0068, 0069 and 0082) is a native client of the server above. It
+signs in with the server's OpenID Connect server as the public client `nabu-desktop`, in the person's browser, and
+uploads recordings through the recording API, so the server's rows for sign-in, sessions, tokens, authorization and
+uploads apply to it as they do to the extension; its client exists only while `Features:DesktopUpload` is on
+(`OpenIdServer.IsClientEnabled`). The rows below are the requirements that apply on the computer, or apply to the
+recorder differently. Paths are under `desktop/src/Nabu.Recorder.Core` or `desktop/src/Nabu.Recorder.Windows`; tests
+under `desktop/tests`, or `tests` for the server's. Of the 51 rows counted, 43 are met, 5 partly met and 3 are N/A.
+
+| ID | L | Requirement | Status | How |
+|---|---|---|---|---|
+| 1.2.5 | 1 | No OS command injection | Met | The only program the recorder starts is the default browser, with an `http` or `https` address (`Shell/SystemBrowser.cs`): the sign-in page, and a guide's editor only when it is on the server signed in to (`RecorderHost.SameOrigin`). No shell commands. |
+| 1.4.1 | 2 | Memory-safe string operations | Met | Managed .NET. Windows is called through CsWin32's generated, typed signatures (`Nabu.Recorder.Windows/NativeMethods.txt`); the unsafe code only reads Windows' own structures (`Input/InputHooks.cs`, `Desktop/NativeWindows.cs`). |
+| 2.2.1 | 1 | Positive validation | Met | Every policy and setting is checked before use: the server must be `https` (HTTP only on the computer itself, for testing) with no query, fragment or user name (`SettingsMerge.ServerUri`); hotkeys need a modifier (`Hotkey.TryParse`); excluded apps are program names, up to 200 (`Privacy/ExcludedApps.cs`); a registry value of the wrong type is ignored (`Policy/RegistryPolicy.cs`). |
+| 2.2.2 | 1 | Validation on the server | Met | The recorder's checks are for the person. The server checks every upload again (recording API v1.1, ADR 0045; `DesktopRecordingTests`) and runs its own redaction (ADR 0042). |
+| 5.3.2 | 1 | Paths from trusted data | Met | Queue files are named by IDs the recorder makes (`Queue/OfflineQueue.cs`), token files by a hash of the server's address (`SignIn/TokenStore.cs`); no window, control or server answer names a file. |
+| 6.1.3 | 2 | Every authentication pathway documented | Met | The recorder signs in only through the server's own sign-in page in the default browser (RFC 8252), so every sign-in method, two-factor sign-in and lockout of the server applies, and it never sees a password (`SignIn/OidcSignIn.cs`, [desktop-recorder.md](../desktop-recorder.md)). |
+| 6.3.4 | 2 | No undocumented pathways | Met | As 6.1.3. Each refresh checks the account, its lockout and its security stamp for the desktop client as for the extension (`ConnectEndpoints.ExchangeAsync`). |
+| 7.1.1 | 2 | Documented timeouts | Met | As the extension's: access tokens 15 minutes, refresh tokens `Identity:Sessions:IdleTimeout` (14 days) unused and `AbsoluteLifetime` (30 days) in all, checked at every refresh (`ConnectEndpoints.ExchangeAsync`). |
+| 7.1.2 | 2 | Documented concurrent sessions | Met | Each recorder sign-in is listed on **Sessions** as the desktop recorder, where it can be ended (`ExtensionSignIns`). |
+| 7.2.1 | 1 | Tokens checked by the server | Met | The recorder treats tokens as opaque; the server validates each access token and refresh. |
+| 7.3.1 | 2 | Inactivity timeout | Met | As 7.1.1. |
+| 7.3.2 | 2 | Absolute lifetime | Met | As 7.1.1. |
+| 7.4.1 | 1 | Terminated sessions unusable | Met | **Sign out** forgets both tokens and revokes the refresh token at the server's revocation endpoint (`OidcSignIn.SignOutAsync`; `SignOutTests`). The access token, held only in memory and dropped at sign-out, lasts 15 minutes at most; ending the sign-in on **Sessions** revokes its authorization, which stops the access token at once. Offline, the recorder says the session could not be ended. |
+| 7.4.2 | 1 | Sessions end when an account is disabled | Met | As the server's 7.4.2: the next refresh fails, and the recorder asks the person to sign in again (`invalid_grant` deletes the token). |
+| 7.4.3 | 2 | Other sessions end after a factor change | Met | As the server's 7.4.3: the security stamp changes and the next refresh fails. |
+| 7.4.4 | 2 | Visible sign-out | Met | **Sign out** in the recorder's window. |
+| 7.6.2 | 2 | Sessions start by explicit action | Met | Only **Sign in** starts a sign-in; the browser opens only then. |
+| 8.3.1 | 1 | Enforced on the server | Met | What a person may record into is checked on the server (`DesktopRecordingTests`: a viewer cannot record). The recorder's own rules (excluded apps, strict mode, redaction) only ever take more out, and the server redacts again. |
+| 10.1.1 | 2 | Tokens only where needed | Met | The refresh token is kept encrypted with DPAPI; access tokens only in memory; the ID token is neither used nor kept (`OidcSignIn`, `TokenStore`). |
+| 10.1.2 | 2 | Values bound to the transaction | Met | A new state and PKCE verifier for each sign-in (Duende OidcClient): an answer with another state is refused, and the code is redeemed only with that sign-in's verifier. The loopback listener takes one answer, on a port the system picked for that sign-in (`Upload/LoopbackReceiver.cs`; `LoopbackReceiverTests`). |
+| 10.2.1 | 2 | CSRF protection in the code flow | Met | PKCE (S256) and state, checked by OidcClient. |
+| 10.2.2 | 2 | Mix-up defence | Met | One authorization server per sign-in, the server in the settings: its discovery document must name it as the issuer, and the code goes only to that document's token endpoint. |
+| 10.4.1 | 1 | Exact redirect URIs | Met | `http://127.0.0.1/` is matched exactly but for the port, which a native app picks at each sign-in, as RFC 8252 section 7.3 and RFC 9700 allow for loopback addresses (`OpenIdServer.DesktopRedirectUri`; `DesktopRecordingTests`). |
+| 10.4.5 | 1 | Refresh token replay | Met | Rolling refresh tokens, as the server's 10.4.5; the recorder refreshes one at a time and saves each new token before the next refresh, so it never uses one twice (`OidcSignIn.GetAccessTokenAsync`). |
+| 10.4.6 | 2 | PKCE, no `plain` | Met | S256, required by the server. |
+| 10.4.8 | 2 | Refresh tokens expire absolutely | Met | As 7.1.1. |
+| 10.4.9 | 2 | Tokens revocable | Met | **Sign out** in the recorder (7.4.1), and **Sessions** on the server. |
+| 10.4.11 | 2 | Only needed scopes | Met | The extension's scopes: `openid offline_access profile email nabu.api` (`SignInSettings.Scope`). |
+| 10.5.1 | 2 | ID token replay | N/A | The recorder uses no ID token: it never reads the signed-in user from one (`LoginResult.User`), and the server identifies the person from each access token. OidcClient, as configured (no `IdentityTokenValidator`), checks nothing in the ID token, not its signature, nonce, audience or expiry; a change that reads its claims must add a validator first (comment in `OidcSignIn.Options`). |
+| 10.5.3 | 2 | Issuer checked | Met | OidcClient refuses a discovery document whose `issuer` is not the server set in Settings or by policy. |
+| 10.5.4 | 2 | ID token audience | N/A | As 10.5.1. |
+| 10.6.1 | 2 | Approved response modes | Met | The code flow only. |
+| 10.7.1 | 2 | Consent | N/A | A first-party client registered by the server itself, as the extension (consent is implicit). |
+| 11.2.1 | 2 | Validated implementations | Met | DPAPI (Windows' CNG) for the refresh token, per Windows account, with the server's address as extra entropy so a token cannot be moved to another server's file (`TokenStore`). |
+| 11.5.1 | 2 | CSPRNG, 128 bits | Met | State and PKCE verifier (256 bits) from OidcClient's cryptographic random generator; the loopback port from the operating system. |
+| 12.2.1 | 1 | TLS to external services | Met | The server must be `https` (2.2.1), and discovery requires it (`OidcSignIn.Discovery`); HTTP only for a server on the same computer. |
+| 12.2.2 | 1 | Publicly trusted certificates | Met | Windows' certificate store; the recorder never overrides certificate checks. |
+| 13.1.1 | 2 | Communication needs documented | Met | The recorder talks only to the server set in Settings or by policy, and opens the sign-in page in the browser ([desktop-recorder.md](../desktop-recorder.md)). Installed from the `.appinstaller` file, Windows itself checks that file's address for updates (ADR 0082). |
+| 13.2.3 | 2 | No default credentials | Met | A public client: the package holds no secret. |
+| 13.3.1 | 2 | Secrets management | Met | The refresh token is the only secret on the computer, encrypted with DPAPI; the DevExpress licence key and the signing certificate are used only in CI, from secrets ([ci-secrets.md](../ci-secrets.md)). |
+| 13.4.2 | 2 | Debug off in production | Met | Release builds only; no debug or test switch in the package (the test app and UI tests are separate projects, never packed). |
+| 14.2.3 | 2 | Not sent to untrusted parties | Met | Steps and screenshots go only to the signed-in server. Excluded apps are never captured or read, and strict mode blurs on the computer before anything is saved (`RecorderSession`; `DSK_07_…` UI tests). |
+| 14.2.4 | 2 | Controls per level | Partly | Screenshots are redacted before they are written, and passwords are never kept (`RecorderSession`, `StepBuilder`). The queue (`%LOCALAPPDATA%\Nabu\Recorder\recordings`, inside the package's private folder) is protected by the Windows account's profile, not encrypted by the recorder; it is deleted once the server has the guide. |
+| 14.3.1 | 1 | Client data cleared at sign-out | Partly | Sign-out deletes the tokens. Recordings waiting to upload stay, by design: they are the person's own work and upload after the next sign-in (**Delete** removes a step; uninstalling removes everything). The last recording policy read for each server stays too, so offline recordings keep the workspace's redaction. |
+| 15.1.2 | 2 | Inventory of components | Partly | The packages are pinned in `desktop/Directory.Packages.props`; the release has no SBOM of the recorder yet. |
+| 15.2.1 | 1 | Components within their time frames | Met | NuGet's audit runs at every restore of `desktop/Nabu.Recorder.sln` and, with warnings as errors, fails the build on a known advisory. The release's dependency gate (ADR 0072) covers `Nabu.sln` only. |
+| 16.1.1 | 2 | Logging inventory | Partly | The recorder writes no log on the computer (`App.xaml.cs` gives it no logger), so nothing sensitive can reach one; the server logs sign-ins, refreshes and uploads. A failure on the computer is shown to the person but not recorded. |
+| 16.3.4 | 2 | Unexpected errors | Partly | As 16.1.1: a step that could not be made is skipped and a failed upload retried, without a log entry on the computer. |
+| 16.5.1 | 2 | Generic error messages | Met | Plain sentences in the recorder's window; an upload the server refuses shows the server's reason (Problem Details without internals). |
+| 16.5.2 | 2 | Degrades gracefully | Met | Offline, recordings wait on disk and upload later, with growing intervals (`Queue/OfflineQueue.cs`, `Upload/RetrySchedule.cs`); one step that fails does not end the recording (`RecorderSession.RunAsync`). |
+| 16.5.3 | 2 | Fails closed | Met | A workspace whose policy was never read is recorded in strict mode (`Privacy/PolicyCache.cs`); region mode without a region does not start (ADR 0082). |
+| Updates | – | Updates signed and checked | Met | Releases carry only signed packages; Windows checks the MSIX signature against the publisher before it installs or updates, and fetches the `.appinstaller` over HTTPS (DSK-10, ADR 0082). Guidance, not counted. |
+| Policy | – | Organisation's settings protected | Met | The policy is read from `Software\Policies\Nabu\Recorder`, which standard users cannot write; what it sets is locked in Settings (`RegistryPolicy`, `SettingsMerge`; `SettingsTests`). Guidance, not counted. |
+
 ## What is not met
 
 | ID | Status | What would close it |
@@ -436,5 +504,9 @@ from environment variables, Docker secrets or user secrets; CI rejects them in c
 | 12.3.2 | Partly | A certificate for the Compose network's SQL Server. |
 | 14.2.1 | Partly | By design: links people send each other carry their token. |
 | 16.3.2, 16.3.3 | Partly | Authorization refusals and antiforgery failures in the audit log. |
+| Desktop 14.2.4 | Partly | Encrypting the recorder's queue on the computer (with DPAPI, as the refresh token is). |
+| Desktop 14.3.1 | Partly | By design: recordings waiting to upload, and the last recording policy, stay after sign-out. |
+| Desktop 15.1.2 | Partly | An SBOM of the desktop recorder attached to each release. |
+| Desktop 16.1.1, 16.3.4 | Partly | A diagnostic log on the computer of the recorder's failures, without recorded content. |
 | 6.3.3 | Configure | Require two-factor sign-in, or sign in through a provider that does. |
 | 6.2.12 | Configure | Turn on `Identity:Password:BreachedPasswordCheck:Enabled` (it sends a hash prefix to Have I Been Pwned), or load a breached-password list with `Identity:Password:BlockListPath`. |

@@ -26,7 +26,8 @@ feed).
    codes work). The browser then says you can close the tab.
 
 The recorder stays signed in until you select **Sign out**, or you end its session on your Nabu account's
-**Sessions** page.
+**Sessions** page. **Sign out** ends the session on the server too; if Nabu cannot be reached then, the recorder says
+so, and the session ends on its own (by default after 14 days unused) or on the **Sessions** page.
 
 ### Record
 
@@ -115,7 +116,8 @@ updates until the next release that has one. Organisations that deploy with Intu
 new package themselves.
 
 The package must be signed with a certificate the computers trust (docs/ci-secrets.md). The recorder talks only to
-your Nabu server (and the sign-in page opens in the person's browser); no other host is contacted.
+your Nabu server (and the sign-in page opens in the person's browser); no other host is contacted. Only a recorder
+installed from the `.appinstaller` file is checked for updates, by Windows itself, at the address in that file.
 
 ### Policy
 
@@ -148,7 +150,9 @@ Under `%LOCALAPPDATA%\Nabu\Recorder` (inside the package's private folder when i
 (the queue: step JSON and redacted PNG screenshots, removed once the guide is made), `policies` (the last recording
 policy read per server), `tokens` (the refresh token, encrypted with DPAPI for the Windows account),
 `settings.json` (the person's own settings) and `last-region.txt` (the last region drawn, in screen pixels, offered
-again next time). Uninstalling the package removes them.
+again next time). Uninstalling the package removes them. Signing out deletes the token; the queue and the policies
+stay, so recordings made offline still upload after the next sign-in. How the recorder meets OWASP ASVS level 2 is in
+[the security record](security/asvs-l2.md#the-desktop-recorder).
 
 ## For developers
 
