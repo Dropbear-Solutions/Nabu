@@ -49,16 +49,19 @@ jobs:
           dotnet publish src/Nabu.Web -c Release -r win-x64 --self-contained false -p:PlaywrightPlatform=win -o "$env:RUNNER_TEMP\nabu"
           Compress-Archive -Path "$env:RUNNER_TEMP\nabu\*" -DestinationPath "$env:RUNNER_TEMP\nabu-win-x64.zip"
 
-      - name: Install SQL Server 2022 Express with Full-Text Search
+      # The Express package itself, as Microsoft's Express installer (SQL2025-SSEI-Expr.exe) lists it, checked against the
+      # hash that installer holds. SQL Server 2025 Express includes Full-Text Search (there is no separate "Advanced"
+      # package any more), and its installer's download option no longer fetches one, so the package is fetched directly.
+      - name: Install SQL Server 2025 Express with Full-Text Search
         shell: pwsh
         run: |
           $media = "$env:RUNNER_TEMP\sql"
-          Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/p/?linkid=2216019' -OutFile "$env:RUNNER_TEMP\sql-express.exe"
-          Start-Process -FilePath "$env:RUNNER_TEMP\sql-express.exe" -ArgumentList '/ACTION=Download', "/MEDIAPATH=$media", '/MEDIATYPE=Advanced', '/QUIET' -Wait
-          $package = Get-ChildItem -Path $media -Filter 'SQLEXPRADV*.exe' -Recurse | Select-Object -First 1
-          if (-not $package) { Get-ChildItem $media -Recurse; throw 'The Express with Advanced Services media was not downloaded.' }
-          Start-Process -FilePath $package.FullName -ArgumentList '/q', "/x:$media\setup" -Wait
-          $setup = Start-Process -FilePath "$media\setup\SETUP.EXE" -Wait -PassThru -ArgumentList '/Q', '/ACTION=Install', '/FEATURES=SQLENGINE,FULLTEXT', '/INSTANCENAME=SQLEXPRESS', '/SQLSYSADMINACCOUNTS=BUILTIN\Administrators', '/IACCEPTSQLSERVERLICENSETERMS', '/UPDATEENABLED=False'
+          $package = "$env:RUNNER_TEMP\SQLEXPR_x64_ENU.exe"
+          Invoke-WebRequest -Uri 'https://download.microsoft.com/download/dea8c210-c44a-4a9d-9d80-0c81578860c5/ENU/SQLEXPR_x64_ENU.exe' -OutFile $package
+          $hash = (Get-FileHash -Path $package -Algorithm SHA256).Hash
+          if ($hash -ne '74AA90C11202A5524E769B9BC22531BAEF22D91E9B2D2E8C3CB99E89A65C5297') { throw "The SQL Server Express package has an unexpected hash: $hash." }
+          Start-Process -FilePath $package -ArgumentList '/q', "/x:$media" -Wait
+          $setup = Start-Process -FilePath "$media\SETUP.EXE" -Wait -PassThru -ArgumentList '/Q', '/ACTION=Install', '/FEATURES=SQLENGINE,FULLTEXT', '/INSTANCENAME=SQLEXPRESS', '/SQLSYSADMINACCOUNTS=BUILTIN\Administrators', '/IACCEPTSQLSERVERLICENSETERMS', '/UPDATEENABLED=False'
           if ($setup.ExitCode -ne 0) {
             Get-ChildItem "$env:ProgramFiles\Microsoft SQL Server" -Recurse -Filter Summary.txt -ErrorAction SilentlyContinue | Get-Content
             throw "SQL Server setup failed with exit code $($setup.ExitCode)."

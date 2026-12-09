@@ -1,6 +1,7 @@
 # 52. Windows Server and IIS
 
-- Status: Accepted
+- Status: Accepted; amended 2026-12-09: CI installs SQL Server 2025 Express (which includes Full-Text Search), as
+  Microsoft's Express download now gives 2025
 - Date: 2026-12-07
 - Requirement: DEP-02
 - Builds on: ADR 0023 (the app's own login and the audit database), ADR 0039 (Entra certificates), ADR 0050 (stores),

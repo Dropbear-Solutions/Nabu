@@ -22,7 +22,7 @@ Nothing is downloaded while it runs, so it works on a server without internet ac
 | | |
 |---|---|
 | Server | Windows Server 2019, 2022 or 2025 (Desktop Experience or Server Core), 2 CPU cores, 4 GB RAM, 20 GB disk plus room for screenshots |
-| SQL Server | SQL Server 2019 or later with **Full-Text Search**, on this server or another one. The free Express edition is enough: download "Express with Advanced Services", which has Full-Text Search, and choose the "Full-Text and Semantic Extractions for Search" feature. You need to be a SQL Server administrator (sysadmin) to install Nabu. |
+| SQL Server | SQL Server 2019 or later with **Full-Text Search**, on this server or another one. The free Express edition is enough: SQL Server 2025 Express includes Full-Text Search; for 2022 or earlier download "Express with Advanced Services". Either way, choose the "Full-Text and Semantic Extractions for Search" feature. You need to be a SQL Server administrator (sysadmin) to install Nabu. |
 | .NET | The ASP.NET Core 10 Hosting Bundle (`dotnet-hosting-10.x.x-win.exe`) from <https://dotnet.microsoft.com/download/dotnet/10.0>, installed or downloaded for the script to install |
 | Address | A domain name for Nabu, for example `nabu.example.com`, that leads to this server |
 | Certificate | A TLS certificate for that name, with its private key, in the computer's Personal store (`Cert:\LocalMachine\My`). Note its thumbprint. |
