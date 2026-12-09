@@ -268,6 +268,7 @@ internal sealed class BulkActionJobHandler(
                 BulkItemOutcome.Done,
                 PartBlobKey: key,
                 PartName: name.Length > BulkActionItem.PartNameMaxLength ? name[..BulkActionItem.PartNameMaxLength] : name,
+                EmbeddedGuideIds: ExportFile.JoinGuideIds(document.EmbeddedGuides),
                 Event: access is PageAccess
                     ? new ExportRequested(null, access.Title, action.Id, format.ToString(), access.Item.Id) { WorkspaceId = action.WorkspaceId, ActorUserId = action.RequestedByUserId }
                     : new ExportRequested(access.Item.Id, access.Title, action.Id, format.ToString()) { WorkspaceId = action.WorkspaceId, ActorUserId = action.RequestedByUserId });
@@ -304,7 +305,8 @@ internal sealed class BulkActionJobHandler(
                         .SetProperty(i => i.Outcome, result.Outcome)
                         .SetProperty(i => i.Reason, reason)
                         .SetProperty(i => i.PartBlobKey, result.PartBlobKey)
-                        .SetProperty(i => i.PartName, result.PartName),
+                        .SetProperty(i => i.PartName, result.PartName)
+                        .SetProperty(i => i.EmbeddedGuideIds, result.EmbeddedGuideIds),
                     ct);
             await db.BulkActions.Where(a => a.Id == action.Id && a.Position == item.Position)
                 .ExecuteUpdateAsync(
@@ -482,7 +484,7 @@ internal sealed class BulkActionJobHandler(
     }
 
     /// <summary>What happened to one guide: done, or skipped with a reason (null: not found), and for an export its part.</summary>
-    private sealed record ItemResult(BulkItemOutcome Outcome, string? Reason = null, string? PartBlobKey = null, string? PartName = null, DomainEvent? Event = null)
+    private sealed record ItemResult(BulkItemOutcome Outcome, string? Reason = null, string? PartBlobKey = null, string? PartName = null, DomainEvent? Event = null, string? EmbeddedGuideIds = null)
     {
         public static ItemResult Done { get; } = new(BulkItemOutcome.Done);
 

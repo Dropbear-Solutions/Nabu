@@ -63,6 +63,7 @@ internal sealed partial class ExportGuideJobHandler
         var found = progress.Part(0, 50);
         var guides = 0;
         var pictures = 0;
+        var embedded = new List<Guid>();
         for (var i = 0; i < readable.Blocks.Count; i++)
         {
             var block = readable.Blocks[i];
@@ -99,7 +100,11 @@ internal sealed partial class ExportGuideJobHandler
                     break;
 
                 case PageBlockKind.Guide when block.GuideId is { } guideId:
-                    await AddGuideAsync(rows, pending, block, guideId, requesterId, ++guides, cancellationToken);
+                    if (await AddGuideAsync(rows, pending, block, guideId, requesterId, ++guides, cancellationToken))
+                    {
+                        embedded.Add(guideId);
+                    }
+
                     break;
             }
 
@@ -124,14 +129,16 @@ internal sealed partial class ExportGuideJobHandler
             Type = ItemType.Page,
             Language = page.Language,
             Branding = await LoadBrandingAsync(page.WorkspaceId, imageFolder, cancellationToken),
+            EmbeddedGuides = embedded,
         };
     }
 
     /// <summary>
     /// PAG-03: a guide on the page, as the requester reads it now (the version a block is pinned to, if it is pinned):
     /// a heading with its title, its description, then its rows, its steps numbered from 1 as group <paramref name="group"/>.
+    /// Returns whether anything of the guide went in (WP-1.1: the file is then served only while the requester can read it).
     /// </summary>
-    private async Task AddGuideAsync(List<ExportStep> rows, List<ImageToWrite> pending, PageBlock block, Guid guideId, Guid requesterId, int group, CancellationToken cancellationToken)
+    private async Task<bool> AddGuideAsync(List<ExportStep> rows, List<ImageToWrite> pending, PageBlock block, Guid guideId, Guid requesterId, int group, CancellationToken cancellationToken)
     {
         var level = await permissions.GetLevelAsync(requesterId, ItemRef.Guide(guideId), cancellationToken);
         var guide = level >= AccessLevel.View
@@ -141,7 +148,7 @@ internal sealed partial class ExportGuideJobHandler
         {
             // One answer for a guide the requester may not see and one that is gone: nothing about it shows.
             rows.Add(Content(block.Id, Paragraph(l["The guide shown here is not available to you."]), string.Empty));
-            return;
+            return false;
         }
 
         var pinned = block.GuideVersionNumber;
@@ -151,7 +158,7 @@ internal sealed partial class ExportGuideJobHandler
         if (readable is null)
         {
             rows.Add(Content(block.Id, Paragraph(pinned is null ? l["The guide shown here is waiting for approval."] : l["The version of the guide shown here is not available to you."]), string.Empty));
-            return;
+            return false;
         }
 
         rows.Add(Section(block.Id, readable.Title, 1));
@@ -179,6 +186,8 @@ internal sealed partial class ExportGuideJobHandler
                 Group = group,
             });
         }
+
+        return true;
     }
 
     /// <summary>

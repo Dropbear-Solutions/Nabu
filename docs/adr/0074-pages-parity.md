@@ -182,3 +182,13 @@ an air-gapped server refuses, and templates that admins save from their own page
   change, so no install has pages in a folder that requires approvals made before it; on a test install that does,
   readers get the waiting-for-approval note for such pages until the folder's approvals are turned off and on again or
   a review publishes them.
+
+## Amendment (2026-12-09): an export of a page is served only while its guides are readable
+
+WP-1.1 and SEC-15 serve an export only while its requester can still read what is in it. A page's export also holds
+the steps of the guides on it that the requester could read when it was made. The export job now records those guides
+with the file (`ExportFiles.EmbeddedGuideIds`, and `BulkActionItems.EmbeddedGuideIds` for a page in a bulk export;
+migration `ExportEmbeddedGuides`). The file, or the bulk zip, is served only while the requester can still read the
+page and every one of those guides, and every guide and page in a bulk zip. A guide that showed as "not available"
+when the file was made is not in it and does not count. Losing a guide therefore takes it out of every export, as it
+does from the page.

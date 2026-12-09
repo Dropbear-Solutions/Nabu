@@ -161,4 +161,10 @@ public sealed class BulkActionItem
 
     /// <summary>Export: the guide's name in the zip, from its title when it was exported (without an extension).</summary>
     public string? PartName { get; set; }
+
+    /// <summary>
+    /// Export of a page (WP-1.1, SEC-15): the guides whose steps went into its part (<see cref="ExportFile.JoinGuideIds"/>).
+    /// The zip is served only while the requester can still read every one of them.
+    /// </summary>
+    public string? EmbeddedGuideIds { get; set; }
 }

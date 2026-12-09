@@ -169,6 +169,36 @@ public sealed partial class PageExportTests(PageFixture app) : IClassFixture<Pag
         (await blobs.ExistsAsync(key, Ct)).Should().BeFalse("an export belongs to its page alone");
     }
 
+    [Fact]
+    public async Task A_page_export_opens_only_while_its_requester_can_read_every_guide_in_it_WP_1_1()
+    {
+        var olive = app.Browser(GuideFixture.Olive);
+        var closing = await app.Factory.CreateGuideAsync(GuideFixture.Olive, "Close the month", app.Payroll.Id);
+        var id = (await olive.CreatePageAsync("Month end", app.Handbook.Id)).Id();
+        await olive.AddBlockAsync(id, "Guide", new { guideId = closing.Id });
+        await olive.AddBlockAsync(id, "Guide", new { guideId = app.PayrollGuide.Id });
+        var vic = await app.Factory.UserIdAsync(GuideFixture.Vic);
+        (await olive.SendJsonAsync(HttpMethod.Put, $"/api/v1/guides/{closing.Id}/access/users/{vic}", new { level = "View" })).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var (export, _, file) = await Exports.ExportAsync(app.Factory, Vic.Client, () => Vic.RequestPageExportAsync(id, "Html"));
+        Encoding.UTF8.GetString(file).Should().Contain("Close the month").And.NotContain("Run the payroll");
+        (await GuideData.QueryAsync(app.Factory, db => db.ExportFiles.AsNoTracking().SingleAsync(e => e.Id == export.Id, Ct))).EmbeddedGuides
+            .Should().Equal([closing.Id], "only the guide whose steps went into the file counts");
+
+        // Vic still reads the page, but no longer the guide whose steps are in the file: the file is not served.
+        var download = $"{Exports.PagePath(id)}/{export.Id}/file";
+        (await olive.SendJsonAsync(HttpMethod.Delete, $"/api/v1/guides/{closing.Id}/access/users/{vic}", null)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await Vic.GetAsync($"/pages/{id}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Vic.GetAsync(download)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        (await olive.SendJsonAsync(HttpMethod.Put, $"/api/v1/guides/{closing.Id}/access/users/{vic}", new { level = "View" })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Vic.GetAsync(download)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Moving the guide to the trash takes it out of reach too.
+        (await olive.SendJsonAsync(HttpMethod.Delete, $"/api/v1/guides/{closing.Id}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await Vic.GetAsync(download)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
     /// <summary>
     /// A page in the shared Handbook folder with a block of every kind: Vic (a Viewer) reads it and the expenses guide,
     /// but not the payroll guide on it.

@@ -602,6 +602,9 @@ namespace Nabu.Infrastructure.Data.Migrations
                     b.Property<DateTime>("CreatedUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("EmbeddedGuideIds")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<DateTime?>("ExpiresUtc")
                         .HasColumnType("datetime2");
 
@@ -1424,6 +1427,9 @@ namespace Nabu.Infrastructure.Data.Migrations
 
                     b.Property<int>("Position")
                         .HasColumnType("int");
+
+                    b.Property<string>("EmbeddedGuideIds")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<Guid>("GuideId")
                         .HasColumnType("uniqueidentifier");

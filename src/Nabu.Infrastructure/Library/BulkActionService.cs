@@ -185,7 +185,8 @@ public sealed class BulkActionService(
 
     /// <summary>
     /// Whether the zip of a completed export can be downloaded: it has not expired, and, as for a single export
-    /// (SEC-15), the person can still read every guide in it.
+    /// (SEC-15), the person can still read every guide and page in it (ADR 0074), and every guide shown on those pages
+    /// (WP-1.1, LIB-09).
     /// </summary>
     public async Task<bool> CanDownloadAsync(BulkAction action, CancellationToken cancellationToken)
     {
@@ -196,11 +197,41 @@ public sealed class BulkActionService(
         }
 
         var exported = await db.BulkActionItems.AsNoTracking()
-            .Where(i => i.BulkActionId == action.Id && i.Outcome == BulkItemOutcome.Done && i.ItemType == ItemType.Guide)
-            .Select(i => i.GuideId)
+            .Where(i => i.BulkActionId == action.Id && i.Outcome == BulkItemOutcome.Done)
+            .Select(i => new { i.GuideId, i.ItemType, i.EmbeddedGuideIds })
             .ToListAsync(cancellationToken);
-        var levels = await permissions.GetGuideLevelsAsync(action.RequestedByUserId, exported, cancellationToken);
-        return exported.All(id => levels.GetValueOrDefault(id).Level >= AccessLevel.View);
+        var pages = exported.Where(i => i.ItemType == ItemType.Page).Select(i => i.GuideId).ToList();
+        var guides = exported.Where(i => i.ItemType == ItemType.Guide).Select(i => i.GuideId)
+            .Concat(exported.SelectMany(i => ExportFile.SplitGuideIds(i.EmbeddedGuideIds)))
+            .Distinct()
+            .ToList();
+        return await CanReadAllAsync(permissions, action.RequestedByUserId, guides, pages, cancellationToken);
+    }
+
+    /// <summary>
+    /// WP-1.1: whether <paramref name="userId"/> can still read every one of <paramref name="guideIds"/> and
+    /// <paramref name="pageIds"/>, for serving an export that holds them.
+    /// </summary>
+    internal static async Task<bool> CanReadAllAsync(IPermissionService permissions, Guid userId, IReadOnlyCollection<Guid> guideIds, IReadOnlyCollection<Guid> pageIds, CancellationToken cancellationToken)
+    {
+        if (guideIds.Count > 0)
+        {
+            var levels = await permissions.GetGuideLevelsAsync(userId, guideIds, cancellationToken);
+            if (!guideIds.All(id => levels.GetValueOrDefault(id).Level >= AccessLevel.View))
+            {
+                return false;
+            }
+        }
+
+        foreach (var pageId in pageIds)
+        {
+            if (await permissions.GetLevelAsync(userId, ItemRef.Page(pageId), cancellationToken) < AccessLevel.View)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>The zip of a bulk export, if the person asked for it and may still download it.</summary>
