@@ -63,8 +63,10 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
         ["GET /api/v1/pages/{pageId}/versions"] = () => null,
         ["POST /api/v1/pages/{pageId}/versions"] = () => new { name = "pwned" },
         ["GET /api/v1/pages/{pageId}/versions/{number}"] = () => null,
+        ["GET /api/v1/pages/{pageId}/versions/{number}/diff"] = () => null,
         ["PATCH /api/v1/pages/{pageId}/versions/{number}"] = () => new { name = "pwned" },
         ["POST /api/v1/pages/{pageId}/versions/{number}/restore"] = () => null,
+        ["GET /pages/{pageId}/versions/{number}/blocks/{blockId}/image"] = () => null,
 
         // COL-04 (ADR 0074): reviews.
         ["GET /api/v1/pages/{pageId}/reviews/current"] = () => null,

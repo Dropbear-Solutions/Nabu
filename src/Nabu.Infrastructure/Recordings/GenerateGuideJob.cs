@@ -241,10 +241,12 @@ internal sealed class GenerateGuideJobHandler(
             (step.ImageBlobKey, bytes) = await CopyImageAsync(image.BlobKey, cancellationToken);
             step.ImageWidth = image.Width;
             step.ImageHeight = image.Height;
-            var view = StepView.Default with { Highlight = planned.Highlight };
+            // GEN-05 (ADR 0033, amended): the crop around what was clicked is stored as a suggestion for every step,
+            // and applied only where the workspace has auto zoom on; the editor applies or removes it with one button.
+            var view = (StepView.Default with { Highlight = planned.Highlight }).WithSuggestedCrop(image.Width, image.Height);
 
-            // GEN-05 (ADR 0033): the crop is a layer like any other. The screenshot is stored whole, renditions and
-            // thumbnails follow the view, and editors can change or remove the crop in the image editor.
+            // The crop is a layer like any other. The screenshot is stored whole, renditions and thumbnails follow the
+            // view, and editors can change or remove the crop in the image editor.
             if (autoZoom)
             {
                 view = view.WithAutoZoom(image.Width, image.Height);

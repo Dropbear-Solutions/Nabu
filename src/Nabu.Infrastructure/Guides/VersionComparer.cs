@@ -52,6 +52,12 @@ public sealed record RowDiff(
     CalloutStyle? BeforeStyle,
     CalloutStyle? AfterStyle);
 
+/// <summary>
+/// A row of one list matched with a row of another: its place in the older list (null when it was added) and in the
+/// newer one (null when it went), and whether it moved.
+/// </summary>
+public readonly record struct RowMatch(int? Before, int? After, bool Moved);
+
 /// <summary>EDT-12 (ADR 0057): two states of a guide compared: the title, the description and every row, in the newer order.</summary>
 public sealed record VersionDiff(TextDiff Title, TextDiff Description, IReadOnlyList<RowDiff> Rows)
 {
@@ -71,21 +77,40 @@ public static class VersionComparer
         ArgumentNullException.ThrowIfNull(after);
         var beforeNumbers = StepNumbers.Of(before.Rows.Select(r => r.Kind));
         var afterNumbers = StepNumbers.Of(after.Rows.Select(r => r.Kind));
-        var beforeIndex = before.Rows.Select((r, i) => (r.Id, i)).ToDictionary(p => p.Id, p => p.i);
-        var afterIndex = after.Rows.Select((r, i) => (r.Id, i)).ToDictionary(p => p.Id, p => p.i);
+        var rows = Match([.. before.Rows.Select(r => r.Id)], [.. after.Rows.Select(r => r.Id)])
+            .Select(m => m switch
+            {
+                { Before: { } b, After: { } a } => Both(before.Rows[b], beforeNumbers[b], after.Rows[a], afterNumbers[a], m.Moved),
+                { After: { } a } => Added(after.Rows[a], afterNumbers[a]),
+                _ => Removed(before.Rows[m.Before!.Value], beforeNumbers[m.Before.Value]),
+            })
+            .ToList();
+        return new VersionDiff(Words(before.Title, after.Title), Words(before.DescriptionText, after.DescriptionText), rows);
+    }
+
+    /// <summary>
+    /// Matches the rows of two lists by id (each id once in a list), in the newer order. Rows that went come where they
+    /// were, ahead of rows added there; rows in both whose order relative to the others changed moved.
+    /// </summary>
+    public static IReadOnlyList<RowMatch> Match(IReadOnlyList<Guid> before, IReadOnlyList<Guid> after)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(after);
+        var beforeIndex = before.Select((id, i) => (id, i)).ToDictionary(p => p.id, p => p.i);
+        var afterIndex = after.Select((id, i) => (id, i)).ToDictionary(p => p.id, p => p.i);
 
         // Rows in both whose relative order is kept: the rest of those in both moved.
-        var kept = KeptInOrder([.. before.Rows.Select(r => r.Id)], [.. after.Rows.Select(r => r.Id)]);
+        var kept = KeptInOrder([.. before], [.. after]);
 
         // For each place in the newer order, where the next kept row was in the older one.
-        var nextKept = new int[after.Rows.Count + 1];
-        nextKept[after.Rows.Count] = before.Rows.Count;
-        for (var a = after.Rows.Count - 1; a >= 0; a--)
+        var nextKept = new int[after.Count + 1];
+        nextKept[after.Count] = before.Count;
+        for (var a = after.Count - 1; a >= 0; a--)
         {
-            nextKept[a] = kept.Contains(after.Rows[a].Id) ? beforeIndex[after.Rows[a].Id] : nextKept[a + 1];
+            nextKept[a] = kept.Contains(after[a]) ? beforeIndex[after[a]] : nextKept[a + 1];
         }
 
-        var rows = new List<RowDiff>(after.Rows.Count + before.Rows.Count);
+        var rows = new List<RowMatch>(after.Count + before.Count);
         var nextBefore = 0;
 
         // Rows removed before an older place go first, so they show where they were, ahead of rows added there.
@@ -93,34 +118,33 @@ public static class VersionComparer
         {
             for (; nextBefore < limit; nextBefore++)
             {
-                if (!afterIndex.ContainsKey(before.Rows[nextBefore].Id))
+                if (!afterIndex.ContainsKey(before[nextBefore]))
                 {
-                    rows.Add(Removed(before.Rows[nextBefore], beforeNumbers[nextBefore]));
+                    rows.Add(new RowMatch(nextBefore, null, false));
                 }
             }
         }
 
-        for (var a = 0; a < after.Rows.Count; a++)
+        for (var a = 0; a < after.Count; a++)
         {
-            var row = after.Rows[a];
-            if (!beforeIndex.TryGetValue(row.Id, out var b))
+            if (!beforeIndex.TryGetValue(after[a], out var b))
             {
                 RemovedBefore(nextKept[a + 1]);
-                rows.Add(Added(row, afterNumbers[a]));
+                rows.Add(new RowMatch(null, a, false));
                 continue;
             }
 
-            if (kept.Contains(row.Id))
+            if (kept.Contains(after[a]))
             {
                 RemovedBefore(b);
                 nextBefore = Math.Max(nextBefore, b + 1);
             }
 
-            rows.Add(Both(before.Rows[b], beforeNumbers[b], row, afterNumbers[a], moved: !kept.Contains(row.Id)));
+            rows.Add(new RowMatch(b, a, !kept.Contains(after[a])));
         }
 
-        RemovedBefore(before.Rows.Count);
-        return new VersionDiff(Words(before.Title, after.Title), Words(before.DescriptionText, after.DescriptionText), rows);
+        RemovedBefore(before.Count);
+        return rows;
     }
 
     /// <summary>The words of two texts, as they stayed, went and came.</summary>

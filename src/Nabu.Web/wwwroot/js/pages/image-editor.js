@@ -854,10 +854,12 @@
     const highlight = first('highlight');
     const crop = first('crop');
     return {
-      version: 2,
+      version: 3,
       highlight: highlight ? rectOf(highlight) : (session.highlight || null),
       highlightVisible: !!highlight && $highlight.prop('checked'),
       crop: crop ? rectOf(crop) : null,
+      // GEN-05 (ADR 0033, amended): the server keeps generation's suggestion; it is passed on so the card shows it at once.
+      suggestedCrop: (session.view && session.view.suggestedCrop) || null,
       blurs: objects('blur').map(rectOf),
       // PRV-03: the server keeps only those it found that are still listed, and keeps those marked kept.
       redactions: session.redactions,

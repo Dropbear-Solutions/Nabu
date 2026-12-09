@@ -79,6 +79,38 @@ pages, with the same rules and audit log:
 | `PATCH /api/v1/workspace/teams/{teamId}` with `{"name": "..."}`, `DELETE /api/v1/workspace/teams/{teamId}` | Renames or deletes a team. |
 | `PUT` and `DELETE /api/v1/workspace/teams/{teamId}/members/{userId}` | Adds someone to a team, or takes them out. |
 
+## Versions of guides and pages (ADR 0057, ADR 0074)
+
+People who can edit a guide or a page can list, keep, name, compare and restore its versions. The calls are the same
+for both: replace `guides` with `pages` (and the `guides:*` scopes with `pages:*`).
+
+| Call | What it does |
+|---|---|
+| `GET /api/v1/guides/{id}/versions` | The versions, newest first, with their number, kind, name, who kept them and when. |
+| `POST /api/v1/guides/{id}/versions` with `{"name": "Before the audit"}` or `{}` | Keeps the guide as it is now (201). The name is optional; a version kept this way stays for good. |
+| `PATCH /api/v1/guides/{id}/versions/{number}` with `{"name": "..."}` | Names a version, which then stays for good. The name is needed here. |
+| `GET /api/v1/guides/{id}/versions/{number}/diff?with={other}` | Compares version `number` with version `other`, or with the guide or page now when `with` is left out. |
+| `POST /api/v1/guides/{id}/versions/{number}/restore` | Restores a version. The guide or page as it was is kept as a version first. |
+
+**A comparison** answers `number`, `with`, `changed`, the `title` and `description` compared word by word (a page has
+no description, so it is always empty), and `rows`: one per step or block, in the newer order, with those that went
+where they were. Each row has its `id`, its `change` (`Same`, `Changed`, `Added`, `Removed` or `Moved`), its `kind`
+and its `text`, compared word by word. A text is a list of runs, each `{"kind": "Same" | "Added" | "Removed",
+"text": "..."}`: join the runs that are not `Added` for the older text, and those that are not `Removed` for the newer.
+A row also says whether only its formatting changed (`formattingChanged`) and gives a callout's style on each side
+(`beforeStyle`, `afterStyle`). A guide's row adds its step numbers (`beforeNumber`, `afterNumber`) and whether its
+screenshot is another file (`imageChanged`) or has other layers (`layersChanged`). A page's row adds `fileChanged`
+(another image, video or file) and `contentChanged` (another kind, heading level, guide, guide version or video).
+`beforeImage` and `afterImage` link to a screenshot or image that changed, as each side showed it, for the browser of
+someone signed in who can edit the item.
+
+**Undoing a screenshot change (ADR 0056).** Replacing a step's screenshot (`POST …/steps/{stepId}/image` with a file)
+or removing it (`DELETE …/steps/{stepId}/image`) answers `imageUndo`, a token. Send it back within the hour to
+`POST /api/v1/guides/{id}/steps/{stepId}/image/restore` with `{"token": "...", "rowVersion": "..."}` to bring the
+screenshot back, with its layers. The answer carries a new `imageUndo` for the screenshot it replaced, to redo. A token
+works only for the step it came from. It is refused (400) once it is older than an hour, or when blurs have since been
+drawn into that screenshot in a version, or its file is gone.
+
 ## Versions and deprecations (ADR 0064)
 
 The full policy is in [api-versioning.md](api-versioning.md). In short:

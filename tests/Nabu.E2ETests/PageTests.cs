@@ -6,6 +6,7 @@ using Nabu.Core.Workspaces;
 using Nabu.E2ETests.Infrastructure;
 using Nabu.Infrastructure.Data;
 using Nabu.Infrastructure.Library;
+using Nabu.Infrastructure.Pages;
 using SkiaSharp;
 
 namespace Nabu.E2ETests;
@@ -152,7 +153,74 @@ public sealed class PageTests(ServerFixture fixture) : IClassFixture<ServerFixtu
         _reader.ConsoleErrors.Should().BeEmpty();
     }
 
+    /// <summary>
+    /// EDT-12 for pages (ADR 0074, amended): the page editor has the guides' History panel. A version is saved without a
+    /// name, the page changes, the comparison shows the heading as it was and as it is side by side, and restoring the
+    /// version brings the heading back.
+    /// </summary>
+    [Fact]
+    public async Task A_page_version_is_saved_without_a_name_compared_side_by_side_and_restored()
+    {
+        var server = fixture.Server;
+        var page = await _owner.Context.NewPageAsync();
+        await WebFlows.CreateOwnerOrSignInAsync(page, server, TestAccount.Owner);
+        var pageId = await NewPageAsync(server, "Visitor welcome");
+        await page.GotoAsync($"{server.BaseUrl}/pages/{pageId}/edit");
+        var blocks = page.Locator("#block-list > .page-block");
+        await Assertions.Expect(blocks.Nth(0).GetByLabel("Heading text")).ToHaveValueAsync("Purpose");
+
+        // Saved without a name.
+        await page.GetByRole(AriaRole.Button, new() { Name = "History" }).ClickAsync();
+        var panel = page.Locator("#history-panel");
+        await Assertions.Expect(panel.GetByRole(AriaRole.Heading, new() { Name = "Version history" })).ToBeVisibleAsync();
+        await Assertions.Expect(panel.Locator("#versions-empty")).ToBeVisibleAsync();
+        await panel.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).ClickAsync();
+        await Assertions.Expect(panel.Locator(".version-label")).ToHaveTextAsync(["Version 1 · Saved without a name"]);
+        await Assertions.Expect(panel.Locator("#versions-announcer")).ToHaveTextAsync("Version 1 saved.");
+        await page.Keyboard.PressAsync("Escape");
+        await Assertions.Expect(panel).Not.ToBeVisibleAsync();
+
+        // The heading changes.
+        await blocks.Nth(0).GetByLabel("Heading text").FillAsync("Why visitors sign in");
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+
+        // Version 1 compared with the page now: the heading as it was and as it is, side by side.
+        await page.GetByRole(AriaRole.Button, new() { Name = "History" }).ClickAsync();
+        await panel.GetByRole(AriaRole.Button, new() { Name = "Actions for version 1" }).ClickAsync();
+        await panel.GetByRole(AriaRole.Button, new() { Name = "Compare with now" }).ClickAsync();
+        var compare = page.GetByRole(AriaRole.Dialog, new() { Name = "Version 1 compared with the page now" });
+        await Assertions.Expect(compare.Locator("#version-compare-summary")).ToHaveTextAsync("1 row changed.");
+        var changed = compare.Locator(".version-diff-row[data-change='Changed']");
+        await Assertions.Expect(changed.GetByRole(AriaRole.Heading)).ToHaveTextAsync("Heading");
+        await Assertions.Expect(changed.Locator("[data-side='before'] .version-diff-side-label")).ToHaveTextAsync("Version 1");
+        await Assertions.Expect(changed.Locator("[data-side='before'] del")).ToHaveTextAsync("removed: Purpose");
+        await Assertions.Expect(changed.Locator("[data-side='before'] ins")).ToHaveCountAsync(0);
+        await Assertions.Expect(changed.Locator("[data-side='after'] .version-diff-side-label")).ToHaveTextAsync("Now");
+        await Assertions.Expect(changed.Locator("[data-side='after'] ins")).ToHaveTextAsync("added: Why visitors sign in");
+        await Assertions.Expect(changed.Locator("[data-side='after'] del")).ToHaveCountAsync(0);
+
+        // Restored after a confirmation: the editor reloads with the heading as it was, and says so.
+        await compare.GetByRole(AriaRole.Button, new() { Name = "Restore version 1" }).ClickAsync();
+        var confirm = page.GetByRole(AriaRole.Dialog, new() { Name = "Restore version 1?" });
+        await confirm.GetByRole(AriaRole.Button, new() { Name = "Restore", Exact = true }).ClickAsync();
+        await Assertions.Expect(page.Locator("#version-restored")).ToContainTextAsync("Version 1 restored. The page as it was before is kept as a version.");
+        await Assertions.Expect(blocks.Nth(0).GetByLabel("Heading text")).ToHaveValueAsync("Purpose");
+        await page.GetByRole(AriaRole.Button, new() { Name = "History" }).ClickAsync();
+        await Assertions.Expect(panel.Locator(".version-label")).ToHaveTextAsync(["Version 3 · Restored version 1", "Version 2 · Before restoring version 1", "Version 1 · Saved without a name"]);
+        _owner.ConsoleErrors.Should().BeEmpty();
+    }
+
     private static ILocator Status(IPage page) => page.Locator("#save-status");
+
+    /// <summary>A page of the owner's, in their own space, made from the SOP template.</summary>
+    private static async Task<Guid> NewPageAsync(NabuServer server, string title)
+    {
+        var (owner, workspace) = await TestData.MemberAsync(server, TestAccount.Owner.Email);
+        await using var scope = server.Services.CreateAsyncScope();
+        var created = await scope.ServiceProvider.GetRequiredService<PageService>()
+            .CreateAsync(workspace, owner, WorkspaceRole.Owner, title, null, PageTemplates.Sop, TestContext.Current.CancellationToken);
+        return created.Value!.Id;
+    }
 
     private static Task AddAsync(IPage page, string kind) =>
         page.Locator("#add-blocks").GetByRole(AriaRole.Button, new() { Name = kind, Exact = true }).ClickAsync();

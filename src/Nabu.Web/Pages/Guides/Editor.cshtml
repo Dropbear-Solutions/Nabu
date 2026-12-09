@@ -155,26 +155,26 @@
                     <p class="step-source small text-body-secondary mt-1 mb-0" hidden></p>
                 </div>
                 <div class="step-actions d-flex gap-1 flex-shrink-0">
-                    <button type="button" class="btn btn-sm btn-outline-secondary" data-action="duplicate" title="@L["Duplicate"]"><i class="bi bi-copy" aria-hidden="true"></i><span class="visually-hidden">@L["Duplicate step"]</span></button>
-                    <button type="button" class="btn btn-sm btn-outline-danger" data-action="delete" title="@L["Delete"]"><i class="bi bi-trash" aria-hidden="true"></i><span class="visually-hidden">@L["Delete step"]</span></button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-action="duplicate" title="@L["Duplicate"]" aria-keyshortcuts="D"><i class="bi bi-copy" aria-hidden="true"></i><span class="visually-hidden">@L["Duplicate step"]</span></button>
+                    <button type="button" class="btn btn-sm btn-outline-danger" data-action="delete" title="@L["Delete"]" aria-keyshortcuts="Delete"><i class="bi bi-trash" aria-hidden="true"></i><span class="visually-hidden">@L["Delete step"]</span></button>
                     <div class="dropdown">
                         <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false" title="@L["More"]"><i class="bi bi-three-dots" aria-hidden="true"></i><span class="visually-hidden">@L["More actions"]</span></button>
                         <ul class="dropdown-menu dropdown-menu-end">
-                            <li><button type="button" class="dropdown-item" data-action="insert-below"><i class="bi bi-plus-lg me-2" aria-hidden="true"></i>@L["Add step below"]</button></li>
-                            <li><button type="button" class="dropdown-item" data-action="insert-section-below"><i class="bi bi-type-h2 me-2" aria-hidden="true"></i>@L["Add section heading below"]</button></li>
-                            <li><button type="button" class="dropdown-item" data-action="insert-callout-below"><i class="bi bi-lightbulb me-2" aria-hidden="true"></i>@L["Add callout below"]</button></li>
+                            <li><button type="button" class="dropdown-item" data-action="insert-below" aria-keyshortcuts="N"><i class="bi bi-plus-lg me-2" aria-hidden="true"></i>@L["Add step below"]</button></li>
+                            <li><button type="button" class="dropdown-item" data-action="insert-section-below" aria-keyshortcuts="H"><i class="bi bi-type-h2 me-2" aria-hidden="true"></i>@L["Add section heading below"]</button></li>
+                            <li><button type="button" class="dropdown-item" data-action="insert-callout-below" aria-keyshortcuts="C"><i class="bi bi-lightbulb me-2" aria-hidden="true"></i>@L["Add callout below"]</button></li>
                             <li><hr class="dropdown-divider" /></li>
                             <li><button type="button" class="dropdown-item" data-action="move-up"><i class="bi bi-arrow-up me-2" aria-hidden="true"></i>@L["Move up"]</button></li>
                             <li><button type="button" class="dropdown-item" data-action="move-down"><i class="bi bi-arrow-down me-2" aria-hidden="true"></i>@L["Move down"]</button></li>
-                            <li><button type="button" class="dropdown-item" data-action="insert-from-guide-below"><i class="bi bi-box-arrow-in-down me-2" aria-hidden="true"></i>@L["Insert steps from another guide below"]</button></li>
+                            <li><button type="button" class="dropdown-item" data-action="insert-from-guide-below" aria-keyshortcuts="I"><i class="bi bi-box-arrow-in-down me-2" aria-hidden="true"></i>@L["Insert steps from another guide below"]</button></li>
                             <li><hr class="dropdown-divider" /></li>
-                            <li><button type="button" class="dropdown-item" data-action="merge-next"><i class="bi bi-union me-2" aria-hidden="true"></i>@L["Merge with the next step"]</button></li>
-                            <li><button type="button" class="dropdown-item" data-action="split"><i class="bi bi-scissors me-2" aria-hidden="true"></i>@L["Split at the cursor"]</button></li>
+                            <li><button type="button" class="dropdown-item" data-action="merge-next" aria-keyshortcuts="M"><i class="bi bi-union me-2" aria-hidden="true"></i>@L["Merge with the next step"]</button></li>
+                            <li><button type="button" class="dropdown-item" data-action="split" aria-keyshortcuts="S"><i class="bi bi-scissors me-2" aria-hidden="true"></i>@L["Split at the cursor"]</button></li>
                             <li><hr class="dropdown-divider" /></li>
-                            <li class="step-has-image-only"><button type="button" class="dropdown-item" data-action="replace-image"><i class="bi bi-image me-2" aria-hidden="true"></i>@L["Replace image"]</button></li>
-                            <li class="step-can-capture" hidden><button type="button" class="dropdown-item" data-action="capture-image"><i class="bi bi-camera me-2" aria-hidden="true"></i>@L["Take a new screenshot"]</button></li>
+                            <li class="step-has-image-only"><button type="button" class="dropdown-item" data-action="replace-image" aria-keyshortcuts="R"><i class="bi bi-image me-2" aria-hidden="true"></i>@L["Replace image"]</button></li>
+                            <li class="step-can-capture" hidden><button type="button" class="dropdown-item" data-action="capture-image" aria-keyshortcuts="T"><i class="bi bi-camera me-2" aria-hidden="true"></i>@L["Take a new screenshot"]</button></li>
                             @* EDT-10 (ADR 0076): the browser extension captures a tab the person chooses; the number is the step's. *@
-                            <li><button type="button" class="dropdown-item" data-action="extension-capture"><i class="bi bi-window-stack me-2" aria-hidden="true"></i><span class="step-extension-capture">@L["Capture for this step"]</span></button></li>
+                            <li><button type="button" class="dropdown-item" data-action="extension-capture" aria-keyshortcuts="X"><i class="bi bi-window-stack me-2" aria-hidden="true"></i><span class="step-extension-capture">@L["Capture for this step"]</span></button></li>
                             <li class="step-has-image-only"><button type="button" class="dropdown-item text-danger" data-action="remove-image"><i class="bi bi-x-square me-2" aria-hidden="true"></i>@L["Remove screenshot"]</button></li>
                         </ul>
                     </div>
@@ -186,7 +186,9 @@
                         <img class="step-original" alt="" draggable="false" loading="lazy" decoding="async" />
                     </button>
                     <div class="mt-2 d-flex flex-wrap align-items-center gap-2">
-                        <button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-image"><i class="bi bi-crop me-1" aria-hidden="true"></i>@L["Edit image"]</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-image" aria-keyshortcuts="E"><i class="bi bi-crop me-1" aria-hidden="true"></i>@L["Edit image"]</button>
+                        @* GEN-05 (ADR 0033, amended): applies the crop generation suggested, or shows the whole screenshot; editor.js names it. *@
+                        <button type="button" class="btn btn-sm btn-outline-secondary step-suggested-crop" data-action="toggle-suggested-crop" aria-keyshortcuts="Z" hidden></button>
                         <span class="badge text-bg-warning step-redactions-pending" hidden></span>
                     </div>
                 </div>
@@ -381,7 +383,28 @@
                         <tr><td>@L["Undo"]</td><td><kbd data-command-key>@L["Ctrl"]</kbd>+<kbd>Z</kbd></td></tr>
                         <tr><td>@L["Redo"]</td><td><kbd data-command-key>@L["Ctrl"]</kbd>+<kbd>@L["Shift"]</kbd>+<kbd>Z</kbd><span data-not-mac> @L["or"] <kbd>@L["Ctrl"]</kbd>+<kbd>Y</kbd></span></td></tr>
                         <tr><td>@L["Move the step up or down"]</td><td><kbd>@L["Alt"]</kbd>+<kbd>↑</kbd> / <kbd>@L["Alt"]</kbd>+<kbd>↓</kbd></td></tr>
+                        <tr><td>@L["Publish the guide, or send it for review when its folder requires approvals"]</td><td><kbd data-command-key>@L["Ctrl"]</kbd>+<kbd>@L["Shift"]</kbd>+<kbd>@L["Enter"]</kbd></td></tr>
                         <tr><td>@L["Show these shortcuts"]</td><td><kbd>?</kbd></td></tr>
+                    </tbody>
+                </table>
+                @* EDT-13 (ADR 0056, amended): single keys act on the row the focus is in (one of its buttons or its screenshot), never in a text box. *@
+                <table class="table table-sm align-middle shortcuts-table mb-3">
+                    <caption class="caption-top">@L["On the step, heading or callout that has the focus, outside its text"]</caption>
+                    <tbody>
+                        <tr><td>@L["Add a step below (at the end when no row has the focus)"]</td><td><kbd>N</kbd></td></tr>
+                        <tr><td>@L["Add a section heading below"]</td><td><kbd>H</kbd></td></tr>
+                        <tr><td>@L["Add a callout below"]</td><td><kbd>C</kbd></td></tr>
+                        <tr><td>@L["Insert steps from another guide below"]</td><td><kbd>I</kbd></td></tr>
+                        <tr><td>@L["Duplicate the step or callout"]</td><td><kbd>D</kbd></td></tr>
+                        <tr><td>@L["Delete the row (Undo brings it back)"]</td><td><kbd>@L["Del"]</kbd> @L["or"] <kbd>@L["Backspace"]</kbd></td></tr>
+                        <tr><td>@L["Merge the step with the next step"]</td><td><kbd>M</kbd></td></tr>
+                        <tr><td>@L["Split the step where the cursor was in its text"]</td><td><kbd>S</kbd></td></tr>
+                        <tr><td>@L["Edit the image"]</td><td><kbd>E</kbd></td></tr>
+                        <tr><td>@L["Zoom in as suggested, or show the whole screenshot"]</td><td><kbd>Z</kbd></td></tr>
+                        <tr><td>@L["Replace the screenshot with a file"]</td><td><kbd>R</kbd></td></tr>
+                        <tr><td>@L["Replace the screenshot with one you paste"]</td><td><kbd data-command-key>@L["Ctrl"]</kbd>+<kbd>V</kbd></td></tr>
+                        <tr data-needs-capture hidden><td>@L["Take a new screenshot with screen sharing"]</td><td><kbd>T</kbd></td></tr>
+                        <tr><td>@L["Capture for this step with the browser extension"]</td><td><kbd>X</kbd></td></tr>
                     </tbody>
                 </table>
                 <table class="table table-sm align-middle shortcuts-table mb-3">

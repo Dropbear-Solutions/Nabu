@@ -1,6 +1,7 @@
 # 57. Versions of a guide: when they are kept, what they hold, comparing and restoring them
 
-- Status: Accepted; versions on publishing amended 2026-12-09 (EDT-12)
+- Status: Accepted; amended 2026-12-09 (EDT-12: versions on publishing; a version needs no name; old and new text
+  side by side)
 - Date: 2026-12-08
 - Requirement: EDT-12; v1.0 acceptance criterion 4
 - Builds on: ADR 0015 (the editor saves every change at once), ADR 0022 (domain events and the outbox), ADR 0027
@@ -100,3 +101,20 @@ a workspace may keep no originals at all (PRV-07, ADR 0043).
   guide.
 - The workspace file (ADR 0051) does not carry versions: an imported guide's history starts at its first change.
 - A comparison says that a screenshot changed and shows both, side by side; it does not mark which pixels changed.
+
+## Amendment (2026-12-09): a version needs no name; old and new text side by side
+
+**A name is optional (EDT-12).** "Save this version" keeps a version with the name box empty. It is a named version
+all the same (kind Named): it stays for good, and the list shows it as "Saved without a name". `POST …/versions`
+takes `{}` or a blank name. Renaming with `PATCH …/versions/{number}` still needs a name, because naming is all it
+does. The `guide.version_saved` and `page.version_saved` events then carry a `name` of `null`.
+
+**Old and new text side by side.** A row that changed shows two columns: on the left the older side ("Version 3"),
+on the right the newer side ("Now" or "Version 5"). The left column has the removed words marked, the right column
+the added words, and each marked word still says "removed:" or "added:" to a screen reader. Each column has a
+visible label, read before its text. A row that was added or removed says "Not there." on the side that lacks it. On
+a narrow screen the columns stack, older first. Screenshots were already side by side. The API is unchanged: the
+browser splits the same list of words in two.
+
+**Pages are compared as guides are.** See ADR 0074, amended the same day: the History panel, its script and the
+comparison of rows are now shared by guides and pages.

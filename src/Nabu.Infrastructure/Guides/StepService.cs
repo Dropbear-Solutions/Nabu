@@ -5,7 +5,9 @@ using Nabu.Core.Events;
 using Nabu.Core.Guides;
 using Nabu.Core.Imaging;
 using Nabu.Core.Jobs;
+using Nabu.Core.Storage;
 using Nabu.Infrastructure.Data;
+using Nabu.Infrastructure.Privacy;
 using Nabu.Infrastructure.Recordings;
 using Nabu.Infrastructure.Storage;
 
@@ -42,7 +44,8 @@ public sealed record NewStep(Guid? AfterStepId, string? InstructionHtml, StepKin
 /// The result of a step command. Every saved change also touches the guide (its <c>UpdatedUtc</c>, so the library
 /// sorts it first), which changes the guide's row version: <see cref="GuideRowVersion"/> is the new one.
 /// <see cref="Order"/> lists every step with its number and row version after the change, because moving one step
-/// changes the row versions of the steps it moved past.
+/// changes the row versions of the steps it moved past. EDT-06 (ADR 0056): <see cref="ImageUndo"/> is the token that
+/// brings back the screenshot a change replaced or removed (<see cref="StepImageTokens"/>).
 /// </summary>
 public sealed record StepResult(
     StepOutcome Outcome,
@@ -50,7 +53,8 @@ public sealed record StepResult(
     Step? Step = null,
     byte[]? GuideRowVersion = null,
     IReadOnlyList<StepPosition>? Order = null,
-    IReadOnlyList<Step>? Added = null)
+    IReadOnlyList<Step>? Added = null,
+    string? ImageUndo = null)
 {
     public static StepResult NotFound { get; } = new(StepOutcome.NotFound);
 
@@ -78,6 +82,8 @@ public sealed class StepService(
     Permissions.IPermissionService permissions,
     GuideReaders readers,
     VersionBaseline baseline,
+    StepImageTokens imageTokens,
+    IBlobStore blobs,
     TimeProvider time,
     IStringLocalizer l,
     ILogger<StepService> logger)
@@ -158,8 +164,9 @@ public sealed class StepService(
 
             // IMG-08: only the layers change; the original image is never touched. PRV-03 (ADR 0043): of the regions the
             // detectors found, the client can only remove some (Remove) or keep them (Keep): never add, move or relabel one.
+            // GEN-05 (ADR 0033, amended): the suggested crop is generation's; a client applies it as the crop, never sets it.
             var current = StepView.Parse(step.ViewJson);
-            var json = (view with { Redactions = current.WithReviewFrom(view).Redactions }).Normalize(width, height).ToJson();
+            var json = (view with { Redactions = current.WithReviewFrom(view).Redactions, SuggestedCrop = current.SuggestedCrop }).Normalize(width, height).ToJson();
             imageChanged = json != step.ViewJson;
             step.ViewJson = json;
             if (imageChanged)
@@ -463,7 +470,9 @@ public sealed class StepService(
         }
 
         // ADR 0027: stored by content. The previous image, and this one if the save fails, are left to the storage
-        // clean-up, which deletes a file only once no step (or copy of one) has shown it for a while.
+        // clean-up, which deletes a file only once no step (or copy of one) has shown it for a while. EDT-06 (ADR 0056):
+        // the answer carries a token that brings the previous image back, for an undo.
+        var undo = imageTokens.Seal(step);
         step.ImageBlobKey = await content.StoreAsync(processed.Data, "webp", cancellationToken);
         step.ImageWidth = processed.Width;
         step.ImageHeight = processed.Height;
@@ -479,12 +488,13 @@ public sealed class StepService(
         step.UpdatedUtc = Now;
         db.Entry(step).Property(s => s.RowVersion).OriginalValue = rowVersion;
         Raise(access, new StepEdited(access.Guide.Id, step.Id, [StepFields.Image, StepFields.Layers]));
-        return await SaveAsync(access, step, imageChanged: true, cancellationToken);
+        return WithUndo(await SaveAsync(access, step, imageChanged: true, cancellationToken), undo);
     }
 
     /// <summary>
     /// EDT-10: takes the screenshot off a step; its text stays. The file is kept while any step, deleted or not, still
-    /// shows it (ADR 0027), and the version history (EDT-12) is what brings an old screenshot back.
+    /// shows it (ADR 0027). EDT-06 (ADR 0056): the answer carries a token that brings it back for
+    /// <see cref="UndoWindow"/> (<see cref="RestoreImageAsync"/>); after that, the version history (EDT-12) does.
     /// </summary>
     public async Task<StepResult> RemoveImageAsync(GuideAccess access, Guid stepId, byte[] rowVersion, CancellationToken cancellationToken)
     {
@@ -505,6 +515,7 @@ public sealed class StepService(
             return StepResult.Invalid(l["This step has no image."]);
         }
 
+        var undo = imageTokens.Seal(step);
         step.ImageBlobKey = null;
         step.ImageWidth = null;
         step.ImageHeight = null;
@@ -515,8 +526,72 @@ public sealed class StepService(
         step.UpdatedUtc = Now;
         db.Entry(step).Property(s => s.RowVersion).OriginalValue = rowVersion;
         Raise(access, new StepEdited(access.Guide.Id, step.Id, [StepFields.Image, StepFields.Layers]));
-        return await SaveAsync(access, step, imageChanged: true, cancellationToken);
+        return WithUndo(await SaveAsync(access, step, imageChanged: true, cancellationToken), undo);
     }
+
+    /// <summary>
+    /// EDT-06 (ADR 0056, amended 2026-12-09): the undo of replacing or removing a step's screenshot. The step gets back
+    /// the screenshot a token from <see cref="SetImageAsync"/>, <see cref="RemoveImageAsync"/> or an earlier call of
+    /// this method keeps (<see cref="StepImageTokens"/>), with its layers; the answer carries a token for the screenshot
+    /// it replaced, for a redo. The server checks the token was made for this step, less than <see cref="UndoWindow"/>
+    /// ago, and that the file is still stored.
+    /// </summary>
+    /// <remarks>
+    /// PRV-07 (ADR 0043): a screenshot that was flattened comes back flattened, without its original. One whose blurs
+    /// were still in review comes back in review until the time it had (a full review time if it had none); if that
+    /// time has passed, its blurs are drawn in at once. One that blurs were drawn into elsewhere in the guide since (a
+    /// version marks it redacted) does not come back.
+    /// </remarks>
+    public async Task<StepResult> RestoreImageAsync(GuideAccess access, Guid stepId, string? token, byte[] rowVersion, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(access);
+        if (!access.CanEdit)
+        {
+            return StepResult.Invalid(l["You cannot edit this guide."]);
+        }
+
+        var step = await FindAsync(access, stepId, cancellationToken);
+        if (step is null)
+        {
+            return StepResult.NotFound;
+        }
+
+        if (step.Kind != StepKind.Step)
+        {
+            return StepResult.Invalid(l["Only a step can have an image."]);
+        }
+
+        if (imageTokens.Open(token, access.Guide.Id, stepId) is not { } image
+            || await db.GuideVersionImages.AnyAsync(i => i.GuideId == access.Guide.Id && i.BlobKey == image.Key && i.Redacted, cancellationToken)
+            || !await blobs.ExistsAsync(image.Key, cancellationToken))
+        {
+            return StepResult.Invalid(l["That screenshot can no longer be brought back. The version history keeps older ones."]);
+        }
+
+        var undo = imageTokens.Seal(step);
+        var now = Now;
+        step.ImageBlobKey = image.Key;
+        step.ImageWidth = image.Width;
+        step.ImageHeight = image.Height;
+        step.ViewJson = image.ViewJson;
+        step.OriginalBlobKey = null;
+        step.ImageFlattenedUtc = image.FlattenedUtc;
+        step.FlattenDueUtc = image.FlattenDueUtc;
+        await ScheduleFlattenAsync(access, step, cancellationToken);
+        if (step.FlattenDueUtc <= now)
+        {
+            // Its review time has passed: what is blurred is drawn in, as it would have been on the step.
+            jobs.Enqueue(new FlattenRedactionsJob(access.Guide.Id));
+        }
+
+        step.UpdatedUtc = now;
+        db.Entry(step).Property(s => s.RowVersion).OriginalValue = rowVersion;
+        Raise(access, new StepEdited(access.Guide.Id, step.Id, [StepFields.Image, StepFields.Layers]));
+        return WithUndo(await SaveAsync(access, step, imageChanged: true, cancellationToken), undo);
+    }
+
+    private static StepResult WithUndo(StepResult result, string? undo) =>
+        result.Outcome == StepOutcome.Saved ? result with { ImageUndo = undo } : result;
 
     /// <summary>
     /// EDT-09: merges a step with the step right after it into one step with both texts, the first's before the

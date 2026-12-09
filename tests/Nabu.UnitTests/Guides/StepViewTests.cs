@@ -18,7 +18,7 @@ public sealed class StepViewTests
 
         var json = view.ToJson();
 
-        json.Should().Contain("\"version\":2").And.Contain("\"highlightVisible\":false");
+        json.Should().Contain("\"version\":3").And.Contain("\"highlightVisible\":false");
         StepView.Parse(json).Should().BeEquivalentTo(view);
     }
 

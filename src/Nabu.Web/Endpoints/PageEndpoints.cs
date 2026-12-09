@@ -127,11 +127,15 @@ internal static class PageEndpoints
         versions.MapPost("/", SaveVersionAsync)
             .RequireApiScope(ApiScopes.PagesWrite)
             .WithName("SavePageVersion")
-            .WithSummary("Keeps the page as it is now as a version with a name; named versions are never thinned out.");
+            .WithSummary("Keeps the page as it is now as a version, with a name or without one; versions kept this way are never thinned out.");
         versions.MapGet("/{number:int}", VersionAsync)
             .RequireApiScope(ApiScopes.PagesRead)
             .WithName("GetPageVersion")
             .WithSummary("A version of the page: its title and blocks as they were.");
+        versions.MapGet("/{number:int}/diff", CompareVersionsAsync)
+            .RequireApiScope(ApiScopes.PagesRead)
+            .WithName("ComparePageVersions")
+            .WithSummary("Compares a version with version `with`, or with the page as it is now when `with` is left out: the title and every block (added, removed, moved, changed), texts word by word, and links to the images that changed (EDT-12).");
         versions.MapPatch("/{number:int}", RenameVersionAsync)
             .RequireApiScope(ApiScopes.PagesWrite)
             .WithName("RenamePageVersion")
@@ -161,7 +165,31 @@ internal static class PageEndpoints
         page.MapGet("/file", (Guid blockId, HttpContext context, PageReaders readers, IBlobStore blobs, CancellationToken cancellationToken) =>
             ServeAsync(blockId, PageBlockKind.File, context, readers, blobs, cancellationToken));
         page.MapGet("/rows/{rowId:guid}/image", PinnedImageAsync);
+
+        // EDT-12 (ADR 0074, amended): the image of a block as a version keeps it, for comparisons; for editors, as versions are.
+        app.MapGet("/pages/{pageId:guid}/versions/{number:int}/blocks/{blockId:guid}/image", VersionImageAsync)
+            .ExcludeFromDescription()
+            .RequireAuthorization(Policies.PageEdit)
+            .WithName("PageVersionImage");
         return app;
+    }
+
+    /// <summary>EDT-12 (ADR 0074, amended): the address of a block's image as version <paramref name="number"/> keeps it.</summary>
+    public static string VersionImagePath(Guid pageId, int number, Guid blockId, int size) =>
+        GuideImageEndpoints.WithSize(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"/pages/{pageId}/versions/{number}/blocks/{blockId}/image"), size);
+
+    private static async Task<IResult> VersionImageAsync(
+        int number,
+        Guid blockId,
+        int? w,
+        HttpContext context,
+        PageVersionService versions,
+        IBlobStore blobs,
+        GuideMediaService media,
+        CancellationToken cancellationToken)
+    {
+        var block = await versions.BlockAsync(context.GetPageAccess().Page.Id, number, blockId, cancellationToken);
+        return await ServeBlockAsync(block, PageBlockKind.Image, context, blobs, cancellationToken, w, media);
     }
 
     /// <summary>
@@ -553,9 +581,10 @@ internal static class PageEndpoints
         IStringLocalizer<SharedResource> l,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.Name))
+        // EDT-12: the name is optional when saving, as for guides.
+        if (VersionEndpoints.Validate(request.Name, l, required: false) is { } invalid)
         {
-            return Invalid(l["Name the version."], "name");
+            return invalid;
         }
 
         var access = context.GetPageAccess();
@@ -580,6 +609,42 @@ internal static class PageEndpoints
         // Blocks nobody saves: their files are served from the versions' own files only once restored.
         var blocks = snapshot.ToBlocks(pageId, DateTime.UnixEpoch, keepIds: true);
         return TypedResults.Ok(new PageVersionResponse(number, snapshot.Title, [.. blocks.Select(b => ToBlockResponse(pageId, b) with { FileUrl = null })]));
+    }
+
+    private static async Task<Results<Ok<PageVersionDiffResponse>, NotFound>> CompareVersionsAsync(
+        int number,
+        int? with,
+        HttpContext context,
+        PageVersionService versions,
+        CancellationToken cancellationToken)
+    {
+        var pageId = context.GetPageAccess().Page.Id;
+        if (await versions.CompareAsync(pageId, number, with, cancellationToken) is not { } diff)
+        {
+            return TypedResults.NotFound();
+        }
+
+        string Image(int? version, Guid blockId) => version is { } n
+            ? VersionImagePath(pageId, n, blockId, VersionEndpoints.CompareImageSize)
+            : GuideImageEndpoints.WithSize($"/pages/{pageId}/blocks/{blockId}/image", VersionEndpoints.CompareImageSize);
+        var blocks = diff.Blocks.Select(b =>
+        {
+            // Images are linked only where they matter to the comparison, as screenshots are for guides.
+            var shown = b.FileChanged || b.Change is RowChange.Added or RowChange.Removed;
+            return new PageBlockDiffResponse(
+                b.Id,
+                b.Change,
+                b.Kind,
+                b.Text.Spans,
+                b.FormattingChanged,
+                b.FileChanged,
+                b.ContentChanged,
+                shown && b.HasBeforeImage ? Image(number, b.Id) : null,
+                shown && b.HasAfterImage ? Image(with, b.Id) : null,
+                b.BeforeStyle,
+                b.AfterStyle);
+        });
+        return TypedResults.Ok(new PageVersionDiffResponse(number, with, diff.Changed, diff.Title.Spans, [], [.. blocks]));
     }
 
     private static async Task<Results<NoContent, ValidationProblem, NotFound>> RenameVersionAsync(
@@ -837,6 +902,37 @@ internal sealed record PageVersionResponse(int Number, string Title, IReadOnlyLi
 
 /// <summary>EDT-12 (ADR 0074): the version a restore made, and the page's new row version.</summary>
 internal sealed record PageRestoredResponse(int Number, string RowVersion);
+
+/// <summary>
+/// EDT-12 for pages (ADR 0074, amended): version <see cref="Number"/> compared with version <see cref="With"/> (or the
+/// page now, when null), in the shape of a guide's comparison. Pages have no description, so it is always empty.
+/// </summary>
+internal sealed record PageVersionDiffResponse(
+    int Number,
+    int? With,
+    bool Changed,
+    IReadOnlyList<DiffSpan> Title,
+    IReadOnlyList<DiffSpan> Description,
+    IReadOnlyList<PageBlockDiffResponse> Rows);
+
+/// <summary>
+/// One block of a page comparison, in the newer order (blocks that went are where they were). <see cref="FileChanged"/>:
+/// an image, video or file block holds another file; <see cref="ContentChanged"/>: it shows another guide or guide
+/// version, another video, or a heading changed level. The image links go to an image block's picture as it was and as
+/// it is, at <see cref="VersionEndpoints.CompareImageSize"/> pixels wide.
+/// </summary>
+internal sealed record PageBlockDiffResponse(
+    Guid Id,
+    RowChange Change,
+    PageBlockKind Kind,
+    IReadOnlyList<DiffSpan> Text,
+    bool FormattingChanged,
+    bool FileChanged,
+    bool ContentChanged,
+    string? BeforeImage,
+    string? AfterImage,
+    CalloutStyle? BeforeStyle,
+    CalloutStyle? AfterStyle);
 
 internal sealed record PageSavedResponse(string RowVersion, string Title)
 {

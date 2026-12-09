@@ -1,6 +1,6 @@
 # 56. The editor's undo and redo, and its keyboard shortcuts
 
-- Status: Accepted
+- Status: Accepted; amended 2026-12-09 (status and screenshot changes are undone; shortcuts for the focused row)
 - Date: 2026-12-07
 - Requirement: EDT-06, EDT-13; A11Y-02 (in part)
 - Builds on: ADR 0015 (the editor saves every change at once, one save at a time, with row versions), ADR 0033
@@ -36,7 +36,7 @@ the person had moved on.
   nobody else touched those fields, otherwise the person is asked to reload. The server's rules still apply to what
   is sent back: a region Nabu found and someone removed is not brought back, a screenshot whose review ended keeps its
   blurs, and a step deleted more than an hour ago can no longer be restored (its undo then fails with that message).
-- **Not undone:** the guide's status (publishing ends the review of the screenshots, ADR 0043), finishing the review,
+- **Not undone** (changed by the amendment below): the guide's status (publishing ends the review of the screenshots, ADR 0043), finishing the review,
   and replacing or removing a screenshot (the old picture is not kept with the step; the version history of EDT-12
   will restore it). Removing one asks first. When a screenshot is replaced, the step's earlier layer changes are dropped from the history, as they were
   drawn on the other picture.
@@ -68,3 +68,38 @@ the person had moved on.
   version history of EDT-12 will keep, and needs a session concept the API does not have.
 - **Recording every keystroke in the global history.** Text boxes already undo typing; one action per visit to a
   field is what people expect from "Undo" once they have left it.
+
+## Amendment (2026-12-09): the status and screenshots are undone; shortcuts for the focused row
+
+**The guide's status is undone.** Changing it in the editor is an action ("Change the status to Published"); undo
+saves the status from before, redo the one after. Undo cannot take back what publishing did to the screenshots: the
+blurs it drew into them stay drawn in (ADR 0043). In a folder that requires approvals (COL-04) only a review sets
+"In review" or "Published", so a change away from one of them is not recorded. Finishing a review is still not undone.
+
+**Replacing or removing a screenshot is undone, within the hour.** The editor never sends a stored file's key: the
+server cannot trust one from the browser (keys are content addresses, ADR 0027, so a key would reach any picture
+stored in the server). Instead, the answer to a replace or a remove carries `imageUndo`, a token sealed with Data
+Protection. It holds the screenshot the step had (its key, size, layers and review state), the guide and step it was
+taken from, and the time. Undo sends it back to `POST …/steps/{stepId}/image/restore`, which:
+
+- refuses a token that was not sealed by this server, was made for another step or guide, or is older than an hour
+  (the same window as restoring a deleted step);
+- refuses a screenshot whose file is no longer stored, or that a version of the guide marks as redacted (blurs were
+  drawn into it since, ADR 0043): it must not come back unblurred;
+- puts the screenshot back with its layers and its review: blurs in review keep their review time, and are drawn in
+  at once if that time has passed. The original kept for Owners and Admins does not come back;
+- answers with a token for the screenshot it replaced, which is the redo.
+
+Files stay long enough for this: the clean-up deletes a file only a day after nothing shows it (ADR 0027), and the
+token lasts an hour. No column or table was added. Removing a screenshot no longer asks first; the toast offers Undo,
+as it does for a delete. Pasting an image on a step that has a screenshot replaces it (EDT-10), with the same undo.
+
+**Shortcuts for the focused row (EDT-13).** When a step, heading or callout has the focus, but not its text, single
+letters act on that row: `N` adds a step below, `H` a heading, `C` a callout, `I` inserts steps from another guide,
+`D` duplicates, `Delete` or `Backspace` deletes (undo brings it back), `M` merges with the next step, `S` splits it,
+`E` edits the image, `R` replaces the screenshot with a file, `T` takes one with screen sharing and `X` asks the
+extension. `Ctrl+Shift+Enter` (`⌘` on a Mac) publishes the guide after a question, or opens the review dialog in a
+folder that requires approvals. The letters are the same in every language (on another keyboard layout, the key in
+that place works too). WCAG 2.1.4 allows single-letter shortcuts that work only while their part of the page has the
+focus: these never work in a text box, a list, a dialog or a side panel, where screen readers and the browser use the
+keys. The `?` list shows them all, and the menu items say their key (`aria-keyshortcuts`).

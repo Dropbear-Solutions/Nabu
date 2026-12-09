@@ -977,7 +977,7 @@
     }
   }
 
-  /** For the history panel (page-history.js) and the review panel (reviews.js): saves pending changes first. */
+  /** For the history panel (versions.js) and the review panel (reviews.js): saves pending changes first. */
   window.nabu.pageEditor = { flush: flushAll };
   window.nabu.editor = { flush: flushAll, itemChanged: itemChanged };
 

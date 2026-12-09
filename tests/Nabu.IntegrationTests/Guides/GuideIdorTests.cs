@@ -36,6 +36,9 @@ public sealed class GuideIdorTests(GuideFixture app) : IClassFixture<GuideFixtur
         ["POST /api/v1/guides/{guideId}/steps/{stepId}/duplicate"] = () => null,
         ["POST /api/v1/guides/{guideId}/steps/{stepId}/merge"] = () => new { rowVersion = "AAAAAAAAB9E=", nextRowVersion = "AAAAAAAAB9E=" },
         ["DELETE /api/v1/guides/{guideId}/steps/{stepId}/image"] = () => null,
+
+        // EDT-06 (ADR 0056, amended): undoing a replaced or removed screenshot.
+        ["POST /api/v1/guides/{guideId}/steps/{stepId}/image/restore"] = () => new { token = "pwned", rowVersion = "AAAAAAAAB9E=" },
         ["POST /api/v1/guides/{guideId}/steps/import"] = () => new { sourceGuideId = Guid.NewGuid() },
         ["POST /api/v1/guides/{guideId}/steps/{stepId}/image"] = () => new UploadBody(GuideData.Screenshot(), "AAAAAAAAB9E="),
         ["GET /api/v1/guides/{guideId}/steps/{stepId}/image"] = () => null,

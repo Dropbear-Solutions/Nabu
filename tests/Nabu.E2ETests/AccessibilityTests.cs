@@ -118,6 +118,17 @@ public sealed class AccessibilityTests(ServerFixture fixture) : IClassFixture<Se
             await Assertions.Expect(page.Locator("#history-panel")).ToBeVisibleAsync();
             await RecordAsync(page, "history panel", problems, scheme);
 
+            // EDT-12: a version saved without a name, compared with the guide now, unchanged rows shown side by side.
+            var versionCount = await page.Locator("#version-list .version-item").CountAsync();
+            await page.Locator("#version-save-form button[type='submit']").ClickAsync();
+            await Assertions.Expect(page.Locator("#version-list .version-item")).ToHaveCountAsync(versionCount + 1);
+            await page.Locator("#version-list .version-item").First.GetByRole(AriaRole.Button).ClickAsync();
+            await page.Locator("#version-list .version-item").First.GetByRole(AriaRole.Button, new() { Name = "Compare with now" }).ClickAsync();
+            await Assertions.Expect(page.Locator("#version-compare-summary")).ToHaveTextAsync("No differences.");
+            await page.Locator("#version-compare-unchanged").CheckAsync();
+            await Assertions.Expect(page.Locator("#version-compare-body .version-diff-side").First).ToBeVisibleAsync();
+            await RecordAsync(page, "version comparison", problems, scheme);
+
             // EDT-10 (ADR 0076): without the extension, "Capture for step N" opens a dialog that says how to get it.
             await page.GotoAsync($"{server.BaseUrl}/guides/{guideId}/edit");
             var capture = page.GetByRole(AriaRole.Button, new() { Name = "Capture for step 1", IncludeHidden = true });

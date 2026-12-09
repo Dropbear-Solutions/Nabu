@@ -250,14 +250,17 @@ public sealed class VersionService(
                select new VersionSummary(v.Number, v.Kind, v.Name, v.AuthorId, a == null ? null : a.DisplayName, v.CreatedUtc, v.Title, v.StepCount, v.RestoredNumber))
             .ToListAsync(cancellationToken);
 
-    /// <summary>EDT-12: keeps the guide as it is now under a name (the history keeps named versions for good).</summary>
-    public async Task<GuideVersion?> SaveNamedAsync(GuideAccess access, string name, CancellationToken cancellationToken)
+    /// <summary>
+    /// EDT-12: keeps the guide as it is now, under a name or without one (a blank name), as a named version: the
+    /// history keeps those for good.
+    /// </summary>
+    public async Task<GuideVersion?> SaveNamedAsync(GuideAccess access, string? name, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(access);
-        var version = await CreateAsync(access.Guide.Id, GuideVersionKind.Named, NameOf(name), access.UserId, null, cancellationToken);
+        var version = await CreateAsync(access.Guide.Id, GuideVersionKind.Named, OptionalNameOf(name), access.UserId, null, cancellationToken);
         if (version is not null)
         {
-            events.Raise(new GuideVersionSaved(access.Guide.Id, access.Guide.Title, version.Number, version.Name!) { WorkspaceId = access.Guide.WorkspaceId, ActorUserId = access.UserId });
+            events.Raise(new GuideVersionSaved(access.Guide.Id, access.Guide.Title, version.Number, version.Name) { WorkspaceId = access.Guide.WorkspaceId, ActorUserId = access.UserId });
             await db.SaveChangesAsync(cancellationToken);
         }
 
@@ -285,6 +288,9 @@ public sealed class VersionService(
         var line = string.Join(' ', (name ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         return line.Length <= GuideVersion.NameMaxLength ? line : line[..GuideVersion.NameMaxLength].TrimEnd();
     }
+
+    /// <summary>EDT-12: <see cref="NameOf"/>, or null for a blank name (a version saved without one).</summary>
+    public static string? OptionalNameOf(string? name) => string.IsNullOrWhiteSpace(name) ? null : NameOf(name);
 
     /// <summary>
     /// EDT-12: compares version <paramref name="number"/> with version <paramref name="other"/>, or with the guide as

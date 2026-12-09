@@ -1032,6 +1032,15 @@ body.modal-open .toast-container {
   object-fit: contain;
 }
 
+/* EDT-12: a text as it was and as it is, side by side (stacked on narrow screens). */
+.version-diff-side {
+  background-color: var(--bs-tertiary-bg);
+}
+
+.version-diff-side-label {
+  margin-bottom: 0.25rem;
+}
+
 .comment-thread.is-resolved {
   opacity: 0.85;
 }

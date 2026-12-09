@@ -234,7 +234,7 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
         await Card(page, stepId).ScrollIntoViewIfNeededAsync();
         await Browser.CaptureAsync(page, "editor-annotations-on-card");
         var view = (await EditorDataAsync(page)).GetProperty("steps").EnumerateArray().Single(s => s.GetProperty("id").GetGuid() == stepId).GetProperty("view");
-        view.GetProperty("version").GetInt32().Should().Be(2);
+        view.GetProperty("version").GetInt32().Should().Be(StepView.CurrentVersion);
         var annotations = view.GetProperty("annotations").EnumerateArray().ToList();
         annotations.Select(a => a.GetProperty("kind").GetString()).Should().Equal("Spotlight", "Arrow", "Text", "Badge", "Badge", "Freehand");
         annotations[1].GetProperty("color").GetString().Should().Be("#2563EB");
@@ -539,8 +539,9 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
         await Images.ExpectWidthAsync(Card(page, guide.Steps[2]).Locator("img.step-original"), ImageWidth);
         await Assertions.Expect(last.Locator(".ql-editor p")).ToHaveTextAsync(["Close the window."]);
         await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+        // EDT-06 (ADR 0056, amended): removing a screenshot no longer asks first; Undo would bring it back.
         await MenuAsync(guide.Steps[3], "Remove screenshot");
-        await page.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Confirm" }).ClickAsync();
+        await Assertions.Expect(page.Locator("#undo")).ToHaveAttributeAsync("aria-label", "Undo: Remove the screenshot of step 5");
         await Assertions.Expect(last.Locator(".step-figure")).ToBeHiddenAsync();
         await Assertions.Expect(last.Locator(".step-dropzone")).ToBeVisibleAsync();
         await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
@@ -577,12 +578,217 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
         _browser.ConsoleErrors.Should().BeEmpty();
     }
 
+    /// <summary>
+    /// EDT-10 and EDT-06 (ADR 0056, amended): an image pasted on a step that has a screenshot replaces it, and Undo
+    /// brings the old one back with its layers (Redo the pasted one), through a token the server made, never a file
+    /// key; removing a screenshot and changing the status are undone too, the removal also from its toast. EDT-13: single
+    /// keys act on the row that has the focus and never while typing, Ctrl+Shift+Enter publishes after asking, and the
+    /// ? list shows the keys.
+    /// </summary>
+    [Fact]
+    public async Task A_pasted_screenshot_replaces_the_step_s_undo_brings_it_back_and_keys_act_on_the_focused_row()
+    {
+        var server = fixture.Server;
+        var page = await _browser.Context.NewPageAsync();
+        await WebFlows.CreateOwnerOrSignInAsync(page, server, TestAccount.Owner);
+        var guide = await SeedGuideAsync(server, TestAccount.Owner.Email);
+        await page.GotoAsync($"{server.BaseUrl}/guides/{guide.Id}/edit");
+        await Assertions.Expect(page.Locator(".step-card")).ToHaveCountAsync(4);
+        var undo = page.Locator("#undo");
+        var first = Card(page, guide.Steps[0]);
+        await Images.ExpectWidthAsync(first.Locator("img.step-original"), ImageWidth);
+        var original = await ImageKeyAsync(server, guide.Steps[0]);
+
+        // EDT-10: an image pasted on the step's screenshot replaces it.
+        await first.Locator(".step-frame").FocusAsync();
+        await PasteImageAsync(first.Locator(".step-frame"), TestData.Screenshot(SKColors.Teal, 480, 300));
+        await Images.ExpectWidthAsync(first.Locator("img.step-original"), 480);
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+        await Assertions.Expect(undo).ToHaveAttributeAsync("aria-label", "Undo: Replace the screenshot of step 1");
+        await Assertions.Expect(page.GetByText("The screenshot of step 1 was replaced.")).ToBeVisibleAsync();
+        var pasted = await ImageKeyAsync(server, guide.Steps[0]);
+        pasted.Should().NotBe(original);
+
+        // Undo brings back the screenshot it had, with its highlight; Redo the pasted one; Undo again.
+        await page.Locator("body").PressAsync("Control+z");
+        await Images.ExpectWidthAsync(first.Locator("img.step-original"), ImageWidth);
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+        (await ImageKeyAsync(server, guide.Steps[0])).Should().Be(original);
+        Rect((await GuideViewAsync(page, guide.Steps[0])).GetProperty("highlight")).Should().Be(Highlight);
+        await page.Locator("body").PressAsync("Control+Shift+z");
+        await Images.ExpectWidthAsync(first.Locator("img.step-original"), 480);
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+        (await ImageKeyAsync(server, guide.Steps[0])).Should().Be(pasted);
+        await page.Locator("body").PressAsync("Control+z");
+        await Images.ExpectWidthAsync(first.Locator("img.step-original"), ImageWidth);
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+
+        // A removed screenshot comes back from the toast's Undo.
+        var third = Card(page, guide.Steps[2]);
+        await third.GetByRole(AriaRole.Button, new() { Name = "More actions" }).ClickAsync();
+        await third.GetByRole(AriaRole.Button, new() { Name = "Remove screenshot" }).ClickAsync();
+        await Assertions.Expect(third.Locator(".step-figure")).ToBeHiddenAsync();
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+        await page.Locator(".toast").Filter(new() { HasText = "The screenshot of step 3 was removed." }).GetByRole(AriaRole.Button, new() { Name = "Undo", Exact = true }).ClickAsync();
+        await Images.ExpectWidthAsync(third.Locator("img.step-original"), ImageWidth);
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+        (await ImageKeyAsync(server, guide.Steps[2])).Should().NotBeNull();
+
+        // EDT-13: N on a step's button adds a step below it and puts the focus in its text, where keys are typed.
+        var second = Card(page, guide.Steps[1]);
+        await second.GetByRole(AriaRole.Button, new() { Name = "Duplicate step" }).FocusAsync();
+        await page.Keyboard.PressAsync("n");
+        await Assertions.Expect(page.Locator(".step-card")).ToHaveCountAsync(5);
+        var added = page.Locator(".step-card").Nth(2);
+        await Assertions.Expect(added.Locator(".ql-editor")).ToBeFocusedAsync();
+        await page.Keyboard.TypeAsync("Check the receipt and the date");
+        await Assertions.Expect(added.Locator(".ql-editor")).ToHaveTextAsync("Check the receipt and the date");
+        await Assertions.Expect(page.Locator(".step-card")).ToHaveCountAsync(5);
+
+        // Tab leaves the text: D duplicates the row, Delete deletes it, and Undo brings it back.
+        await page.Keyboard.PressAsync("Tab");
+        await Assertions.Expect(added.GetByRole(AriaRole.Button, new() { Name = "Duplicate step" })).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("d");
+        await Assertions.Expect(page.Locator(".step-card")).ToHaveCountAsync(6);
+        await Assertions.Expect(page.Locator(".step-card").Nth(3).Locator(".ql-editor")).ToHaveTextAsync("Check the receipt and the date");
+        await Assertions.Expect(undo).ToHaveAttributeAsync("aria-label", "Undo: Duplicate step 3");
+        await page.Keyboard.PressAsync("Delete");
+        await Assertions.Expect(page.Locator(".step-card")).ToHaveCountAsync(5);
+        await Assertions.Expect(undo).ToHaveAttributeAsync("aria-label", "Undo: Delete step 3");
+        await page.Locator("body").PressAsync("Control+z");
+        await Assertions.Expect(page.Locator(".step-card")).ToHaveCountAsync(6);
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+
+        // H adds a section heading below the focused row.
+        await second.GetByRole(AriaRole.Button, new() { Name = "Delete step" }).FocusAsync();
+        await page.Keyboard.PressAsync("h");
+        await Assertions.Expect(page.Locator(".step-card").Nth(2)).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("section-card"));
+        await Assertions.Expect(page.Locator(".step-card").Nth(2).Locator(".section-title")).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Escape");
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+
+        // LIB-10 and EDT-13: Ctrl+Shift+Enter publishes after asking; Undo puts the status back.
+        await second.GetByRole(AriaRole.Button, new() { Name = "Delete step" }).FocusAsync();
+        await page.Keyboard.PressAsync("Control+Shift+Enter");
+        await page.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Confirm" }).ClickAsync();
+        await Assertions.Expect(page.Locator("#guide-status")).ToHaveValueAsync("Published");
+        await Assertions.Expect(undo).ToHaveAttributeAsync("aria-label", "Undo: Change the status to Published");
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+        (await GuideStatusAsync(server, guide.Id)).Should().Be(GuideStatus.Published);
+        await page.Locator("body").PressAsync("Control+z");
+        await Assertions.Expect(page.Locator("#guide-status")).ToHaveValueAsync("Draft");
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+        (await GuideStatusAsync(server, guide.Id)).Should().Be(GuideStatus.Draft);
+
+        // The ? list names the keys.
+        await page.Locator("body").PressAsync("?");
+        var shortcuts = page.GetByRole(AriaRole.Dialog, new() { Name = "Keyboard shortcuts" });
+        await Assertions.Expect(shortcuts.GetByRole(AriaRole.Row, new() { Name = "Add a step below (at the end when no row has the focus) N" })).ToBeVisibleAsync();
+        await Assertions.Expect(shortcuts.GetByRole(AriaRole.Row, new() { Name = "Merge the step with the next step M" })).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator("#shortcuts-dialog")).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Escape");
+        await Assertions.Expect(shortcuts).ToBeHiddenAsync();
+        _browser.ConsoleErrors.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// GEN-05 (ADR 0033, amended): a step generated in a workspace with auto zoom off keeps the crop around what was
+    /// clicked as a suggestion. One button applies it, then shows the whole screenshot again; Z does the same on the
+    /// focused row, and Undo takes either back. A step without a suggestion has no such button.
+    /// </summary>
+    [Fact]
+    public async Task A_suggested_crop_is_applied_and_taken_off_with_one_button_or_Z_and_undone()
+    {
+        var server = fixture.Server;
+        var page = await _browser.Context.NewPageAsync();
+        await WebFlows.CreateOwnerOrSignInAsync(page, server, TestAccount.Owner);
+        var guide = await SeedGuideAsync(server, TestAccount.Owner.Email);
+        var suggested = new StepView { Highlight = Highlight }.WithSuggestedCrop(ImageWidth, ImageHeight);
+        suggested.SuggestedCrop.Should().NotBeNull();
+        await using (var scope = server.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<NabuDbContext>();
+            var row = await db.Steps.SingleAsync(s => s.Id == guide.Steps[0], TestContext.Current.CancellationToken);
+            row.ViewJson = suggested.Normalize(ImageWidth, ImageHeight).ToJson();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        await page.GotoAsync($"{server.BaseUrl}/guides/{guide.Id}/edit");
+        await Assertions.Expect(page.Locator(".step-card")).ToHaveCountAsync(4);
+        var undo = page.Locator("#undo");
+        var first = Card(page, guide.Steps[0]);
+        var frame = first.Locator(".step-frame");
+        var zoomIn = first.GetByRole(AriaRole.Button, new() { Name = "Zoom in as suggested" });
+        await Assertions.Expect(zoomIn).ToBeVisibleAsync();
+        await Assertions.Expect(zoomIn).ToHaveAttributeAsync("aria-keyshortcuts", "Z");
+        await Assertions.Expect(Card(page, guide.Steps[2]).Locator(".step-suggested-crop")).ToBeHiddenAsync();
+        await Assertions.Expect(frame).ToHaveAttributeAsync("data-layers", new System.Text.RegularExpressions.Regex("\"crop\":false"));
+
+        // The button applies the suggestion as the crop, and then offers the whole screenshot.
+        await zoomIn.ClickAsync();
+        var whole = first.GetByRole(AriaRole.Button, new() { Name = "Show the whole screenshot" });
+        await Assertions.Expect(whole).ToBeFocusedAsync();
+        await Assertions.Expect(frame).ToHaveAttributeAsync("data-layers", new System.Text.RegularExpressions.Regex("\"crop\":true"));
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+        await Assertions.Expect(undo).ToHaveAttributeAsync("aria-label", "Undo: Zoom in on step 1");
+        var view = await GuideViewAsync(page, guide.Steps[0]);
+        Rect(view.GetProperty("crop")).Should().Be(suggested.SuggestedCrop);
+        Rect(view.GetProperty("suggestedCrop")).Should().Be(suggested.SuggestedCrop);
+
+        // Z on the focused row takes the crop off; Undo puts it back, and Undo again takes it off.
+        await page.Keyboard.PressAsync("z");
+        await Assertions.Expect(zoomIn).ToBeVisibleAsync();
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+        await Assertions.Expect(undo).ToHaveAttributeAsync("aria-label", "Undo: Show the whole screenshot of step 1");
+        (await GuideViewAsync(page, guide.Steps[0])).GetProperty("crop").ValueKind.Should().Be(JsonValueKind.Null);
+        await page.Locator("body").PressAsync("Control+z");
+        await Assertions.Expect(whole).ToBeVisibleAsync();
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+        Rect((await GuideViewAsync(page, guide.Steps[0])).GetProperty("crop")).Should().Be(suggested.SuggestedCrop);
+        await page.Locator("body").PressAsync("Control+z");
+        await Assertions.Expect(zoomIn).ToBeVisibleAsync();
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+        var after = await GuideViewAsync(page, guide.Steps[0]);
+        after.GetProperty("crop").ValueKind.Should().Be(JsonValueKind.Null);
+        Rect(after.GetProperty("suggestedCrop")).Should().Be(suggested.SuggestedCrop, "the suggestion stays to be applied again");
+
+        // Typing z in the step's text types it.
+        await first.Locator(".ql-editor").ClickAsync();
+        await page.Keyboard.PressAsync("End");
+        await page.Keyboard.TypeAsync(" z");
+        await Assertions.Expect(first.Locator(".ql-editor")).ToHaveTextAsync("Click New expense z");
+        await Assertions.Expect(zoomIn).ToBeVisibleAsync();
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+        _browser.ConsoleErrors.Should().BeEmpty();
+    }
+
+    /// <summary>Pastes an image on an element, as the browser does when a person presses Ctrl+V with one copied.</summary>
+    private static Task<JsonElement?> PasteImageAsync(ILocator target, byte[] png) =>
+        target.EvaluateAsync(
+            """
+            (el, base64) => {
+              const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+              const data = new DataTransfer();
+              data.items.add(new File([bytes], 'pasted.png', { type: 'image/png' }));
+              el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+            }
+            """,
+            Convert.ToBase64String(png));
+
+    private static async Task<GuideStatus> GuideStatusAsync(NabuServer server, Guid guideId)
+    {
+        await using var scope = server.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<NabuDbContext>().Guides
+            .Where(g => g.Id == guideId).Select(g => g.Status).SingleAsync(TestContext.Current.CancellationToken);
+    }
+
     /// <summary>A step's view as the editor page has it now (from the API, so it is what was saved).</summary>
     /// <summary>
     /// EDT-12 (ADR 0057), acceptance criterion 4 in the browser: from the History panel a person saves the guide as a
-    /// named version, changes it, compares the version with the guide now (words struck through and added, the row that
-    /// went), and restores the version; the editor reloads with the guide as it was, and the history shows the version
-    /// kept before the restore and the restore's own.
+    /// named version, changes it, compares the version with the guide now (each text side by side: words struck through
+    /// as it was, words added as it is; the row that went), and restores the version; the editor reloads with the guide as
+    /// it was, and the history shows the version kept before the restore and the restore's own. A version can be saved
+    /// without a name.
     /// </summary>
     [Fact]
     public async Task Versions_are_saved_compared_word_by_word_and_restored_from_the_history_panel()
@@ -599,8 +805,6 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
         var panel = page.Locator("#history-panel");
         await Assertions.Expect(panel.GetByRole(AriaRole.Heading, new() { Name = "Version history" })).ToBeVisibleAsync();
         await Assertions.Expect(panel.Locator("#versions-empty")).ToBeVisibleAsync();
-        await panel.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).ClickAsync();
-        await Assertions.Expect(panel.GetByLabel("Save this version")).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("is-invalid"));
         await panel.GetByLabel("Save this version").FillAsync("As recorded");
         await panel.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).ClickAsync();
         await Assertions.Expect(panel.Locator(".version-label")).ToHaveTextAsync(["Version 1 · As recorded"]);
@@ -625,9 +829,13 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
         var changed = compare.Locator(".version-diff-row[data-change='Changed']");
         await Assertions.Expect(changed.Locator("del")).ToHaveTextAsync("removed: expense");
         await Assertions.Expect(changed.Locator("ins")).ToHaveTextAsync("added: report");
+        await Assertions.Expect(changed.Locator(".version-diff-side-label")).ToHaveTextAsync(["Version 1", "Now"]);
+        await Assertions.Expect(changed.Locator("[data-side='before']")).ToHaveTextAsync("Version 1Click New removed: expense");
+        await Assertions.Expect(changed.Locator("[data-side='after']")).ToHaveTextAsync("NowClick New added: report");
         var removed = compare.Locator(".version-diff-row[data-change='Removed']");
         await Assertions.Expect(removed.GetByRole(AriaRole.Heading)).ToHaveTextAsync("Step 2");
         await Assertions.Expect(removed.Locator("del")).ToHaveTextAsync("removed: Wait for the receipt to upload.");
+        await Assertions.Expect(removed.Locator("[data-side='after']")).ToHaveTextAsync("NowNot there.");
         await Assertions.Expect(compare.Locator(".version-diff-row[data-change='Same']")).ToHaveCountAsync(2);
         await Assertions.Expect(compare.Locator(".version-diff-row[data-change='Same']").First).ToBeHiddenAsync();
         await compare.GetByLabel("Show unchanged rows").CheckAsync();
@@ -657,6 +865,12 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
         await naming.GetByLabel("Name").FillAsync("Report draft");
         await naming.GetByRole(AriaRole.Button, new() { Name = "Save" }).ClickAsync();
         await Assertions.Expect(panel.Locator(".version-label").Nth(1)).ToHaveTextAsync("Version 2 · Report draft");
+        await Assertions.Expect(naming).ToBeHiddenAsync();
+
+        // A version saved without a name is kept for good all the same.
+        await panel.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).ClickAsync();
+        await Assertions.Expect(panel.Locator(".version-label").First).ToHaveTextAsync("Version 4 · Saved without a name");
+        await Assertions.Expect(panel.Locator("#versions-announcer")).ToHaveTextAsync("Version 4 saved.");
         _browser.ConsoleErrors.Should().BeEmpty();
     }
 

@@ -23,9 +23,11 @@ internal static class ServerInfoEndpoints
     /// desktop recorder (ADR 0068): <c>source: desktop</c> while <c>Features:DesktopUpload</c> is on, the desktop fields
     /// and events of event format 2, a step's <c>usedApp</c> action, <c>controlNames</c> in the recording policy and the
     /// <c>ControlName</c> rule kind; and pages as guides (ADR 0074): the page scopes, and tags, favourites, moving,
-    /// access, bulk actions and paging for pages.
+    /// access, bulk actions and paging for pages. 5: versions saved without a name and the comparison of page versions
+    /// (EDT-12, ADR 0057 and ADR 0074 amended), the undo of a step's screenshot (<c>imageUndo</c> and
+    /// <c>image/restore</c>, ADR 0056 amended), and <c>suggestedCrop</c> in a step's view (GEN-05, ADR 0033 amended).
     /// </summary>
-    public const int ApiMinorVersion = 4;
+    public const int ApiMinorVersion = 5;
 
     public static RouteGroupBuilder MapServerInfoEndpoints(this RouteGroupBuilder api)
     {

@@ -1,10 +1,15 @@
-@model Nabu.Infrastructure.Guides.GuideAccess
+@model Nabu.Infrastructure.Permissions.IItemAccess
 @*
     EDT-12 (ADR 0057): the guide's versions, in a panel beside the editor. versions.js fills it through the API: the
-    versions newest first, saving the guide as it is with a name, naming a version, comparing one with the guide now or
-    with the version before it, and restoring one (after a confirmation).
+    versions newest first, saving the guide as it is (with a name or without one), naming a version, comparing one with
+    the guide now or with the version before it, and restoring one (after a confirmation). ADR 0074: the page editor
+    has the same panel for its page.
 *@
-<div class="offcanvas offcanvas-end history-panel" tabindex="-1" id="history-panel" aria-labelledby="history-title" data-guide-id="@Model.Guide.Id">
+@{
+    var isPage = Model.Item.Type == Nabu.Core.Permissions.ItemType.Page;
+}
+<div class="offcanvas offcanvas-end history-panel" tabindex="-1" id="history-panel" aria-labelledby="history-title"
+     data-url="/api/v1/@(isPage ? "pages" : "guides")/@Model.Item.Id/versions" data-item-type="@Model.Item.Type">
     <div class="offcanvas-header border-bottom">
         <h2 class="offcanvas-title h5" id="history-title">@L["Version history"]</h2>
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="@L["Close"]"></button>
@@ -13,15 +18,15 @@
         <form id="version-save-form" novalidate>
             <label for="version-name" class="form-label fw-semibold">@L["Save this version"]</label>
             <div class="input-group input-group-sm has-validation">
-                <input type="text" class="form-control" id="version-name" maxlength="@Nabu.Core.Guides.GuideVersion.NameMaxLength" required autocomplete="off"
-                       placeholder="@L["Name, such as Before the audit"]" aria-describedby="version-name-help version-name-feedback" />
+                <input type="text" class="form-control" id="version-name" maxlength="@Nabu.Core.Guides.GuideVersion.NameMaxLength" autocomplete="off"
+                       placeholder="@L["Name (optional), such as Before the audit"]" aria-describedby="version-name-help version-name-feedback" />
                 <button type="submit" class="btn btn-primary">@L["Save"]</button>
                 <div class="invalid-feedback" id="version-name-feedback"></div>
             </div>
-            <div class="form-text" id="version-name-help">@L["Nabu also keeps a version after ten minutes without changes. Named versions are kept for good; the others are thinned out as they get older."]</div>
+            <div class="form-text" id="version-name-help">@L["Nabu also keeps a version after ten minutes without changes. Versions you save are kept for good; the others are thinned out as they get older."]</div>
         </form>
         <ol id="version-list" class="list-unstyled vstack gap-2 mb-0" aria-labelledby="history-title" aria-busy="false"></ol>
-        <p id="versions-empty" class="text-body-secondary mb-0" hidden>@L["No versions yet. Nabu keeps the guide as it was before your first change."]</p>
+        <p id="versions-empty" class="text-body-secondary mb-0" hidden>@(isPage ? L["No versions yet. Nabu keeps one after ten quiet minutes of editing."] : L["No versions yet. Nabu keeps the guide as it was before your first change."])</p>
         <div class="visually-hidden" role="status" aria-live="polite" id="versions-announcer"></div>
     </div>
 </div>
@@ -59,8 +64,15 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Close"]"></button>
             </div>
             <div class="modal-body">
-                <p>@L["The guide becomes as it was in this version: its title, description, steps, headings and callouts. Nabu first keeps the guide as it is now as a version, so you can go back."]</p>
-                <p class="mb-0 small text-body-secondary">@L["Blurs that were drawn into screenshots since stay drawn in."]</p>
+                @if (isPage)
+                {
+                    <p class="mb-0">@L["The page becomes as it was in this version: its title and blocks, with their files. Nabu first keeps the page as it is now as a version, so you can go back."]</p>
+                }
+                else
+                {
+                    <p>@L["The guide becomes as it was in this version: its title, description, steps, headings and callouts. Nabu first keeps the guide as it is now as a version, so you can go back."]</p>
+                    <p class="mb-0 small text-body-secondary">@L["Blurs that were drawn into screenshots since stay drawn in."]</p>
+                }
                 <div class="alert alert-danger mt-3 mb-0" id="version-restore-error" role="alert" hidden></div>
             </div>
             <div class="modal-footer">

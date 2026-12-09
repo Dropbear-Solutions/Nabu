@@ -192,7 +192,7 @@ public sealed class StepEditingTests(GuideFixture app) : IClassFixture<GuideFixt
         });
 
         var view = change.Step!.View!;
-        view.Version.Should().Be(2);
+        view.Version.Should().Be(StepView.CurrentVersion);
         view.Annotations.Should().BeEquivalentTo(
             new Annotation[]
             {
@@ -429,6 +429,72 @@ public sealed class StepEditingTests(GuideFixture app) : IClassFixture<GuideFixt
     }
 
     [Fact]
+    public async Task EDT06_a_replaced_or_removed_screenshot_comes_back_on_undo_only_through_the_servers_own_token()
+    {
+        var seeded = await app.Factory.CreateGuideAsync(GuideFixture.Ed, "Screenshot undo", uniqueImage: true);
+        var guide = await GetGuideAsync(seeded.Id);
+        var original = await StoredStepAsync(seeded.ImageStepId);
+        var url = $"/api/v1/guides/{seeded.Id}/steps/{seeded.ImageStepId}/image/restore";
+
+        // A screenshot added where there was none has nothing to come back to: no token.
+        var added = await UploadAsync(seeded.Id, seeded.TextStepId, guide.Steps[1].RowVersion, Png(64, 64), "image/png");
+        added.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await added.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(TestContext.Current.CancellationToken)).TryGetProperty("imageUndo", out _).Should().BeFalse();
+
+        // Replacing answers with a sealed token for the screenshot it replaced; the token does not show the stored file.
+        var replaced = await UploadAsync(seeded.Id, seeded.ImageStepId, guide.Steps[0].RowVersion, Png(200, 100), "image/png");
+        replaced.StatusCode.Should().Be(HttpStatusCode.OK);
+        var answer = await replaced.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(TestContext.Current.CancellationToken);
+        var back = answer.GetProperty("imageUndo").GetString()!;
+        back.Should().NotContain(seeded.ImageKey).And.NotContain("sha256");
+        var pasted = await StoredStepAsync(seeded.ImageStepId);
+
+        // Undo: the old screenshot comes back with its layers, and its blurs are in review again; the answer has the
+        // token for the redo.
+        var undone = await RestoreAsync(url, back, RowVersionOf(answer), HttpStatusCode.OK);
+        var step = await StoredStepAsync(seeded.ImageStepId);
+        (step.ImageBlobKey, step.ImageWidth, step.ImageHeight, step.ViewJson).Should().Be((original.ImageBlobKey, original.ImageWidth, original.ImageHeight, original.ViewJson));
+        step.FlattenDueUtc.Should().BeAfter(DateTime.UtcNow, "PRV-07: blurred screenshots are reviewed before they are flattened");
+
+        // Redo: the new screenshot again, without layers.
+        var redone = await RestoreAsync(url, undone.GetProperty("imageUndo").GetString()!, RowVersionOf(undone), HttpStatusCode.OK);
+        step = await StoredStepAsync(seeded.ImageStepId);
+        (step.ImageBlobKey, step.ViewJson, step.FlattenDueUtc).Should().Be((pasted.ImageBlobKey, (string?)null, (DateTime?)null));
+
+        // A token the server did not make, a changed one, none, or one made for another step brings nothing back.
+        var rowVersion = RowVersionOf(redone);
+        foreach (var forged in new[] { "pwned", back[..^6] + "AAAAAA", string.Empty, "sha256/" + new string('0', 64) + ".webp" })
+        {
+            await RestoreAsync(url, forged, rowVersion, HttpStatusCode.BadRequest);
+        }
+
+        var text = (await GetGuideAsync(seeded.Id)).Steps[1];
+        await RestoreAsync($"/api/v1/guides/{seeded.Id}/steps/{text.Id}/image/restore", back, text.RowVersion, HttpStatusCode.BadRequest);
+        var other = await app.Factory.CreateGuideAsync(GuideFixture.Ed, "Another guide's screenshot");
+        var otherStep = (await GetGuideAsync(other.Id)).Steps[0];
+        await RestoreAsync($"/api/v1/guides/{other.Id}/steps/{otherStep.Id}/image/restore", back, otherStep.RowVersion, HttpStatusCode.BadRequest);
+        (await StoredStepAsync(otherStep.Id)).ImageBlobKey.Should().Be(other.ImageKey);
+
+        // A stale row version is a conflict, as for any change.
+        await RestoreAsync(url, back, RowVersionOf(answer), HttpStatusCode.Conflict);
+
+        // Removing answers with a token too: undo puts the screenshot back.
+        var removed = await Ed.SendJsonAsync(HttpMethod.Delete, $"/api/v1/guides/{seeded.Id}/steps/{seeded.ImageStepId}/image?rowVersion={Uri.EscapeDataString(rowVersion)}");
+        removed.StatusCode.Should().Be(HttpStatusCode.OK);
+        var removal = await removed.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(TestContext.Current.CancellationToken);
+        var brought = await RestoreAsync(url, removal.GetProperty("imageUndo").GetString()!, RowVersionOf(removal), HttpStatusCode.OK);
+        (await StoredStepAsync(seeded.ImageStepId)).ImageBlobKey.Should().Be(pasted.ImageBlobKey);
+        brought.TryGetProperty("imageUndo", out _).Should().BeFalse("the step had no screenshot to go back to");
+
+        // Once the clean-up has deleted the old file (ADR 0027), its token brings nothing back.
+        await app.Factory.SweepImagesAsync(DateTime.UtcNow);
+        await app.Factory.SweepImagesAsync(DateTime.UtcNow.AddDays(2));
+        (await BlobExistsAsync(seeded.ImageKey)).Should().BeFalse();
+        await RestoreAsync(url, back, RowVersionOf(brought), HttpStatusCode.BadRequest);
+        (await StoredStepAsync(seeded.ImageStepId)).ImageBlobKey.Should().Be(pasted.ImageBlobKey);
+    }
+
+    [Fact]
     public async Task A_step_of_another_guide_cannot_be_reached_through_this_guide()
     {
         var mine = await app.Factory.CreateGuideAsync(GuideFixture.Ed, "Mine");
@@ -587,6 +653,25 @@ public sealed class StepEditingTests(GuideFixture app) : IClassFixture<GuideFixt
         request.Headers.Add("RequestVerificationToken", await Ed.AntiforgeryTokenAsync());
         return await Ed.Client.SendAsync(request, TestContext.Current.CancellationToken);
     }
+
+    /// <summary>EDT-06: undoes a replaced or removed screenshot with the token the server answered with.</summary>
+    private async Task<System.Text.Json.JsonElement> RestoreAsync(string url, string token, string rowVersion, HttpStatusCode expected)
+    {
+        var response = await Ed.SendJsonAsync(HttpMethod.Post, url, new { token, rowVersion });
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        response.StatusCode.Should().Be(expected, body);
+        if (expected == HttpStatusCode.BadRequest)
+        {
+            body.Should().Contain("That screenshot can no longer be brought back.");
+        }
+
+        return expected == HttpStatusCode.OK ? System.Text.Json.JsonDocument.Parse(body).RootElement.Clone() : default;
+    }
+
+    private static string RowVersionOf(System.Text.Json.JsonElement answer) => answer.GetProperty("step").GetProperty("rowVersion").GetString()!;
+
+    private Task<Step> StoredStepAsync(Guid stepId) =>
+        GuideData.QueryAsync(app.Factory, db => db.Steps.AsNoTracking().SingleAsync(s => s.Id == stepId, TestContext.Current.CancellationToken));
 
     private async Task<byte[]> ReadBlobAsync(string key)
     {

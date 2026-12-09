@@ -36,6 +36,8 @@
   const $alert = $('#editor-alert');
   const $title = $('#guide-title');
   const $guideStatus = $('#guide-status');
+  // EDT-06: the status the person last chose or a review set, which the undo of the next change puts back.
+  let shownStatus = null;
   const template = document.getElementById('step-template');
   const sectionTemplate = document.getElementById('section-template');
   const calloutTemplate = document.getElementById('callout-template');
@@ -1047,7 +1049,56 @@
     const pending = pendingRedactions(step);
     $card.find('.step-redactions-pending').prop('hidden', pending === 0)
       .text(pending === 1 ? t('1 area to review') : t('{0} areas to review', pending));
+    renderSuggestedCrop(step);
     renderReview();
+  }
+
+  function sameRect(a, b) {
+    return !!a && !!b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+  }
+
+  /** GEN-05 (ADR 0033, amended): whether the step's screenshot is cropped as generation suggested. */
+  function zoomedAsSuggested(view) {
+    return !!view && sameRect(view.crop, view.suggestedCrop);
+  }
+
+  /**
+   * GEN-05 (ADR 0033, amended): a step generated with a crop suggested around what was clicked has one button that
+   * applies it, or shows the whole screenshot again while it is applied. Its name says what it does next.
+   */
+  function renderSuggestedCrop(step) {
+    const view = step.view || {};
+    const $button = step.$card.find('.step-suggested-crop');
+    if (!view.suggestedCrop) {
+      $button.prop('hidden', true);
+      return;
+    }
+
+    const zoomed = zoomedAsSuggested(view);
+    $button.prop('hidden', false).attr('data-zoomed', zoomed ? 'true' : 'false').empty()
+      .append($('<i class="bi me-1" aria-hidden="true"></i>').addClass(zoomed ? 'bi-zoom-out' : 'bi-zoom-in'))
+      .append(document.createTextNode(zoomed ? t('Show the whole screenshot') : t('Zoom in as suggested')));
+  }
+
+  /** GEN-05: applies the suggested crop, or takes the crop off; Undo puts back the crop the step had, whatever it was. */
+  function toggleSuggestedCrop(step) {
+    const view = step.view || {};
+    if (!step.image || !view.suggestedCrop || saving.blocked) {
+      return;
+    }
+
+    flushStep(step);
+    const zoomed = zoomedAsSuggested(view);
+    const before = step.view;
+    const after = $.extend({}, view, { crop: zoomed ? null : view.suggestedCrop });
+    record({
+      label: zoomed ? t('Show the whole screenshot of step {0}', numberOf(step)) : t('Zoom in on step {0}', numberOf(step)),
+      stepId: step.id,
+      kind: 'view',
+      undo: function () { saveView(step, before); },
+      redo: function () { saveView(step, after); }
+    });
+    saveView(step, after);
   }
 
   /**
@@ -1219,6 +1270,71 @@
     return files.find(function (f) { return IMAGE_TYPES.indexOf(f.type) >= 0; }) || null;
   }
 
+  /** Shows a step's screenshot and layers as the server answered for it (after it was replaced, removed or brought back). */
+  function showServerImage(step, model) {
+    step.image = model && model.image ? { url: imageUrl(step, step.rowVersion), width: model.image.width, height: model.image.height } : null;
+    step.view = (model && model.view) || null;
+    step.reviewDueUtc = (model && model.reviewDueUtc) || null;
+    step.base = { instructionHtml: step.base.instructionHtml, view: step.view };
+    renderMedia(step);
+    renderReview();
+  }
+
+  /**
+   * EDT-06 and EDT-10 (ADR 0056, amended): an action that changed a step's screenshot: an upload, a paste, a capture or
+   * a removal. `back` and `forward` say what undo and redo put on the step: a token the server answered with (it keeps
+   * the screenshot; the editor never sends a file's key), null for no screenshot, or undefined while not known. Each
+   * undo and redo answers with the token for the way back.
+   */
+  function imageAction(label, step) {
+    const action = { label: label, stepId: step.id, kind: 'image', back: undefined, forward: undefined, toast: null };
+    action.undo = function () {
+      hideToast(action);
+      swapImage(step, action, 'back', 'forward');
+    };
+    action.redo = function () { swapImage(step, action, 'forward', 'back'); };
+    return action;
+  }
+
+  function hideToast(action) {
+    if (action.toast) {
+      bootstrap.Toast.getOrCreateInstance(action.toast[0]).hide();
+      action.toast = null;
+    }
+  }
+
+  /** Puts on the step what `action[to]` holds, and keeps in `action[from]` what brings back the screenshot it replaced. */
+  function swapImage(step, action, to, from) {
+    enqueue(function () {
+      const token = action[to];
+      if (step.deleted || token === undefined || (token === null && !step.image)) {
+        if (token === undefined) {
+          forget(function (a) { return a === action; });
+        }
+
+        return undefined;
+      }
+
+      const request = token === null
+        ? send('DELETE', stepsUrl + '/' + step.id + '/image?rowVersion=' + encodeURIComponent(step.rowVersion))
+        : send('POST', stepsUrl + '/' + step.id + '/image/restore', { token: token, rowVersion: step.rowVersion });
+      return request.then(function (result) {
+        rowVersionsFrom(result);
+        showServerImage(step, result.step);
+        action[from] = result.imageUndo || null;
+        saving.error = null;
+      }, function (xhr) {
+        // Too late (an hour has passed), or the screenshot cannot come back: the action is dropped.
+        forget(function (a) { return a === action; });
+        return xhr.status === 409 ? block(t('Someone else changed this step while you were editing. Reload to see their changes.')) : fail(xhr);
+      });
+    });
+  }
+
+  /**
+   * EDT-03 and EDT-10: a new screenshot for a step, uploaded, pasted, dropped or captured; it replaces the one the step
+   * has. The server checks it (PRV-02, PRV-03) and answers with what brings back the previous one, so Undo can.
+   */
   function uploadImage(step, file) {
     if (saving.blocked) {
       return;
@@ -1230,8 +1346,12 @@
     }
 
     const $text = step.$card.find('.step-dropzone-text');
+    const replacing = !!step.image;
+    const number = numberOf(step);
+    const action = imageAction(replacing ? t('Replace the screenshot of step {0}', number) : t('Add a screenshot to step {0}', number), step);
     $text.text(t('Uploading…'));
     flushStep(step);
+    record(action);
     enqueue(function () {
       const form = new FormData();
       form.append('image', file, file.name || 'pasted-image.png');
@@ -1246,7 +1366,16 @@
         renderMedia(step);
         // ADR 0056: the step's earlier layers were drawn on the picture it no longer has.
         forget(function (a) { return a.stepId === step.id && a.kind === 'view'; });
+        action.back = result.imageUndo || (replacing ? undefined : null);
+        if (replacing && action.back) {
+          action.toast = window.nabu.toast(t('The screenshot of step {0} was replaced.', number), {
+            delay: UNDO_MS,
+            actionText: t('Undo'),
+            onAction: function () { undoAction(action); }
+          });
+        }
       }, function (xhr) {
+        forget(function (a) { return a === action; });
         return xhr.status === 409 ? block(t('Someone else changed this step while you were editing. Reload to see their changes.')) : fail(xhr);
       }).finally(function () {
         $text.text(t('Paste or drop an image here, or'));
@@ -1254,6 +1383,7 @@
     });
   }
 
+  /** EDT-10: an image pasted in a step's text becomes its screenshot, or replaces the one it has (Undo brings it back). */
   function pasteIntoText(step, e) {
     const file = imageFrom(e.clipboardData);
     if (!file) {
@@ -1262,11 +1392,6 @@
 
     e.preventDefault();
     e.stopPropagation();
-    if (step.image) {
-      window.nabu.toast(t('This step already has an image. Use “Replace image” in its menu to change it.'));
-      return;
-    }
-
     uploadImage(step, file);
   }
 
@@ -1673,34 +1798,44 @@
     });
   }
 
-  /** EDT-10: takes the screenshot off a step. Not undone (ADR 0056); `quiet` is for undoing a merge. */
+  /**
+   * EDT-10: takes the screenshot off a step. EDT-06 (ADR 0056, amended): Undo, and the toast's Undo, bring it back for
+   * an hour; `quiet` is for undoing a merge, which records nothing.
+   */
   function removeImage(step, quiet) {
     if (!step.image || saving.blocked) {
       return;
     }
 
-    function remove() {
-      enqueue(function () {
-        return send('DELETE', stepsUrl + '/' + step.id + '/image?rowVersion=' + encodeURIComponent(step.rowVersion)).then(function (result) {
-          rowVersionsFrom(result);
-          step.image = null;
-          step.view = null;
-          step.base = { instructionHtml: step.base.instructionHtml, view: null };
-          renderMedia(step);
-          renderReview();
-          forget(function (a) { return a.stepId === step.id && a.kind === 'view'; });
-          saving.error = null;
-        }, function (xhr) {
-          return xhr.status === 409 ? block(t('Someone else changed this step while you were editing. Reload to see their changes.')) : fail(xhr);
-        });
-      });
+    const number = numberOf(step);
+    const action = quiet ? null : imageAction(t('Remove the screenshot of step {0}', number), step);
+    if (action) {
+      action.forward = null; // redo takes it off again
+      record(action);
     }
 
-    if (quiet) {
-      remove();
-    } else {
-      window.nabu.confirm(t('Remove the screenshot of step {0}? Undo cannot bring it back.', numberOf(step)), remove);
-    }
+    enqueue(function () {
+      return send('DELETE', stepsUrl + '/' + step.id + '/image?rowVersion=' + encodeURIComponent(step.rowVersion)).then(function (result) {
+        rowVersionsFrom(result);
+        showServerImage(step, null);
+        forget(function (a) { return a.stepId === step.id && a.kind === 'view'; });
+        saving.error = null;
+        if (action) {
+          action.back = result.imageUndo || undefined;
+          action.toast = window.nabu.toast(t('The screenshot of step {0} was removed.', number), {
+            delay: UNDO_MS,
+            actionText: t('Undo'),
+            onAction: function () { undoAction(action); }
+          });
+        }
+      }, function (xhr) {
+        if (action) {
+          forget(function (a) { return a === action; });
+        }
+
+        return xhr.status === 409 ? block(t('Someone else changed this step while you were editing. Reload to see their changes.')) : fail(xhr);
+      });
+    });
   }
 
   /**
@@ -1999,7 +2134,8 @@
     }
   });
 
-  $guideStatus.on('change', function () {
+  /** Saves the status the list shows. */
+  function saveStatus() {
     guide.dirty = true;
     const published = $guideStatus.val() === 'Published';
     flushGuide().then(function () {
@@ -2010,7 +2146,42 @@
 
       return undefined;
     }).catch(function () { return undefined; });
-  });
+  }
+
+  function statusOption(value) {
+    return $guideStatus.find('option').filter(function () { return this.value === value; });
+  }
+
+  /**
+   * LIB-10 and EDT-06 (ADR 0056, amended): a change of status is an action. Undo puts back the status before it, unless
+   * only a review can set that status (COL-04: In review and Published, in a folder that requires approvals). Blurs
+   * that publishing drew into the screenshots stay drawn in (PRV-07).
+   */
+  function changeStatus(after) {
+    const before = shownStatus === null ? guide.base.status : shownStatus;
+    shownStatus = after;
+    if (after !== before && !statusOption(before).prop('disabled')) {
+      record({
+        label: t('Change the status to {0}', statusOption(after).text()),
+        undo: function () { setStatus(before); },
+        redo: function () { setStatus(after); }
+      });
+    }
+
+    saveStatus();
+  }
+
+  function setStatus(value) {
+    if (saving.blocked) {
+      return;
+    }
+
+    shownStatus = value;
+    $guideStatus.val(value);
+    saveStatus();
+  }
+
+  $guideStatus.on('change', function () { changeStatus(this.value); });
 
   $('#finish-review').on('click', finishReview);
 
@@ -2048,6 +2219,7 @@
       case 'move-down': move(step, 1); break;
       case 'toggle-section': toggleSection(step); break;
       case 'edit-image': editImage(step); break;
+      case 'toggle-suggested-crop': toggleSuggestedCrop(step); break;
       case 'replace-image':
       case 'choose-image':
         e.stopPropagation();
@@ -2065,10 +2237,12 @@
     this.value = '';
   });
 
-  $list.on('paste', '.step-dropzone', function (e) {
-    const step = steps.get($(this).closest('.step-card').attr('data-step-id'));
+  // EDT-10: an image pasted on a step (its screenshot, its drop zone or its buttons) becomes its screenshot, replacing
+  // the one it has; Undo brings that back. Pasted in its text, pasteIntoText takes it first.
+  $list.on('paste', '.step-card', function (e) {
+    const step = steps.get(this.getAttribute('data-step-id'));
     const file = imageFrom(e.originalEvent.clipboardData);
-    if (step && file) {
+    if (step && !step.kind && !step.deleted && file && !isTyping(e.target)) {
       e.preventDefault();
       uploadImage(step, file);
     }
@@ -2145,6 +2319,102 @@
     return $(target).closest('input, textarea, select, [contenteditable="true"]').length > 0;
   }
 
+  /**
+   * EDT-13 (ADR 0056, amended): the step actions' keys, one letter each, as the shortcuts list shows them. They act on
+   * the row that has the focus (outside its text boxes), or add at the end when no row has it. The letters are the same
+   * whatever the keyboard's language; on a keyboard without Latin letters, the key where the letter is on a US
+   * keyboard works.
+   */
+  const rowKeys = {
+    n: function (row) { insertStep(row || lastRow()); },
+    h: function (row) { insertStep(row || lastRow(), SECTION); },
+    c: function (row) { insertStep(row || lastRow(), CALLOUT); },
+    i: function (row) { openInsertDialog(row || lastRow()); },
+    d: function (row) {
+      if (row && row.kind !== SECTION) {
+        duplicateStep(row);
+      }
+    },
+    m: function (row) {
+      if (row && !row.kind) {
+        chooseMerge(row);
+      }
+    },
+    s: function (row) {
+      if (row && !row.kind) {
+        splitStep(row);
+      }
+    },
+    e: function (row) {
+      if (row && !row.kind) {
+        editImage(row);
+      }
+    },
+    z: function (row) {
+      if (row && !row.kind) {
+        toggleSuggestedCrop(row);
+      }
+    },
+    r: function (row) {
+      if (row && !row.kind && !saving.blocked) {
+        row.$card.find('.step-file').trigger('click');
+      }
+    },
+    t: function (row) {
+      if (row && !row.kind) {
+        captureImage(row);
+      }
+    },
+    x: function (row) {
+      if (row && !row.kind) {
+        extensionCapture(row);
+      }
+    }
+  };
+
+  /** The letter of a key press: the character typed, or for a non-Latin layout, the key's place on a US keyboard. */
+  function letterOf(e) {
+    const key = e.key.length === 1 ? e.key.toLowerCase() : '';
+    if (/^[a-z]$/.test(key)) {
+      return key;
+    }
+
+    const code = /^Key([A-Z])$/.exec(e.code || '');
+    return code && key && !/^[\x20-\x7e]$/.test(key) ? code[1].toLowerCase() : key;
+  }
+
+  /** The row of the list a key press happened in, if any. */
+  function rowOf(target) {
+    const row = steps.get($(target).closest('.step-card').attr('data-step-id'));
+    return row && !row.deleted ? row : null;
+  }
+
+  /**
+   * EDT-13: publish the guide, or (COL-04) open the review panel where it is sent for review when its folder requires
+   * approvals. Publishing asks first; Undo puts the status back.
+   */
+  function publishShortcut() {
+    if (saving.blocked) {
+      return;
+    }
+
+    const review = document.getElementById('open-review');
+    if (review) {
+      review.click();
+      return;
+    }
+
+    if ($guideStatus.val() === 'Published') {
+      window.nabu.toast(t('This guide is already published.'));
+      return;
+    }
+
+    window.nabu.confirm(t('Publish this guide? Everyone who can read it will see it.'), function () {
+      $guideStatus.val('Published');
+      changeStatus('Published');
+    });
+  }
+
   document.addEventListener('keydown', function (e) {
     if (e.defaultPrevented || e.isComposing || document.querySelector('.modal.show')) {
       return;
@@ -2159,6 +2429,31 @@
     }
 
     if (isTyping(e.target)) {
+      return;
+    }
+
+    // Single keys only in the editor itself: not in the comments, history or other panels beside it.
+    const inEditor = e.target === document.body || $(e.target).closest('#guide-editor').length > 0;
+    const plain = !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
+    if (command && e.shiftKey && !e.altKey && key === 'Enter') {
+      e.preventDefault();
+      publishShortcut();
+      return;
+    }
+
+    if (inEditor && plain && !e.repeat && (key === 'Delete' || key === 'Backspace')) {
+      const row = rowOf(e.target);
+      if (row) {
+        e.preventDefault();
+        deleteStep(row);
+      }
+
+      return;
+    }
+
+    if (inEditor && plain && !e.repeat && Object.prototype.hasOwnProperty.call(rowKeys, letterOf(e))) {
+      e.preventDefault();
+      rowKeys[letterOf(e)](rowOf(e.target));
       return;
     }
 
@@ -2184,11 +2479,13 @@
     }
   });
 
-  // The shortcuts list says ⌘ on a Mac, where Ctrl+Y does nothing.
+  // The shortcuts list says ⌘ on a Mac, where Ctrl+Y does nothing; it leaves out screen sharing where the browser has none.
   if (isMac) {
     $('#shortcuts-dialog kbd[data-command-key]').text(t('⌘'));
     $('#shortcuts-dialog [data-not-mac]').prop('hidden', true);
   }
+
+  $('#shortcuts-dialog [data-needs-capture]').prop('hidden', !canCapture);
 
   $alert.on('click', '[data-action="reload"]', function () { window.location.reload(); });
 
@@ -2220,6 +2517,7 @@
 
     if (change.status) {
       guide.base.status = change.status;
+      shownStatus = change.status;
       $guideStatus.val(change.status);
     }
   }
