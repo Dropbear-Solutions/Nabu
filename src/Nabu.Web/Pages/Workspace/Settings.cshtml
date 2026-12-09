@@ -229,11 +229,17 @@
                             (Nabu.Core.Analytics.AnalyticsMode.Off, "analytics-off", L["Record nothing"].Value, L["The readings recorded so far are deleted; the number of views on each day stays."].Value),
                         })
                         {
+                            var allowed = Nabu.Core.Analytics.AnalyticsModes.IsAllowed(mode, Model.AnalyticsLimit);
                             <div class="form-check mb-2">
-                                <input class="form-check-input" type="radio" name="AnalyticsMode" id="@id" value="@mode" checked="@(Model.AnalyticsMode == mode)" aria-describedby="@id-help" />
+                                <input class="form-check-input" type="radio" name="AnalyticsMode" id="@id" value="@mode" checked="@(Model.EffectiveAnalyticsMode == mode)" disabled="@(!allowed)" aria-describedby="@id-help" />
                                 <label class="form-check-label" for="@id">@label</label>
                                 <div class="form-text mt-0" id="@id-help">@help</div>
                             </div>
+                        }
+                        @if (Model.AnalyticsLimit != Nabu.Core.Analytics.AnalyticsMode.Named)
+                        {
+                            @* ANL-06: the operator's limit (Analytics:MaxMode). *@
+                            <p class="form-text" id="analytics-limit">@L["This server allows at most: {0}. Choices that record more cannot be made here.", Model.AnalyticsLimit == Nabu.Core.Analytics.AnalyticsMode.Off ? L["Record nothing"].Value : L["Count views, without names (recommended)"].Value]</p>
                         }
                     </fieldset>
                     <button type="submit" class="btn btn-outline-primary mt-2">@L["Save"]</button>

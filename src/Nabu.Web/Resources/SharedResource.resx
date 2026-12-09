@@ -4386,6 +4386,12 @@
   <data name="This review is closed." xml:space="preserve">
     <value>This review is closed.</value>
   </data>
+  <data name="This server allows at most: {0}. Choices that record more cannot be made here." xml:space="preserve">
+    <value>This server allows at most: {0}. Choices that record more cannot be made here.</value>
+  </data>
+  <data name="This server does not allow that much to be recorded about readers." xml:space="preserve">
+    <value>This server does not allow that much to be recorded about readers.</value>
+  </data>
   <data name="This server does not take recordings from the desktop recorder yet." xml:space="preserve">
     <value>This server does not take recordings from the desktop recorder yet.</value>
   </data>

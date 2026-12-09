@@ -5,15 +5,35 @@ using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Nabu.Core.Analytics;
 using Nabu.Infrastructure.Data;
 
 namespace Nabu.Infrastructure.Analytics;
 
 /// <summary>ANL-01 to ANL-06 (ADR 0063): <c>Analytics</c> settings.</summary>
-public sealed class AnalyticsOptions
+public sealed class AnalyticsOptions : IValidatableObject
 {
     public const string SectionName = "Analytics";
+
+    /// <summary>
+    /// ANL-06: the most detailed analytics any workspace on this server may use: <c>Identified</c> (workspaces may name
+    /// who read a guide), <c>Anonymous</c> (counts only) or <c>Off</c> (nothing is recorded anywhere). A workspace that
+    /// chose more than this runs under this, and what was recorded before follows (names removed, or readings deleted).
+    /// </summary>
+    public string MaxMode { get; set; } = "Identified";
+
+    /// <summary>The limit as a mode; the most detailed when <see cref="MaxMode"/> is not understood (start-up refuses that).</summary>
+    public AnalyticsMode Limit => AnalyticsModes.ParseLimit(MaxMode) ?? AnalyticsMode.Named;
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (AnalyticsModes.ParseLimit(MaxMode) is null)
+        {
+            yield return new ValidationResult(
+                $"Analytics:MaxMode is '{MaxMode}'. Use Identified, Anonymous or Off.", [nameof(MaxMode)]);
+        }
+    }
 
     /// <summary>
     /// How long single readings are kept, in days. Who read a guide (named analytics) goes back this far; the daily
@@ -45,7 +65,7 @@ public sealed record ViewRequest(
 /// the next. A reader is named only in a workspace whose analytics are <see cref="AnalyticsMode.Named"/>, and only if
 /// they are one of its members. Recording never stops anyone reading: a failure is logged and the reading not counted.
 /// </summary>
-public sealed partial class GuideViewRecorder(NabuDbContext db, AnalyticsSalts salts, TimeProvider time, ILogger<GuideViewRecorder> logger)
+public sealed partial class GuideViewRecorder(NabuDbContext db, AnalyticsSalts salts, IOptions<AnalyticsOptions> options, TimeProvider time, ILogger<GuideViewRecorder> logger)
 {
     /// <summary>The same reader reading the guide again within this time counts once.</summary>
     public static readonly TimeSpan RepeatWindow = TimeSpan.FromMinutes(30);
@@ -86,9 +106,16 @@ public sealed partial class GuideViewRecorder(NabuDbContext db, AnalyticsSalts s
 
     private async Task<bool> RecordCoreAsync(ViewRequest view, CancellationToken cancellationToken)
     {
-        var mode = await db.Workspaces.AsNoTracking().Where(w => w.Id == view.WorkspaceId)
+        var chosen = await db.Workspaces.AsNoTracking().Where(w => w.Id == view.WorkspaceId)
             .Select(w => (AnalyticsMode?)w.AnalyticsMode).SingleOrDefaultAsync(cancellationToken);
-        if (mode is null or AnalyticsMode.Off)
+        if (chosen is null)
+        {
+            return false;
+        }
+
+        // ANL-06: the server's limit wins over what the workspace chose.
+        var mode = AnalyticsModes.Cap(chosen.Value, options.Value.Limit);
+        if (mode == AnalyticsMode.Off)
         {
             return false;
         }

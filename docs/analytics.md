@@ -16,6 +16,21 @@ Owners and admins choose, for their workspace, under **Administration** › **Se
 
 Changing the setting applies to what was recorded before: choosing "without names" takes the names off past readings.
 
+### The server's limit (ANL-06)
+
+The operator can limit what any workspace on the server may record, with `Analytics:MaxMode` (environment variable
+`Analytics__MaxMode`):
+
+| Value | Workspaces may choose |
+|---|---|
+| `Identified` (the default) | any of the three settings |
+| `Anonymous` | counts without names, or nothing |
+| `Off` | nothing: no reading is recorded anywhere on the server |
+
+A workspace that chose more than the limit runs under the limit, and its settings page shows the limit. What was
+recorded beyond it goes at the next hourly clean-up: names come off past readings under `Anonymous`, and every single
+reading is deleted under `Off` (the number of views on each day stays). Nabu refuses to start with any other value.
+
 ## What counts as a reading
 
 A guide is read when its page opens: in Nabu, through its share link, or inside another site. These are not counted:

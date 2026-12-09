@@ -16,6 +16,40 @@ public enum AnalyticsMode
     Off = 2,
 }
 
+/// <summary>
+/// ANL-06: how much each <see cref="AnalyticsMode"/> records, and the server's limit on it. The operator sets the most
+/// detailed mode any workspace may use (<c>Analytics:MaxMode</c>); a workspace that chose more gets the limit.
+/// </summary>
+public static class AnalyticsModes
+{
+    /// <summary>How much a mode records: Off 0, Anonymous 1, Named 2.</summary>
+    public static int Detail(AnalyticsMode mode) => mode switch
+    {
+        AnalyticsMode.Off => 0,
+        AnalyticsMode.Anonymous => 1,
+        AnalyticsMode.Named => 2,
+        _ => 0,
+    };
+
+    /// <summary>The mode a workspace that chose <paramref name="chosen"/> runs under on a server limited to <paramref name="max"/>.</summary>
+    public static AnalyticsMode Cap(AnalyticsMode chosen, AnalyticsMode max) => Detail(chosen) <= Detail(max) ? chosen : max;
+
+    /// <summary>Whether <paramref name="mode"/> is allowed on a server limited to <paramref name="max"/>.</summary>
+    public static bool IsAllowed(AnalyticsMode mode, AnalyticsMode max) => Detail(mode) <= Detail(max);
+
+    /// <summary>
+    /// Reads the server's limit as written in configuration: <c>Identified</c> (or <c>Named</c>), <c>Anonymous</c> or
+    /// <c>Off</c>, in any letter case. Null for anything else.
+    /// </summary>
+    public static AnalyticsMode? ParseLimit(string? value) => value?.Trim().ToUpperInvariant() switch
+    {
+        "IDENTIFIED" or "NAMED" => AnalyticsMode.Named,
+        "ANONYMOUS" => AnalyticsMode.Anonymous,
+        "OFF" => AnalyticsMode.Off,
+        _ => null,
+    };
+}
+
 /// <summary>Where a guide was read.</summary>
 public enum ViewSource
 {

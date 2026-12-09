@@ -48,7 +48,7 @@ public sealed record WorkspaceAnalytics(
 /// guide from the readings kept. Callers check who may see them: a guide's report needs Edit, its readers Manage, the
 /// workspace's report an Owner or Admin.
 /// </summary>
-public sealed class AnalyticsReports(NabuDbContext db, TimeProvider time)
+public sealed class AnalyticsReports(NabuDbContext db, IOptions<AnalyticsOptions> options, TimeProvider time)
 {
     public const int DefaultPeriod = 30;
 
@@ -156,8 +156,11 @@ public sealed class AnalyticsReports(NabuDbContext db, TimeProvider time)
         return (today.AddDays(1 - PeriodOf(days)), today);
     }
 
+    /// <summary>ANL-06: the mode the workspace runs under: what it chose, within the server's limit.</summary>
     private async Task<AnalyticsMode> ModeAsync(Guid workspaceId, CancellationToken cancellationToken) =>
-        await db.Workspaces.AsNoTracking().Where(w => w.Id == workspaceId).Select(w => w.AnalyticsMode).SingleOrDefaultAsync(cancellationToken);
+        AnalyticsModes.Cap(
+            await db.Workspaces.AsNoTracking().Where(w => w.Id == workspaceId).Select(w => w.AnalyticsMode).SingleOrDefaultAsync(cancellationToken),
+            options.Value.Limit);
 }
 
 /// <summary>
@@ -173,6 +176,19 @@ internal sealed partial class AnalyticsCleanupTask(NabuDbContext db, IOptions<An
         var views = await db.GuideViews.Where(v => v.ViewedUtc < cutoff).ExecuteDeleteAsync(cancellationToken);
         var today = DateOnly.FromDateTime(now);
         await db.AnalyticsSalts.Where(s => s.Day < today).ExecuteDeleteAsync(cancellationToken);
+
+        // ANL-06: when the operator lowers Analytics:MaxMode, what was recorded beyond it goes too: names under
+        // Anonymous, every single reading under Off (the daily counts stay, as when a workspace makes the same choice).
+        switch (options.Value.Limit)
+        {
+            case AnalyticsMode.Off:
+                views += await db.GuideViews.ExecuteDeleteAsync(cancellationToken);
+                break;
+            case AnalyticsMode.Anonymous:
+                await db.GuideViews.Where(v => v.UserId != null).ExecuteUpdateAsync(s => s.SetProperty(v => v.UserId, (Guid?)null), cancellationToken);
+                break;
+        }
+
         if (views > 0)
         {
             LogDeleted(views);

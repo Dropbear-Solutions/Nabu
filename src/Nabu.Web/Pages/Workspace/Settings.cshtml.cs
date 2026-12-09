@@ -119,6 +119,12 @@ public sealed class SettingsModel(
     /// <summary>ANL-02: how many days single readings, and so the names of readers, are kept.</summary>
     public int ViewRetentionDays => analyticsOptions.Value.ViewRetentionDays;
 
+    /// <summary>ANL-06: the most detailed mode this server allows (<c>Analytics:MaxMode</c>).</summary>
+    public Nabu.Core.Analytics.AnalyticsMode AnalyticsLimit => analyticsOptions.Value.Limit;
+
+    /// <summary>ANL-06: the mode the workspace's analytics actually run under: its choice, within the server's limit.</summary>
+    public Nabu.Core.Analytics.AnalyticsMode EffectiveAnalyticsMode => Nabu.Core.Analytics.AnalyticsModes.Cap(AnalyticsMode, AnalyticsLimit);
+
     /// <summary>BRD-02 (ADR 0061): the colour of exports, <c>#rrggbb</c>; empty for Nabu's blue.</summary>
     [BindProperty]
     public string? BrandColour { get; set; }

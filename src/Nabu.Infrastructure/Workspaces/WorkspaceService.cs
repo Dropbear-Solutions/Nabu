@@ -57,6 +57,7 @@ public sealed class WorkspaceService(
     IDomainEvents events,
     TimeProvider time,
     IStringLocalizer l,
+    Microsoft.Extensions.Options.IOptions<Analytics.AnalyticsOptions> analyticsOptions,
     ILogger<WorkspaceService> logger)
 {
     private static readonly EmailAddressAttribute EmailFormat = new();
@@ -625,6 +626,11 @@ public sealed class WorkspaceService(
         if (!Enum.IsDefined(mode))
         {
             return OperationResult.Fail(l["Choose what analytics record."]);
+        }
+
+        if (!Nabu.Core.Analytics.AnalyticsModes.IsAllowed(mode, analyticsOptions.Value.Limit))
+        {
+            return OperationResult.Fail(l["This server does not allow that much to be recorded about readers."]);
         }
 
         var current = await db.Workspaces.AsNoTracking().Where(w => w.Id == workspaceId).Select(w => w.AnalyticsMode).SingleAsync(cancellationToken);
