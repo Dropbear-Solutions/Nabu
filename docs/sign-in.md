@@ -34,7 +34,31 @@ Nabu refuses to start if the file is missing. Nabu does not ship a large list of
 [ADR 0073](adr/0073-asvs-level-2-hardening.md)).
 
 Blank lines and lines starting with `#` are skipped; each word also turns down itself with a few digits or symbols
-around it. The length rules are `Identity__Password__RequiredLength` (at least 8) and
+around it.
+
+### Breached passwords
+
+Nabu can also turn down passwords that have appeared in a data breach, using the list of more than 900 million
+breached passwords at [Have I Been Pwned](https://haveibeenpwned.com/Passwords). This is **off by default**, because
+it sends data to an outside service. To turn it on, in `deploy/web.env`:
+
+```bash
+Identity__Password__BreachedPasswordCheck__Enabled=true
+```
+
+What leaves the server, each time someone chooses a new password: the first 5 of the 40 characters of the password's
+SHA-1 hash, over HTTPS, to `https://api.pwnedpasswords.com/range/`. Never the password and never the whole hash. The
+service answers with every hash in its list that starts with those 5 characters (several hundred, padded with dummy
+entries so that the size of the answer says nothing), and Nabu looks for the rest of the hash itself. This is
+Have I Been Pwned's "k-anonymity" model: the service cannot tell which password, or whether any of them, was being
+checked. The server must be able to reach `api.pwnedpasswords.com` on port 443 (through the proxy, if there is one).
+
+A password in the list is turned down with "This password has appeared in a data breach". If the service does not
+answer within 3 seconds (`Identity__Password__BreachedPasswordCheck__TimeoutSeconds`, 1 to 30) or answers with an
+error, the password is accepted and the web log says the check could not be made; the log never holds the password,
+its hash or the part of it that was sent. Air-gapped servers can run their own copy of the range API (for example
+from Have I Been Pwned's downloadable list) and name it with
+`Identity__Password__BreachedPasswordCheck__RangeApiUrl=https://pwned.example.com/range/` (https only). The length rules are `Identity__Password__RequiredLength` (at least 8) and
 `Identity__Password__RequiredUniqueChars`. Passwords are stored as PBKDF2-HMAC-SHA512 hashes with 210,000 iterations;
 older hashes are upgraded when their owners next sign in.
 

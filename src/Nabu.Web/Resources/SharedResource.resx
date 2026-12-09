@@ -4371,6 +4371,9 @@
   <data name="This part of the screenshot is not the next one." xml:space="preserve">
     <value>This part of the screenshot is not the next one.</value>
   </data>
+  <data name="This password has appeared in a data breach, so other people may know it. Choose a different one." xml:space="preserve">
+    <value>This password has appeared in a data breach, so other people may know it. Choose a different one.</value>
+  </data>
   <data name="This password is too easy to guess: it is a common password or a pattern such as 123456 or qwerty. Three or four random words make a strong password." xml:space="preserve">
     <value>This password is too easy to guess: it is a common password or a pattern such as 123456 or qwerty. Three or four random words make a strong password.</value>
   </data>

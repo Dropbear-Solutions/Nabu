@@ -32,7 +32,7 @@ changes (a new way to sign in, a new upload type, a new outbound connection).
 | V3 Web Frontend Security | 18 | 0 | 0 | 0 | 1 |
 | V4 API and Web Service | 7 | 0 | 1 | 0 | 2 |
 | V5 File Handling | 7 | 0 | 0 | 1 | 1 |
-| V6 Authentication | 28 | 1 | 1 | 1 | 4 |
+| V6 Authentication | 28 | 2 | 1 | 0 | 4 |
 | V7 Session Management | 18 | 0 | 0 | 0 | 0 |
 | V8 Authorization | 7 | 0 | 0 | 0 | 0 |
 | V9 Self-contained Tokens | 6 | 0 | 0 | 0 | 1 |
@@ -44,7 +44,7 @@ changes (a new way to sign in, a new upload type, a new outbound connection).
 | V15 Secure Coding and Architecture | 13 | 0 | 0 | 0 | 0 |
 | V16 Security Logging and Error Handling | 13 | 1 | 2 | 0 | 0 |
 | V17 WebRTC | 0 | 0 | 0 | 0 | 7 |
-| **All 253 level 1 and 2 requirements** | **203** | **10** | **9** | **2** | **29** |
+| **All 253 level 1 and 2 requirements** | **203** | **11** | **9** | **1** | **29** |
 
 Rows marked "–" in the tables are guidance and are not counted. The open and partly met requirements, and what
 closes each, are listed under [What is not met](#what-is-not-met).
@@ -169,7 +169,7 @@ closes each, are listed under [What is not met](#what-is-not-met).
 | 6.2.9 | 2 | 64 characters and more allowed | Met | No maximum beyond the form limit (megabytes). |
 | 6.2.10 | 2 | No periodic rotation | Met | Passwords never expire. |
 | 6.2.11 | 2 | Context words refused | Met | `GuessablePasswords` (ADR 0073; `GuessablePasswordsTests`). |
-| 6.2.12 | 2 | Breached passwords refused | Open | Needs the maintainer's decision on an online check (data leaves the server) or a shipped list; until then an operator can load a breached-password list as the block list. |
+| 6.2.12 | 2 | Breached passwords refused | Configure | `Identity:Password:BreachedPasswordCheck:Enabled` (off by default, maintainer decision Q14) checks new passwords against Have I Been Pwned's range API, sending the first five characters of the SHA-1 only, and fails open; or an operator loads a breached-password list as the block list. |
 | 6.3.1 | 1 | Brute-force controls in place | Met | As 6.1.1, for passwords, authenticator codes and recovery codes (`TwoFactorTests`). |
 | 6.3.2 | 1 | No default accounts | Met | The first account is made with a one-time setup code from the server's log (ADR 0008). |
 | 6.3.3 | 2 | Multi-factor sign-in required | Configure | Required server-wide with `Authentication:LocalAccounts:Require2fa=true`, per workspace in its settings, or by signing in through a provider that requires it ([sign-in.md](sign-in.md)). |
@@ -427,7 +427,6 @@ from environment variables, Docker secrets or user secrets; CI rejects them in c
 
 | ID | Status | What would close it |
 |---|---|---|
-| 6.2.12 | Open | A breached-password check: online (Have I Been Pwned's range API sends the first five characters of the password's SHA-1, k-anonymity) or a shipped list. Both need the maintainer's decision; meanwhile operators can set `Identity:Password:BlockListPath`. |
 | 5.4.3 | Open | An antivirus integration (for example ClamAV in its own container) for uploaded files. |
 | 6.2.4 | Partly | A large common-password list shipped with Nabu, once its licence is decided. |
 | 2.1.2 | Partly | One document of the cross-field rules (they are in the code and the ADRs). |
@@ -438,3 +437,4 @@ from environment variables, Docker secrets or user secrets; CI rejects them in c
 | 14.2.1 | Partly | By design: links people send each other carry their token. |
 | 16.3.2, 16.3.3 | Partly | Authorization refusals and antiforgery failures in the audit log. |
 | 6.3.3 | Configure | Require two-factor sign-in, or sign in through a provider that does. |
+| 6.2.12 | Configure | Turn on `Identity:Password:BreachedPasswordCheck:Enabled` (it sends a hash prefix to Have I Been Pwned), or load a breached-password list with `Identity:Password:BlockListPath`. |

@@ -119,7 +119,11 @@ These stay open, each recorded in `docs/asvs.md`:
 
 - **Breached passwords (6.2.12).** Checking new passwords against Have I Been Pwned (sending the first five characters
   of the password's SHA-1, k-anonymity) would send data outside the server, which needs the maintainer's approval.
-  Until then the operator's block list can hold a breached-password list.
+  Until then the operator's block list can hold a breached-password list. *Amended (Q14, 2026-12-09):* the maintainer
+  approved the check as an operator setting, off by default (`Identity:Password:BreachedPasswordCheck:Enabled`): only
+  the five-character prefix is sent, over HTTPS with padding, through an `IHttpClientFactory` client with a short
+  timeout and no request logging or tracing; a listed password is refused; when the service cannot be reached the
+  check fails open and logs that, without the password or its hash (`docs/sign-in.md`).
 - **The size of the built-in block list (6.2.4)** depends on the licence decision above.
 - **Antivirus (5.4.3).** Images are decoded and re-encoded and videos must be MP4, but files are not scanned for
   malware; operators who need it scan the storage volume or container.

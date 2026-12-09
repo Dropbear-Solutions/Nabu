@@ -50,8 +50,10 @@ internal static class TelemetrySetup
                     aspNet.Filter = context => !context.Request.Path.StartsWithSegments("/health", StringComparison.OrdinalIgnoreCase);
                 })
                 // EXT-03 (ADR 0065): a webhook's address can hold a secret of its receiver's, so its calls are not traced.
+                // NFR-09 (Q14): nor are breached password look-ups, whose address holds the start of a password's hash.
                 .AddHttpClientInstrumentation(http => http.FilterHttpRequestMessage = request =>
-                    !request.Options.TryGetValue(Nabu.Infrastructure.Webhooks.WebhookSender.WebhookRequest, out var webhook) || !webhook)
+                    !(request.Options.TryGetValue(Nabu.Infrastructure.Webhooks.WebhookSender.WebhookRequest, out var webhook) && webhook)
+                    && !(request.Options.TryGetValue(Nabu.Infrastructure.Identity.BreachedPasswordChecker.PasswordCheckRequest, out var passwordCheck) && passwordCheck))
                 .AddSqlClientInstrumentation()
                 .AddProcessor(new NoSecretsInPaths())
                 .AddOtlpExporter())
