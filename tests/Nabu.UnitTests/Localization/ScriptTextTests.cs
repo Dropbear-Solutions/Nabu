@@ -38,6 +38,9 @@ public sealed partial class ScriptTextTests
         // ADR 0059: the kinds of page blocks (PageBlockKind) and where a video comes from (VideoProvider).
         "Heading", "Guide", "Video", "Image", "File", "Upload", "YouTube",
 
+        // ADR 0074: the page blocks added in v1.0 (PageBlockKind).
+        "Divider",
+
         // EDT-10: the DOMException a browser raises when the person cancels screen sharing.
         "NotAllowedError",
     };

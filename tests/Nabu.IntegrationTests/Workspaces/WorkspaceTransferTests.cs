@@ -164,8 +164,10 @@ public sealed class WorkspaceTransferTests(SqlServerFixture sql) : IAsyncLifetim
         (handbookPage.OwnerId, handbookPage.FolderId).Should().Be((_edId, invoices.Id));
         handbookPage.Language.Should().Be("de", "L10N-03: so does a page");
         var blocks = await Query(db => db.PageBlocks.Where(b => b.PageId == handbookPage.Id).OrderBy(b => b.SortOrder).ToListAsync(Ct));
-        blocks.Select(b => b.Kind).Should().Equal(PageBlockKind.Heading, PageBlockKind.Text, PageBlockKind.Guide, PageBlockKind.Video, PageBlockKind.Image, PageBlockKind.File, PageBlockKind.Video);
+        blocks.Select(b => b.Kind).Should().Equal(PageBlockKind.Heading, PageBlockKind.Text, PageBlockKind.Guide, PageBlockKind.Video, PageBlockKind.Image, PageBlockKind.File, PageBlockKind.Video, PageBlockKind.Callout, PageBlockKind.Divider);
         (blocks[0].Text, blocks[0].Level, blocks[1].Html).Should().Be(("Before you pay", 2, "<p>Check the <strong>order</strong>.</p>"));
+        (blocks[7].CalloutStyle, blocks[7].Html, blocks[7].Text).Should().Be((CalloutStyle.Warning, "<p>Never pay <strong>twice</strong>.</p>", "Never pay twice."));
+        (blocks[8].CalloutStyle, blocks[8].Html).Should().Be(((CalloutStyle?)null, string.Empty));
         blocks[2].GuideId.Should().Be(invoice.Id, "the page shows the imported guide");
         (blocks[3].VideoProvider, blocks[3].VideoId, blocks[3].Text).Should().Be((VideoProvider.YouTube, "dQw4w9WgXcQ", "The whole process"));
         (blocks[4].Width, blocks[4].Height, blocks[4].Text).Should().Be((64, 48, "The invoice form"));
@@ -417,6 +419,10 @@ public sealed class WorkspaceTransferTests(SqlServerFixture sql) : IAsyncLifetim
                 new() { Kind = PageBlockKind.Image, FileKey = imageKey, ContentType = "image/webp", FileSize = image.Data.Length, Width = image.Width, Height = image.Height, Text = "The invoice form" },
                 new() { Kind = PageBlockKind.File, FileKey = fileKey, ContentType = "application/octet-stream", FileSize = 11, FileName = "policy.txt", Text = "The policy" },
                 new() { Kind = PageBlockKind.Video, VideoProvider = VideoProvider.Upload, FileKey = videoKey, ContentType = "video/mp4", FileSize = PageApi.Mp4.Length },
+
+                // PAG-01 (ADR 0074): a callout keeps its style, a divider is a divider.
+                new() { Kind = PageBlockKind.Callout, CalloutStyle = CalloutStyle.Warning, Html = "<p>Never pay <strong>twice</strong>.</p>", Text = "Never pay twice." },
+                new() { Kind = PageBlockKind.Divider },
             ];
             for (var i = 0; i < blocks.Length; i++)
             {

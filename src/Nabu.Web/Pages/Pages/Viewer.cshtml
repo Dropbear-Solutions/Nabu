@@ -68,6 +68,13 @@
                     case PageText text:
                         <div class="page-text text-break">@Html.Raw(text.Html)</div>
                         break;
+                    case PageCallout callout:
+                        @* PAG-01: as a guide's callouts (EDT-07). *@
+                        @await Html.PartialAsync("/Pages/Shared/_Callout.cshtml", new Nabu.Web.Pages.Shared.CalloutView(callout.Id, callout.Style, callout.Html, "page-callout my-4", IsBlock: true))
+                        break;
+                    case PageDivider divider:
+                        <hr class="page-divider my-4" data-block-id="@divider.Id" />
+                        break;
                     case PageGuide { Guide: { } guide } embed:
                         @* PAG-03: the guide as this reader reads it now. *@
                         <section class="page-guide card card-body my-4" data-block-id="@embed.Id">

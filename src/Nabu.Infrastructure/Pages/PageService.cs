@@ -3,6 +3,7 @@ using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Nabu.Core.Common;
+using Nabu.Core.Guides;
 using Nabu.Core.Imaging;
 using Nabu.Core.Pages;
 using Nabu.Core.Permissions;
@@ -33,10 +34,10 @@ public sealed class PageOptions
 }
 
 /// <summary>A block to add after <see cref="AfterBlockId"/> (first when null).</summary>
-public sealed record NewBlock(Guid? AfterBlockId, PageBlockKind Kind, string? Html = null, string? Text = null, int? Level = null, Guid? GuideId = null, string? VideoUrl = null);
+public sealed record NewBlock(Guid? AfterBlockId, PageBlockKind Kind, string? Html = null, string? Text = null, int? Level = null, Guid? GuideId = null, string? VideoUrl = null, CalloutStyle? CalloutStyle = null);
 
 /// <summary>What to change in a block; null leaves a field as it is.</summary>
-public sealed record BlockChanges(string? Html = null, string? Text = null, int? Level = null, Guid? GuideId = null, string? VideoUrl = null);
+public sealed record BlockChanges(string? Html = null, string? Text = null, int? Level = null, Guid? GuideId = null, string? VideoUrl = null, CalloutStyle? CalloutStyle = null);
 
 /// <summary>PAG-01: a page in the library.</summary>
 public sealed record PageListItem(Guid Id, string Title, Guid FolderId, Guid OwnerId, string OwnerName, DateTime CreatedUtc, DateTime UpdatedUtc);
@@ -281,7 +282,7 @@ public sealed class PageService(
             block.Text = l["Heading"];
         }
 
-        if (await ApplyAsync(access, block, new BlockChanges(request.Html, request.Text, request.Level, request.GuideId, request.VideoUrl), isNew: true, cancellationToken) is { } error)
+        if (await ApplyAsync(access, block, new BlockChanges(request.Html, request.Text, request.Level, request.GuideId, request.VideoUrl, request.CalloutStyle), isNew: true, cancellationToken) is { } error)
         {
             return PageResult.Invalid(error);
         }
@@ -487,7 +488,7 @@ public sealed class PageService(
 
                 break;
 
-            case PageBlockKind.Text:
+            case PageBlockKind.Text or PageBlockKind.Callout:
                 if (changes.Html is not null || isNew)
                 {
                     var html = changes.Html ?? string.Empty;
@@ -503,6 +504,17 @@ public sealed class PageService(
                     }
 
                     (block.Html, block.Text) = (text.Html, text.Text);
+                }
+
+                // PAG-01 (ADR 0074): a callout has one of the guides' four styles (EDT-07); a new one is a tip.
+                if (block.Kind == PageBlockKind.Callout)
+                {
+                    if (changes.CalloutStyle is { } style && !Enum.IsDefined(style))
+                    {
+                        return l["Choose tip, note, warning or danger."];
+                    }
+
+                    block.CalloutStyle = changes.CalloutStyle ?? block.CalloutStyle ?? CalloutStyle.Tip;
                 }
 
                 break;

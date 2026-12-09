@@ -693,6 +693,9 @@
   <data name="CSS selector" xml:space="preserve">
     <value>CSS selector</value>
   </data>
+  <data name="Callout" xml:space="preserve">
+    <value>Callout</value>
+  </data>
   <data name="Callout style" xml:space="preserve">
     <value>Callout style</value>
   </data>
@@ -884,6 +887,9 @@
   </data>
   <data name="Choose the guide to insert steps from." xml:space="preserve">
     <value>Choose the guide to insert steps from.</value>
+  </data>
+  <data name="Choose tip, note, warning or danger." xml:space="preserve">
+    <value>Choose tip, note, warning or danger.</value>
   </data>
   <data name="Choose what analytics record." xml:space="preserve">
     <value>Choose what analytics record.</value>
@@ -1235,6 +1241,9 @@
   </data>
   <data name="Details" xml:space="preserve">
     <value>Details</value>
+  </data>
+  <data name="Divider" xml:space="preserve">
+    <value>Divider</value>
   </data>
   <data name="Don't ask again on this browser for 30 days" xml:space="preserve">
     <value>Don't ask again on this browser for 30 days</value>

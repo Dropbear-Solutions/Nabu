@@ -24,6 +24,12 @@ public sealed record PageHeading(Guid Id, int Level, string Text, string Anchor)
 /// <summary>Rich text, stored sanitised (SEC-14).</summary>
 public sealed record PageText(Guid Id, string Html) : PageContentBlock(Id);
 
+/// <summary>PAG-01 (ADR 0074): a callout, shown as a guide's callouts are (EDT-07).</summary>
+public sealed record PageCallout(Guid Id, Nabu.Core.Guides.CalloutStyle Style, string Html) : PageContentBlock(Id);
+
+/// <summary>PAG-01 (ADR 0074): a line between two parts of the page.</summary>
+public sealed record PageDivider(Guid Id) : PageContentBlock(Id);
+
 /// <summary>
 /// PAG-03: a guide, as this reader reads it now (<see cref="GuideReaders"/>); or why they cannot: <see cref="Unavailable"/>
 /// says so without naming the guide.
@@ -66,6 +72,14 @@ public sealed class PageContentBuilder(NabuDbContext db, PageService pages, IPer
 
                 case PageBlockKind.Text:
                     content.Add(new PageText(block.Id, block.Html));
+                    break;
+
+                case PageBlockKind.Callout:
+                    content.Add(new PageCallout(block.Id, block.CalloutStyle ?? Nabu.Core.Guides.CalloutStyle.Note, block.Html));
+                    break;
+
+                case PageBlockKind.Divider:
+                    content.Add(new PageDivider(block.Id));
                     break;
 
                 case PageBlockKind.Guide when block.GuideId is { } guideId:

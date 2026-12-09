@@ -394,7 +394,7 @@ public sealed class PageBlockRecord
 
     public required PageBlockKind Kind { get; init; }
 
-    /// <summary>A text block's sanitised rich text.</summary>
+    /// <summary>A text or callout block's sanitised rich text.</summary>
     public string Html { get; init; } = string.Empty;
 
     /// <summary>A heading's text, or the caption of a video or file, or the alternative text of an image.</summary>
@@ -405,6 +405,9 @@ public sealed class PageBlockRecord
 
     /// <summary>A guide block's guide, by its ID in the file.</summary>
     public Guid? Guide { get; init; }
+
+    /// <summary>PAG-01 (ADR 0074): a callout's style; absent in files from before callouts on pages.</summary>
+    public Nabu.Core.Guides.CalloutStyle? CalloutStyle { get; init; }
 
     public VideoProvider? VideoProvider { get; init; }
 

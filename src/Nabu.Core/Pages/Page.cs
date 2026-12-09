@@ -20,6 +20,12 @@ public enum PageBlockKind
 
     /// <summary>PAG-02: an uploaded file, offered for download.</summary>
     File = 5,
+
+    /// <summary>PAG-01 (ADR 0074): a note readers should not miss (tip, note, warning or danger), as guides have (EDT-07).</summary>
+    Callout = 6,
+
+    /// <summary>PAG-01 (ADR 0074): a line between two parts of the page.</summary>
+    Divider = 7,
 }
 
 /// <summary>PAG-02: where a video block's video is. Stored as numbers: never renumber.</summary>
@@ -86,10 +92,10 @@ public sealed class PageBlock
 
     public PageBlockKind Kind { get; set; }
 
-    /// <summary>A text block's rich text, sanitised.</summary>
+    /// <summary>A text or callout block's rich text, sanitised.</summary>
     public string Html { get; set; } = string.Empty;
 
-    /// <summary>A heading's title; a text block's plain text; an image's alternative text; a video's or file's caption.</summary>
+    /// <summary>A heading's title; a text or callout block's plain text; an image's alternative text; a video's or file's caption.</summary>
     public string Text { get; set; } = string.Empty;
 
     /// <summary>A heading's level: 2 or 3 (the page's title is 1).</summary>
@@ -97,6 +103,9 @@ public sealed class PageBlock
 
     /// <summary>A guide block's guide.</summary>
     public Guid? GuideId { get; set; }
+
+    /// <summary>PAG-01: a callout's look (tip, note, warning or danger), as a guide's callouts (EDT-07).</summary>
+    public Nabu.Core.Guides.CalloutStyle? CalloutStyle { get; set; }
 
     public VideoProvider? VideoProvider { get; set; }
 

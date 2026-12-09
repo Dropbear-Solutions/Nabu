@@ -74,6 +74,36 @@ public sealed class PageTests(PageFixture app) : IClassFixture<PageFixture>
     }
 
     [Fact]
+    public async Task Callouts_and_dividers_show_as_in_guides_PAG_01()
+    {
+        var id = (await Ed.CreatePageAsync("Callouts", app.Handbook.Id)).Id();
+        var tip = await Ed.AddBlockAsync(id, "Callout", new { html = "<p>Keep the <strong>receipt</strong>.</p><script>alert(1)</script>" });
+        (tip.GetProperty("calloutStyle").GetString(), tip.GetProperty("html").GetString()).Should().Be(("Tip", "<p>Keep the <strong>receipt</strong>.</p>"), "a new callout is a tip, its text sanitised");
+        var divider = await Ed.AddBlockAsync(id, "Divider");
+        divider.GetProperty("calloutStyle").ValueKind.Should().Be(JsonValueKind.Null);
+        var danger = await Ed.AddBlockAsync(id, "Callout", new { html = "<p>Never pay twice.</p>", calloutStyle = "Danger" });
+        var warning = await Ed.UpdatedBlockAsync(id, danger, new { calloutStyle = "Warning" });
+        (warning.GetProperty("calloutStyle").GetString(), warning.GetProperty("html").GetString()).Should().Be(("Warning", "<p>Never pay twice.</p>"), "the style changes alone");
+        (await Ed.UpdateBlockAsync(id, warning, new { calloutStyle = 9 }).RefusedAsync()).Should().Contain("Choose tip, note, warning or danger.");
+        (await Ed.GetPageAsync(id)).Kinds().Should().Equal("Callout", "Divider", "Callout");
+
+        // Readers see them as the callouts of guides: labelled in words, not by colour alone, and a line.
+        var document = Parser.ParseDocument(await Vic.HtmlAsync($"/pages/{id}"));
+        var callouts = document.QuerySelectorAll(".page-callout[role=note]");
+        callouts.Select(c => (c.GetAttribute("data-callout-style"), c.QuerySelector(".guide-callout-label")!.TextContent)).Should().Equal(("tip", "Tip"), ("warning", "Warning"));
+        callouts[0].QuerySelector(".guide-callout-text")!.InnerHtml.Should().Be("<p>Keep the <strong>receipt</strong>.</p>");
+        callouts[0].ClassList.Should().Contain("alert-success");
+        document.QuerySelector($"hr.page-divider[data-block-id='{divider.Id()}']").Should().NotBeNull();
+
+        // The editor offers both kinds.
+        var editor = await Ed.OpenAsync($"/pages/{id}/edit");
+        editor.QuerySelector("[data-add=Callout]").Should().NotBeNull();
+        editor.QuerySelector("[data-add=Divider]").Should().NotBeNull();
+        ((AngleSharp.Html.Dom.IHtmlTemplateElement)editor.GetElementById("body-Callout")!).Content.QuerySelectorAll(".block-callout-style option")
+            .Select(o => o.GetAttribute("value")).Should().Equal("Tip", "Note", "Warning", "Danger");
+    }
+
+    [Fact]
     public async Task Each_reader_sees_the_guides_on_a_page_as_they_may_read_them_now()
     {
         var acme = await app.Factory.WorkspaceIdAsync(GuideFixture.Acme);
@@ -269,7 +299,7 @@ public sealed class PageTests(PageFixture app) : IClassFixture<PageFixture>
         var data = JsonDocument.Parse(editor.GetElementById("editor-data")!.TextContent).RootElement;
         data.GetProperty("blocks").GetArrayLength().Should().Be(2);
         data.GetProperty("guides").EnumerateObject().Select(p => (p.Name, p.Value.GetString())).Should().Equal((app.Guide.Id.ToString(), "How to file an expense"));
-        editor.QuerySelectorAll("#add-blocks [data-add]").Select(b => b.GetAttribute("data-add")).Should().Equal("Heading", "Text", "Guide", "Video", "Image", "File");
+        editor.QuerySelectorAll("#add-blocks [data-add]").Select(b => b.GetAttribute("data-add")).Should().Equal("Heading", "Text", "Callout", "Divider", "Guide", "Video", "Image", "File");
     }
 
     [Fact]

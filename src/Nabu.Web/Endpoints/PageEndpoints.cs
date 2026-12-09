@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
+using Nabu.Core.Guides;
 using Nabu.Core.Pages;
 using Nabu.Core.Permissions;
 using Nabu.Core.Storage;
@@ -66,7 +67,7 @@ internal static class PageEndpoints
             .RequireAuthorization(Policies.PageEdit)
             .RequireApiScope(ApiScopes.GuidesWrite)
             .WithName("AddPageBlock")
-            .WithSummary("Adds a block after afterBlockId (first when null): Heading (text, level 2 or 3), Text (html), Guide (guideId), Video (videoUrl of YouTube or Vimeo, or upload an MP4 next), Image or File (upload next).");
+            .WithSummary("Adds a block after afterBlockId (first when null): Heading (text, level 2 or 3), Text (html), Callout (html, calloutStyle Tip, Note, Warning or Danger), Divider, Guide (guideId), Video (videoUrl of YouTube or Vimeo, or upload an MP4 next), Image or File (upload next).");
         pages.MapPut("/{pageId:guid}/blocks/order", ReorderAsync)
             .RequireAuthorization(Policies.PageEdit)
             .RequireApiScope(ApiScopes.GuidesWrite)
@@ -76,7 +77,7 @@ internal static class PageEndpoints
             .RequireAuthorization(Policies.PageEdit)
             .RequireApiScope(ApiScopes.GuidesWrite)
             .WithName("UpdatePageBlock")
-            .WithSummary("Changes a block: a heading's text and level, a text's html, a guide block's guideId, a video's videoUrl, a caption or alternative text (text). Send its rowVersion.");
+            .WithSummary("Changes a block: a heading's text and level, a text's html, a callout's html and calloutStyle, a guide block's guideId, a video's videoUrl, a caption or alternative text (text). Send its rowVersion.");
         pages.MapDelete("/{pageId:guid}/blocks/{blockId:guid}", DeleteBlockAsync)
             .RequireAuthorization(Policies.PageEdit)
             .RequireApiScope(ApiScopes.GuidesWrite)
@@ -240,7 +241,7 @@ internal static class PageEndpoints
         }
 
         var access = context.GetPageAccess();
-        var result = await pages.AddBlockAsync(access, new NewBlock(request.AfterBlockId, kind, request.Html, request.Text, request.Level, request.GuideId, request.VideoUrl), cancellationToken);
+        var result = await pages.AddBlockAsync(access, new NewBlock(request.AfterBlockId, kind, request.Html, request.Text, request.Level, request.GuideId, request.VideoUrl, request.CalloutStyle), cancellationToken);
         return result.Outcome switch
         {
             StepOutcome.Saved => TypedResults.Created($"/api/v1/pages/{access.Page.Id}", ToBlocksResponse(access.Page.Id, result)),
@@ -264,7 +265,7 @@ internal static class PageEndpoints
         }
 
         var access = context.GetPageAccess();
-        var result = await pages.UpdateBlockAsync(access, blockId, rowVersion, new BlockChanges(request.Html, request.Text, request.Level, request.GuideId, request.VideoUrl), cancellationToken);
+        var result = await pages.UpdateBlockAsync(access, blockId, rowVersion, new BlockChanges(request.Html, request.Text, request.Level, request.GuideId, request.VideoUrl, request.CalloutStyle), cancellationToken);
         return Answer(access.Page.Id, result, l);
     }
 
@@ -369,6 +370,7 @@ internal static class PageEndpoints
         b.Text,
         b.Level,
         b.GuideId,
+        b.CalloutStyle,
         b.VideoProvider,
         b.VideoId,
         b.VideoProvider is { } provider && provider != VideoProvider.Upload && b.VideoId is { } videoId ? VideoLinks.WatchUrl(provider, videoId) : null,
@@ -394,10 +396,10 @@ internal sealed record CreatePageRequest(string? Title, Guid? FolderId, string? 
 
 internal sealed record RenamePageRequest(string? RowVersion, string? Title);
 
-/// <summary>PAG-01: <c>kind</c> is Heading, Text, Guide, Video, Image or File.</summary>
-internal sealed record AddPageBlockRequest(Guid? AfterBlockId, PageBlockKind? Kind, string? Html, string? Text, int? Level, Guid? GuideId, string? VideoUrl);
+/// <summary>PAG-01: <c>kind</c> is Heading, Text, Callout, Divider, Guide, Video, Image or File.</summary>
+internal sealed record AddPageBlockRequest(Guid? AfterBlockId, PageBlockKind? Kind, string? Html, string? Text, int? Level, Guid? GuideId, string? VideoUrl, CalloutStyle? CalloutStyle = null);
 
-internal sealed record UpdatePageBlockRequest(string? RowVersion, string? Html, string? Text, int? Level, Guid? GuideId, string? VideoUrl);
+internal sealed record UpdatePageBlockRequest(string? RowVersion, string? Html, string? Text, int? Level, Guid? GuideId, string? VideoUrl, CalloutStyle? CalloutStyle = null);
 
 internal sealed record ReorderPageBlocksRequest(IReadOnlyList<Guid>? BlockIds);
 
@@ -418,6 +420,7 @@ internal sealed record PageBlockResponse(
     string Text,
     int? Level,
     Guid? GuideId,
+    CalloutStyle? CalloutStyle,
     VideoProvider? VideoProvider,
     string? VideoId,
     string? VideoUrl,

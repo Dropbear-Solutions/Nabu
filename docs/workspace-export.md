@@ -17,7 +17,7 @@ holds.
 | Folders, personal spaces, Restricted folders, and every grant to a person or a team | The audit log: it stays in the server's audit database, and in its backups |
 | Guides: text, section headings, screenshots with their editing layers (crop, highlight, blurs, redactions), redaction reviews still open, and the originals kept for Owners and Admins | Exports already made, recordings, notifications |
 | Comments: threads, replies, resolved threads and mentions | The guides' version history (ADR 0057): an imported guide's history starts at its first change |
-| Pages: their headings, text, guides, videos (YouTube and Vimeo addresses, and uploaded MP4 files), images and files (ADR 0059) | Pages in the trash, and a page's block that shows a guide not in the file |
+| Pages: their headings, text, callouts, dividers, guides, videos (YouTube and Vimeo addresses, and uploaded MP4 files), images and files (ADR 0059, ADR 0074) | Pages in the trash, and a page's block that shows a guide not in the file |
 
 The screenshots are written decrypted and with their layers, not flattened, and the file holds the unredacted
 originals the workspace keeps for its Owners and Admins. **Keep a workspace file as safe as a backup**, and delete it
@@ -170,7 +170,7 @@ A grant is `{ "person": id, "level": "edit" }` or `{ "team": id, "level": "view"
 |---|---|
 | `id`, `folder`, `owner` | The page, its folder, and its owner (a person ID). |
 | `title`, `language`, `createdUtc`, `updatedUtc` | `language` as for guides (L10N-03). |
-| `blocks` | In order. Each has `id`, `kind` (`heading`, `text`, `guide`, `video`, `image` or `file`), `createdUtc` and `updatedUtc`, and the fields of its kind: a heading's `text` and `level` (2 or 3); a text's `html`; a guide block's `guide` (a guide ID in the file); a video's `videoProvider` (`youTube` and `vimeo` with a `videoId`, or `upload` with a `file`); an image's `file`, `width`, `height` and alternative text in `text`; a file's `file` and `fileName`. A video's or file's caption is its `text`. |
+| `blocks` | In order. Each has `id`, `kind` (`heading`, `text`, `callout`, `divider`, `guide`, `video`, `image` or `file`), `createdUtc` and `updatedUtc`, and the fields of its kind: a heading's `text` and `level` (2 or 3); a text's `html`; a callout's `html` and `calloutStyle` (`tip`, `note`, `warning` or `danger`; a callout without one is imported as a tip); a divider has none; a guide block's `guide` (a guide ID in the file); a video's `videoProvider` (`youTube` and `vimeo` with a `videoId`, or `upload` with a `file`); an image's `file`, `width`, `height` and alternative text in `text`; a file's `file` and `fileName`. A video's or file's caption is its `text`. |
 
 Rich text is sanitised HTML as described in the [guide file format](guide-format.md#rich-text). A reader that shows
 it must sanitise it again.

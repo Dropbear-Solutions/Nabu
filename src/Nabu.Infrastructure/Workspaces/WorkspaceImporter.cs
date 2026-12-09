@@ -594,6 +594,16 @@ public sealed partial class WorkspaceImporter(
                 (block.Html, block.Text) = (text.Html, text.Text);
                 return block;
 
+            case PageBlockKind.Callout:
+                // PAG-01 (ADR 0074): its text checked as a text block's, and one of the four styles (a tip otherwise).
+                var callout = Rich(record.Html, PageBlock.TextMaxLength);
+                (block.Html, block.Text) = (callout.Html, callout.Text);
+                block.CalloutStyle = record.CalloutStyle is { } style && Enum.IsDefined(style) ? style : CalloutStyle.Tip;
+                return block;
+
+            case PageBlockKind.Divider:
+                return block;
+
             case PageBlockKind.Guide when record.Guide is { } guide && run.GuideIds.TryGetValue(guide, out var guideId):
                 block.GuideId = guideId;
                 return block;

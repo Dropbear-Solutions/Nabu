@@ -40,7 +40,7 @@
     @* PAG-01 and PAG-02: new blocks go at the end; each block's + menu adds one below it. *@
     <div class="d-flex flex-wrap align-items-center gap-2" id="add-blocks" role="group" aria-labelledby="add-blocks-label">
         <span class="small text-body-secondary" id="add-blocks-label">@L["Add"]</span>
-        @foreach (var kind in Enum.GetValues<PageBlockKind>())
+        @foreach (var kind in Kinds)
         {
             <button type="button" class="btn btn-outline-secondary btn-sm" data-add="@kind"><i class="bi @Icon(kind) me-1" aria-hidden="true"></i>@Label(kind)</button>
         }
@@ -63,7 +63,7 @@
                     <div class="dropdown">
                         <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false" title="@L["Add below"]"><i class="bi bi-plus-lg" aria-hidden="true"></i><span class="visually-hidden">@L["Add a block below"]</span></button>
                         <ul class="dropdown-menu dropdown-menu-end">
-                            @foreach (var kind in Enum.GetValues<PageBlockKind>())
+                            @foreach (var kind in Kinds)
                             {
                                 <li><button type="button" class="dropdown-item" data-add-below="@kind"><i class="bi @Icon(kind) me-2" aria-hidden="true"></i>@Label(kind)</button></li>
                             }
@@ -95,6 +95,23 @@
     <div class="rich-text-editor block-text-editor">
         <div class="block-editor"></div>
     </div>
+</template>
+
+@* PAG-01 (ADR 0074): a callout, with the guides' four styles (EDT-07), and a divider, which holds nothing. *@
+<template id="body-Callout" data-label="@Label(PageBlockKind.Callout)" data-icon="@Icon(PageBlockKind.Callout)">
+    <select class="form-select form-select-sm w-auto mb-2 block-callout-style" aria-label="@L["Callout style"]">
+        <option value="Tip">@L["Tip"]</option>
+        <option value="Note">@L["Note"]</option>
+        <option value="Warning">@L["Warning"]</option>
+        <option value="Danger">@L["Danger"]</option>
+    </select>
+    <div class="rich-text-editor block-text-editor">
+        <div class="block-editor"></div>
+    </div>
+</template>
+
+<template id="body-Divider" data-label="@Label(PageBlockKind.Divider)" data-icon="@Icon(PageBlockKind.Divider)">
+    <hr class="my-2" />
 </template>
 
 <template id="body-Guide" data-label="@Label(PageBlockKind.Guide)" data-icon="@Icon(PageBlockKind.Guide)">
@@ -167,6 +184,13 @@
     <script src="~/js/pages/page-editor.js" asp-append-version="true"></script>
 }
 @functions {
+    /// <summary>PAG-01: the kinds of block, in the order the editor offers them: text first, then what is shown.</summary>
+    private static readonly PageBlockKind[] Kinds =
+    [
+        PageBlockKind.Heading, PageBlockKind.Text, PageBlockKind.Callout, PageBlockKind.Divider,
+        PageBlockKind.Guide, PageBlockKind.Video, PageBlockKind.Image, PageBlockKind.File,
+    ];
+
     private static string Icon(PageBlockKind kind) => kind switch
     {
         PageBlockKind.Heading => "bi-type-h2",
@@ -174,6 +198,8 @@
         PageBlockKind.Guide => "bi-file-earmark-text",
         PageBlockKind.Video => "bi-play-btn",
         PageBlockKind.Image => "bi-image",
+        PageBlockKind.Callout => "bi-lightbulb",
+        PageBlockKind.Divider => "bi-dash-lg",
         _ => "bi-paperclip",
     };
 
@@ -184,6 +210,8 @@
         PageBlockKind.Guide => L["Guide"],
         PageBlockKind.Video => L["Video"],
         PageBlockKind.Image => L["Image"],
+        PageBlockKind.Callout => L["Callout"],
+        PageBlockKind.Divider => L["Divider"],
         _ => L["File"],
     };
 }

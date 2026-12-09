@@ -21,15 +21,6 @@
     // SHR-07 (ADR 0060): set by the pages that offer viewer modes (the viewer, share links and embeds).
     var mode = ViewData["GuideMode"] as Nabu.Web.Pages.Guides.GuideMode?;
     var showImages = mode != Nabu.Web.Pages.Guides.GuideMode.Text;
-
-    // EDT-07: the Bootstrap colour of each callout style (alerts keep text contrast at WCAG AA in both colour modes).
-    static string CalloutVariant(CalloutStyle style) => style switch
-    {
-        CalloutStyle.Tip => "success",
-        CalloutStyle.Warning => "warning",
-        CalloutStyle.Danger => "danger",
-        _ => "primary",
-    };
 }
 <article class="guide" aria-labelledby="@(prefix)guide-title" data-guide-mode="@(mode is { } m ? Nabu.Web.Pages.Guides.GuideModes.Value(m) : null)">
     <header class="mb-4">
@@ -100,14 +91,8 @@
         {
             @if (block is GuideContentCallout callout)
             {
-                @* EDT-07: a note readers should not miss; its label says what it is, so colour is never the only cue. *@
-                <div class="guide-callout alert alert-@CalloutVariant(callout.Style) d-flex gap-2 align-items-start" role="note" data-step-id="@callout.Id">
-                    <i class="bi @Callouts.Icon(callout.Style) flex-shrink-0" aria-hidden="true"></i>
-                    <div class="flex-grow-1 min-w-0 text-break">
-                        <strong class="guide-callout-label d-block">@Callouts.Label(callout.Style, L)</strong>
-                        <div class="guide-callout-text">@Html.Raw(callout.InstructionHtml)</div>
-                    </div>
-                </div>
+                @* EDT-07: a note readers should not miss (shared with the callouts of pages, PAG-01). *@
+                @await Html.PartialAsync("/Pages/Shared/_Callout.cshtml", new Nabu.Web.Pages.Shared.CalloutView(callout.Id, callout.Style, callout.InstructionHtml, "guide-callout"))
             }
             else if (block is GuideContentStepList list)
             {

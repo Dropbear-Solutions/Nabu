@@ -18,6 +18,9 @@
   const VIDEO = 'Video';
   const IMAGE = 'Image';
   const FILE = 'File';
+  const CALLOUT = 'Callout';
+  const DIVIDER = 'Divider';
+  const CALLOUT_ICONS = { Tip: 'bi-lightbulb', Note: 'bi-info-circle', Warning: 'bi-exclamation-triangle', Danger: 'bi-exclamation-octagon' };
   const UPLOAD = 'Upload';
   const YOUTUBE = 'YouTube';
   const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
@@ -203,7 +206,7 @@
 
   /** What a block holds on the server, to tell whether someone else changed it. */
   function snapshot(model) {
-    return JSON.stringify([model.kind, model.html, model.text, model.level, model.guideId, model.videoProvider, model.videoId, model.fileName, model.fileSize, model.width, model.height]);
+    return JSON.stringify([model.kind, model.html, model.text, model.level, model.guideId, model.calloutStyle, model.videoProvider, model.videoId, model.fileName, model.fileSize, model.width, model.height]);
   }
 
   /** Takes the row versions of an answer: every block's and the page's. */
@@ -366,7 +369,7 @@
       return;
     }
 
-    const typed = { html: block.model.html, text: block.model.text, level: block.model.level };
+    const typed = { html: block.model.html, text: block.model.text, level: block.model.level, calloutStyle: block.model.calloutStyle };
     block.model = $.extend({}, model, block.dirty ? typed : {});
     block.base = snapshot(model);
     if (block.refresh) {
@@ -515,6 +518,35 @@
     block.quill.root.setAttribute('aria-label', t('Text'));
     block.changes = function () { return { html: richText.html(block.quill) }; };
     block.focus = function () { block.quill.focus(); };
+  };
+
+  // PAG-01 (ADR 0074): a callout's style is saved at once, its text as typed (as in the guide editor, EDT-07).
+  kinds[CALLOUT] = function (block) {
+    const $style = block.$card.find('.block-callout-style');
+    function showStyle() {
+      const style = block.model.calloutStyle || 'Tip';
+      $style.val(style);
+      block.$card.attr('data-callout-style', style);
+      block.$card.find('.block-icon').attr('class', 'bi block-icon me-1 ' + (CALLOUT_ICONS[style] || CALLOUT_ICONS.Note));
+    }
+
+    showStyle();
+    block.quill = richText.create(block.$card.find('.block-editor')[0], t('Write the callout'), function () { scheduleBlock(block); });
+    richText.setHtml(block.quill, block.model.html);
+    block.quill.root.setAttribute('aria-label', t('Callout text'));
+    $style.on('change', function () {
+      block.model.calloutStyle = $style.val();
+      showStyle();
+      scheduleBlock(block, true);
+    });
+    block.refresh = showStyle;
+    block.changes = function () { return { html: richText.html(block.quill), calloutStyle: $style.val() }; };
+    block.focus = function () { block.quill.focus(); };
+  };
+
+  kinds[DIVIDER] = function (block) {
+    block.changes = function () { return {}; };
+    block.focus = function () { block.$card.find('[data-action="delete"]').trigger('focus'); };
   };
 
   kinds[GUIDE] = function (block) {
