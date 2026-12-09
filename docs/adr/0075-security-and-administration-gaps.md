@@ -67,3 +67,18 @@ needed that site on the list for every guide.
   already open to anyone who has the link. The workspace's switch for links anyone can open still turns them all off.
 - The sites go with the link: a new link starts without any, and revoking the link ends them. Changes are audited
   (`link.embed_sites_changed`).
+
+### The dashboard: pages, all stored files, recordings per day (ADM-01)
+
+ADR 0044's dashboard counted guides and the space their screenshots take. It now also shows:
+
+- **Pages**, with those in the trash apart, and the images, videos and files uploaded to them.
+- **Space used** by everything the workspace stores: screenshots (kept originals included) and page media, trashed
+  items included until they are deleted for good, each file once even when a screenshot and a page share it. The
+  breakdown gives screenshots and page media apart.
+- **Recordings per day** for the last 30 days (UTC, today last), a bar chart drawn with Chart.js like the analytics
+  charts (ADR 0063: served from `wwwroot/lib`, colours from Bootstrap's variables, so light and dark mode work), with
+  the same figures in a table and in words for screen readers.
+
+Guides in the trash were counted among the guides as well as in the trash (guides have no query filter for it); they
+are now counted only in the trash, as ADR 0044 meant.

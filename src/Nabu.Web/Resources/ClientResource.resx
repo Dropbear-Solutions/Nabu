@@ -24,6 +24,9 @@
   <data name="1 match would be masked." xml:space="preserve">
     <value>1 match would be masked.</value>
   </data>
+  <data name="1 recording" xml:space="preserve">
+    <value>1 recording</value>
+  </data>
   <data name="1 row changed." xml:space="preserve">
     <value>1 row changed.</value>
   </data>
@@ -1313,6 +1316,9 @@
   </data>
   <data name="{0} ready: {1}" xml:space="preserve">
     <value>{0} ready: {1}</value>
+  </data>
+  <data name="{0} recordings" xml:space="preserve">
+    <value>{0} recordings</value>
   </data>
   <data name="{0} rows changed." xml:space="preserve">
     <value>{0} rows changed.</value>

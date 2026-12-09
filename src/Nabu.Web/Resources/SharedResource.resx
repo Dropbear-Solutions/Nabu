@@ -120,6 +120,9 @@
   <data name="A file can be at most {0} MB." xml:space="preserve">
     <value>A file can be at most {0} MB.</value>
   </data>
+  <data name="A file shown in several places is stored once. Items in the trash count until they are deleted for good." xml:space="preserve">
+    <value>A file shown in several places is stored once. Items in the trash count until they are deleted for good.</value>
+  </data>
   <data name="A folder cannot be moved into itself or into a folder inside it." xml:space="preserve">
     <value>A folder cannot be moved into itself or into a folder inside it.</value>
   </data>
@@ -203,9 +206,6 @@
   </data>
   <data name="A screenshot can be at most {0} MB." xml:space="preserve">
     <value>A screenshot can be at most {0} MB.</value>
-  </data>
-  <data name="A screenshot shown in several steps is stored once." xml:space="preserve">
-    <value>A screenshot shown in several steps is stored once.</value>
   </data>
   <data name="A site the browser extension never records, follows or takes a screenshot of, for example &lt;code&gt;{0}&lt;/code&gt; for that site and every site under it, or &lt;code&gt;{1}&lt;/code&gt; for that site only. A blocked site wins over everything else." xml:space="preserve">
     <value>A site the browser extension never records, follows or takes a screenshot of, for example &lt;code&gt;{0}&lt;/code&gt; for that site and every site under it, or &lt;code&gt;{1}&lt;/code&gt; for that site only. A blocked site wins over everything else.</value>
@@ -1128,6 +1128,9 @@
   <data name="Days deleted guides and folders stay in the trash" xml:space="preserve">
     <value>Days deleted guides and folders stay in the trash</value>
   </data>
+  <data name="Days run from midnight to midnight UTC. A recording counts on the day it started." xml:space="preserve">
+    <value>Days run from midnight to midnight UTC. A recording counts on the day it started.</value>
+  </data>
   <data name="Days run from midnight to midnight UTC. A viewer is counted once a day for each guide they read, and a guide's owner is not counted." xml:space="preserve">
     <value>Days run from midnight to midnight UTC. A viewer is counted once a day for each guide they read, and a guide's owner is not counted.</value>
   </data>
@@ -1842,6 +1845,9 @@
   <data name="Image tools" xml:space="preserve">
     <value>Image tools</value>
   </data>
+  <data name="Images, videos and files" xml:space="preserve">
+    <value>Images, videos and files</value>
+  </data>
   <data name="Immediately" xml:space="preserve">
     <value>Immediately</value>
   </data>
@@ -2496,6 +2502,9 @@
   <data name="No pending invitations." xml:space="preserve">
     <value>No pending invitations.</value>
   </data>
+  <data name="No recordings yet." xml:space="preserve">
+    <value>No recordings yet.</value>
+  </data>
   <data name="No rules yet." xml:space="preserve">
     <value>No rules yet.</value>
   </data>
@@ -2766,6 +2775,9 @@
   <data name="Page deleted for good" xml:space="preserve">
     <value>Page deleted for good</value>
   </data>
+  <data name="Page media ({0})" xml:space="preserve">
+    <value>Page media ({0})</value>
+  </data>
   <data name="Page moved to the trash" xml:space="preserve">
     <value>Page moved to the trash</value>
   </data>
@@ -2984,6 +2996,15 @@
   </data>
   <data name="Recordings" xml:space="preserve">
     <value>Recordings</value>
+  </data>
+  <data name="Recordings per day from {0} to {1}: none." xml:space="preserve">
+    <value>Recordings per day from {0} to {1}: none.</value>
+  </data>
+  <data name="Recordings per day from {0} to {1}: {2} in all, the most on {3} ({4})." xml:space="preserve">
+    <value>Recordings per day from {0} to {1}: {2} in all, the most on {3} ({4}).</value>
+  </data>
+  <data name="Recordings per day, last 30 days" xml:space="preserve">
+    <value>Recordings per day, last 30 days</value>
   </data>
   <data name="Records and review" xml:space="preserve">
     <value>Records and review</value>
@@ -3285,8 +3306,8 @@
   <data name="Screenshot of step {0}: {1}" xml:space="preserve">
     <value>Screenshot of step {0}: {1}</value>
   </data>
-  <data name="Screenshots" xml:space="preserve">
-    <value>Screenshots</value>
+  <data name="Screenshots ({0})" xml:space="preserve">
+    <value>Screenshots ({0})</value>
   </data>
   <data name="Screenshots are not read on this server, so only step text is masked. Install Tesseract (see docs/install.md)." xml:space="preserve">
     <value>Screenshots are not read on this server, so only step text is masked. Install Tesseract (see docs/install.md).</value>
@@ -3750,8 +3771,8 @@
   <data name="Source code (AGPL-3.0)" xml:space="preserve">
     <value>Source code (AGPL-3.0)</value>
   </data>
-  <data name="Space used by screenshots" xml:space="preserve">
-    <value>Space used by screenshots</value>
+  <data name="Space used" xml:space="preserve">
+    <value>Space used</value>
   </data>
   <data name="Spain DNI and NIE (12345678Z)" xml:space="preserve">
     <value>Spain DNI and NIE (12345678Z)</value>

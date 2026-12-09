@@ -17,8 +17,8 @@
 <div class="container py-4">
     <h1 class="h3 mb-4">@L["Dashboard of {0}", Model.Session.Current.WorkspaceName]</h1>
 
-    <div class="row g-3 mb-4" id="dashboard-figures">
-        <div class="col-sm-6 col-lg-3">
+    <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-5 g-3 mb-4" id="dashboard-figures">
+        <div class="col">
             <section class="card h-100" aria-labelledby="figure-members">
                 <div class="card-body">
                     <h2 class="h6 text-body-secondary" id="figure-members">@L["Members"]</h2>
@@ -35,7 +35,7 @@
                 </div>
             </section>
         </div>
-        <div class="col-sm-6 col-lg-3">
+        <div class="col">
             <section class="card h-100" aria-labelledby="figure-guides">
                 <div class="card-body">
                     <h2 class="h6 text-body-secondary" id="figure-guides">@L["Guides"]</h2>
@@ -52,20 +52,36 @@
                 </div>
             </section>
         </div>
-        <div class="col-sm-6 col-lg-3">
-            <section class="card h-100" aria-labelledby="figure-storage">
+        @* ADM-01 (ADR 0075): pages, counted like guides. *@
+        <div class="col">
+            <section class="card h-100" aria-labelledby="figure-pages">
                 <div class="card-body">
-                    <h2 class="h6 text-body-secondary" id="figure-storage">@L["Space used by screenshots"]</h2>
-                    <p class="display-6 mb-1" data-figure="storage">@Size(d.ScreenshotBytes)</p>
-                    <dl class="dashboard-breakdown small mb-2" data-breakdown="storage">
-                        <dt>@L["Screenshots"]</dt><dd>@Count(d.Screenshots)</dd>
-                        <dt>@L["Steps"]</dt><dd>@Count(d.Steps)</dd>
+                    <h2 class="h6 text-body-secondary" id="figure-pages">@L["Pages"]</h2>
+                    <p class="display-6 mb-1" data-figure="pages">@Count(d.Pages)</p>
+                    <dl class="dashboard-breakdown small mb-0" data-breakdown="pages">
+                        <dt>@L["Images, videos and files"]</dt><dd>@Count(d.PageFiles)</dd>
                     </dl>
-                    <p class="small mb-0 text-body-secondary">@L["A screenshot shown in several steps is stored once."]</p>
+                </div>
+                <div class="card-footer small bg-transparent">
+                    <a asp-page="/Trash">@L["In the trash: {0}", Count(d.PagesInTrash)]</a>
                 </div>
             </section>
         </div>
-        <div class="col-sm-6 col-lg-3">
+        <div class="col">
+            <section class="card h-100" aria-labelledby="figure-storage">
+                <div class="card-body">
+                    <h2 class="h6 text-body-secondary" id="figure-storage">@L["Space used"]</h2>
+                    <p class="display-6 mb-1" data-figure="storage">@Size(d.StoredBytes)</p>
+                    <dl class="dashboard-breakdown small mb-2" data-breakdown="storage">
+                        <dt>@L["Screenshots ({0})", Count(d.Screenshots)]</dt><dd>@Size(d.ScreenshotBytes)</dd>
+                        <dt>@L["Page media ({0})", Count(d.PageFiles)]</dt><dd>@Size(d.PageFileBytes)</dd>
+                        <dt>@L["Steps"]</dt><dd>@Count(d.Steps)</dd>
+                    </dl>
+                    <p class="small mb-0 text-body-secondary">@L["A file shown in several places is stored once. Items in the trash count until they are deleted for good."]</p>
+                </div>
+            </section>
+        </div>
+        <div class="col">
             <section class="card h-100" aria-labelledby="figure-activity">
                 <div class="card-body">
                     <h2 class="h6 text-body-secondary" id="figure-activity">@L["Guides made in the last 30 days"]</h2>
@@ -78,6 +94,41 @@
             </section>
         </div>
     </div>
+
+    @* ADM-01 (ADR 0075): recordings started each day of the last 30 (UTC), drawn by Chart.js; the same figures as a table. *@
+    <section class="card card-body mb-4" aria-labelledby="recordings-chart-caption">
+        <figure class="mb-0" id="recordings-chart-figure">
+            <figcaption class="h6 mb-2" id="recordings-chart-caption">@L["Recordings per day, last 30 days"]</figcaption>
+            <div class="views-chart-canvas">
+                <canvas id="recordings-chart" role="img" aria-label="@Model.RecordingsSummary"
+                        data-days="@System.Text.Json.JsonSerializer.Serialize(Model.RecordingDays, System.Text.Json.JsonSerializerOptions.Web)"></canvas>
+            </div>
+            <details class="mt-2" id="recordings-table">
+                <summary class="small">@L["Show the figures as a table"]</summary>
+                <div class="table-responsive mt-2">
+                    <table class="table table-sm align-middle mb-0">
+                        <caption class="visually-hidden">@L["Recordings per day, last 30 days"]</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">@L["Day"]</th>
+                                <th scope="col" class="text-end">@L["Recordings"]</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var day in Model.RecordingDays.Reverse())
+                            {
+                                <tr data-day="@day.Day">
+                                    <td>@day.Label</td>
+                                    <td class="text-end font-tabular">@Count(day.Count)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </details>
+        </figure>
+        <p class="small text-body-secondary mt-2 mb-0">@L["Days run from midnight to midnight UTC. A recording counts on the day it started."]</p>
+    </section>
 
     <div class="row g-4">
         <section class="col-lg-5" aria-labelledby="top-owners-heading">
@@ -133,3 +184,7 @@
         </section>
     </div>
 </div>
+@section Scripts {
+    <script src="~/lib/chart.js/dist/chart.umd.min.js" asp-append-version="true"></script>
+    <script src="~/js/pages/dashboard.js" asp-append-version="true"></script>
+}

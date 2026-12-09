@@ -49,7 +49,7 @@ licence texts of bundled native libraries into `licenses/` next to the applicati
 | Fabric.js | 6.9.1 | MIT |
 | @microsoft/signalr | 10.0.11 | MIT |
 | jsTree | 3.3.17 | MIT (the folder tree of the library, LIB-03) |
-| Chart.js (with @kurkle/color, MIT, bundled in its file) | 4.6.3 | MIT (the charts of the analytics pages, ANL-01, ADR 0063) |
+| Chart.js (with @kurkle/color, MIT, bundled in its file) | 4.6.3 | MIT (the charts of the analytics pages, ANL-01, ADR 0063, and of the workspace dashboard, ADM-01, ADR 0075) |
 | Swagger UI (`swagger-ui-dist`, SmartBear Software; its bundle holds React, DOMPurify and other libraries, listed in `swagger-ui-bundle.js.LICENSE.txt` beside it) | 5.36.0 | Apache-2.0, with its NOTICE file beside it; bundled libraries MIT, BSD-3-Clause, and Apache-2.0 or MPL-2.0 (DOMPurify) (the API reference page, EXT-01, ADR 0064) |
 
 ## Fonts
