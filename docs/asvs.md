@@ -208,7 +208,7 @@ closes each, are listed under [What is not met](#what-is-not-met).
 | 7.4.2 | 1 | Sessions end when an account is disabled | Met | Deactivation and deletion end every session and revoke the extension's tokens (ADR 0035). |
 | 7.4.3 | 2 | Other sessions end after a factor change | Met | A new or reset password and every two-factor change sign out every other browser and extension. |
 | 7.4.4 | 2 | Visible sign-out | Met | **Sign out** in the account menu on every signed-in page. |
-| 7.4.5 | 2 | Administrators can end sessions | Met | `user sign-out <email>` and `user sign-out --all --yes` for the operator; deactivation for workspace admins (ADR 0073). |
+| 7.4.5 | 2 | Administrators can end sessions | Met | `user sign-out <email>` and `user sign-out --all --yes` for the operator; **Sign out everywhere** on the Members page and `POST /api/v1/workspace/members/{userId}/sign-out` for workspace owners and admins (ADRs 0073, 0075). |
 | 7.5.1 | 2 | Re-authentication before sensitive changes | Met | Adding a password, linking or unlinking a sign-in method, creating tokens and keys, downloading one's data and deleting one's account need a sign-in from the last 15 minutes; password and two-factor changes ask for the password (ADR 0073). |
 | 7.5.2 | 2 | View and end sessions after re-authenticating | Met | **Sessions**, with a fresh sign-in to end any but one's own. |
 | 7.6.1 | 2 | Relying party and provider sessions behave as documented | Met | As 7.1.3. |

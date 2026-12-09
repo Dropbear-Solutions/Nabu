@@ -2157,6 +2157,9 @@
   <data name="Member removed." xml:space="preserve">
     <value>Member removed.</value>
   </data>
+  <data name="Member signed out everywhere" xml:space="preserve">
+    <value>Member signed out everywhere</value>
+  </data>
   <data name="Members" xml:space="preserve">
     <value>Members</value>
   </data>
@@ -3537,6 +3540,9 @@
   <data name="Sign out" xml:space="preserve">
     <value>Sign out</value>
   </data>
+  <data name="Sign out everywhere" xml:space="preserve">
+    <value>Sign out everywhere</value>
+  </data>
   <data name="Sign out of Nabu" xml:space="preserve">
     <value>Sign out of Nabu</value>
   </data>
@@ -3557,6 +3563,12 @@
   </data>
   <data name="Sign out, then open the link again." xml:space="preserve">
     <value>Sign out, then open the link again.</value>
+  </data>
+  <data name="Sign {0} out everywhere" xml:space="preserve">
+    <value>Sign {0} out everywhere</value>
+  </data>
+  <data name="Sign {0} out of every browser and browser extension? They stay a member and can sign in again." xml:space="preserve">
+    <value>Sign {0} out of every browser and browser extension? They stay a member and can sign in again.</value>
   </data>
   <data name="Sign-in" xml:space="preserve">
     <value>Sign-in</value>
@@ -4493,6 +4505,9 @@
   </data>
   <data name="To let people from your Microsoft organisation join without an invitation, first link your work or school Microsoft account on your profile." xml:space="preserve">
     <value>To let people from your Microsoft organisation join without an invitation, first link your work or school Microsoft account on your profile.</value>
+  </data>
+  <data name="To sign yourself out everywhere, use your Sessions page." xml:space="preserve">
+    <value>To sign yourself out everywhere, use your Sessions page.</value>
   </data>
   <data name="Toggle navigation" xml:space="preserve">
     <value>Toggle navigation</value>
@@ -5525,6 +5540,9 @@
   </data>
   <data name="{0} is required." xml:space="preserve">
     <value>{0} is required.</value>
+  </data>
+  <data name="{0} is signed out of every browser and browser extension. They can sign in again." xml:space="preserve">
+    <value>{0} is signed out of every browser and browser extension. They can sign in again.</value>
   </data>
   <data name="{0} is your only way to sign in to this server, so it can't be unlinked." xml:space="preserve">
     <value>{0} is your only way to sign in to this server, so it can't be unlinked.</value>

@@ -218,6 +218,57 @@ public sealed class SessionTests(SessionFixture app) : IClassFixture<SessionFixt
         TestBrowser.Location(await browser.GetAsync("/Account/Profile")).Should().StartWith("/Account/Login");
     }
 
+    /// <summary>SEC-12 (ADR 0075): for a lost laptop, an owner or admin ends someone's sign-ins without deactivating them.</summary>
+    [Fact]
+    public async Task An_admin_signs_a_member_out_of_every_browser_and_extension_and_they_can_sign_in_again()
+    {
+        var userId = await app.Factory.AddMemberAsync(app.AcmeId, "lux@example.com", WorkspaceRole.Editor);
+        using var laptop = await SignInAsync("lux@example.com", Chrome, "203.0.113.23");
+        using var phone = await SignInAsync("lux@example.com", Safari, "203.0.113.24");
+        var (access, refresh) = await app.Factory.ExtensionSignInAsync(laptop);
+
+        await app.Owner.OpenAsync("/Workspace/Members");
+        (await app.Owner.SubmitAsync(app.Owner.FormNear("form[action*='handler=SignOut']", "lux@example.com"))).StatusCode.Should().Be(HttpStatusCode.Redirect);
+
+        (await app.Owner.MembersPageMessagesAsync()).Should().Contain("is signed out of every browser and browser extension");
+        (await app.Factory.QueryAsync(db => db.UserSessions.AnyAsync(s => s.UserId == userId, Ct))).Should().BeFalse();
+        TestBrowser.Location(await laptop.GetAsync("/Account/Profile")).Should().StartWith("/Account/Login");
+        TestBrowser.Location(await phone.GetAsync("/Account/Profile")).Should().StartWith("/Account/Login");
+        (await app.Factory.BearerGetAsync(access, "/api/v1/me")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await app.Factory.RefreshAsync(refresh)).StatusCode.Should().Be(HttpStatusCode.BadRequest, "the refresh token is revoked too");
+        (await app.Factory.ExtensionStatusesAsync(userId)).Should().OnlyContain(s => s != "valid");
+        var membership = await app.Factory.MembershipAsync(app.AcmeId, userId);
+        membership!.DeactivatedUtc.Should().BeNull("signing out is not deactivating");
+        membership.Role.Should().Be(WorkspaceRole.Editor);
+        (await app.Factory.AuditAsync(userId)).Should().ContainSingle(e => e.Action == "member.signed_out")
+            .Which.Should().Match<AuditRecord>(e => e.ActorUserId == app.OwnerId && e.Details["sessions"] == "2" && e.Details["role"] == "Editor");
+
+        using var again = await SignInAsync("lux@example.com", Firefox, "203.0.113.25");
+        (await again.GetAsync("/Account/Profile")).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    /// <summary>SEC-12 (ADR 0075): the rules of every member change: an admin never signs an owner out, nor themselves.</summary>
+    [Fact]
+    public async Task An_admin_cannot_sign_out_an_owner_or_themselves()
+    {
+        var adminId = await app.Factory.AddMemberAsync(app.AcmeId, "ada@example.com", WorkspaceRole.Admin);
+        using var admin = await SignInAsync("ada@example.com", Chrome, "203.0.113.26");
+        using var owner = await SignInAsync("owner@example.com", Firefox, "203.0.113.27");
+
+        var page = await admin.OpenAsync("/Workspace/Members");
+        page.QuerySelectorAll("form[action*='handler=SignOut'] input[name=userId]").Select(i => i.GetAttribute("value"))
+            .Should().NotContain([app.OwnerId.ToString(), adminId.ToString()], "the button is only next to people they can manage");
+        var signOut = page.QuerySelector("form[action*='handler=Invite']")!.GetAttribute("action")!.Replace("handler=Invite", "handler=SignOut", StringComparison.Ordinal);
+        (await admin.PostAsync(signOut, new Dictionary<string, string?> { ["userId"] = app.OwnerId.ToString() })).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        (await admin.MembersPageMessagesAsync()).Should().Contain("Only an owner can change another owner.");
+        (await admin.PostAsync(signOut, new Dictionary<string, string?> { ["userId"] = adminId.ToString() })).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        (await admin.MembersPageMessagesAsync()).Should().Contain("To sign yourself out everywhere, use your Sessions page.");
+
+        (await owner.GetAsync("/Account/Profile")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await admin.GetAsync("/Account/Profile")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await app.Factory.AuditAsync(app.OwnerId)).Should().NotContain(e => e.Action == "member.signed_out");
+    }
+
     [Fact]
     public async Task Someone_elses_session_or_extension_cannot_be_ended()
     {

@@ -49,7 +49,7 @@ public sealed class ApiVersioningTests(ApiKeyFixture app) : IClassFixture<ApiKey
         foreach (var path in new[]
         {
             "/api/v1/workspace/members", "/api/v1/workspace/members/{userId}/role", "/api/v1/workspace/members/{userId}/deactivate",
-            "/api/v1/workspace/members/{userId}/reactivate", "/api/v1/workspace/invitations", "/api/v1/workspace/invitations/{invitationId}",
+            "/api/v1/workspace/members/{userId}/reactivate", "/api/v1/workspace/members/{userId}/sign-out", "/api/v1/workspace/invitations", "/api/v1/workspace/invitations/{invitationId}",
             "/api/v1/workspace/teams", "/api/v1/workspace/teams/{teamId}", "/api/v1/workspace/teams/{teamId}/members/{userId}",
         })
         {

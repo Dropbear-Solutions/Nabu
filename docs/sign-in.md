@@ -96,7 +96,17 @@ docker compose exec web dotnet Nabu.Web.dll user sign-out --all --yes
 ```
 
 Their personal access tokens and API keys keep working; revoke those on their pages. The audit log records each
-person signed out. Workspace admins end a member's sign-ins by deactivating them.
+person signed out.
+
+Workspace owners and admins can do the same for a member, without deactivating them: **Workspace**, **Members**,
+**Sign out everywhere** next to the person (or `POST /api/v1/workspace/members/{userId}/sign-out`, see
+[the API](api.md)). Every browser they are signed in to is signed out at its next request, and their browser
+extensions are signed out with their refresh tokens. They stay a member, with their role, and can sign in again at
+once, so after a stolen laptop also have them change their password. A sign-in is to the server, not to one
+workspace, so this signs them out of every workspace they belong to. Their personal access tokens are not sign-ins
+and keep working. An admin cannot sign out an owner, and nobody signs themselves out this way (their own
+**Sessions** page does that). The workspace's audit log records it as "Member signed out everywhere", with who did
+it and how many browser sessions ended.
 
 ## Two-factor sign-in
 

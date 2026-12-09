@@ -179,6 +179,7 @@ public sealed class AuditLogService(AuditDbContext audit, NabuDbContext db, IOpt
         "member.reactivated" => l["Member reactivated"],
         "member.removed" => l["Member removed"],
         "member.role_changed" => l["Role changed"],
+        "member.signed_out" => l["Member signed out everywhere"],
         "redaction.review_finished" => l["Redaction review finished"],
         "redaction_rule.created" => l["Redaction rule added"],
         "redaction_rule.changed" => l["Redaction rule changed"],
