@@ -190,6 +190,85 @@ public sealed class RedactionReviewTests(GuideFixture app) : IClassFixture<Guide
         }
     }
 
+    [Fact]
+    public async Task Review_all_lists_what_waits_in_a_guide_and_keeps_or_removes_it_as_the_editor_does()
+    {
+        var guide = await app.Factory.CreateGuideAsync(GuideFixture.Ed, "Review all of it", uniqueImage: true);
+        var email = new Redaction(Guid.NewGuid(), new ImageRect(10, 200, 120, 20), RedactionKind.Email);
+        var card = new Redaction(Guid.NewGuid(), new ImageRect(150, 200, 160, 20), RedactionKind.CardNumber);
+        var phone = new Redaction(Guid.NewGuid(), new ImageRect(10, 240, 120, 20), RedactionKind.Phone);
+        await app.Factory.SetViewAsync(guide.ImageStepId, GuideData.SeededView with { Redactions = [email, card, phone] });
+        var url = $"/guides/{guide.Id}/redactions";
+        var card0 = $"#review-{guide.ImageStepId}";
+
+        // The editor links to it; the page shows the screenshot as editors see it, with each area outlined and listed.
+        (await Ed.OpenAsync($"/guides/{guide.Id}/edit")).QuerySelector("#review-all")!.GetAttribute("href").Should().Be(url);
+        var item = (await Ed.OpenAsync(url)).QuerySelector(card0)!;
+        item.QuerySelectorAll(".redaction-review-region").Select(r => r.GetAttribute("data-region-id")).Should().Equal(email.Id.ToString(), card.Id.ToString(), phone.Id.ToString());
+        item.QuerySelectorAll("svg .redaction-review-box").Should().HaveCount(3);
+        item.QuerySelector("img")!.GetAttribute("src").Should().StartWith($"/guides/{guide.Id}/steps/{guide.ImageStepId}/editable?v=");
+        item.TextContent.Should().Contain("Email address").And.Contain("Card number").And.Contain("Phone number").And.Contain("Keep all 3 blurred");
+        item.QuerySelector("a[href$='/original']").Should().BeNull("only Owners and Admins may see the screenshot without blurs");
+
+        // Keep the email address, then remove the card number: each time the page comes back to the screenshot.
+        var kept = await Ed.SubmitAsync($"{card0} [data-region-id='{email.Id}'] form", new Dictionary<string, string?> { ["Keep"] = email.Id.ToString() });
+        TestBrowser.Location(kept).Should().Be($"{url}#review-{guide.ImageStepId}");
+        await Ed.OpenAsync(url);
+        await Ed.SubmitAsync($"{card0} [data-region-id='{card.Id}'] form", new Dictionary<string, string?> { ["Remove"] = card.Id.ToString() });
+        var step = await StepAsync(guide.ImageStepId);
+        StepView.Parse(step.ViewJson).Redactions.Should().Equal(email with { Kept = true }, phone);
+        step.FlattenDueUtc.Should().NotBeNull("a review starts, as when the editor keeps or removes an area");
+        (await app.Factory.EventsAsync("step.edited")).Should().Contain(e => e.Contains(guide.ImageStepId.ToString()));
+
+        // A decision on a screenshot that changed after the page was shown is not applied.
+        var page = await Ed.OpenAsync(url);
+        await app.Factory.SetViewAsync(guide.ImageStepId, StepView.Parse(step.ViewJson) with { Blurs = [new ImageRect(1, 1, 10, 10)] });
+        var stale = await Ed.SubmitAsync($"{card0} [data-region-id='{phone.Id}'] form", new Dictionary<string, string?> { ["Remove"] = phone.Id.ToString() });
+        TestBrowser.Location(stale).Should().Be($"{url}#review-{guide.ImageStepId}");
+        StepView.Parse((await StepAsync(guide.ImageStepId)).ViewJson).Redactions.Should().Contain(phone, "someone changed the screenshot first");
+        (await Ed.OpenAsync(url)).QuerySelector(".alert-danger")!.TextContent.Should().Contain("changed that screenshot meanwhile");
+
+        // Keep all listed, then Finish review: what is blurred becomes part of the screenshot.
+        (await Ed.SubmitAsync("#review-summary form")).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        StepView.Parse((await StepAsync(guide.ImageStepId)).ViewJson).PendingRedactions.Should().Be(0);
+        page = await Ed.OpenAsync(url);
+        page.QuerySelector("#review-empty").Should().NotBeNull();
+        (await Ed.SubmitAsync("#finish-review-section form")).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        await app.Factory.RunJobsAsync();
+        step = await StepAsync(guide.ImageStepId);
+        StepView.Parse(step.ViewJson).Redactions.Should().BeEmpty("they are drawn into the screenshot now");
+        step.ImageFlattenedUtc.Should().NotBeNull();
+
+        // People who cannot edit the guide do not reach the page.
+        (await app.Browser(GuideFixture.Vic).GetAsync(url)).StatusCode.Should().NotBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Admins_review_what_waits_in_every_guide_of_the_workspace_in_one_list()
+    {
+        var guide = await app.Factory.CreateGuideAsync(GuideFixture.Ed, "Review across the workspace", uniqueImage: true);
+        var email = new Redaction(Guid.NewGuid(), new ImageRect(10, 200, 120, 20), RedactionKind.Email);
+        var iban = new Redaction(Guid.NewGuid(), new ImageRect(150, 200, 160, 20), RedactionKind.Iban);
+        await app.Factory.SetViewAsync(guide.ImageStepId, GuideData.SeededView with { Redactions = [email, iban] });
+        var ada = app.Browser(GuideFixture.Ada);
+        const string url = "/w/acme/redaction/review";
+
+        (await ada.OpenAsync("/w/acme/redaction")).QuerySelector("#review-all-link")!.GetAttribute("href").Should().Be(url);
+        var item = (await ada.OpenAsync(url)).QuerySelector($"#review-{guide.ImageStepId}")!;
+        item.QuerySelector($"a[href='/guides/{guide.Id}/redactions']")!.TextContent.Should().Be("Review across the workspace", "the list names each guide");
+        item.QuerySelector("a[href$='/original']")!.GetAttribute("href").Should().Be($"/guides/{guide.Id}/steps/{guide.ImageStepId}/original");
+
+        await ada.SubmitAsync($"#review-{guide.ImageStepId} [data-region-id='{iban.Id}'] form", new Dictionary<string, string?> { ["Remove"] = iban.Id.ToString() });
+        await ada.OpenAsync(url);
+        var kept = await ada.SubmitAsync($"#review-{guide.ImageStepId} [data-region-id='{email.Id}'] form", new Dictionary<string, string?> { ["Keep"] = email.Id.ToString() });
+        TestBrowser.Location(kept).Should().StartWith(url + "#review-", "with nothing left to review there, the page goes on to the next screenshot");
+        StepView.Parse((await StepAsync(guide.ImageStepId)).ViewJson).Redactions.Should().Equal(email with { Kept = true });
+        (await ada.OpenAsync(url)).QuerySelector($"#review-{guide.ImageStepId}").Should().BeNull("nothing in it waits any more");
+
+        // The workspace's list is for its Owners and Admins only.
+        (await Ed.GetAsync(url)).StatusCode.Should().NotBe(HttpStatusCode.OK);
+    }
+
     private Task SetPolicyAsync(OriginalsPolicy policy) =>
         GuideData.ExecuteAsync(app.Factory, db => db.Workspaces.Where(w => w.Name == GuideFixture.Acme).ExecuteUpdateAsync(set => set.SetProperty(w => w.OriginalsPolicy, policy), Ct));
 

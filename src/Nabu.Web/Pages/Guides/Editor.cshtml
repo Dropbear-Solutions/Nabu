@@ -109,6 +109,8 @@
                 <h2 class="h6 mb-1" id="redaction-review-title">@L["Blurred areas"]</h2>
                 <p class="mb-2 small" id="redaction-review-text"></p>
                 <button type="button" class="btn btn-sm btn-outline-primary" id="finish-review">@L["Finish review"]</button>
+                @* ADR 0075: every area waiting for review in the guide, on one page. *@
+                <a class="btn btn-sm btn-outline-secondary ms-1" id="review-all" href="/guides/@Model.Access.Guide.Id/redactions">@L["Review all"]</a>
             </div>
         </div>
     </section>

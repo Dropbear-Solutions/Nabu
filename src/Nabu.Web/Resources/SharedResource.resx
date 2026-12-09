@@ -24,6 +24,12 @@
   <data name="1 approval" xml:space="preserve">
     <value>1 approval</value>
   </data>
+  <data name="1 area stays blurred." xml:space="preserve">
+    <value>1 area stays blurred.</value>
+  </data>
+  <data name="1 area waits for review." xml:space="preserve">
+    <value>1 area waits for review.</value>
+  </data>
   <data name="1 guide" xml:space="preserve">
     <value>1 guide</value>
   </data>
@@ -53,6 +59,9 @@
   </data>
   <data name="1 recovery code left." xml:space="preserve">
     <value>1 recovery code left.</value>
+  </data>
+  <data name="1 screenshot changed meanwhile and was left as it is: look at it again." xml:space="preserve">
+    <value>1 screenshot changed meanwhile and was left as it is: look at it again.</value>
   </data>
   <data name="1 share link was turned off." xml:space="preserve">
     <value>1 share link was turned off.</value>
@@ -203,6 +212,9 @@
   </data>
   <data name="A reviewer asks for changes to a guide you sent for review." xml:space="preserve">
     <value>A reviewer asks for changes to a guide you sent for review.</value>
+  </data>
+  <data name="A row without a number" xml:space="preserve">
+    <value>A row without a number</value>
   </data>
   <data name="A screenshot can be at most {0} MB." xml:space="preserve">
     <value>A screenshot can be at most {0} MB.</value>
@@ -642,6 +654,9 @@
   <data name="Back to sign in" xml:space="preserve">
     <value>Back to sign in</value>
   </data>
+  <data name="Back to the editor" xml:space="preserve">
+    <value>Back to the editor</value>
+  </data>
   <data name="Back to the guide" xml:space="preserve">
     <value>Back to the guide</value>
   </data>
@@ -656,6 +671,9 @@
   </data>
   <data name="Badge number" xml:space="preserve">
     <value>Badge number</value>
+  </data>
+  <data name="Becomes part of the screenshot for good on {0}, unless the guide is published or the review finished sooner." xml:space="preserve">
+    <value>Becomes part of the screenshot for good on {0}, unless the guide is published or the review finished sooner.</value>
   </data>
   <data name="Before readers get a change to a guide in this folder" xml:space="preserve">
     <value>Before readers get a change to a guide in this folder</value>
@@ -674,6 +692,9 @@
   </data>
   <data name="Blur" xml:space="preserve">
     <value>Blur</value>
+  </data>
+  <data name="Blurred area" xml:space="preserve">
+    <value>Blurred area</value>
   </data>
   <data name="Blurred areas" xml:space="preserve">
     <value>Blurred areas</value>
@@ -1479,6 +1500,9 @@
   <data name="Events" xml:space="preserve">
     <value>Events</value>
   </data>
+  <data name="Every area in that screenshot stays blurred." xml:space="preserve">
+    <value>Every area in that screenshot stays blurred.</value>
+  </data>
   <data name="Every call of Nabu's API, from the server's own OpenAPI document. Calls need a personal access token (in the menu under your name) or a workspace API key, sent as a bearer token, and name the workspace in the X-Nabu-Workspace header when the token reaches more than one." xml:space="preserve">
     <value>Every call of Nabu's API, from the server's own OpenAPI document. Calls need a personal access token (in the menu under your name) or a workspace API key, sent as a bearer token, and name the workspace in the X-Nabu-Workspace header when the token reaches more than one.</value>
   </data>
@@ -1487,6 +1511,9 @@
   </data>
   <data name="Every link, links for members too" xml:space="preserve">
     <value>Every link, links for members too</value>
+  </data>
+  <data name="Every screenshot in the workspace with areas Nabu blurred because they look like personal data, guide by guide. Keep those that are, remove those that are not. Until a guide's review ends, what is kept stays a layer that can still be removed in the editor." xml:space="preserve">
+    <value>Every screenshot in the workspace with areas Nabu blurred because they look like personal data, guide by guide. Keep those that are, remove those that are not. Until a guide's review ends, what is kept stays a layer that can still be removed in the editor.</value>
   </data>
   <data name="Every share link turned off at once" xml:space="preserve">
     <value>Every share link turned off at once</value>
@@ -1499,6 +1526,9 @@
   </data>
   <data name="Everything" xml:space="preserve">
     <value>Everything</value>
+  </data>
+  <data name="Everything blurred in this guide's screenshots becomes part of them for good, and nobody can remove it afterwards. Publishing the guide does the same." xml:space="preserve">
+    <value>Everything blurred in this guide's screenshots becomes part of them for good, and nobody can remove it afterwards. Publishing the guide does the same.</value>
   </data>
   <data name="Everything people did in this workspace that could matter later: sharing, deletions, exports, changes to members and settings, and the sign-ins of its members. Nobody can change or delete these entries, admins included." xml:space="preserve">
     <value>Everything people did in this workspace that could matter later: sharing, deletions, exports, changes to members and settings, and the sign-ins of its members. Nobody can change or delete these entries, admins included.</value>
@@ -1559,6 +1589,9 @@
   </data>
   <data name="Finish review" xml:space="preserve">
     <value>Finish review</value>
+  </data>
+  <data name="Finish the review? Everything blurred in this guide's screenshots becomes part of them for good, and nobody can remove it afterwards." xml:space="preserve">
+    <value>Finish the review? Everything blurred in this guide's screenshots becomes part of them for good, and nobody can remove it afterwards.</value>
   </data>
   <data name="First checks" xml:space="preserve">
     <value>First checks</value>
@@ -1950,8 +1983,23 @@
   <data name="Joined" xml:space="preserve">
     <value>Joined</value>
   </data>
+  <data name="Keep" xml:space="preserve">
+    <value>Keep</value>
+  </data>
   <data name="Keep all" xml:space="preserve">
     <value>Keep all</value>
+  </data>
+  <data name="Keep all listed blurred" xml:space="preserve">
+    <value>Keep all listed blurred</value>
+  </data>
+  <data name="Keep all {0} blurred" xml:space="preserve">
+    <value>Keep all {0} blurred</value>
+  </data>
+  <data name="Keep area {0} blurred" xml:space="preserve">
+    <value>Keep area {0} blurred</value>
+  </data>
+  <data name="Keep every area listed here blurred?" xml:space="preserve">
+    <value>Keep every area listed here blurred?</value>
   </data>
   <data name="Keep me signed in" xml:space="preserve">
     <value>Keep me signed in</value>
@@ -1970,6 +2018,9 @@
   </data>
   <data name="Keeping no original deletes the {0} originals kept now, and that cannot be undone. Confirm it to go on." xml:space="preserve">
     <value>Keeping no original deletes the {0} originals kept now, and that cannot be undone. Confirm it to go on.</value>
+  </data>
+  <data name="Kept" xml:space="preserve">
+    <value>Kept</value>
   </data>
   <data name="Key" xml:space="preserve">
     <value>Key</value>
@@ -2166,6 +2217,9 @@
   <data name="Match device" xml:space="preserve">
     <value>Match device</value>
   </data>
+  <data name="Matches a rule of your workspace" xml:space="preserve">
+    <value>Matches a rule of your workspace</value>
+  </data>
   <data name="Medium" xml:space="preserve">
     <value>Medium</value>
   </data>
@@ -2264,6 +2318,9 @@
   </data>
   <data name="More actions" xml:space="preserve">
     <value>More actions</value>
+  </data>
+  <data name="More screenshots wait for review. Decide on these to see the next ones." xml:space="preserve">
+    <value>More screenshots wait for review. Decide on these to see the next ones.</value>
   </data>
   <data name="Most days a link can work" xml:space="preserve">
     <value>Most days a link can work</value>
@@ -2553,11 +2610,23 @@
   <data name="Nothing has been sent to this webhook yet." xml:space="preserve">
     <value>Nothing has been sent to this webhook yet.</value>
   </data>
+  <data name="Nothing in this guide waits for review." xml:space="preserve">
+    <value>Nothing in this guide waits for review.</value>
+  </data>
+  <data name="Nothing in this guide's screenshots was waiting to be drawn in." xml:space="preserve">
+    <value>Nothing in this guide's screenshots was waiting to be drawn in.</value>
+  </data>
   <data name="Nothing in this text would be masked." xml:space="preserve">
     <value>Nothing in this text would be masked.</value>
   </data>
+  <data name="Nothing in this workspace waits for review." xml:space="preserve">
+    <value>Nothing in this workspace waits for review.</value>
+  </data>
   <data name="Nothing is shared with you yet" xml:space="preserve">
     <value>Nothing is shared with you yet</value>
+  </data>
+  <data name="Nothing waits for review." xml:space="preserve">
+    <value>Nothing waits for review.</value>
   </data>
   <data name="Nothing was recorded that matches." xml:space="preserve">
     <value>Nothing was recorded that matches.</value>
@@ -2723,6 +2792,9 @@
   </data>
   <data name="Open your notifications" xml:space="preserve">
     <value>Open your notifications</value>
+  </data>
+  <data name="Opening it is recorded in the audit log." xml:space="preserve">
+    <value>Opening it is recorded in the audit log.</value>
   </data>
   <data name="Option" xml:space="preserve">
     <value>Option</value>
@@ -3063,6 +3135,9 @@
   <data name="Remove annotation" xml:space="preserve">
     <value>Remove annotation</value>
   </data>
+  <data name="Remove area {0}: it is not personal data" xml:space="preserve">
+    <value>Remove area {0}: it is not personal data</value>
+  </data>
   <data name="Remove blur" xml:space="preserve">
     <value>Remove blur</value>
   </data>
@@ -3174,8 +3249,20 @@
   <data name="Review" xml:space="preserve">
     <value>Review</value>
   </data>
+  <data name="Review all" xml:space="preserve">
+    <value>Review all</value>
+  </data>
   <data name="Review and publishing" xml:space="preserve">
     <value>Review and publishing</value>
+  </data>
+  <data name="Review blurred areas" xml:space="preserve">
+    <value>Review blurred areas</value>
+  </data>
+  <data name="Review blurred areas in {0}" xml:space="preserve">
+    <value>Review blurred areas in {0}</value>
+  </data>
+  <data name="Review every blurred area waiting in the workspace" xml:space="preserve">
+    <value>Review every blurred area waiting in the workspace</value>
   </data>
   <data name="Review time in days" xml:space="preserve">
     <value>Review time in days</value>
@@ -3315,6 +3402,9 @@
   <data name="Screenshots are read on this server with Tesseract, so what the detectors find in them is blurred. Nothing is sent to another service." xml:space="preserve">
     <value>Screenshots are read on this server with Tesseract, so what the detectors find in them is blurred. Nothing is sent to another service.</value>
   </data>
+  <data name="Screenshots to review" xml:space="preserve">
+    <value>Screenshots to review</value>
+  </data>
   <data name="Search" xml:space="preserve">
     <value>Search</value>
   </data>
@@ -3344,6 +3434,9 @@
   </data>
   <data name="See all notifications and email settings" xml:space="preserve">
     <value>See all notifications and email settings</value>
+  </data>
+  <data name="See the screenshot without blurs" xml:space="preserve">
+    <value>See the screenshot without blurs</value>
   </data>
   <data name="Select all on this page" xml:space="preserve">
     <value>Select all on this page</value>
@@ -3711,6 +3804,9 @@
   <data name="Someone asks you to review a guide before readers get it." xml:space="preserve">
     <value>Someone asks you to review a guide before readers get it.</value>
   </data>
+  <data name="Someone changed that screenshot meanwhile. Here it is as it is now: decide again." xml:space="preserve">
+    <value>Someone changed that screenshot meanwhile. Here it is as it is now: decide again.</value>
+  </data>
   <data name="Someone comments on a guide you own." xml:space="preserve">
     <value>Someone comments on a guide you own.</value>
   </data>
@@ -3945,8 +4041,17 @@
   <data name="Thanks. You can sign in now." xml:space="preserve">
     <value>Thanks. You can sign in now.</value>
   </data>
+  <data name="That area is no longer blurred." xml:space="preserve">
+    <value>That area is no longer blurred.</value>
+  </data>
+  <data name="That area stays blurred." xml:space="preserve">
+    <value>That area stays blurred.</value>
+  </data>
   <data name="That browser is signed out. It has to sign in again." xml:space="preserve">
     <value>That browser is signed out. It has to sign in again.</value>
+  </data>
+  <data name="That change could not be saved." xml:space="preserve">
+    <value>That change could not be saved.</value>
   </data>
   <data name="That code is not right, or it was already used. Wait for the next code in your app and try again." xml:space="preserve">
     <value>That code is not right, or it was already used. Wait for the next code in your app and try again.</value>
@@ -3980,6 +4085,9 @@
   </data>
   <data name="That role name is not valid." xml:space="preserve">
     <value>That role name is not valid.</value>
+  </data>
+  <data name="That step was deleted meanwhile." xml:space="preserve">
+    <value>That step was deleted meanwhile.</value>
   </data>
   <data name="That tag no longer exists." xml:space="preserve">
     <value>That tag no longer exists.</value>
@@ -4226,6 +4334,9 @@
   </data>
   <data name="The request is missing a valid antiforgery token." xml:space="preserve">
     <value>The request is missing a valid antiforgery token.</value>
+  </data>
+  <data name="The review is finished: what was blurred becomes part of the screenshots in a moment." xml:space="preserve">
+    <value>The review is finished: what was blurred becomes part of the screenshots in a moment.</value>
   </data>
   <data name="The screenshot continues from byte {0}." xml:space="preserve">
     <value>The screenshot continues from byte {0}.</value>
@@ -4905,6 +5016,9 @@
   <data name="Wait a minute, then try again." xml:space="preserve">
     <value>Wait a minute, then try again.</value>
   </data>
+  <data name="Waiting for review" xml:space="preserve">
+    <value>Waiting for review</value>
+  </data>
   <data name="Waiting to try again" xml:space="preserve">
     <value>Waiting to try again</value>
   </data>
@@ -5526,6 +5640,15 @@
   <data name="{0} approved {1}" xml:space="preserve">
     <value>{0} approved {1}</value>
   </data>
+  <data name="{0} areas in 1 screenshot stay blurred." xml:space="preserve">
+    <value>{0} areas in 1 screenshot stay blurred.</value>
+  </data>
+  <data name="{0} areas in {1} screenshots stay blurred." xml:space="preserve">
+    <value>{0} areas in {1} screenshots stay blurred.</value>
+  </data>
+  <data name="{0} areas wait for review." xml:space="preserve">
+    <value>{0} areas wait for review.</value>
+  </data>
   <data name="{0} asked for changes to {1}" xml:space="preserve">
     <value>{0} asked for changes to {1}</value>
   </data>
@@ -5703,6 +5826,9 @@
   <data name="{0} requires two-factor sign-in, so it can't be turned off. You can move it to another app or phone." xml:space="preserve">
     <value>{0} requires two-factor sign-in, so it can't be turned off. You can move it to another app or phone.</value>
   </data>
+  <data name="{0} screenshots changed meanwhile and were left as they are: look at them again." xml:space="preserve">
+    <value>{0} screenshots changed meanwhile and were left as they are: look at them again.</value>
+  </data>
   <data name="{0} share links were turned off." xml:space="preserve">
     <value>{0} share links were turned off.</value>
   </data>
@@ -5742,6 +5868,9 @@
   <data name="{0}'s personal space" xml:space="preserve">
     <value>{0}'s personal space</value>
   </data>
+  <data name="{0}: the screenshot, with the areas to review outlined and numbered as in the list." xml:space="preserve">
+    <value>{0}: the screenshot, with the areas to review outlined and numbered as in the list.</value>
+  </data>
   <data name="“{0}”" xml:space="preserve">
     <value>“{0}”</value>
   </data>
@@ -5756,5 +5885,8 @@
   </data>
   <data name="“{0}” was restored." xml:space="preserve">
     <value>“{0}” was restored.</value>
+  </data>
+  <data name="“{0}”: every screenshot with areas Nabu blurred because they look like personal data. Keep those that are, remove those that are not. Until the review ends, what is kept stays a layer that can still be removed in the editor." xml:space="preserve">
+    <value>“{0}”: every screenshot with areas Nabu blurred because they look like personal data. Keep those that are, remove those that are not. Until the review ends, what is kept stays a layer that can still be removed in the editor.</value>
   </data>
 </root>

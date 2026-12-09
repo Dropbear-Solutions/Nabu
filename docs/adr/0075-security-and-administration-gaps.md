@@ -115,3 +115,27 @@ chosen colour falls short, so whoever picks it knows the app will not show it ex
   in a status region named by the field, so screen readers hear it as it changes.
 - **Dark mode is not warned about.** Most strong colours fall short on the dark page, Nabu's own blue among them, and
   the app lightens links there as Bootstrap does; warning about it would warn about nearly every colour.
+
+### Review all (redaction review)
+
+ADR 0043 has editors keep or remove each detected region in the image editor, one step at a time. A guide with many
+screenshots, or an admin checking a workspace, needs them in one place:
+
+- **Two lists, one view.** `/guides/{id}/redactions`, for people who can edit the guide (linked from the editor's
+  Blurred areas banner, with Finish review), and `/w/{slug}/redaction/review`, for the workspace's Owners and Admins
+  (linked from the Redaction page), guide by guide. Both list the screenshots with at least one detected region nobody
+  has kept or removed, from `RedactionReviewService.AwaitingReviewAsync`: guides not in the trash, steps in order and
+  numbered as everywhere, at most 50 at a time. The database query looks for `"kept":false` in the stored view, then
+  each view is read properly; a unit test ties that marker to the view's JSON.
+- **What is shown.** The screenshot editors receive (blurs drawn in: the list shows nobody what is under a blur,
+  ADR 0043), with an SVG over it that outlines and numbers each detected region, dashed while it waits and solid once
+  kept; beside it the same numbers with the detector's name, Keep and Remove, and Keep all for the screenshot. Owners
+  and Admins also get a link to the screenshot without blurs, audited as before. No inline style: the overlay is SVG
+  attributes and classes.
+- **The same decision as the editor's.** `RedactionReviewService.Decide` makes the view with the decisions, and
+  `StepService.UpdateAsync` saves it with the step's row version from when the page was shown. So the checks
+  (`StepView.WithReviewFrom`: keep or remove only, never add or move), the `step.edited` event, the guide's version
+  history, the renditions and the start of the review clock are exactly the editor's, and a screenshot someone changed
+  meanwhile is left alone with a message. On the workspace's list each guide's access is checked again for the admin.
+- The forms work without scripts. After a decision the page returns to the same screenshot while something in it still
+  waits, then to the next.

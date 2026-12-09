@@ -38,6 +38,15 @@ people who can edit the guide can keep or remove each blurred area. The review e
 guide is published, or when the workspace's **review time** has passed (1 to 30 days; 7 unless you change it). What is
 blurred is then drawn into the screenshot for good. A new review time applies to reviews that start from then on.
 
+To review everything at once rather than step by step in the image editor, choose **Review all** in the editor's
+**Blurred areas** banner (`/guides/{guide}/redactions`). It lists every screenshot of the guide with areas Nabu blurred
+that nobody has kept or removed yet, each area outlined and numbered on the screenshot and listed beside it with
+**Keep** and **Remove**, a button to keep all of one screenshot's areas, one to keep everything listed, and **Finish
+review**. Owners and admins find the same list for the whole workspace, guide by guide, from the **Redaction** page
+(`/w/{workspace}/redaction/review`), with a link to each screenshot without its blurs (each opening is in the audit
+log). A decision there is the same as in the editor: it is saved as a change to the step, and it is refused if someone
+changed the screenshot after the page was shown. The list shows 50 screenshots at a time.
+
 ## Original screenshots
 
 - **Keep the original screenshot, for owners and admins only** (the default, also for workspaces that existed before
