@@ -74,42 +74,21 @@ pages, with the same rules and audit log:
 
 ## Versions and deprecations (ADR 0064)
 
-The major version is in the address: `/api/v1`. **Version 1 only grows**: new calls, new optional fields in requests,
-new fields in answers and new values of enums. Write clients that ignore fields they do not know and allow for enum
-values they have not seen, and your client keeps working on every later Nabu release with version 1.
+The full policy is in [api-versioning.md](api-versioning.md). In short:
 
-Anything that would break a client (removing or renaming a field or a call, changing a field's type or meaning, making
-an optional field required) waits for version 2, at `/api/v2`. When it comes, version 1 keeps running beside it for at
-least twelve months, and the release notes and [the upgrading notes](upgrading.md) say when version 1 ends. Fixes for
-security problems are the only exception.
+- The major version is in the address: `/api/v1`. **Version 1 only grows**: new calls, new optional fields in
+  requests, new fields in answers and new values of enums. Write clients that ignore fields they do not know and allow
+  for enum values they have not seen, and your client keeps working on every later Nabu release with version 1.
+- Anything that would break a client waits for version 2, at `/api/v2`. When it comes, version 1 keeps running beside
+  it for at least twelve months.
+- **Deprecated calls** have a replacement and keep working until version 1 ends. They are marked deprecated in the
+  reference, and each answer carries a `Deprecation` header and a `Link` to the replacement; once an end is set, a
+  `Sunset` header too. The list of deprecated calls is in [api-versioning.md](api-versioning.md#deprecated-calls).
 
 **What a server can do.** `GET /api/v1/server-info` (no token needed) answers `apiVersion` (1) and `apiMinorVersion`,
-which counts what version 1 has gained; check it before you call something newer than the servers you talk to. It also
-answers `desktopRecorder`: whether this server takes recordings from the Windows desktop recorder
-(`Features:DesktopUpload`, see [desktop-recorder.md](desktop-recorder.md)).
-
-| `apiMinorVersion` | Added |
-|---|---|
-| 0 (or missing) | v0.1 |
-| 1 | Recording API v1.1: client step IDs, explicit order, screenshots sent in parts, sources (ADR 0045) |
-| 2 | The recording policy (`GET /recordings/policy`) and the colour mode in `GET /me` |
-| 3 | v1.0: pages, versions, reviews, analytics, Word and HTML exports, link passwords, expiry and embeds, members, invitations and teams, webhooks |
-| 4 | The Windows desktop recorder (ADR 0068): `source: desktop` while the server takes it, the desktop fields and events of event format 2, the `usedApp` step action, `controlNames` in the recording policy and the `ControlName` rule kind |
-
-**Deprecated calls** have a replacement and keep working until version 2. They are marked deprecated in the reference,
-and each answer carries two headers:
-
-```http
-Deprecation: @1796688000
-Link: </api/v1/guides/7f6c.../access>; rel="successor-version"
-```
-
-`Deprecation` ([RFC 9745](https://www.rfc-editor.org/rfc/rfc9745)) is the day the call was deprecated, as a Unix time;
-`Link` is its replacement for the same item. Log them in your client to find the calls to move away from.
-
-| Deprecated since | Calls | Use instead |
-|---|---|---|
-| 2026-12-08 | `GET /api/v1/guides/{guideId}/shares`, `GET /shares/candidates`, `PUT` and `DELETE /shares/{userId}` | `/api/v1/guides/{guideId}/access`, `/access/candidates` and `/access/users/{userId}` |
+which counts what version 1 has gained ([the list](api-versioning.md#what-your-client-should-do)); check it before you
+call something newer than the servers you talk to. It also answers `desktopRecorder`: whether this server takes
+recordings from the Windows desktop recorder (`Features:DesktopUpload`, see [desktop-recorder.md](desktop-recorder.md)).
 
 ## AI suggestions (ADR 0062)
 
