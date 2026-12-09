@@ -145,6 +145,8 @@
                     <div class="rich-text-editor step-text-editor">
                         <div class="step-editor"></div>
                     </div>
+                    @* EDT-11 (ADR 0077): where a copied row came from; editor.js fills it in. *@
+                    <p class="step-source small text-body-secondary mt-1 mb-0" hidden></p>
                 </div>
                 <div class="step-actions d-flex gap-1 flex-shrink-0">
                     <button type="button" class="btn btn-sm btn-outline-secondary" data-action="duplicate" title="@L["Duplicate"]"><i class="bi bi-copy" aria-hidden="true"></i><span class="visually-hidden">@L["Duplicate step"]</span></button>
@@ -215,6 +217,7 @@
             </div>
         </div>
         <div class="invalid-feedback d-block section-title-feedback"></div>
+        <p class="step-source small text-body-secondary mb-0 ms-4 ps-1" hidden></p>
     </li>
 </template>
 
@@ -235,6 +238,7 @@
                     <div class="rich-text-editor step-text-editor">
                         <div class="step-editor"></div>
                     </div>
+                    <p class="step-source small text-body-secondary mt-1 mb-0" hidden></p>
                 </div>
                 <div class="step-actions d-flex gap-1 flex-shrink-0">
                     <button type="button" class="btn btn-sm btn-outline-secondary" data-action="duplicate" title="@L["Duplicate"]"><i class="bi bi-copy" aria-hidden="true"></i><span class="visually-hidden">@L["Duplicate callout"]</span></button>

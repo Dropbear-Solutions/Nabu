@@ -321,6 +321,12 @@
   <data name="Control name" xml:space="preserve">
     <value>Control name</value>
   </data>
+  <data name="Copied from another guide" xml:space="preserve">
+    <value>Copied from another guide</value>
+  </data>
+  <data name="Copied from {0}" xml:space="preserve">
+    <value>Copied from {0}</value>
+  </data>
   <data name="Copied. Keep it somewhere safe." xml:space="preserve">
     <value>Copied. Keep it somewhere safe.</value>
   </data>

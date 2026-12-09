@@ -25,7 +25,7 @@ namespace Nabu.Web.Pages.Guides;
 /// step API.
 /// </summary>
 [Authorize(Policy = Policies.GuideEdit)]
-public sealed class EditorModel(NabuDbContext db, IOptions<JsonOptions> jsonOptions, TagService tags, ApprovalPolicy approvals, AiSettingsService ai) : PageModel
+public sealed class EditorModel(NabuDbContext db, IOptions<JsonOptions> jsonOptions, TagService tags, ApprovalPolicy approvals, StepSources sources, AiSettingsService ai) : PageModel
 {
     public GuideAccess Access { get; private set; } = null!;
 
@@ -65,6 +65,9 @@ public sealed class EditorModel(NabuDbContext db, IOptions<JsonOptions> jsonOpti
         // IMG-07 (ADR 0066): the workspace's colour joins the annotation colours.
         var brandColour = await db.Workspaces.AsNoTracking().Where(w => w.Id == guide.WorkspaceId).Select(w => w.BrandColour).SingleOrDefaultAsync(cancellationToken);
         var numbers = StepNumbers.Of(steps.Select(s => s.Kind));
+
+        // EDT-11 (ADR 0077): the titles of the guides rows were copied from, only of those the person can read.
+        var sourceTitles = await sources.TitlesAsync(Access, steps.Where(s => s.SourceGuideId is not null).Select(s => s.SourceGuideId!.Value), cancellationToken);
         var data = new EditorData(
             guide.Id,
             guide.Title,
@@ -75,7 +78,8 @@ public sealed class EditorModel(NabuDbContext db, IOptions<JsonOptions> jsonOpti
             Guide.MaxSteps,
             StepView.MaxBlurs,
             AnnotationStyleData.For(brandColour),
-            RequiredApprovals);
+            RequiredApprovals,
+            sourceTitles);
 
         // Escapes <, > and &, so no text in the guide can close the script element the JSON sits in (SEC-14).
         DataJson = HtmlJson.Serialize(data, jsonOptions.Value.SerializerOptions);
@@ -94,7 +98,8 @@ public sealed class EditorModel(NabuDbContext db, IOptions<JsonOptions> jsonOpti
         int MaxSteps,
         int MaxBlurs,
         AnnotationStyleData AnnotationStyle,
-        int RequiredApprovals);
+        int RequiredApprovals,
+        IReadOnlyDictionary<Guid, string> SourceTitles);
 }
 
 /// <summary>

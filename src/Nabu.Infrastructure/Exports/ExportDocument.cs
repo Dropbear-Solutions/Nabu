@@ -86,7 +86,11 @@ public sealed record ExportStep(
     string? TypedValue,
     ExportImage? Image,
     StepKind Kind = StepKind.Step,
-    CalloutStyle? CalloutStyle = null);
+    CalloutStyle? CalloutStyle = null)
+{
+    /// <summary>EDT-11 (ADR 0077): the guide and row this one was copied from, by id only; null when it was not copied.</summary>
+    public StepSource? CopiedFrom { get; init; }
+}
 
 /// <summary>
 /// A step's flattened image, stored as <c>images/{FileName}</c> in the zip exports: a PNG, or for PDF and HTML the

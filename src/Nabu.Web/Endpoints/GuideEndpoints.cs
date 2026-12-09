@@ -288,7 +288,8 @@ internal static class GuideEndpoints
     }
 
     /// <summary>
-    /// A step as the API returns it. <paramref name="canEdit"/> adds the layers of the original image (IMG-08). A section
+    /// A step as the API returns it. <paramref name="canEdit"/> adds the layers of the original image (IMG-08) and where
+    /// a copied row came from (EDT-11). A section
     /// heading (GEN-06) and a callout (EDT-07, with its <c>calloutStyle</c>) have no number, image or layers.
     /// </summary>
     internal static StepResponse ToStepResponse(Step step, int? number, StepImage? image, bool canEdit) => new(
@@ -305,7 +306,10 @@ internal static class GuideEndpoints
         image is null ? null : StepImageResponse.From(image),
         canEdit && step.ImageBlobKey is not null ? StepView.Parse(step.ViewJson) : null,
         canEdit ? step.FlattenDueUtc : null,
-        Convert.ToBase64String(step.RowVersion));
+        Convert.ToBase64String(step.RowVersion))
+    {
+        CopiedFrom = canEdit ? StepSource.Of(step) : null,
+    };
 
     internal static bool TryDecodeRowVersion(string? value, out byte[] rowVersion)
     {
@@ -379,7 +383,15 @@ internal sealed record StepResponse(
     StepImageResponse? Image,
     StepView? View,
     DateTime? ReviewDueUtc,
-    string RowVersion);
+    string RowVersion)
+{
+    /// <summary>
+    /// EDT-11 (ADR 0077): for people who can edit the guide, the guide and row this one was copied from (null for
+    /// everyone else, and for a row that was not copied). Only ids: show the source's title only to people who can read
+    /// it, as the editor does.
+    /// </summary>
+    public StepSource? CopiedFrom { get; init; }
+}
 
 internal sealed record GuideResponse(
     Guid Id,

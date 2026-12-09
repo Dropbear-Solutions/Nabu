@@ -76,6 +76,7 @@ public sealed class StepService(
     Privacy.RedactionService redactions,
     GuideMediaService media,
     Permissions.IPermissionService permissions,
+    GuideReaders readers,
     VersionBaseline baseline,
     TimeProvider time,
     IStringLocalizer l,
@@ -284,6 +285,10 @@ public sealed class StepService(
             ImageHeight = source.ImageHeight,
             ViewJson = source.ViewJson,
             NeedsReview = source.NeedsReview,
+
+            // EDT-11: a copy of a row copied from another guide came from there too.
+            SourceGuideId = source.SourceGuideId,
+            SourceStepId = source.SourceStepId,
             CreatedUtc = now,
             UpdatedUtc = now,
         };
@@ -611,7 +616,10 @@ public sealed class StepService(
     /// EDT-11: copies rows (steps, headings and callouts) of another guide the person can read, in the same workspace,
     /// after <paramref name="afterStepId"/> (first when null); all of them when <paramref name="stepIds"/> is null. A
     /// screenshot comes with its highlight, crop and annotations. Whatever was blurred in it is drawn into the copy
-    /// (PRV-02, ADR 0043): the copy's editors may not be the original's, and must not be able to uncover it.
+    /// (PRV-02, ADR 0043): the copy's editors may not be the original's, and must not be able to uncover it. The rows
+    /// are copied as the person reads them (COL-04, ADR 0058): someone who cannot edit a guide in a folder that requires
+    /// approvals copies its published version, never its draft. Each copy remembers the guide and row it came from
+    /// (ADR 0077).
     /// </summary>
     public async Task<StepResult> InsertFromGuideAsync(GuideAccess access, Guid sourceGuideId, IReadOnlyCollection<Guid>? stepIds, Guid? afterStepId, CancellationToken cancellationToken)
     {
@@ -628,10 +636,13 @@ public sealed class StepService(
             return StepResult.NotFound;
         }
 
-        var rows = await db.Steps.AsNoTracking()
-            .Where(s => s.GuideId == source.Guide.Id)
-            .OrderBy(s => s.SortOrder).ThenBy(s => s.CreatedUtc)
-            .ToListAsync(cancellationToken);
+        if (await readers.ReadAsync(source.Guide, source.CanEdit, cancellationToken) is not { } readable)
+        {
+            // Nothing of it is published for this person yet: it does not exist for them.
+            return StepResult.NotFound;
+        }
+
+        var rows = readable.Rows.ToList();
         if (stepIds is not null)
         {
             var wanted = stepIds.ToHashSet();
@@ -682,6 +693,8 @@ public sealed class StepService(
                 PageTitle = row.PageTitle,
                 TypedValue = row.TypedValue,
                 NeedsReview = row.NeedsReview,
+                SourceGuideId = source.Guide.Id,
+                SourceStepId = row.Id,
                 CreatedUtc = now,
                 UpdatedUtc = now,
             };

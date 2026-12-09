@@ -124,6 +124,7 @@ a `Z`.
 | `pageTitle` | string, optional | That page's title; for a step from the desktop recorder, the window's title. |
 | `typedValue` | string, optional | For `type` steps, the text typed. Never present for password or one-time-code fields: Nabu does not record what is typed into them (PRV-01). |
 | `image` | object, optional | The step's screenshot (below). Left out when the step has none. |
+| `copiedFrom` | object, optional | Nabu v1.0 and later: where an entry was copied from with **Insert steps from another guide** (EDT-11): `{ "guideId": "…", "stepId": "…" }`, the IDs of that guide and of the entry in it, on the server the file came from. Left out for an entry that was not copied, and for every entry copied before v1.0. Only IDs: the file never names the other guide, which its reader may not be allowed to see. Any entry may have it, in either version; adding it did not change the schema version. |
 
 ### `image`
 
@@ -210,8 +211,10 @@ which in `kind`.
 
 - A heading starts a section: the steps after it, up to the next heading, are in that section. Steps before the
   first heading are in none.
-- A heading has only `id`, `kind` and `title`: no number, action, rich text, page or image.
-- A callout has `id`, `kind`, `instructionHtml`, `instructionText` and `style`: no number, action, page or image.
+- A heading has only `id`, `kind` and `title` (and `copiedFrom` when it was copied): no number, action, rich text,
+  page or image.
+- A callout has `id`, `kind`, `instructionHtml`, `instructionText` and `style` (and `copiedFrom` when it was copied):
+  no number, action, page or image.
   It belongs where it is, between the steps around it; it does not start a section. Its HTML follows the same rules
   as a step's `instructionHtml`.
 - Steps are numbered 1, 2, 3 and so on straight through the sections, with no gaps, and their images are named after

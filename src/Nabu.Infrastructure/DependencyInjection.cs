@@ -156,6 +156,7 @@ public static class DependencyInjection
         // COL-04 (ADR 0058): approvals and published versions.
         services.AddScoped<ApprovalPolicy>();
         services.AddScoped<GuideReaders>();
+        services.AddScoped<StepSources>();
         services.AddScoped<ReviewService>();
         services.AddJobHandler<PublishExistingGuidesJob, PublishExistingGuidesJobHandler>();
 

@@ -154,6 +154,16 @@ public sealed class Step
     /// <summary>GEN-02: the generator could not name the target, so the text needs a human look.</summary>
     public bool NeedsReview { get; set; }
 
+    /// <summary>
+    /// EDT-11 (ADR 0077): the guide this row was copied from by "Insert steps from another guide", or null for a row
+    /// written, recorded or imported here. Not a foreign key: the source guide may be deleted and purged, and the copy
+    /// still says where it came from. Only its editors see it, and only the title of a guide they can read.
+    /// </summary>
+    public Guid? SourceGuideId { get; set; }
+
+    /// <summary>EDT-11: the row of <see cref="SourceGuideId"/> this row was copied from.</summary>
+    public Guid? SourceStepId { get; set; }
+
     public DateTime CreatedUtc { get; set; }
 
     public DateTime UpdatedUtc { get; set; }
@@ -166,6 +176,17 @@ public sealed class Step
 
     /// <summary>EDT-05: optimistic concurrency per step, so autosaves of different steps never conflict.</summary>
     public byte[] RowVersion { get; set; } = [];
+}
+
+/// <summary>EDT-11 (ADR 0077): the guide and the row of it that a row was copied from.</summary>
+public sealed record StepSource(Guid GuideId, Guid StepId)
+{
+    /// <summary>Where <paramref name="step"/> was copied from; null when it was not copied from another guide.</summary>
+    public static StepSource? Of(Step step)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        return step is { SourceGuideId: { } guideId, SourceStepId: { } stepId } ? new StepSource(guideId, stepId) : null;
+    }
 }
 
 /// <summary>GEN-06 (ADR 0033): how the rows of a guide are numbered.</summary>

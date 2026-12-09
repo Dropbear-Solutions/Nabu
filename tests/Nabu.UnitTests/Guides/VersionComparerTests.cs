@@ -117,6 +117,18 @@ public sealed class VersionComparerTests
     }
 
     [Fact]
+    public void EDT11_a_snapshot_keeps_where_a_copied_row_came_from_and_says_nothing_for_other_rows()
+    {
+        var copied = Row(A, "Click Save") with { CopiedFrom = new StepSource(C, D) };
+        var (data, hash) = GuideSnapshots.Write(Snapshot(copied, Row(B, "Close it")));
+
+        GuideSnapshots.Read(data).Rows.Select(r => r.CopiedFrom).Should().Equal(new StepSource(C, D), null);
+        Encoding.UTF8.GetString(Decompress(data)).Should().Contain("\"copiedFrom\":{\"guideId\":\"" + C + "\",\"stepId\":\"" + D + "\"}")
+            .And.Contain("copiedFrom", Exactly.Once(), "a row that was not copied writes nothing, so versions kept before read and hash the same");
+        GuideSnapshots.Write(Snapshot(Row(A, "Click Save"), Row(B, "Close it"))).Hash.Should().NotEqual(hash);
+    }
+
+    [Fact]
     public void A_snapshot_in_a_format_this_server_does_not_know_is_refused()
     {
         var (data, _) = GuideSnapshots.Write(Snapshot() with { Schema = GuideSnapshot.CurrentSchema + 1 });

@@ -180,7 +180,10 @@ internal sealed class ExportGuideJobHandler(
         }
 
         var exported = steps.Select((step, i) => new ExportStep(
-            step.Id, numbers[i], step.ActionType, step.InstructionHtml, step.InstructionText, step.PageUrl, step.PageTitle, step.TypedValue, images[i], step.Kind, step.CalloutStyle)).ToList();
+            step.Id, numbers[i], step.ActionType, step.InstructionHtml, step.InstructionText, step.PageUrl, step.PageTitle, step.TypedValue, images[i], step.Kind, step.CalloutStyle)
+        {
+            CopiedFrom = StepSource.Of(step),
+        }).ToList();
 
         return new ExportDocument(
             guide.Id,

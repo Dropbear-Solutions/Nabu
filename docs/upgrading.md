@@ -296,12 +296,16 @@ steps. A guide file with callouts is schema version 2, like one with headings (`
 can also hold callouts of its own (the **Callout** list in its toolbar; ADR 0077), with no migration: they are kept in
 the step's rich text, shown by readers and shared links, and in every export (in Word, as a shaded table).
 
-**Merging, splitting, new screenshots and steps from other guides (EDT-09 to EDT-11).** Nothing to do. A step's menu
-merges it with the next step (when both have a screenshot, the editor asks which one to keep), splits it at the
-cursor, takes a new screenshot through the browser's screen sharing (the browser asks what to share; Nabu takes one
-picture and stops sharing at once), and removes its screenshot. The
-editor inserts steps from another guide of the workspace that the person can read; what was blurred in their
-screenshots is drawn into the copies (ADR 0043).
+**Merging, splitting, new screenshots and steps from other guides (EDT-09 to EDT-11).** The migration
+`CopiedStepSources` adds two nullable columns to `Steps` (`SourceGuideId` and `SourceStepId`, with a check that both or
+neither are set); existing rows get null, as where they came from was not kept. A step's menu merges it with the next
+step (when both have a screenshot, the editor asks which one to keep), splits it at the cursor, takes a new screenshot
+through the browser's screen sharing (the browser asks what to share; Nabu takes one picture and stops sharing at
+once), and removes its screenshot. The editor inserts steps from another guide of the workspace that the person can
+read, as they read it (in a folder that requires approvals, someone who cannot edit the guide copies its published
+version); what was blurred in their screenshots is drawn into the copies (ADR 0043). Rows copied from now on say
+"Copied from" with the guide's title in the editor, or "Copied from another guide" for someone who cannot read it
+(ADR 0077).
 
 **Version history (EDT-12, ADR 0057).** The migration `GuideVersions` adds three tables (`GuideVersions`,
 `GuideVersionImages` and `GuideSnapshotSchedules`); no existing row changes, and no version is made during the upgrade.
@@ -409,7 +413,8 @@ read and save as before. A step's `kind` can be `Callout`, with `calloutStyle` (
 next one (`keepImage` is `This`, the default, or `Next`: whose screenshot the merged step keeps when both have one);
 `DELETE /api/v1/guides/{id}/steps/{stepId}/image?rowVersion=…` takes a screenshot off; and
 `POST /api/v1/guides/{id}/steps/import` with `{sourceGuideId, stepIds, afterStepId}` copies rows of another guide
-(201, with the new rows in `added`). A guide's versions are at `/api/v1/guides/{id}/versions`, for people who can
+(201, with the new rows in `added`); for people who can edit a guide, its rows have `copiedFrom` (`guideId` and
+`stepId` of the row copied, or null). A guide's versions are at `/api/v1/guides/{id}/versions`, for people who can
 edit it: `GET` lists them newest first (`number`, `kind` (`Automatic`, `Named`, `Published`, `BeforeRestore` or
 `Restored`), `name`, `authorId`, `authorName`, `createdUtc`, `title`, `stepCount`, `restoredNumber`; `guides:read`);
 `POST` with `{name}` saves the guide as it is (201); `PATCH /{number}` with `{name}` names one (204);

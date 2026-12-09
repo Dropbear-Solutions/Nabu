@@ -1,18 +1,20 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Nabu.Core.Guides;
 using Nabu.Core.Storage;
 using Nabu.IntegrationTests.Infrastructure;
+using Nabu.IntegrationTests.Library;
 
 namespace Nabu.IntegrationTests.Guides;
 
 /// <summary>
 /// EDT-09 to EDT-11 through the step API: merging a step with the next one (choosing whose screenshot to keep when
-/// both have one), taking a screenshot off a step, and
-/// inserting rows of another guide, whose blurred regions are drawn into the copies so they cannot be uncovered.
+/// both have one), taking a screenshot off a step, and inserting rows of another guide, whose blurred regions are
+/// drawn into the copies so they cannot be uncovered, and which remember where they came from (ADR 0077).
 /// </summary>
 public sealed class StepCompositionTests(GuideFixture app) : IClassFixture<GuideFixture>
 {
@@ -180,6 +182,121 @@ public sealed class StepCompositionTests(GuideFixture app) : IClassFixture<Guide
 
         // Someone who can only read the target cannot insert into it.
         (await app.Browser(GuideFixture.Vic).SendJsonAsync(HttpMethod.Post, $"/api/v1/guides/{source.Id}/steps/import", new { sourceGuideId = target })).StatusCode.Should().BeOneOf(HttpStatusCode.Forbidden, HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task EDT11_a_copy_remembers_where_it_came_from_and_only_people_who_can_read_the_source_see_its_title()
+    {
+        // Ed's guide, which Eve can read. Eve's guide: Nia may edit it but cannot read Ed's; Vic may only read it.
+        var source = await app.Factory.CreateTextGuideAsync(GuideFixture.Ed, "Ordering paper", steps: ["Open the stationery shop", "Choose A4 paper"]);
+        await app.Factory.ShareAsync(source, GuideFixture.Eve, SharePermission.View);
+        var eve = app.Browser(GuideFixture.Eve);
+        var nia = app.Browser(GuideFixture.Nia);
+        var target = await app.Factory.CreateTextGuideAsync(GuideFixture.Eve, "Eve's office guide", steps: ["Sign in"]);
+        await app.Factory.ShareAsync(target, GuideFixture.Nia, SharePermission.Edit);
+        await app.Factory.ShareAsync(target, GuideFixture.Vic, SharePermission.View);
+        var sourceRows = await RowsAsync(Ed, source);
+        var written = (await RowsAsync(eve, target))[0].Id;
+
+        var inserted = await eve.SendJsonAsync(HttpMethod.Post, $"/api/v1/guides/{target}/steps/import", new { sourceGuideId = source, afterStepId = written });
+        inserted.StatusCode.Should().Be(HttpStatusCode.Created, await inserted.Content.ReadAsStringAsync(Token));
+        var added = (await inserted.Content.ReadFromJsonAsync<JsonElement>(Token)).GetProperty("added").EnumerateArray().ToList();
+        added.Select(CopiedFrom).Should().Equal((source, sourceRows[0].Id), (source, sourceRows[1].Id));
+        var stored = await StoredAsync(added[0].GetProperty("id").GetGuid());
+        (stored.SourceGuideId, stored.SourceStepId).Should().Be((source, sourceRows[0].Id));
+
+        // Its editors get where each row came from (a row written here came from nowhere); its readers do not.
+        (await GuideJsonAsync(nia, target)).GetProperty("steps").EnumerateArray().Select(CopiedFrom).Should().Equal(null, (source, sourceRows[0].Id), (source, sourceRows[1].Id));
+        (await GuideJsonAsync(app.Browser(GuideFixture.Vic), target)).GetProperty("steps").EnumerateArray().Select(CopiedFrom).Should().AllSatisfy(c => c.Should().BeNull());
+
+        // Eve's editor names the source, from which a link leads to it; Nia's never gets its title, only that it was copied.
+        var (eveEditor, eveData) = await EditorAsync(eve, target);
+        eveData.GetProperty("sourceTitles").GetProperty(source.ToString()).GetString().Should().Be("Ordering paper");
+        var template = (AngleSharp.Html.Dom.IHtmlTemplateElement)eveEditor.QuerySelector("template#step-template")!;
+        template.Content.QuerySelector(".step-source").Should().NotBeNull();
+        var (niaEditor, niaData) = await EditorAsync(nia, target);
+        niaData.GetProperty("sourceTitles").EnumerateObject().Should().BeEmpty();
+        niaData.GetProperty("steps")[1].GetProperty("copiedFrom").GetProperty("guideId").GetGuid().Should().Be(source);
+        niaEditor.DocumentElement.OuterHtml.Should().NotContain("Ordering paper");
+
+        // A duplicate of a copy came from the same place; the guide file says where each copied entry came from.
+        var duplicate = await eve.SendJsonAsync(HttpMethod.Post, $"/api/v1/guides/{target}/steps/{added[0].GetProperty("id").GetGuid()}/duplicate");
+        duplicate.StatusCode.Should().Be(HttpStatusCode.Created);
+        CopiedFrom((await duplicate.Content.ReadFromJsonAsync<JsonElement>(Token)).GetProperty("step")).Should().Be((source, sourceRows[0].Id));
+        var (_, _, native) = await Exports.ExportAsync(app.Factory, eve.Client, () => eve.RequestExportAsync(target, "Native"));
+        var json = Encoding.UTF8.GetString(Exports.ZipEntries(native).Single(e => e.Key == "guide.json").Value);
+        var entries = JsonDocument.Parse(json).RootElement.GetProperty("guide").GetProperty("steps").EnumerateArray().ToList();
+        entries.Select(e => e.TryGetProperty("copiedFrom", out var from) ? from.GetProperty("guideId").GetGuid() : (Guid?)null).Should().Equal(null, source, source, source);
+        entries[1].GetProperty("copiedFrom").GetProperty("stepId").GetGuid().Should().Be(sourceRows[0].Id);
+        json.Should().NotContain("Ordering paper", "the file names no other guide");
+
+        // Once the source is in the trash, nobody's editor names it any more.
+        (await Ed.SendJsonAsync(HttpMethod.Delete, $"/api/v1/guides/{source}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await EditorAsync(eve, target)).Data.GetProperty("sourceTitles").EnumerateObject().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task EDT11_in_a_folder_that_requires_approvals_a_reader_copies_and_sees_only_what_is_published()
+    {
+        // Two guides of Ed's in a shared folder, which Eve reads; one is published, the other a draft. Eve copies a row
+        // of each before the folder requires approvals.
+        var acme = await app.Factory.WorkspaceIdAsync(GuideFixture.Acme);
+        var folder = await app.Factory.CreateFolderAsync(acme, await app.Factory.UserIdAsync(GuideFixture.Olive), $"Policies {Guid.NewGuid():N}"[..20]);
+        var published = await app.Factory.CreateGuideAsync(GuideFixture.Ed, "Paper orders", folder.Id);
+        var draft = await app.Factory.CreateGuideAsync(GuideFixture.Ed, "Secret plans", folder.Id);
+        var rowVersion = (await GuideJsonAsync(Ed, published.Id)).GetProperty("rowVersion").GetString();
+        (await Ed.SendJsonAsync(HttpMethod.Patch, $"/api/v1/guides/{published.Id}", new { rowVersion, status = "Published" })).StatusCode.Should().Be(HttpStatusCode.OK);
+        var eve = app.Browser(GuideFixture.Eve);
+        var target = await app.Factory.CreateTextGuideAsync(GuideFixture.Eve, "Eve's copies", steps: ["Sign in"]);
+        foreach (var source in new[] { published, draft })
+        {
+            (await eve.SendJsonAsync(HttpMethod.Post, $"/api/v1/guides/{target}/steps/import", new { sourceGuideId = source.Id, stepIds = new[] { source.TextStepId } }))
+                .StatusCode.Should().Be(HttpStatusCode.Created);
+        }
+
+        (await EditorAsync(eve, target)).Data.GetProperty("sourceTitles").EnumerateObject().Select(p => p.Value.GetString()).Should().BeEquivalentTo("Paper orders", "Secret plans");
+
+        // The folder now requires approvals: the published guide keeps its version for readers; the draft has none.
+        // Ed then renames the published one and changes its text.
+        (await app.Browser(GuideFixture.Olive).SendJsonAsync(HttpMethod.Put, $"/api/v1/folders/{folder.Id}/approvals", new { requiredApprovals = 1 }))
+            .StatusCode.Should().Be(HttpStatusCode.NoContent);
+        await app.Factory.RunJobsAsync();
+        rowVersion = (await GuideJsonAsync(Ed, published.Id)).GetProperty("rowVersion").GetString();
+        (await Ed.SendJsonAsync(HttpMethod.Patch, $"/api/v1/guides/{published.Id}", new { rowVersion, title = "Paper orders (new draft)" })).StatusCode.Should().Be(HttpStatusCode.OK);
+        var textRowVersion = (await GuideJsonAsync(Ed, published.Id)).GetProperty("steps")[1].GetProperty("rowVersion").GetString();
+        (await Ed.SendJsonAsync(HttpMethod.Patch, $"/api/v1/guides/{published.Id}/steps/{published.TextStepId}", new { rowVersion = textRowVersion, instructionHtml = "<p>Unpublished words.</p>" }))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Eve's editor gives the published title only, and nothing of the draft.
+        var (page, data) = await EditorAsync(eve, target);
+        data.GetProperty("sourceTitles").EnumerateObject().Select(p => (p.Name, p.Value.GetString())).Should().Equal((published.Id.ToString(), "Paper orders"));
+        page.DocumentElement.OuterHtml.Should().NotContain("Secret plans").And.NotContain("new draft");
+
+        // Eve copies what she reads: the published words, not the draft's; a guide with nothing published is not found.
+        // Ed, who can edit it, copies it as it is.
+        var copied = await eve.SendJsonAsync(HttpMethod.Post, $"/api/v1/guides/{target}/steps/import", new { sourceGuideId = published.Id, stepIds = new[] { published.TextStepId } });
+        copied.StatusCode.Should().Be(HttpStatusCode.Created);
+        (await copied.Content.ReadFromJsonAsync<JsonElement>(Token)).GetProperty("added")[0].GetProperty("instructionHtml").GetString().Should().Be("<p>Wait for the receipt to upload.</p>");
+        (await eve.SendJsonAsync(HttpMethod.Post, $"/api/v1/guides/{target}/steps/import", new { sourceGuideId = draft.Id })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var copiedByEd = await Ed.SendJsonAsync(HttpMethod.Post, $"/api/v1/guides/{draft.Id}/steps/import", new { sourceGuideId = published.Id, stepIds = new[] { published.TextStepId } });
+        copiedByEd.StatusCode.Should().Be(HttpStatusCode.Created);
+        (await copiedByEd.Content.ReadFromJsonAsync<JsonElement>(Token)).GetProperty("added")[0].GetProperty("instructionHtml").GetString().Should().Be("<p>Unpublished words.</p>");
+    }
+
+    private static (Guid Guide, Guid Step)? CopiedFrom(JsonElement row) =>
+        row.GetProperty("copiedFrom") is { ValueKind: JsonValueKind.Object } from ? (from.GetProperty("guideId").GetGuid(), from.GetProperty("stepId").GetGuid()) : null;
+
+    private static async Task<JsonElement> GuideJsonAsync(TestBrowser browser, Guid guideId)
+    {
+        var response = await browser.SendJsonAsync(HttpMethod.Get, $"/api/v1/guides/{guideId}");
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        return await response.Content.ReadFromJsonAsync<JsonElement>(Token);
+    }
+
+    private static async Task<(AngleSharp.Html.Dom.IHtmlDocument Page, JsonElement Data)> EditorAsync(TestBrowser browser, Guid guideId)
+    {
+        var page = await browser.OpenAsync($"/guides/{guideId}/edit");
+        return (page, JsonDocument.Parse(page.QuerySelector("script#editor-data")!.TextContent).RootElement.Clone());
     }
 
     private static async Task<List<Row>> RowsAsync(TestBrowser browser, Guid guideId)

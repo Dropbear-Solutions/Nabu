@@ -1,10 +1,10 @@
-# 77. Callouts inside a step's text
+# 77. Callouts inside a step's text, and where copied steps came from
 
 - Status: Accepted
 - Date: 2026-12-09
-- Requirement: EDT-07, EXP-04, EXP-09
+- Requirement: EDT-07, EDT-11, EXP-04, EXP-09
 - Builds on: ADR 0033 (headings are rows; callouts between steps are rows too), ADR 0061 (the Word export, amended
-  for callouts as tables)
+  for callouts as tables), ADR 0025 (permissions), ADR 0057 (versions), ADR 0058 (published versions)
 
 ## Context
 
@@ -54,6 +54,37 @@ step, under its instruction and above its screenshot, without breaking the step 
 - **The guide file (EXP-09).** A step's `instructionHtml` may hold these `div` elements. The schema version does not
   change: a reader that sanitises the HTML with the version 1 allow-list, as the format asks, drops the `div` and
   keeps the words, which are also in `instructionText`.
+
+## Copied steps remember where they came from (EDT-11)
+
+### Context
+
+**Insert steps from another guide** (EDT-11) copies rows of a guide the person can read, with what is blurred drawn
+into the copies' screenshots. The copies did not say where they came from, so an editor could not find the original
+to see whether it had changed, and a reader of the guide no one asked could not tell.
+
+### Decision
+
+- A row has two nullable columns, `SourceGuideId` and `SourceStepId` (migration `CopiedStepSources`; a check keeps
+  them both set or both null). An insert from another guide sets them to the guide and row copied; duplicating a
+  copied row keeps them; merging keeps the merged row's. Rows that existed before get null: their origin was not kept.
+  Rows written, recorded, generated or imported are not copies.
+- **No foreign key.** The source may be deleted and purged; the copy still knows it was copied, and from what.
+- **Only its editors see it.** The API gives `copiedFrom` (`guideId`, `stepId`) to people who can edit the guide and
+  null to everyone else. The editor writes "Copied from *title*", linked to the guide, only when the person can read
+  that guide now, as they read it: someone who cannot edit a guide in a folder that requires approvals reads its
+  published title, and nothing while none is published. Otherwise it writes "Copied from another guide", whatever the
+  reason (no access, another workspace, in the trash, purged), so the title of a guide the person may not see never
+  reaches them, nor whether it still exists. The titles are looked up once per page, for all the guides the rows came
+  from at once.
+- **Copies are made of what the person reads.** Someone who cannot edit a guide in a folder that requires approvals
+  copies its published version, never its draft, as they would read it (ADR 0058).
+- **Versions** keep the source with each row (`copiedFrom` in the snapshot, left out for other rows, so versions kept
+  before read the same), and a restore puts it back.
+- **The guide file (EXP-09)** writes `copiedFrom` with both IDs on a copied entry, and nothing else about the source:
+  IDs only, as the file already identifies the guide and its rows. Adding it did not change the schema version. The
+  workspace archive (EXP-08) does not carry it: an import gives every row a new ID, so the IDs would point nowhere.
+- Splitting a copied step gives the new second half no source: it is a new step written by the person.
 
 ## Consequences
 

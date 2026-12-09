@@ -56,6 +56,9 @@ internal sealed class StepConfiguration : IEntityTypeConfiguration<Step>
         builder.ToTable("Steps", t =>
         {
             t.HasCheckConstraint("CK_Steps_CalloutStyle", "([Kind] = 2 AND [CalloutStyle] IS NOT NULL) OR ([Kind] <> 2 AND [CalloutStyle] IS NULL)");
+
+            // EDT-11 (ADR 0077): a copied row knows both the guide and the row it came from, or neither.
+            t.HasCheckConstraint("CK_Steps_Source", "([SourceGuideId] IS NULL AND [SourceStepId] IS NULL) OR ([SourceGuideId] IS NOT NULL AND [SourceStepId] IS NOT NULL)");
             t.HasTrigger(SearchTextTriggers.Steps);
         });
         builder.Property(s => s.InstructionHtml).HasMaxLength(Step.InstructionMaxLength * 2).IsRequired();

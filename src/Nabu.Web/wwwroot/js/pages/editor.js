@@ -24,6 +24,9 @@
   const ANNOTATION_PREVIEW_WIDTH = 1600; // a card draws annotations at most this many pixels wide, scaled to the card
 
   const data = JSON.parse(document.getElementById('editor-data').textContent);
+
+  /** EDT-11 (ADR 0077): titles of the guides rows were copied from, by id: only those of guides the person can read. */
+  const sourceTitles = $.extend({}, data.sourceTitles);
   const painter = window.nabu.annotations.create(data.annotationStyle);
   const guideUrl = '/api/v1/guides/' + data.id;
   const stepsUrl = guideUrl + '/steps';
@@ -540,9 +543,39 @@
     });
     step.quill.root.setAttribute('aria-label', t('Instruction'));
     step.quill.root.addEventListener('paste', function (e) { pasteIntoText(step, e); }, true);
+    showSource($card, model);
     renderMedia(step);
     steps.set(step.id, step);
     return step;
+  }
+
+  /**
+   * EDT-11 (ADR 0077): under a copied row, where it came from: the source guide's title, linked to it, when the person
+   * can read it; otherwise only that it came from another guide, so a title they may not see never reaches them.
+   */
+  function showSource($card, model) {
+    const $line = $card.find('.step-source');
+    const from = model.copiedFrom;
+    if (!from) {
+      $line.prop('hidden', true).empty();
+      return;
+    }
+
+    const icon = $('<i class="bi bi-box-arrow-in-down me-1" aria-hidden="true"></i>');
+    if (!Object.prototype.hasOwnProperty.call(sourceTitles, from.guideId)) {
+      $line.empty().append(icon, document.createTextNode(t('Copied from another guide'))).prop('hidden', false);
+      return;
+    }
+
+    const text = t('Copied from {0}');
+    const at = text.indexOf('{0}');
+    const link = $('<a></a>').attr('href', '/guides/' + encodeURIComponent(from.guideId)).text(sourceTitles[from.guideId]);
+    $line.empty().append(
+      icon,
+      document.createTextNode(at < 0 ? text + ' ' : text.slice(0, at)),
+      link,
+      document.createTextNode(at < 0 ? '' : text.slice(at + 3))
+    ).prop('hidden', false);
   }
 
   /** A11Y-03: a screenshot's alternative text comes from its step's text, as readers get it (ScreenshotText on the server). */
@@ -605,6 +638,7 @@
       },
       function () { return t('Rename section heading'); });
     $card.attr('data-step-id', section.id);
+    showSource($card, model);
     $input.val(textOf(model.instructionHtml));
     $input.on('focus', function () {
       beginEdit(section.text);
@@ -663,6 +697,7 @@
     }
 
     $card.attr('data-step-id', callout.id);
+    showSource($card, model);
     callout.quill = makeQuill($card.find('.step-editor')[0], t('Write the callout'), function () { scheduleStep(callout); });
     setHtml(callout.quill, model.instructionHtml);
     callout.quill.root.setAttribute('aria-label', t('Callout text'));
@@ -1622,6 +1657,9 @@
     if (!guide || ids.length === 0) {
       return;
     }
+
+    // EDT-11: the person reads this guide (they just chose it), so its copies name it.
+    sourceTitles[guide.id] = guide.title;
 
     bootstrap.Modal.getOrCreateInstance(insertDialog.modal).hide();
     enqueue(function () {

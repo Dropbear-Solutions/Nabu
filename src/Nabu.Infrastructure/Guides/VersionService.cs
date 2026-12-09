@@ -94,6 +94,8 @@ public sealed class VersionService(
             ViewJson = row.Image?.ViewJson,
             ImageFlattenedUtc = row.Image?.FlattenedUtc,
             NeedsReview = row.NeedsReview,
+            SourceGuideId = row.CopiedFrom?.GuideId,
+            SourceStepId = row.CopiedFrom?.StepId,
             CreatedUtc = at,
             UpdatedUtc = at,
         };
@@ -113,7 +115,10 @@ public sealed class VersionService(
         s is { ImageBlobKey: { } key, ImageWidth: { } width, ImageHeight: { } height }
             ? new SnapshotImage(key, width, height, s.ViewJson, s.ImageFlattenedUtc, s.FlattenDueUtc)
             : null,
-        s.NeedsReview);
+        s.NeedsReview)
+    {
+        CopiedFrom = StepSource.Of(s),
+    };
 
     /// <summary>
     /// Keeps a version of the guide as it is stored now. An automatic version equal to the latest is not made (null);
@@ -410,6 +415,8 @@ public sealed class VersionService(
             step.TypedValue = row.TypedValue;
             step.TargetJson = row.TargetJson;
             step.NeedsReview = row.NeedsReview;
+            step.SourceGuideId = row.CopiedFrom?.GuideId;
+            step.SourceStepId = row.CopiedFrom?.StepId;
             step.UpdatedUtc = now;
             if (!await RestoreImageAsync(step, row.Image, redacted, flatten, cancellationToken))
             {
