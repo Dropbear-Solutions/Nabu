@@ -433,6 +433,22 @@ body.modal-open .toast-container {
   content: attr(data-label);
 }
 
+/* EDT-09: the screenshots to choose from when two steps are merged; the chosen one is outlined. */
+.merge-choice {
+  cursor: pointer;
+}
+
+.merge-choice:has(input:checked) {
+  border-color: var(--bs-primary);
+  box-shadow: 0 0 0 0.125rem var(--bs-primary);
+}
+
+.merge-choice-image {
+  max-height: 14rem;
+  object-fit: contain;
+  background-color: var(--bs-tertiary-bg);
+}
+
 /* EDT-13 (ADR 0056): the image editor's canvas takes the focus, for the arrow keys. */
 #image-editor .upper-canvas:focus-visible {
   outline: 2px solid var(--bs-primary);

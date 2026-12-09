@@ -10,7 +10,8 @@ using Nabu.IntegrationTests.Infrastructure;
 namespace Nabu.IntegrationTests.Guides;
 
 /// <summary>
-/// EDT-09 to EDT-11 through the step API: merging a step with the next one, taking a screenshot off a step, and
+/// EDT-09 to EDT-11 through the step API: merging a step with the next one (choosing whose screenshot to keep when
+/// both have one), taking a screenshot off a step, and
 /// inserting rows of another guide, whose blurred regions are drawn into the copies so they cannot be uncovered.
 /// </summary>
 public sealed class StepCompositionTests(GuideFixture app) : IClassFixture<GuideFixture>
@@ -70,6 +71,43 @@ public sealed class StepCompositionTests(GuideFixture app) : IClassFixture<Guide
         var refused = await Ed.SendJsonAsync(HttpMethod.Post, $"{url}/{rows[0].Id}/merge", new { rowVersion = rows[0].RowVersion, nextRowVersion = rows.Single(r => r.Id == heading).RowVersion });
         refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await refused.Content.ReadAsStringAsync(Token)).Should().Contain("Only two steps next to each other can be merged.");
+    }
+
+    [Fact]
+    public async Task EDT09_when_both_steps_have_a_screenshot_the_merged_step_keeps_the_one_chosen()
+    {
+        // Step 1 with a screenshot, a copy of it with other layers, then the text-only step.
+        var seeded = await app.Factory.CreateGuideAsync(GuideFixture.Ed, "Merging two screenshots");
+        var url = $"/api/v1/guides/{seeded.Id}/steps";
+        var copied = await Ed.SendJsonAsync(HttpMethod.Post, $"{url}/{seeded.ImageStepId}/duplicate");
+        copied.StatusCode.Should().Be(HttpStatusCode.Created);
+        var copy = (await copied.Content.ReadFromJsonAsync<JsonElement>(Token)).GetProperty("step").GetProperty("id").GetGuid();
+        await app.Factory.SetViewAsync(copy, new StepView { Highlight = new ImageRect(10, 20, 30, 40) });
+        var rows = await RowsAsync(Ed, seeded.Id);
+        rows.Select(r => r.Id).Should().Equal(seeded.ImageStepId, copy, seeded.TextStepId);
+        var next = await StoredAsync(copy);
+
+        // A choice that is not one is refused.
+        (await Ed.SendJsonAsync(HttpMethod.Post, $"{url}/{rows[0].Id}/merge", new { rowVersion = rows[0].RowVersion, nextRowVersion = rows[1].RowVersion, keepImage = "Both" }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // Keeping the next step's screenshot keeps the next step, with both texts; the first is deleted.
+        var merged = await Ed.SendJsonAsync(HttpMethod.Post, $"{url}/{rows[0].Id}/merge", new { rowVersion = rows[0].RowVersion, nextRowVersion = rows[1].RowVersion, keepImage = "next" });
+        merged.StatusCode.Should().Be(HttpStatusCode.OK, await merged.Content.ReadAsStringAsync(Token));
+        var answer = await merged.Content.ReadFromJsonAsync<JsonElement>(Token);
+        answer.GetProperty("step").GetProperty("id").GetGuid().Should().Be(copy);
+        answer.GetProperty("step").GetProperty("number").GetInt32().Should().Be(1);
+        answer.GetProperty("step").GetProperty("instructionHtml").GetString().Should().Be(rows[0].InstructionHtml + rows[1].InstructionHtml);
+        answer.GetProperty("steps").EnumerateArray().Select(s => s.GetProperty("id").GetGuid()).Should().Equal(copy, seeded.TextStepId);
+        var kept = await StoredAsync(copy);
+        (kept.ImageBlobKey, kept.ViewJson).Should().Be((next.ImageBlobKey, next.ViewJson), "the next step keeps its screenshot as it was");
+        (await StoredAsync(seeded.ImageStepId)).DeletedUtc.Should().NotBeNull();
+
+        // Undo: the first step comes back where it was, with its own text and screenshot.
+        (await Ed.SendJsonAsync(HttpMethod.Post, $"{url}/{seeded.ImageStepId}/restore")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await RowsAsync(Ed, seeded.Id)).Select(r => (r.Id, r.InstructionHtml)).Should().Equal(
+            (seeded.ImageStepId, rows[0].InstructionHtml), (copy, rows[0].InstructionHtml + rows[1].InstructionHtml), (seeded.TextStepId, rows[2].InstructionHtml));
+        (await StoredAsync(seeded.ImageStepId)).ImageBlobKey.Should().NotBeNull();
     }
 
     [Fact]

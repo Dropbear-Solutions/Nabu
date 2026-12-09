@@ -279,6 +279,48 @@
     </div>
 </div>
 
+@* EDT-09: when both steps being merged have a screenshot, which one the merged step keeps. *@
+<div class="modal fade" id="merge-steps-dialog" tabindex="-1" aria-labelledby="merge-steps-title" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="merge-steps-title">@L["Merge steps"]</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Close"]"></button>
+            </div>
+            <div class="modal-body">
+                <fieldset>
+                    <legend class="fs-6">@L["Both steps have a screenshot. Which one should the merged step keep?"]</legend>
+                    <div class="row row-cols-1 row-cols-sm-2 g-3">
+                        <div class="col">
+                            <label class="card h-100 merge-choice">
+                                <img class="card-img-top merge-choice-image" id="merge-steps-this-image" alt="" />
+                                <span class="card-body d-flex gap-2 align-items-start">
+                                    <input type="radio" class="form-check-input flex-shrink-0" name="merge-keep" value="this" checked />
+                                    <span id="merge-steps-this-label"></span>
+                                </span>
+                            </label>
+                        </div>
+                        <div class="col">
+                            <label class="card h-100 merge-choice">
+                                <img class="card-img-top merge-choice-image" id="merge-steps-next-image" alt="" />
+                                <span class="card-body d-flex gap-2 align-items-start">
+                                    <input type="radio" class="form-check-input flex-shrink-0" name="merge-keep" value="next" />
+                                    <span id="merge-steps-next-label"></span>
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+                </fieldset>
+                <p class="small text-body-secondary mt-3 mb-0">@L["The text of both steps is kept. The other screenshot goes with its step, which Undo brings back."]</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@L["Cancel"]</button>
+                <button type="button" class="btn btn-primary" id="merge-steps-confirm">@L["Merge"]</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 @* EDT-13 (ADR 0056): every shortcut of the editor. Ctrl is shown as ⌘ on a Mac. *@
 <div class="modal fade" id="shortcuts-dialog" tabindex="-1" aria-labelledby="shortcuts-title" aria-hidden="true">
     <div class="modal-dialog modal-dialog-scrollable">

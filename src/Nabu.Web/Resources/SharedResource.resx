@@ -711,6 +711,9 @@
   <data name="Bold, italic, underline" xml:space="preserve">
     <value>Bold, italic, underline</value>
   </data>
+  <data name="Both steps have a screenshot. Which one should the merged step keep?" xml:space="preserve">
+    <value>Both steps have a screenshot. Which one should the merged step keep?</value>
+  </data>
   <data name="Branding" xml:space="preserve">
     <value>Branding</value>
   </data>
@@ -950,6 +953,9 @@
   </data>
   <data name="Choose whether to keep the original screenshots." xml:space="preserve">
     <value>Choose whether to keep the original screenshots.</value>
+  </data>
+  <data name="Choose which screenshot to keep." xml:space="preserve">
+    <value>Choose which screenshot to keep.</value>
   </data>
   <data name="Choose who can open the link: workspace members or anyone with the link." xml:space="preserve">
     <value>Choose who can open the link: workspace members or anyone with the link.</value>
@@ -2312,6 +2318,12 @@
   </data>
   <data name="Mentions" xml:space="preserve">
     <value>Mentions</value>
+  </data>
+  <data name="Merge" xml:space="preserve">
+    <value>Merge</value>
+  </data>
+  <data name="Merge steps" xml:space="preserve">
+    <value>Merge steps</value>
   </data>
   <data name="Merge with the next step" xml:space="preserve">
     <value>Merge with the next step</value>
@@ -4454,6 +4466,9 @@
   </data>
   <data name="The text is too long." xml:space="preserve">
     <value>The text is too long.</value>
+  </data>
+  <data name="The text of both steps is kept. The other screenshot goes with its step, which Undo brings back." xml:space="preserve">
+    <value>The text of both steps is kept. The other screenshot goes with its step, which Undo brings back.</value>
   </data>
   <data name="The title contains characters that are not allowed." xml:space="preserve">
     <value>The title contains characters that are not allowed.</value>

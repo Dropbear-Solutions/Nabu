@@ -1080,6 +1080,9 @@
   <data name="The screenshot could not be taken." xml:space="preserve">
     <value>The screenshot could not be taken.</value>
   </data>
+  <data name="The screenshot of step {0}" xml:space="preserve">
+    <value>The screenshot of step {0}</value>
+  </data>
   <data name="The screenshot was removed." xml:space="preserve">
     <value>The screenshot was removed.</value>
   </data>

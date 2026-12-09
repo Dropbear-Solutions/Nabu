@@ -1334,8 +1334,43 @@
     renderMedia(step);
   }
 
-  /** EDT-09: the next step's text joins this one's, and its screenshot comes along when this step has none. */
-  function mergeNext(step, quiet) {
+  // EDT-09: when both steps have a screenshot, the person chooses which one the merged step keeps.
+  const mergeDialog = { modal: document.getElementById('merge-steps-dialog'), step: null };
+
+  function chooseMerge(step) {
+    const next = nextRow(step);
+    if (saving.blocked || step.deleted || step.kind || !next || next.kind || !step.image || !next.image) {
+      mergeNext(step);
+      return;
+    }
+
+    mergeDialog.step = step;
+    $('#merge-steps-this-image').attr('src', step.image.url);
+    $('#merge-steps-next-image').attr('src', next.image.url);
+    $('#merge-steps-this-label').text(t('The screenshot of step {0}', numberOf(step)));
+    $('#merge-steps-next-label').text(t('The screenshot of step {0}', numberOf(next)));
+    $('#merge-steps-dialog input[name="merge-keep"][value="this"]').prop('checked', true);
+    bootstrap.Modal.getOrCreateInstance(mergeDialog.modal).show();
+  }
+
+  $('#merge-steps-confirm').on('click', function () {
+    const step = mergeDialog.step;
+    const keep = $('#merge-steps-dialog input[name="merge-keep"]:checked').val() === 'next' ? 'next' : 'this';
+    mergeDialog.step = null;
+    // The merge starts once the dialog has given the focus back, so the focus can then move to the step that stays.
+    $(mergeDialog.modal).one('hidden.bs.modal', function () {
+      if (step) {
+        mergeNext(step, false, keep);
+      }
+    });
+    bootstrap.Modal.getOrCreateInstance(mergeDialog.modal).hide();
+  });
+
+  /**
+   * EDT-09: the next step's text joins this one's. Its screenshot comes along when this step has none; when both have
+   * one, `keep` ('this' or 'next') says whose the merged step keeps, and with 'next' the next step is the one that stays.
+   */
+  function mergeNext(step, quiet, keep) {
     const next = nextRow(step);
     if (saving.blocked || step.deleted || step.kind || !next || next.kind) {
       if (!quiet) {
@@ -1347,31 +1382,40 @@
 
     flushStep(step);
     flushStep(next);
-    const before = quillHtml(step.quill);
+    const keepNext = keep === 'next' && !!step.image && !!next.image;
+    const kept = keepNext ? next : step;
+    const gone = keepNext ? step : next;
+    const before = quillHtml(kept.quill);
     const moved = !step.image && !!next.image;
     const action = quiet ? null : {
       label: t('Merge steps {0} and {1}', numberOf(step), numberOf(next)),
       undo: function () {
-        restoreStep(next);
-        step.text.set(before);
+        restoreStep(gone);
+        kept.text.set(before);
         if (moved) {
           removeImage(step, true);
         }
       },
-      redo: function () { mergeNext(step, true); }
+      redo: function () { mergeNext(step, true, keepNext ? 'next' : 'this'); }
     };
     if (action) {
       record(action);
     }
 
     enqueue(function () {
-      return send('POST', stepsUrl + '/' + step.id + '/merge', { rowVersion: step.rowVersion, nextRowVersion: next.rowVersion }).then(function (result) {
-        next.deleted = true;
-        next.$card.detach();
+      const body = { rowVersion: step.rowVersion, nextRowVersion: next.rowVersion, keepImage: keepNext ? 'next' : 'this' };
+      return send('POST', stepsUrl + '/' + step.id + '/merge', body).then(function (result) {
+        const focused = gone.$card[0].contains(document.activeElement);
+        gone.deleted = true;
+        gone.$card.detach();
         rowVersionsFrom(result);
-        applyServerStep(step, result.step);
+        applyServerStep(kept, result.step);
         renumber();
         renderReview();
+        if (focused) {
+          kept.quill.focus();
+        }
+
         saving.error = null;
       }, function (xhr) {
         if (action) {
@@ -1700,7 +1744,7 @@
       case 'insert-section-below': insertStep(step, SECTION); break;
       case 'insert-callout-below': insertStep(step, CALLOUT); break;
       case 'move-group-up': moveGroup(step, -1); break;
-      case 'merge-next': mergeNext(step); break;
+      case 'merge-next': chooseMerge(step); break;
       case 'split': splitStep(step); break;
       case 'remove-image': removeImage(step); break;
       case 'capture-image': captureImage(step); break;
