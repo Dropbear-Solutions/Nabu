@@ -74,7 +74,8 @@ request.
 **Documents (AI-06).** A person picks guides they can see, a page template and an instruction; the AI writes headings
 and text from the template's outline and the guides' masked steps, and Nabu makes a draft page (ADR 0059) that ends
 with a "Sources" section of live guide blocks linking back to every guide used. It is a new page owned by the person,
-so nothing existing changes.
+in Draft (ADR 0074), so nothing existing changes. The template can be one of the workspace's own (PAG-05, ADR 0074):
+its headings are the outline and the text under them the hints, masked like the rest; its other blocks are not sent.
 
 **Prompts are files.** Each prompt (`step-text`, `guide-overview`, `tips`, `control-label`, `document`) is a text file
 with a `version:` line and `[system]` and `[user]` parts, embedded in the server. An operator can replace them all

@@ -167,6 +167,7 @@ public sealed class AiTests(AiFixture app) : IClassFixture<AiFixture>
         var page = await app.Factory.QueryAsync(db => db.Pages.AsNoTracking().SingleAsync(p => p.Id == pageId, Ct));
         page.Title.Should().Be("Account procedure");
         page.OwnerId.Should().Be(await app.Factory.UserIdAsync(AiFixture.Ed));
+        page.Status.Should().Be(GuideStatus.Draft, "nothing is published until someone does it (EDT-12, ADR 0074)");
         var blocks = await app.Factory.QueryAsync(db => db.PageBlocks.AsNoTracking().Where(b => b.PageId == pageId).OrderBy(b => b.SortOrder).ToListAsync(Ct));
         blocks.Select(b => b.Kind).Should().Equal(
             PageBlockKind.Heading, PageBlockKind.Text, PageBlockKind.Heading, PageBlockKind.Text, PageBlockKind.Heading, PageBlockKind.Guide, PageBlockKind.Guide);
@@ -176,6 +177,52 @@ public sealed class AiTests(AiFixture app) : IClassFixture<AiFixture>
         blocks.Where(b => b.Kind == PageBlockKind.Guide).Select(b => b.GuideId).Should().Equal([first, second], "the page links back to its guides, in order");
         (await app.Factory.QueryAsync(db => db.AiUsage.AsNoTracking().OrderByDescending(u => u.CreatedUtc).Select(u => u.Feature).FirstAsync(Ct)))
             .Should().Be(AiFeature.Document);
+    }
+
+    [Fact]
+    public async Task AI06_a_document_can_follow_a_template_of_the_workspace_s_own()
+    {
+        var guideId = await app.Factory.CreateTextGuideAsync(AiFixture.Ed, "Answering the phone", steps: ["Click Answer"]);
+        var other = await app.Factory.CreateTextGuideAsync(AiFixture.Olive, "Shared desk notes", steps: ["Click Notes"]);
+        var template = new WorkspacePageTemplate
+        {
+            WorkspaceId = await app.Factory.WorkspaceIdAsync(AiFixture.Workspace),
+            Name = "Desk handbook",
+            Description = "How the front desk works",
+            Content = new Nabu.Infrastructure.Pages.PageSnapshot("Desk handbook", [
+                new(PageBlockKind.Heading, string.Empty, "Who answers", 2),
+                new(PageBlockKind.Text, "<p>Name the person on duty</p>", "Name the person on duty"),
+                new(PageBlockKind.Guide, string.Empty, string.Empty, GuideId: other),
+                new(PageBlockKind.Heading, string.Empty, "After hours", 3),
+            ]).ToJson(),
+            CreatedById = await app.Factory.UserIdAsync(AiFixture.Olive),
+            CreatedUtc = DateTime.UtcNow,
+        };
+        await GuideData.ExecuteAsync(app.Factory, async db =>
+        {
+            db.WorkspacePageTemplates.Add(template);
+            await db.SaveChangesAsync(Ct);
+        });
+        app.Ai.Reset();
+        app.Ai.Answer("""
+            {"title": "Desk handbook", "blocks": [{"type": "heading", "level": 2, "text": "Who answers"}, {"type": "text", "text": "Whoever is on duty."}]}
+            """);
+
+        var response = await app.Editor.SendJsonAsync(HttpMethod.Post, "/api/v1/ai/documents", new { guideIds = new[] { guideId }, template = template.Id.ToString() });
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(Ct));
+        app.Ai.Requests.Should().ContainSingle().Which.AllText.Should().Contain("## Who answers").And.Contain("(Name the person on duty)")
+            .And.Contain("### After hours").And.Contain("Desk handbook", "PAG-05: the workspace's own template is the outline");
+        var pageId = (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("pageId").GetGuid();
+        (await app.Factory.QueryAsync(db => db.Pages.AsNoTracking().SingleAsync(p => p.Id == pageId, Ct))).Status.Should().Be(GuideStatus.Draft);
+        (await app.Factory.QueryAsync(db => db.PageBlocks.AsNoTracking().Where(b => b.PageId == pageId).Select(b => b.GuideId).ToListAsync(Ct)))
+            .Should().NotContain(other, "the page holds the AI's text and its sources");
+
+        // An ID that is no template of this workspace is refused before anything is sent.
+        app.Ai.Reset();
+        var unknown = await app.Editor.SendJsonAsync(HttpMethod.Post, "/api/v1/ai/documents", new { guideIds = new[] { guideId }, template = Guid.CreateVersion7().ToString() });
+        unknown.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        app.Ai.Requests.Should().BeEmpty();
     }
 
     [Fact]

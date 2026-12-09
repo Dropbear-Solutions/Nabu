@@ -16,7 +16,8 @@ namespace Nabu.Infrastructure.Ai;
 
 /// <summary>AI-06: what to make a document from.</summary>
 /// <param name="GuideIds">The guides, in the order the document should follow.</param>
-/// <param name="Template">A page template's key (PAG-05) for the document's outline.</param>
+/// <param name="Template">A built-in page template's key, or the ID of one of the workspace's own (PAG-05), for the
+/// document's outline.</param>
 /// <param name="Instruction">What the person asks for, in their own words.</param>
 /// <param name="FolderId">Where the page goes; the person's own space when null.</param>
 public sealed record AiDocumentRequest(IReadOnlyList<Guid> GuideIds, string? Template, string? Instruction, Guid? FolderId);
@@ -29,7 +30,7 @@ public sealed record AiDocumentResult(Guid? PageId, string? Error, AiStatus? Sta
 
 /// <summary>
 /// AI-06 (ADR 0062): makes a draft page (PAG-01) from guides the person can read, following a page template's outline
-/// and their instruction. The AI writes headings and text from the guides as the person reads them (COL-04), masked
+/// (a built-in one, or one of the workspace's own, PAG-05 and ADR 0074) and their instruction. The AI writes headings and text from the guides as the person reads them (COL-04), masked
 /// (AI-08: no screenshot is sent), in the person's language (L10N-03). The page starts as a draft in the person's own
 /// space or the folder they chose, and ends with a "Sources" section holding each guide as a live block (PAG-03), so it
 /// links back to them and shows them as they change. Nothing is published: the person reads and edits the draft first.
@@ -86,7 +87,7 @@ public sealed partial class AiDocumentService(
             return new AiDocumentResult(null, l["Write at most {0} characters.", MaxInstructionLength], null);
         }
 
-        var template = PageTemplates.Find(request.Template, l);
+        var template = PageTemplates.Find(request.Template, l) ?? await WorkspaceTemplateAsync(workspaceId, request.Template, cancellationToken);
         if (template is null)
         {
             return new AiDocumentResult(null, l["Choose one of the page templates."], null);
@@ -152,6 +153,30 @@ public sealed partial class AiDocumentService(
         await db.SaveChangesAsync(cancellationToken);
         LogDocumentCreated(page.Id, sources.Count, workspaceId, userId);
         return new AiDocumentResult(page.Id, null, answer.Status);
+    }
+
+    /// <summary>The most characters of a workspace template's text sent as the hint under a heading.</summary>
+    private const int MaxHintLength = 300;
+
+    /// <summary>
+    /// PAG-05 (ADR 0074): a template of the workspace's own, by its ID, as an outline: its headings, and the text under
+    /// them as hints. Its other blocks (guides, files, videos) are not outline, so they are left out.
+    /// </summary>
+    private async Task<PageTemplate?> WorkspaceTemplateAsync(Guid workspaceId, string? key, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(key, out var id)
+            || await db.WorkspacePageTemplates.AsNoTracking().Where(t => t.Id == id && t.WorkspaceId == workspaceId)
+                .Select(t => new { t.Name, t.Description, t.Content }).SingleOrDefaultAsync(cancellationToken) is not { } own)
+        {
+            return null;
+        }
+
+        var blocks = (PageSnapshot.FromJson(own.Content)?.Blocks ?? [])
+            .Where(b => b.Kind == PageBlockKind.Heading || ((b.Kind is PageBlockKind.Text or PageBlockKind.Callout) && !string.IsNullOrWhiteSpace(b.Text)))
+            .Select(b => b.Kind == PageBlockKind.Heading
+                ? new TemplateBlock(PageBlockKind.Heading, b.Text, b.Level)
+                : new TemplateBlock(PageBlockKind.Text, b.Text.Length > MaxHintLength ? b.Text[..MaxHintLength] : b.Text));
+        return new PageTemplate(id.ToString(), own.Name, own.Description, [.. blocks]);
     }
 
     private PageBlock TextBlock(Guid pageId, int order, string html, DateTime now)

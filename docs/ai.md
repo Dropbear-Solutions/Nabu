@@ -31,8 +31,9 @@ step as they are: the AI is not sent them and does not rewrite them.
 ## A document from guides (AI-06)
 
 **Make a document with AI**, in the library with guides selected, asks for a page template (standard operating
-procedure, onboarding checklist, training manual, runbook, IT ticket response, or none) and what you want, in your own
-words. Nabu sends the guides' titles, descriptions and step text, masked as above, with the template's headings; no
+procedure, onboarding checklist, training manual, runbook, IT ticket response, none, or one of your workspace's own templates) and what you want, in your own
+words. Nabu sends the guides' titles, descriptions and step text, masked as above, with the template's headings (and,
+for a workspace's template, the text under them as hints; its guides, pictures and files are not sent); no
 screenshot is sent. Only guides you can read go, as you read them (in a folder that requires approvals, its published
 version unless you can edit it), and at most 10 at a time.
 
@@ -124,4 +125,4 @@ And, with `guides:write`, for an Editor, Admin or Owner of the workspace (404 wh
 
 | Request | What it does |
 |---|---|
-| `POST /api/v1/ai/documents` `{"guideIds": […], "template": "sop", "instruction": "…", "folderId": null}` | Makes a draft page from up to 10 guides the caller can read (AI-06), and answers 201 with its `pageId` and `editUrl`. The template is `sop`, `onboarding`, `training`, `runbook`, `ticket-response` or `blank`. 400 for a guide the caller cannot read; 409 and 502 as above. |
+| `POST /api/v1/ai/documents` `{"guideIds": […], "template": "sop", "instruction": "…", "folderId": null}` | Makes a draft page from up to 10 guides the caller can read (AI-06), and answers 201 with its `pageId` and `editUrl`. The template is `sop`, `onboarding`, `training`, `runbook`, `ticket-response`, `blank`, or the `id` of one of the workspace's own templates (PAG-05). 400 for a guide the caller cannot read; 409 and 502 as above. |

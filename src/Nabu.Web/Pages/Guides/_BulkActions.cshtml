@@ -141,6 +141,18 @@
                                 <div class="form-text mt-0" id="ai-document-template-@(template.Key)-help">@template.Description</div>
                             </div>
                         }
+                        @* PAG-05 (ADR 0074): the workspace's own templates, after the built-in ones, as for a new page. *@
+                        @foreach (var template in Model.WorkspaceTemplates)
+                        {
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="ai-document-template" id="ai-document-template-@template.Id" value="@template.Id" aria-describedby="@(string.IsNullOrEmpty(template.Description) ? null : $"ai-document-template-{template.Id}-help")" />
+                                <label class="form-check-label" for="ai-document-template-@template.Id">@template.Name</label>
+                                @if (!string.IsNullOrEmpty(template.Description))
+                                {
+                                    <div class="form-text mt-0" id="ai-document-template-@(template.Id)-help">@template.Description</div>
+                                }
+                            </div>
+                        }
                     </fieldset>
                     <label class="form-label" for="ai-document-instruction">@L["What do you want? (optional)"]</label>
                     <textarea class="form-control" id="ai-document-instruction" rows="3" maxlength="@Nabu.Infrastructure.Ai.AiDocumentService.MaxInstructionLength" aria-describedby="ai-document-help"></textarea>

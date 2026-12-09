@@ -130,7 +130,7 @@ Each feature has an ID (e.g. `CAP-03`) so issues, PRs and commits can reference 
 - [x] **AI-03** Generate a guide title, description and summary — `v1`
 - [x] **AI-04** Vision model reads the screenshot to name unlabeled controls (icons, canvas apps) — `v1`
 - [x] **AI-05** Suggest tips, warnings and prerequisites for a guide — `v1`
-- [x] **AI-06** Generate a full document (SOP, training manual, policy) from one or more guides plus a prompt — `v1` (a draft page from up to ten guides, a template's outline and an instruction, ending with the guides as sources, ADR 0062)
+- [x] **AI-06** Generate a full document (SOP, training manual, policy) from one or more guides plus a prompt — `v1` (a draft page from up to ten guides, the outline of a built-in template or one of the workspace's own, and an instruction, ending with the guides as sources, ADR 0062)
 - [x] **AI-07** Admin settings: choose the provider per workspace, set token/cost limits, and turn AI off entirely — `v1` (ADR 0062)
 - [x] **AI-08** Send only redacted screenshots and text to AI providers — `v1` (ADR 0062)
 - [ ] **AI-09** `+` Ask questions about a guide or the whole library in chat, with answers citing specific steps — `v2`
@@ -192,7 +192,7 @@ Each feature has an ID (e.g. `CAP-03`) so issues, PRs and commits can reference 
 - [x] **PAG-02** Embed video (YouTube, Vimeo, uploaded MP4), images and files — `v1` (ADR 0059)
 - [x] **PAG-03** Embedded guides update automatically when the source guide changes — `v1` (ADR 0059)
 - [x] **PAG-04** Table of contents generated from headings — `v1` (ADR 0059)
-- [x] **PAG-05** Page templates: SOP, onboarding checklist, training manual, runbook, IT ticket response — `v1` (ADR 0059)
+- [x] **PAG-05** Page templates: SOP, onboarding checklist, training manual, runbook, IT ticket response — `v1` (ADR 0059; admins also save pages as the workspace's own templates, ADR 0074)
 - [ ] **PAG-06** `+` Checklist mode: readers tick off steps, and progress is saved per user — `v2`
 - [ ] **PAG-07** `+` Learning paths: ordered sets of Pages with completion tracking — `v2`
 
