@@ -50,7 +50,9 @@ header, by its address (`acme`) or its ID; a token limited to one workspace, and
 **Errors** are [Problem Details](https://www.rfc-editor.org/rfc/rfc9457) (`application/problem+json`). A refused
 request (400) names the field in `errors`, for example `{"errors": {"email": ["Enter a valid email address."]}}`. A call
 without a valid token answers 401, one the token's scopes or its person's role do not allow 403, and something the token
-cannot see 404, whether it exists or not.
+cannot see 404, whether it exists or not. For a Guest's token, what their role does not allow answers 404 too (USR-07):
+they have no guide, page or folder list (`GET /api/v1/guides`, `/api/v1/pages`, `/api/v1/folders`), no search and no
+member list, only the guides and pages shared with them, by their ID.
 
 **Limits.** Each token may make 600 requests a minute (`RateLimiting:ApiTokenPermitLimit` and `ApiTokenWindow`);
 beyond that the API answers 429 with a `Retry-After` header in seconds. Some calls have their own limits as well (exports,

@@ -291,7 +291,8 @@ public sealed class PermissionMatrixTests(PermissionMatrixFixture app) : IClassF
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    public static TheoryData<WorkspaceRole> Subjects => [WorkspaceRole.Guest, WorkspaceRole.Viewer, WorkspaceRole.Editor];
+    /// <summary>USR-07 (ADR 0025): the subjects who have a library; Guests have "Shared with you" instead.</summary>
+    public static TheoryData<WorkspaceRole> LibraryReaders => [WorkspaceRole.Viewer, WorkspaceRole.Editor];
 
     [Fact]
     public void The_matrix_covers_every_level()
@@ -377,6 +378,36 @@ public sealed class PermissionMatrixTests(PermissionMatrixFixture app) : IClassF
         // every guide outside a Restricted folder.
         var others = app.Cases.Where(c => c.Subject != subject).ToList();
         listed.Intersect(others.Select(c => c.GuideId)).Should().BeEquivalentTo(others.Where(c => c.Name.EndsWith("guide in Top", StringComparison.Ordinal)).Select(c => c.GuideId));
+    }
+
+    [Fact]
+    public async Task A_guest_has_no_library_search_or_member_list_and_sees_exactly_what_is_shared_with_them_USR_07()
+    {
+        var gus = app.People[WorkspaceRole.Guest];
+
+        // v0.5 acceptance criterion 3: 404, in the browser and in the API, whatever the query.
+        foreach (var url in new[]
+        {
+            "/w/acme", "/w/acme?q=Matrix", "/w/acme?view=favourites", "/w/acme/trash", "/w/acme/members",
+            "/api/v1/guides", "/api/v1/guides?q=Matrix", "/api/v1/guides?site=example.com", "/api/v1/pages", "/api/v1/pages?q=Matrix",
+            "/api/v1/folders", "/api/v1/workspace/members", "/api/v1/share-candidates?q=",
+        })
+        {
+            (await gus.GetAsync(url)).StatusCode.Should().Be(HttpStatusCode.NotFound, url);
+        }
+
+        foreach (var c in app.FolderCases.Where(f => f.Subject == WorkspaceRole.Guest))
+        {
+            (await gus.GetAsync($"/w/acme?folder={c.FolderId}")).StatusCode.Should().Be(HttpStatusCode.NotFound, c.Name);
+        }
+
+        // "Shared with you" lists exactly the guides and pages the rule lets them see: their own scenarios' grants,
+        // and nothing of anyone else's (Guests have no role default).
+        var (guides, pages) = await SharedWithAsync(gus);
+        var mine = app.Cases.Where(c => c.Subject == WorkspaceRole.Guest).ToList();
+        mine.Should().Contain(c => c.Expected == AccessLevel.None).And.Contain(c => c.Expected >= AccessLevel.View);
+        guides.Should().BeEquivalentTo(mine.Where(c => c.Expected >= AccessLevel.View).Select(c => c.GuideId));
+        pages.Should().BeEquivalentTo(mine.Where(c => c.PageExpected >= AccessLevel.View).Select(c => c.PageId));
     }
 
     [Fact]
@@ -481,7 +512,7 @@ public sealed class PermissionMatrixTests(PermissionMatrixFixture app) : IClassF
     }
 
     [Theory]
-    [MemberData(nameof(Subjects))]
+    [MemberData(nameof(LibraryReaders))]
     public async Task The_library_and_its_search_list_exactly_the_pages_a_member_can_see_ADR_0074(WorkspaceRole subject)
     {
         var browser = app.People[subject];
@@ -490,7 +521,7 @@ public sealed class PermissionMatrixTests(PermissionMatrixFixture app) : IClassF
 
         // Others' grants are not this person's: only the role default reaches their pages, outside Restricted folders.
         var others = app.Cases.Where(c => c.Subject != subject).ToList();
-        var othersVisible = subject == WorkspaceRole.Guest ? [] : others.Where(c => c.Place == PermissionMatrixFixture.Place.Top).Select(c => c.PageId).ToList();
+        var othersVisible = others.Where(c => c.Place == PermissionMatrixFixture.Place.Top).Select(c => c.PageId).ToList();
         foreach (var query in new[] { string.Empty, "q=Matrix" })
         {
             var listed = await PageIdsAsync(browser, query);
@@ -514,7 +545,7 @@ public sealed class PermissionMatrixTests(PermissionMatrixFixture app) : IClassF
     }
 
     [Theory]
-    [MemberData(nameof(Subjects))]
+    [MemberData(nameof(LibraryReaders))]
     public async Task Search_finds_exactly_the_guides_a_member_can_see_ADR_0074(WorkspaceRole subject)
     {
         var browser = app.People[subject];
@@ -533,15 +564,14 @@ public sealed class PermissionMatrixTests(PermissionMatrixFixture app) : IClassF
     }
 
     [Theory]
-    [MemberData(nameof(Subjects))]
+    [MemberData(nameof(LibraryReaders))]
     public async Task The_folder_tree_shows_exactly_the_folders_a_member_can_see_ADR_0074(WorkspaceRole subject)
     {
         var tree = await (await app.People[subject].SendJsonAsync(HttpMethod.Get, "/api/v1/folders")).Content.ReadFromJsonAsync<JsonElement>(Token);
         var listed = tree.EnumerateArray().ToDictionary(f => f.GetProperty("id").GetGuid(), f => f.GetProperty("permission").GetString());
         var mine = app.FolderCases.Where(f => f.Subject == subject).ToList();
 
-        // USR-07 (ADR 0025): Guests never see the folder tree, only what is shared with them.
-        var visible = subject == WorkspaceRole.Guest ? [] : mine.Where(f => f.Expected >= AccessLevel.View).ToList();
+        var visible = mine.Where(f => f.Expected >= AccessLevel.View).ToList();
         listed.Keys.Intersect(mine.Select(f => f.FolderId)).Should().BeEquivalentTo(visible.Select(f => f.FolderId));
         foreach (var folder in visible)
         {
@@ -675,6 +705,27 @@ public sealed class PermissionMatrixTests(PermissionMatrixFixture app) : IClassF
                 return listed;
             }
         }
+    }
+
+    /// <summary>USR-07: every guide and page a Guest's "Shared with you" page lists, a page of each at a time.</summary>
+    private static async Task<(HashSet<Guid> Guides, HashSet<Guid> Pages)> SharedWithAsync(TestBrowser browser)
+    {
+        var guides = new HashSet<Guid>();
+        var pages = new HashSet<Guid>();
+        for (var page = 1; page < 50; page++)
+        {
+            var document = await browser.OpenAsync($"/w/acme/shared?p={page}&pp={page}");
+            var guidesHere = document.QuerySelectorAll("#guide-list [data-guide-id]").Select(e => Guid.Parse(e.GetAttribute("data-guide-id")!)).ToList();
+            var pagesHere = document.QuerySelectorAll("#shared-page-list [data-page-id]").Select(e => Guid.Parse(e.GetAttribute("data-page-id")!)).ToList();
+            guides.UnionWith(guidesHere);
+            pages.UnionWith(pagesHere);
+            if (guidesHere.Count == 0 && pagesHere.Count == 0)
+            {
+                break;
+            }
+        }
+
+        return (guides, pages);
     }
 
     /// <summary>ADR 0074: every page the page list (filtered by <paramref name="query"/>) shows the person, page by page.</summary>

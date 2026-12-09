@@ -34,10 +34,10 @@ internal static class PageEndpoints
     {
         var pages = api.MapGroup("/pages").WithTags("Pages");
         pages.MapGet("/", ListAsync)
-            .RequireAuthorization(Policies.WorkspaceMember)
+            .RequireAuthorization(Policies.LibraryReader)
             .RequireApiScope(ApiScopes.PagesRead)
             .WithName("ListPages")
-            .WithSummary("The pages of the current workspace the caller can see, a page of pageSize (at most 100, default 100) at a time: page 1 first. Only those in folder when given; those whose titles hold every word of q (then anywhere below folder); owner, tag, favourites=true, status (active, draft, inreview, published, archived or all; active leaves out archived pages), from and to (when last updated) filter, and sort orders, as for guides (LIB-03 to LIB-07, EDT-12). The X-Total-Count header says how many there are in all.");
+            .WithSummary("The pages of the current workspace the caller can see, a page of pageSize (at most 100, default 100) at a time: page 1 first. Only those in folder when given; those whose titles hold every word of q (then anywhere below folder); owner, tag, favourites=true, status (active, draft, inreview, published, archived or all; active leaves out archived pages), from and to (when last updated) filter, and sort orders, as for guides (LIB-03 to LIB-07, EDT-12). The X-Total-Count header says how many there are in all. Guests get 404 (USR-07).");
         pages.MapGet("/templates", Templates)
             .RequireAuthorization(Policies.WorkspaceMember)
             .RequireApiScope(ApiScopes.PagesRead)

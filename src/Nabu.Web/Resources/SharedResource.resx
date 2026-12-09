@@ -5799,8 +5799,8 @@
   <data name="When" xml:space="preserve">
     <value>When</value>
   </data>
-  <data name="When someone shares a guide or a folder with you, its guides appear here." xml:space="preserve">
-    <value>When someone shares a guide or a folder with you, its guides appear here.</value>
+  <data name="When someone shares a guide, a page or a folder with you, it appears here." xml:space="preserve">
+    <value>When someone shares a guide, a page or a folder with you, it appears here.</value>
   </data>
   <data name="When to use this runbook" xml:space="preserve">
     <value>When to use this runbook</value>
@@ -5958,8 +5958,8 @@
   <data name="You already have {0} working tokens, the most you can have. Revoke one you no longer use first." xml:space="preserve">
     <value>You already have {0} working tokens, the most you can have. Revoke one you no longer use first.</value>
   </data>
-  <data name="You are a guest in this workspace: you see the guides shared with you." xml:space="preserve">
-    <value>You are a guest in this workspace: you see the guides shared with you.</value>
+  <data name="You are a guest in {0}: you see the guides and pages shared with you." xml:space="preserve">
+    <value>You are a guest in {0}: you see the guides and pages shared with you.</value>
   </data>
   <data name="You are its owner now: you can edit it, share it, move it and delete it." xml:space="preserve">
     <value>You are its owner now: you can edit it, share it, move it and delete it.</value>

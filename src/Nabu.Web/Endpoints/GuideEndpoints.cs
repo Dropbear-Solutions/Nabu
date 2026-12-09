@@ -30,10 +30,10 @@ internal static class GuideEndpoints
     {
         var guides = api.MapGroup("/guides").WithTags("Guides");
         guides.MapGet("/", ListAsync)
-            .RequireAuthorization(Policies.WorkspaceMember)
+            .RequireAuthorization(Policies.LibraryReader)
             .RequireApiScope(ApiScopes.GuidesRead)
             .WithName("ListGuides")
-            .WithSummary("Lists the guides in the current workspace that the caller can see. q searches titles, descriptions and step text (LIB-02). folder shows one folder (and everything below it when searching or filtering), favourites=true the caller's favourites; owner, domain, tag, status (active, draft, inreview, published, archived or all; active leaves out archived guides), from and to (when last updated: ISO 8601 times, from inclusive, to exclusive) filter (LIB-05); sort is newest (default), oldest, name, namedescending, created or createdoldest (LIB-06). site (GUI-01) is a host name or a web page's address: the guides with any step recorded on its host (it decides over a domain for the same host), and with an address, those with a step on that page first, marked onPage.");
+            .WithSummary("Lists the guides in the current workspace that the caller can see. q searches titles, descriptions and step text (LIB-02). folder shows one folder (and everything below it when searching or filtering), favourites=true the caller's favourites; owner, domain, tag, status (active, draft, inreview, published, archived or all; active leaves out archived guides), from and to (when last updated: ISO 8601 times, from inclusive, to exclusive) filter (LIB-05); sort is newest (default), oldest, name, namedescending, created or createdoldest (LIB-06). site (GUI-01) is a host name or a web page's address: the guides with any step recorded on its host (it decides over a domain for the same host), and with an address, those with a step on that page first, marked onPage. Guests get 404 (USR-07).");
         guides.MapPost("/", CreateAsync)
             .RequireAuthorization(Policies.WorkspaceEditor)
             .RequireApiScope(ApiScopes.GuidesWrite)

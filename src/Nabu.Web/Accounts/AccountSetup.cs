@@ -116,6 +116,7 @@ internal static class AccountSetup
         services.AddAuthorizationBuilder()
             .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
             .AddPolicy(Policies.WorkspaceMember, policy => policy.RequireAuthenticatedUser().AddRequirements(new WorkspaceRoleRequirement(WorkspaceRole.Guest)))
+            .AddPolicy(Policies.LibraryReader, policy => policy.RequireAuthenticatedUser().AddRequirements(new WorkspaceRoleRequirement(WorkspaceRole.Viewer)))
             .AddPolicy(Policies.WorkspaceEditor, policy => policy.RequireAuthenticatedUser().AddRequirements(new WorkspaceRoleRequirement(WorkspaceRole.Editor)))
             .AddPolicy(Policies.WorkspaceAdmin, policy => policy.RequireAuthenticatedUser().AddRequirements(new WorkspaceRoleRequirement(WorkspaceRole.Admin)))
             .AddPolicy(Policies.GuideView, policy => policy.RequireAuthenticatedUser().AddRequirements(new GuidePermissionRequirement(AccessLevel.View)))

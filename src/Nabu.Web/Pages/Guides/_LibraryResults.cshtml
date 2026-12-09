@@ -119,11 +119,6 @@
                 <h2 class="h5">@L["No favourites yet"]</h2>
                 <p class="mb-0">@L["Mark a guide with its star to find it here."]</p>
             }
-            else if (Model.IsGuest)
-            {
-                <h2 class="h5">@L["Nothing is shared with you yet"]</h2>
-                <p class="mb-0">@L["When someone shares a guide or a folder with you, its guides appear here."]</p>
-            }
             else if (Model.CurrentFolder is not null)
             {
                 <h2 class="h5">@L["This folder has no guides"]</h2>

@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc.ApplicationModels;
+using Nabu.Core.Workspaces;
 
 namespace Nabu.Web.Workspaces;
 
@@ -17,9 +18,22 @@ public static class WorkspaceRoutes
 
     private const string AdminFolder = "/Workspace/";
 
+    /// <summary>The library, at <c>/w/{slug}</c>.</summary>
+    public const string LibraryPage = "/Index";
+
+    /// <summary>USR-07 (ADR 0025): a Guest's home, at <c>/w/{slug}/shared</c>, instead of the library.</summary>
+    public const string SharedPage = "/SharedWithYou";
+
     /// <summary>Whether a page, by its path (such as <c>/Trash</c>), lives under a workspace's address.</summary>
     public static bool IsWorkspacePage(string? page) =>
-        page is "/Index" or "/Trash" || page?.StartsWith(AdminFolder, StringComparison.Ordinal) == true;
+        page is LibraryPage or "/Trash" or SharedPage || page?.StartsWith(AdminFolder, StringComparison.Ordinal) == true;
+
+    /// <summary>
+    /// USR-07 (ADR 0025): the page a link to <paramref name="page"/> leads someone with <paramref name="role"/> to. A
+    /// Guest has no library: links to it (the navbar, the workspace switcher, after signing in) open "Shared with you".
+    /// </summary>
+    public static string? HomeFor(string? page, WorkspaceRole role) =>
+        page == LibraryPage && role == WorkspaceRole.Guest ? SharedPage : page;
 
     /// <summary>The slug in this request's address, when it is a library or admin page under <c>/w/{slug}</c>.</summary>
     public static string? SlugInAddress(HttpContext context)

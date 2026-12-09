@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Localization;
+using Nabu.Core.Workspaces;
 using Nabu.Infrastructure.Library;
 using Nabu.Web.Workspaces;
 
@@ -30,6 +31,12 @@ public sealed class TrashModel(CurrentWorkspace current, TrashService trash, ISt
         if (Session is null)
         {
             return RedirectToPage("/Index");
+        }
+
+        if (Session.Role == WorkspaceRole.Guest)
+        {
+            // USR-07 (ADR 0025): the trash is part of the library, which Guests do not have.
+            return NotFound();
         }
 
         Trash = await trash.ListAsync(Session.WorkspaceId, Session.UserId, Session.Role, After, cancellationToken);

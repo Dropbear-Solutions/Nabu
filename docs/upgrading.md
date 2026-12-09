@@ -110,9 +110,10 @@ unchanged.
 
 **Teams, access levels and guests (ADR 0025).** Nothing to do. Admins find a new Teams page; people who manage a
 folder or a guide give people and teams View, Comment, Edit or Manage through its share dialog, and Guests can now be
-invited. Shares made before keep their level. Admins should know that a Guest can now open the guide list, the tag
-list and the favourites routes of the API: what they return is limited to what is shared with the guest, as it is in
-the library.
+invited. Shares made before keep their level. A Guest's home is **Shared with you** (`/w/{slug}/shared`), the guides
+and pages shared with them; the library, its search, the folder tree, the trash and the member list answer 404 to
+them, in the browser and in the API (`GET /api/v1/guides`, `/api/v1/pages` and `/api/v1/folders` included). The tag
+list and the favourites routes of the API stay open to them, limited to what is shared with them.
 
 **Workspace addresses (ADR 0034).** Nothing to do. The library moves from `/` to `/w/{slug}`, the trash to
 `/w/{slug}/trash`, and the members, teams, settings and tags pages to `/w/{slug}/members`, `/w/{slug}/teams`,

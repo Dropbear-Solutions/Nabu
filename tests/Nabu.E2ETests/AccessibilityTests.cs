@@ -272,7 +272,7 @@ public sealed class AccessibilityTests(ServerFixture fixture) : IClassFixture<Se
     }
 
     /// <summary>Opens <paramref name="url"/> and adds what axe finds wrong to <paramref name="problems"/>.</summary>
-    private static async Task CheckAsync(IPage page, string url, StringBuilder problems, ColorScheme scheme = ColorScheme.Light)
+    internal static async Task CheckAsync(IPage page, string url, StringBuilder problems, ColorScheme scheme = ColorScheme.Light)
     {
         var response = await page.GotoAsync(url);
         await page.WaitForLoadStateAsync(LoadState.NetworkIdle);

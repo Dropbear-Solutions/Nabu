@@ -78,6 +78,25 @@ deleted their shares.
   Teams page, sharing and recording stay closed to them. Guests can be found and shared with in the share dialogs and
   in bulk sharing.
 
+## Amendment (2026-12-09): Guests have "Shared with you", and 404 everywhere else
+
+v0.5's acceptance criterion 3 says a Guest gets 404 on the library, search and the member list. Until now a Guest
+opened the library and its search, filtered to what was shared with them. Now:
+
+- **Their home is "Shared with you"** (`/w/{slug}/shared`): the guides and pages that grants reach (on the item or a
+  folder above it, to them or to a team they are in), newest first, a page at a time. No folder tree, no search, no
+  filters. Signing in, the navbar, the logo and the workspace switcher take a Guest there: a link to the library of a
+  workspace where the person is a Guest is made to point to this page, in one place (the URL helper and the redirect
+  from the old addresses). Anyone else who opens it is sent to the library.
+- **404 for the rest.** The library (`/w/{slug}`, any folder, view or query) and the trash answer 404 to a Guest.
+  `GET /api/v1/guides`, `/api/v1/pages` and `/api/v1/folders` need a new policy, `LibraryReader` (Viewer or above).
+  When any role policy refuses a Guest (the member list, the member and team APIs, the admin pages, the bulk share
+  candidates, creating and recording), the answer is 404, not 403 or the access-denied page: to a Guest, what is not
+  shared with them does not exist.
+- **Unchanged.** A shared guide or page opens as before, with its comments (at most Comment). The tag list and the
+  favourites routes stay open, limited to what is shared. The extension's side panel uses the guide list, so it shows
+  a Guest nothing.
+
 ## Consequences
 
 - One rule, tested once as pure code and once across every surface (the permission matrix integration test checks the
