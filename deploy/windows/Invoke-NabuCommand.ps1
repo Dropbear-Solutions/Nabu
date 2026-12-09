@@ -7,8 +7,9 @@
 
 .DESCRIPTION
     Nabu's operator commands (backup, restore, workspace export and import, user export and erase, storage migrate,
-    user reset-2fa) read the same settings as the site. On Windows those are the environment variables of the site's
-    application pool, which this script reads and passes on. Commands that need a SQL Server administrator (backup,
+    user reset-2fa) read the same settings as the site. On Windows those are appsettings.Production.json in the
+    application folder, where the command runs, and the environment variables of the site's application pool (the
+    secrets), which this script reads and passes on. Commands that need a SQL Server administrator (backup,
     restore) sign in as you, with Windows authentication. A restore stops the site first and starts it again after.
 
 .EXAMPLE
@@ -42,13 +43,21 @@ $appPath = [Environment]::ExpandEnvironmentVariables($site.Applications['/'].Vir
 $dotnet = Join-Path $env:ProgramFiles 'dotnet\dotnet.exe'
 if (-not (Test-Path $dotnet)) { throw 'The .NET runtime is not installed: install the ASP.NET Core 10 Hosting Bundle.' }
 
-# The site's settings, as the site has them.
+# The site's settings, as the site has them: the application pool's environment variables (the secrets) here, and
+# appsettings.Production.json in the application folder, which Nabu reads itself as it runs there (ADR 0052, amended).
 $settings = @{}
 foreach ($variable in @($pool.GetCollection('environmentVariables'))) { $settings[[string] $variable['name']] = [string] $variable['value'] }
-if (-not $settings.ContainsKey('ConnectionStrings__Default')) { throw "The $SiteName application pool has no ConnectionStrings__Default: run Install-Nabu.ps1 again." }
+$connection = $settings['ConnectionStrings__Default']
+$settingsFile = Join-Path $appPath 'appsettings.Production.json'
+if (-not $connection -and (Test-Path $settingsFile -PathType Leaf)) {
+    $json = [System.IO.File]::ReadAllText($settingsFile) | ConvertFrom-Json
+    $strings = $json.PSObject.Properties['ConnectionStrings']
+    if ($null -ne $strings -and $null -ne $strings.Value.PSObject.Properties['Default']) { $connection = [string] $strings.Value.Default }
+}
+if (-not $connection) { throw "The $SiteName site has no ConnectionStrings:Default in $settingsFile or its application pool: run Install-Nabu.ps1 again." }
 
 # An administrator's connection to the same server, as you, for backup and restore (ADR 0023: the site never has one).
-$admin = New-Object System.Data.SqlClient.SqlConnectionStringBuilder $settings['ConnectionStrings__Default']
+$admin = New-Object System.Data.SqlClient.SqlConnectionStringBuilder $connection
 $admin['Initial Catalog'] = 'master'
 $admin['Integrated Security'] = $true
 $settings['ConnectionStrings__Admin'] = $admin.ConnectionString

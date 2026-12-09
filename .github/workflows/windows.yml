@@ -1,7 +1,9 @@
 # DEP-02 (ADR 0052): the Windows Server install, run for real on a Windows runner: SQL Server Express with Full-Text
 # Search, the ASP.NET Core Hosting Bundle, then deploy/windows/Install-Nabu.ps1 in Windows PowerShell, the first account
 # made through /Setup, and the script run again over the install, as an upgrade is. IIS must answer Nabu only on
-# 127.0.0.1 (cloudflared's way in), and the upgrade must keep that and the proxy settings.
+# 127.0.0.1 (cloudflared's way in), and the upgrade must keep that and the proxy settings. Settings that are not secret
+# must be in appsettings.Production.json and the secrets only in the application pool; the upgrade installs
+# Playwright's Chromium for PDF export (-InstallChromium), as an install on a server without Edge does.
 name: Windows Server install
 
 on:
@@ -121,9 +123,9 @@ jobs:
 
       - name: Run the script again, as an upgrade
         shell: powershell
-        run: .\deploy\windows\Install-Nabu.ps1 -PackagePath "$env:RUNNER_TEMP\nabu-win-x64.zip" -HostName nabu.test -CertificateThumbprint $env:NABU_CERT -SqlServer 'localhost\SQLEXPRESS'
+        run: .\deploy\windows\Install-Nabu.ps1 -PackagePath "$env:RUNNER_TEMP\nabu-win-x64.zip" -HostName nabu.test -CertificateThumbprint $env:NABU_CERT -SqlServer 'localhost\SQLEXPRESS' -InstallChromium
 
-      - name: IIS answers Nabu only on 127.0.0.1, and the upgrade kept the proxy settings
+      - name: IIS answers Nabu only on 127.0.0.1, and the upgrade kept the settings, with the secrets only in the pool
         shell: powershell
         run: |
           Add-Type -Path "$env:windir\System32\inetsrv\Microsoft.Web.Administration.dll"
@@ -132,7 +134,14 @@ jobs:
           if ($binding -ne '127.0.0.1:443:nabu.test') { throw "The site's HTTPS binding is '$binding'." }
           $variables = @{}
           foreach ($variable in @($manager.ApplicationPools['Nabu'].GetCollection('environmentVariables'))) { $variables[[string] $variable['name']] = [string] $variable['value'] }
-          if ($variables['Proxy__Mode'] -ne 'Cloudflare' -or $variables['Proxy__KnownNetworks__0'] -ne '127.0.0.1/32') { throw 'The upgrade did not keep the proxy settings.' }
+          $file = Get-Content -Raw 'C:\Nabu\app\appsettings.Production.json'
+          $settings = $file | ConvertFrom-Json
+          if ($settings.Proxy.Mode -ne 'Cloudflare' -or @($settings.Proxy.KnownNetworks)[0] -ne '127.0.0.1/32') { throw 'The upgrade did not keep the proxy settings.' }
+          if ($settings.Email.Smtp.Host -ne 'localhost' -or $settings.PublicBaseUrl -ne 'https://nabu.test') { throw 'appsettings.Production.json does not hold the settings.' }
+          if ($variables.ContainsKey('Proxy__Mode') -or $variables.ContainsKey('PublicBaseUrl')) { throw 'Settings that are not secret are still in the application pool.' }
+          if (-not $variables['Storage__Encryption__Key'] -or $file -match [regex]::Escape($variables['Storage__Encryption__Key'])) { throw 'The encryption key must be in the application pool, and only there.' }
+          if ($variables['PLAYWRIGHT_BROWSERS_PATH'] -ne 'C:\Nabu\playwright') { throw "PLAYWRIGHT_BROWSERS_PATH is '$($variables['PLAYWRIGHT_BROWSERS_PATH'])'." }
+          if (-not (Get-ChildItem 'C:\Nabu\playwright' -Recurse -Filter 'chrome-headless-shell.exe')) { throw "Playwright's Chromium was not installed." }
           $curl = "$env:windir\System32\curl.exe"
           $local = & $curl --silent --insecure --output NUL --write-out '%{http_code}' --resolve 'nabu.test:443:127.0.0.1' 'https://nabu.test/health/ready'
           if ("$local" -ne '200') { throw "Nabu answered $local on 127.0.0.1." }
