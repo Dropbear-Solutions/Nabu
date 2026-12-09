@@ -123,6 +123,9 @@
   <data name="Add a description (optional)" xml:space="preserve">
     <value>Add a description (optional)</value>
   </data>
+  <data name="Add a screenshot to step {0}" xml:space="preserve">
+    <value>Add a screenshot to step {0}</value>
+  </data>
   <data name="Add callout" xml:space="preserve">
     <value>Add callout</value>
   </data>
@@ -272,6 +275,9 @@
   </data>
   <data name="Change the callout style" xml:space="preserve">
     <value>Change the callout style</value>
+  </data>
+  <data name="Change the status to {0}" xml:space="preserve">
+    <value>Change the status to {0}</value>
   </data>
   <data name="Changed" xml:space="preserve">
     <value>Changed</value>
@@ -822,6 +828,9 @@
   <data name="Preparing the {0}…" xml:space="preserve">
     <value>Preparing the {0}…</value>
   </data>
+  <data name="Publish this guide? Everyone who can read it will see it." xml:space="preserve">
+    <value>Publish this guide? Everyone who can read it will see it.</value>
+  </data>
   <data name="Published" xml:space="preserve">
     <value>Published</value>
   </data>
@@ -882,8 +891,8 @@
   <data name="Remove section heading" xml:space="preserve">
     <value>Remove section heading</value>
   </data>
-  <data name="Remove the screenshot of step {0}? Undo cannot bring it back." xml:space="preserve">
-    <value>Remove the screenshot of step {0}? Undo cannot bring it back.</value>
+  <data name="Remove the screenshot of step {0}" xml:space="preserve">
+    <value>Remove the screenshot of step {0}</value>
   </data>
   <data name="Remove the tag {0}" xml:space="preserve">
     <value>Remove the tag {0}</value>
@@ -899,6 +908,9 @@
   </data>
   <data name="Reopen" xml:space="preserve">
     <value>Reopen</value>
+  </data>
+  <data name="Replace the screenshot of step {0}" xml:space="preserve">
+    <value>Replace the screenshot of step {0}</value>
   </data>
   <data name="Reply" xml:space="preserve">
     <value>Reply</value>
@@ -1182,6 +1194,12 @@
   <data name="The screenshot of step {0}" xml:space="preserve">
     <value>The screenshot of step {0}</value>
   </data>
+  <data name="The screenshot of step {0} was removed." xml:space="preserve">
+    <value>The screenshot of step {0} was removed.</value>
+  </data>
+  <data name="The screenshot of step {0} was replaced." xml:space="preserve">
+    <value>The screenshot of step {0} was replaced.</value>
+  </data>
   <data name="The screenshot was removed." xml:space="preserve">
     <value>The screenshot was removed.</value>
   </data>
@@ -1202,6 +1220,9 @@
   </data>
   <data name="This comment was deleted." xml:space="preserve">
     <value>This comment was deleted.</value>
+  </data>
+  <data name="This guide is already published." xml:space="preserve">
+    <value>This guide is already published.</value>
   </data>
   <data name="This guide or step no longer exists. Reload to see the guide as it is now." xml:space="preserve">
     <value>This guide or step no longer exists. Reload to see the guide as it is now.</value>
@@ -1232,9 +1253,6 @@
   </data>
   <data name="This screenshot has too many annotations or drawings to save. Remove some, then apply again." xml:space="preserve">
     <value>This screenshot has too many annotations or drawings to save. Remove some, then apply again.</value>
-  </data>
-  <data name="This step already has an image. Use “Replace image” in its menu to change it." xml:space="preserve">
-    <value>This step already has an image. Use “Replace image” in its menu to change it.</value>
   </data>
   <data name="This workspace asks for a password on links that anyone can open. Choose one of {0} to {1} characters." xml:space="preserve">
     <value>This workspace asks for a password on links that anyone can open. Choose one of {0} to {1} characters.</value>

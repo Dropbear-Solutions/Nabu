@@ -145,6 +145,7 @@ public static class DependencyInjection
         services.AddScoped<GuideLibrary>();
         services.AddScoped<GuideService>();
         services.AddScoped<StepService>();
+        services.AddSingleton<StepImageTokens>(); // EDT-06 (ADR 0056): undoing a replaced or removed screenshot
 
         // EDT-12 (ADR 0057): versions of guides.
         services.AddScoped<VersionService>();

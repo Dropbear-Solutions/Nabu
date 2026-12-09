@@ -390,6 +390,9 @@
   <data name="Add a block below" xml:space="preserve">
     <value>Add a block below</value>
   </data>
+  <data name="Add a callout below" xml:space="preserve">
+    <value>Add a callout below</value>
+  </data>
   <data name="Add a comment" xml:space="preserve">
     <value>Add a comment</value>
   </data>
@@ -414,11 +417,17 @@
   <data name="Add a rule" xml:space="preserve">
     <value>Add a rule</value>
   </data>
+  <data name="Add a section heading below" xml:space="preserve">
+    <value>Add a section heading below</value>
+  </data>
   <data name="Add a spotlight" xml:space="preserve">
     <value>Add a spotlight</value>
   </data>
   <data name="Add a step before sending the guide for review." xml:space="preserve">
     <value>Add a step before sending the guide for review.</value>
+  </data>
+  <data name="Add a step below (at the end when no row has the focus)" xml:space="preserve">
+    <value>Add a step below (at the end when no row has the focus)</value>
   </data>
   <data name="Add a symbol, such as ! or #." xml:space="preserve">
     <value>Add a symbol, such as ! or #.</value>
@@ -836,6 +845,9 @@
   </data>
   <data name="Capture for this step" xml:space="preserve">
     <value>Capture for this step</value>
+  </data>
+  <data name="Capture for this step with the browser extension" xml:space="preserve">
+    <value>Capture for this step with the browser extension</value>
   </data>
   <data name="Card number" xml:space="preserve">
     <value>Card number</value>
@@ -1374,6 +1386,9 @@
   <data name="Delete the folder “{0}” and everything in it forever? This cannot be undone." xml:space="preserve">
     <value>Delete the folder “{0}” and everything in it forever? This cannot be undone.</value>
   </data>
+  <data name="Delete the row (Undo brings it back)" xml:space="preserve">
+    <value>Delete the row (Undo brings it back)</value>
+  </data>
   <data name="Delete the rule {0}" xml:space="preserve">
     <value>Delete the rule {0}</value>
   </data>
@@ -1509,6 +1524,9 @@
   <data name="Duplicate step" xml:space="preserve">
     <value>Duplicate step</value>
   </data>
+  <data name="Duplicate the step or callout" xml:space="preserve">
+    <value>Duplicate the step or callout</value>
+  </data>
   <data name="Each new screenshot, recorded or added in the editor, is read on this server, and what the detectors below find in it is blurred before anyone else sees it. The same detectors mask the text of recorded steps, such as what was typed and page titles. Changes apply from now on: guides already made keep what was found in them." xml:space="preserve">
     <value>Each new screenshot, recorded or added in the editor, is read on this server, and what the detectors below find in it is blurred before anyone else sees it. The same detectors mask the text of recorded steps, such as what was typed and page titles. Changes apply from now on: guides already made keep what was found in them.</value>
   </data>
@@ -1523,6 +1541,9 @@
   </data>
   <data name="Edit image" xml:space="preserve">
     <value>Edit image</value>
+  </data>
+  <data name="Edit the image" xml:space="preserve">
+    <value>Edit the image</value>
   </data>
   <data name="Edit {0}" xml:space="preserve">
     <value>Edit {0}</value>
@@ -2544,6 +2565,9 @@
   <data name="Merge steps" xml:space="preserve">
     <value>Merge steps</value>
   </data>
+  <data name="Merge the step with the next step" xml:space="preserve">
+    <value>Merge the step with the next step</value>
+  </data>
   <data name="Merge with the next step" xml:space="preserve">
     <value>Merge with the next step</value>
   </data>
@@ -2975,6 +2999,9 @@
   </data>
   <data name="Older entries" xml:space="preserve">
     <value>Older entries</value>
+  </data>
+  <data name="On the step, heading or callout that has the focus, outside its text" xml:space="preserve">
+    <value>On the step, heading or callout that has the focus, outside its text</value>
   </data>
   <data name="Onboarding checklist" xml:space="preserve">
     <value>Onboarding checklist</value>
@@ -3414,6 +3441,9 @@
   <data name="Provider" xml:space="preserve">
     <value>Provider</value>
   </data>
+  <data name="Publish the guide, or send it for review when its folder requires approvals" xml:space="preserve">
+    <value>Publish the guide, or send it for review when its folder requires approvals</value>
+  </data>
   <data name="Published" xml:space="preserve">
     <value>Published</value>
   </data>
@@ -3614,6 +3644,12 @@
   </data>
   <data name="Replace the image" xml:space="preserve">
     <value>Replace the image</value>
+  </data>
+  <data name="Replace the screenshot with a file" xml:space="preserve">
+    <value>Replace the screenshot with a file</value>
+  </data>
+  <data name="Replace the screenshot with one you paste" xml:space="preserve">
+    <value>Replace the screenshot with one you paste</value>
   </data>
   <data name="Replies" xml:space="preserve">
     <value>Replies</value>
@@ -4338,6 +4374,9 @@
   <data name="Split at the cursor" xml:space="preserve">
     <value>Split at the cursor</value>
   </data>
+  <data name="Split the step where the cursor was in its text" xml:space="preserve">
+    <value>Split the step where the cursor was in its text</value>
+  </data>
   <data name="Spotlight" xml:space="preserve">
     <value>Spotlight</value>
   </data>
@@ -4464,6 +4503,9 @@
   <data name="Take a new screenshot" xml:space="preserve">
     <value>Take a new screenshot</value>
   </data>
+  <data name="Take a new screenshot with screen sharing" xml:space="preserve">
+    <value>Take a new screenshot with screen sharing</value>
+  </data>
   <data name="Target ID" xml:space="preserve">
     <value>Target ID</value>
   </data>
@@ -4586,6 +4628,9 @@
   </data>
   <data name="That role name is not valid." xml:space="preserve">
     <value>That role name is not valid.</value>
+  </data>
+  <data name="That screenshot can no longer be brought back. The version history keeps older ones." xml:space="preserve">
+    <value>That screenshot can no longer be brought back. The version history keeps older ones.</value>
   </data>
   <data name="That step was deleted meanwhile." xml:space="preserve">
     <value>That step was deleted meanwhile.</value>
