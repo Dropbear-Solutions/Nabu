@@ -24,13 +24,14 @@ maintainer's DevExpress licence; running the finished app does not (end users ne
 
 | Name | Kind | Where to get it |
 |---|---|---|
-| `DEVEXPRESS_NUGET_FEED` | Secret | Your personal DevExpress NuGet feed URL. Sign in at [nuget.devexpress.com](https://nuget.devexpress.com) and copy the feed URL it shows for your account. The URL contains your feed key: treat it like a password. |
+| `DEVEXPRESS_NUGET_FEED` | Secret, optional | Your personal DevExpress NuGet feed URL, only if you want the packages from it: DevExpress v26.1 is also on nuget.org, which the build uses otherwise. Sign in at [nuget.devexpress.com](https://nuget.devexpress.com) and copy the feed URL it shows for your account. The URL contains your feed key: treat it like a password. |
 | `DEVEXPRESS_LICENSE` | Secret | Your DevExpress licence key. Recent DevExpress versions need a licence key at build time; it is in your DevExpress account (the Download Manager or "Licence keys" page). Check DevExpress's current documentation for the exact steps for v26.1. |
 
-The workflow (`.github/workflows/desktop.yml`, added in M22) runs on `windows-latest`, adds the feed for that run only,
-and passes the licence key to the build as an environment variable. Neither is written to a file in the repository
-or to the build output. Without them, the desktop workflow builds and tests only the parts of the recorder that do not
-use DevExpress.
+The workflow (`.github/workflows/desktop.yml`) runs on `windows-latest`, adds the feed (when set) to the runner's copy
+of `desktop/nuget.config` for that run only, and writes the licence key where DevExpress's build looks for it, in the
+runner's `%AppData%\DevExpress\DevExpress_License.txt`. Neither is written to the repository or to the build output.
+Without `DEVEXPRESS_LICENSE`, the desktop workflow builds and tests only the parts of the recorder that do not use
+DevExpress, and says so in the log.
 
 ## Signing the desktop recorder (DSK-10, milestone M22)
 
