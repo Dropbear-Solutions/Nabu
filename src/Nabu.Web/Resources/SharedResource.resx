@@ -3936,6 +3936,9 @@
   <data name="Text" xml:space="preserve">
     <value>Text</value>
   </data>
+  <data name="Text in this colour has a contrast of {0}:1 with white, less than the 4.5:1 that WCAG asks for. Nabu uses a darker shade of it wherever text has to be read, in the app and in exports. You can still save it." xml:space="preserve">
+    <value>Text in this colour has a contrast of {0}:1 with white, less than the 4.5:1 that WCAG asks for. Nabu uses a darker shade of it wherever text has to be read, in the app and in exports. You can still save it.</value>
+  </data>
   <data name="Text only" xml:space="preserve">
     <value>Text only</value>
   </data>

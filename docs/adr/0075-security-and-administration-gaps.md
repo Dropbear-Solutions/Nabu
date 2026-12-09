@@ -99,3 +99,19 @@ images, videos and files on pages are the workspace's content, which other peopl
 keeps when its owner leaves (ADR 0035); they leave with the guide's own exports and the workspace's export, as the JSON
 lists the guides and pages the person owns without their content. A file the storage clean-up already removed is left
 out. The download is still audited once (`user.data_exported`).
+
+### A warning for colours text cannot be read in (BRD-01)
+
+ADR 0066 lets any colour be chosen and makes it readable where it must be. The settings page now also says when the
+chosen colour falls short, so whoever picks it knows the app will not show it exactly as picked:
+
+- **The check is the server's.** Text in the colour must reach 4.5:1 on white (`Branding.ReadsOnWhite`); that is also
+  the ratio of white text on it, the pair `--nabu-brand` and the exports' text colours are made to meet. While the
+  colour is typed or picked, the page asks `?handler=Contrast` (admins only) and shows what the server says, so the
+  page and the app cannot disagree; a saved colour that falls short shows the warning when the page opens, without
+  script.
+- **It warns and does not block.** The warning gives the ratio, rounded down to one decimal (4.48 shows as 4.4, never
+  as 4.5), says that Nabu uses a darker shade where text must be read, and that the colour can still be saved. It is
+  in a status region named by the field, so screen readers hear it as it changes.
+- **Dark mode is not warned about.** Most strong colours fall short on the dark page, Nabu's own blue among them, and
+  the app lightens links there as Bootstrap does; warning about it would warn about nearly every colour.

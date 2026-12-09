@@ -142,6 +142,9 @@ public sealed class SettingsModel(
     [BindProperty]
     public string? ExportFooter { get; set; }
 
+    /// <summary>BRD-01 (ADR 0075): what the page says when text in the colour is hard to read on white; null when it reads.</summary>
+    public string? BrandContrastWarning { get; private set; }
+
     /// <summary>BRD-04 (ADR 0066): whether shared guides say "Made with Nabu".</summary>
     [BindProperty]
     public bool ShowNabuCredit { get; set; } = true;
@@ -433,6 +436,31 @@ public sealed class SettingsModel(
         return new JsonResult(new { token, to });
     }
 
+    /// <summary>
+    /// BRD-01 (ADR 0075): the warning for a colour as it is being chosen, worked out by the server's own contrast code,
+    /// so the page and the app never disagree. It warns; saving is not stopped.
+    /// </summary>
+    public async Task<IActionResult> OnGetContrastAsync(string? colour, CancellationToken cancellationToken)
+    {
+        if (await current.GetAsync(cancellationToken) is not { IsAdmin: true })
+        {
+            return NotFound();
+        }
+
+        return new JsonResult(new { warning = ContrastWarning(colour) });
+    }
+
+    private string? ContrastWarning(string? colour)
+    {
+        if (Branding.NormaliseColour(colour, out var valid) is not { } normalised || !valid || Branding.ReadsOnWhite(normalised))
+        {
+            return null;
+        }
+
+        var ratio = Branding.FormatRatio(Branding.Contrast(normalised, "#ffffff"), CultureInfo.CurrentCulture);
+        return l["Text in this colour has a contrast of {0}:1 with white, less than the 4.5:1 that WCAG asks for. Nabu uses a darker shade of it wherever text has to be read, in the app and in exports. You can still save it.", ratio];
+    }
+
     /// <summary>Status of a test email queued by this user: queued, sending, sent, retrying or failed (with the error).</summary>
     public async Task<IActionResult> OnGetTestEmailStatusAsync(string? token, CancellationToken cancellationToken)
     {
@@ -500,6 +528,7 @@ public sealed class SettingsModel(
         EmbedSitesText ??= workspace?.EmbedOrigins;
         AnalyticsMode = workspace?.AnalyticsMode ?? default;
         BrandColour ??= workspace?.BrandColour;
+        BrandContrastWarning = ContrastWarning(BrandColour);
         ExportFooter ??= workspace?.ExportFooter;
         if (!string.Equals(Request.Query["handler"], "Branding", StringComparison.OrdinalIgnoreCase))
         {

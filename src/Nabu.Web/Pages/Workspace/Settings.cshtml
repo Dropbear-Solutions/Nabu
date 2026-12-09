@@ -181,9 +181,16 @@
                             <input type="color" class="form-control form-control-color" id="brand-colour-picker" value="@(Model.BrandColour ?? Nabu.Core.Workspaces.Branding.DefaultColour)" aria-label="@L["Pick the colour"]" />
                             <input type="text" class="form-control font-monospace" id="brand-colour" name="BrandColour" value="@Model.BrandColour" translate="no"
                                    placeholder="@Nabu.Core.Workspaces.Branding.DefaultColour" maxlength="@Nabu.Core.Workspaces.Branding.ColourMaxLength" pattern="#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})"
-                                   spellcheck="false" autocomplete="off" aria-describedby="brand-colour-help" />
+                                   spellcheck="false" autocomplete="off" aria-describedby="brand-colour-help brand-colour-contrast" />
                         </div>
                         <div class="form-text" id="brand-colour-help">@L["Write it as # and six hexadecimal digits, or pick it. Leave it empty for Nabu's blue. Step numbers take white or black digits, whichever reads better on it."]</div>
+                        @* BRD-01 (ADR 0075): a warning, from the server's contrast code, when text in the colour is hard to read on white. *@
+                        <div id="brand-colour-contrast" role="status">
+                            @if (Model.BrandContrastWarning is { } contrastWarning)
+                            {
+                                <div class="alert alert-warning py-2 px-3 mt-2 mb-0 small"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i><span>@contrastWarning</span></div>
+                            }
+                        </div>
                     </div>
                     <div class="mb-3">
                         <label class="form-label" for="export-footer">@L["Footer text"]</label>
