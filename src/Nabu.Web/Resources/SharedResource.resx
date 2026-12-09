@@ -753,6 +753,9 @@
   <data name="Check the checkbox" xml:space="preserve">
     <value>Check the checkbox</value>
   </data>
+  <data name="Check this step: it happened inside a frame from another site that the extension could not reach, so what was done there was not recorded." xml:space="preserve">
+    <value>Check this step: it happened inside a frame from another site that the extension could not reach, so what was done there was not recorded.</value>
+  </data>
   <data name="Check this step: the recorder could not tell what was clicked." xml:space="preserve">
     <value>Check this step: the recorder could not tell what was clicked.</value>
   </data>

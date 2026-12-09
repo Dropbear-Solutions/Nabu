@@ -510,6 +510,9 @@
 
     $card.attr('data-step-id', step.id);
     $card.find('.step-review').prop('hidden', !step.needsReview);
+    // CAP-14 (ADR 0076): a click into a frame the extension could not reach says so.
+    $card.find('.step-review-text').prop('hidden', !!model.frameNotReached);
+    $card.find('.step-frame-text').prop('hidden', !model.frameNotReached);
     const editor = $card.find('.step-editor')[0];
     step.quill = makeQuill(editor, t('Describe this step'), function () {
       scheduleStep(step);

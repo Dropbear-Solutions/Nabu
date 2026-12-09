@@ -133,10 +133,18 @@ can wait, and you can start a new one while they do.
 
 ## Frames and web components
 
-CAP-14 and CAP-15 (ADR 0046). The recorder runs in every frame of the page that shows a site Nabu may record, from the
-same site or another one, and in frames that load later. A step in a frame is placed on the page you see: its
-highlight is where the frame shows it, and the step has the page's address and title. Its selector starts with the
-frames' own, joined with ` >>> `, for example `#checkout >>> #pay`.
+CAP-14 and CAP-15 (ADR 0046, ADR 0076). The recorder runs in every frame of the page that shows a site Nabu may
+record, from the same site or another one, and in frames that load later. While you record, the browser starts it in
+each frame as the frame loads (all frames, including frames made by the page itself, such as `blob:` and `about:`
+frames); it records only in the tabs you record. A step in a frame is placed on the page you see: its highlight is
+where the frame shows it, and the step has the page's address and title. Its selector starts with the frames' own,
+joined with ` >>> `, for example `#checkout >>> #pay`.
+
+Some frames cannot be reached: the browser keeps extensions out of a few sites, other extensions' pages and pages that
+your organisation blocks for extensions. A click into such a frame is still a step, a click on the frame with its
+highlight, and the guide editor marks it: **Check this step: it happened inside a frame from another site that the
+extension could not reach**. What you did inside that frame is not recorded. A frame of a site on a list of sites never
+recorded is left out altogether (see [Site lists](#site-lists)).
 
 Inside web components, the step is about the element you used, not the component around it, and its label is read
 where the element is. Components that close their content to the page (a closed shadow root) are recorded as the
@@ -429,7 +437,9 @@ device), and follow the device until you sign in.
 
 - The recorder runs only in the tabs you record in (the one you started in, tabs opened from it, and tabs you move to
   while recording), in the frames of those tabs that show sites Nabu may record, and only while recording. It is
-  removed when you stop.
+  removed when you stop. While a recording runs, a page that loads in another tab starts the recorder too, only to ask
+  whether its tab is recorded; it is not, so it stops there and records nothing. Nothing of Nabu runs in any page
+  while nothing is recorded.
 - For each step it keeps the kind of action, the page address and title, the element's role, label and position,
   and a screenshot of the visible part of the tab. A screenshot is taken only while the recorded tab is the one on
   screen: a step that happens while you are looking at another tab, or with the window minimised, is kept without
@@ -452,7 +462,7 @@ device), and follow the device until you sign in.
 | Permission | Why |
 |---|---|
 | Access to all sites (asked for before the first recording) | Recording the pages you work in, and taking screenshots of them |
-| `activeTab`, `scripting`, `tabs` | Starting the recorder in the tab you record, and following you to other tabs |
+| `activeTab`, `scripting`, `tabs` | Starting the recorder in the tab you record and in its frames as they load, and following you to other tabs |
 | `webNavigation` | Listing a recorded tab's frames, and noticing when one loads, so the recorder runs in them |
 | `storage`, `unlimitedStorage` | Settings, the sign-in, and recordings waiting to upload |
 | `identity` | Signing in on your server's own page |

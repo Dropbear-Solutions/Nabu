@@ -44,6 +44,20 @@ export interface BrowserPort {
   reconfigure?(tabId: number, rules: RecordingRules): Promise<void>;
   /** Tells the content script in every frame of a tab to stop listening and remove what it shows. */
   detach(tabId: number): Promise<void>;
+  /**
+   * CAP-14 (ADR 0076): while a recording runs (`on`), the browser loads the recorder into every frame of every tab as
+   * the frame's document starts (all frames, and blob:, data: and about: frames through match_origin_as_fallback);
+   * each asks whether it is being recorded (see {@link Recorder.frameHello}). Off when no recording runs.
+   */
+  follow?(on: boolean): Promise<void>;
+  /** CAP-14 and CAP-16: whether the rules let the recorder run in this frame of a tab (and the frames around it). */
+  frameRecordable?(tabId: number, frameId: number, rules: RecordingRules): Promise<boolean>;
+  /**
+   * CAP-14 (ADR 0076): the focus went from a frame of a recorded tab into a frame element. `'recorded'` when the
+   * recorder runs in the frame it shows (which reports its own clicks), `'blocked'` when the rules do not allow that
+   * frame's site (CAP-16), `'unreached'` when the recorder could not get into it.
+   */
+  reachFrame?(tabId: number, parentFrameId: number, entered: { frameId?: number; url?: string }, rules: RecordingRules): Promise<'recorded' | 'blocked' | 'unreached'>;
   /** CAP-13: what the page shows: the countdown, the recording indicator or nothing. */
   indicate(tabId: number, message: IndicatorMessage): Promise<void>;
   /** Shows the state of the recordings on the toolbar button. */
@@ -176,6 +190,7 @@ export class Recorder {
       }
 
       await this.store.save(recording);
+      await this.browser.follow?.(true).catch(() => undefined);
       await this.browser.refreshBadge();
       this.captures.clear();
       if (options.countdown) {
@@ -200,6 +215,7 @@ export class Recorder {
       const tab = await this.browser.getTab(recording.activeTabId ?? recording.tabIds[0]!);
       if (!tab || !isRecordable(tab.url, rulesOf(recording).sites)) {
         // The tab was closed, or left the web (or for a site never recorded), while counting down: there is nothing to record.
+        await this.browser.follow?.(false).catch(() => undefined);
         await this.store.delete(recording.id);
         await this.browser.refreshBadge();
         return;
@@ -285,6 +301,7 @@ export class Recorder {
       }
 
       this.rulesCache = undefined;
+      await this.browser.follow?.(false).catch(() => undefined);
       await this.detachAll(recording);
       this.captures.clear();
       recording.phase = 'queued';
@@ -313,6 +330,7 @@ export class Recorder {
   async resumePending(): Promise<void> {
     await this.browser.refreshBadge();
     const recording = await this.store.active();
+    await this.browser.follow?.(recording !== undefined && ['countdown', 'recording', 'paused'].includes(recording.phase)).catch(() => undefined);
     if (recording?.phase === 'countdown') {
       await this.finishCountdown(recording.id);
     }
@@ -344,6 +362,18 @@ export class Recorder {
       }
 
       let event = message.event;
+      if (event.enteredFrame) {
+        // CAP-14 (ADR 0076): the focus went into a frame. Only a frame the recorder could not get into is a step here,
+        // noted; a recorded frame reports its own clicks, and a frame of a site never recorded is left out (CAP-16).
+        const { enteredFrame, ...rest } = event;
+        const reach = this.browser.reachFrame ? await this.browser.reachFrame(tabId, frameId, enteredFrame, rulesOf(recording)).catch(() => 'unreached' as const) : 'unreached';
+        if (reach !== 'unreached') {
+          return;
+        }
+
+        event = { ...rest, frameNotReached: true };
+      }
+
       if (frameId !== 0) {
         const levels = this.browser.locateFrame ? await this.browser.locateFrame(tabId, frameId, rulesOf(recording)).catch(() => undefined) : undefined;
         if (levels === 'blocked') {
@@ -361,6 +391,21 @@ export class Recorder {
 
       await this.record(recording, event, screenshot);
     });
+  }
+
+  /**
+   * CAP-14 (ADR 0076): the recorder loaded itself into a frame as its document started, and asks whether to record.
+   * The rules of the recording when the frame belongs to a recorded tab and the rules allow it; undefined otherwise,
+   * and the recorder there does nothing.
+   */
+  async frameHello(tabId: number, frameId: number): Promise<RecordingRules | undefined> {
+    const recording = await this.store.active();
+    if (!recording || !['countdown', 'recording', 'paused'].includes(recording.phase) || !recording.tabIds.includes(tabId)) {
+      return undefined;
+    }
+
+    const rules = rulesOf(recording);
+    return (await this.browser.frameRecordable?.(tabId, frameId, rules).catch(() => false)) ? rules : undefined;
   }
 
   /** CAP-14: a frame of a recorded tab finished loading; the recorder runs in it if the rules allow. */
@@ -650,6 +695,7 @@ export class Recorder {
   /** Deletes the recording being made, and everything it shows in pages. */
   private async forget(recording: LocalRecording): Promise<void> {
     this.rulesCache = undefined;
+    await this.browser.follow?.(false).catch(() => undefined);
     await this.detachAll(recording);
     this.captures.clear();
     await this.store.delete(recording.id);

@@ -38,6 +38,9 @@ async function setup(rules: RecordingRules) {
   const indicated: number[] = [];
   const targets: CaptureTarget[] = [];
   const levels = new Map<number, FrameLevel[] | 'blocked'>();
+  const following: boolean[] = [];
+  const reach = new Map<string, 'recorded' | 'blocked' | 'unreached'>();
+  const allowedFrames = new Set<string>(['1:0', '1:7']);
   let current = rules;
   const browser: BrowserPort = {
     getTab: async (id) => tabs.get(id),
@@ -46,6 +49,9 @@ async function setup(rules: RecordingRules) {
     injectFrame: async (tabId, frameId) => void injectedFrames.push([tabId, frameId]),
     locateFrame: async (_tabId, frameId) => levels.get(frameId),
     reconfigure: async (id, r) => void reconfigured.push([id, r]),
+    follow: async (on) => void following.push(on),
+    frameRecordable: async (tabId, frameId) => allowedFrames.has(`${tabId}:${frameId}`),
+    reachFrame: async (_tabId, _parent, entered) => reach.get(entered.url ?? '') ?? 'unreached',
     detach: async (id) => void detached.push(id),
     indicate: async (id) => void indicated.push(id),
     refreshBadge: async () => undefined,
@@ -66,7 +72,7 @@ async function setup(rules: RecordingRules) {
     event: { type: 'click', timestamp: new Date(now).toISOString(), url: 'https://pay.example/form', title: 'Pay', viewport: { width: 400, height: 300 }, devicePixelRatio: 1, target: { tag: 'button', label: 'Pay', selector: '#pay', boundingBox: { x: 10, y: 20, width: 80, height: 30 } }, ...extra },
   });
   return {
-    store, recorder, tabs, injected, injectedFrames, detached, reconfigured, indicated, targets, levels, refreshes, click,
+    store, recorder, tabs, injected, injectedFrames, detached, reconfigured, indicated, targets, levels, refreshes, click, following, reach,
     setRules: (r: RecordingRules) => (current = r),
     events: async () => store.events((await store.active())!.id),
   };
@@ -157,6 +163,40 @@ group('frames (CAP-14)', () => {
     t.levels.set(9, 'blocked');
     await t.recorder.onCaptured(t.click(), 1, 10, 9);
     expect((await t.events()).map((e) => e.event.type)).toEqual(['navigate']);
+  });
+
+  it('has the browser load the recorder into every frame while recording, and stops it when recording ends (ADR 0076)', async () => {
+    expect(t.following).toEqual([true]);
+    await t.recorder.onCaptured(t.click({ url: 'https://app.example.com/expenses' }), 1, 10);
+    await t.recorder.stop();
+    expect(t.following).toEqual([true, false]);
+    await t.recorder.resumePending();
+    expect(t.following).toEqual([true, false, false]);
+  });
+
+  it('tells a recorder that loaded itself whether its frame is recorded, with the recording’s settings (ADR 0076)', async () => {
+    expect(await t.recorder.frameHello(1, 7)).toEqual(NO_RULES);
+    expect(await t.recorder.frameHello(1, 8)).toBeUndefined();
+    expect(await t.recorder.frameHello(2, 0)).toBeUndefined();
+    await t.recorder.discard();
+    expect(await t.recorder.frameHello(1, 7)).toBeUndefined();
+  });
+
+  it('keeps a click into a frame the recorder could not reach, noted, and nothing for a recorded or blocked one (ADR 0076)', async () => {
+    t.reach.set('https://pay.example/form', 'recorded');
+    t.reach.set('https://ads.bank.example/', 'blocked');
+    const entered = (url: string): CapturedMessage => t.click({
+      url: 'https://app.example.com/expenses',
+      target: { tag: 'iframe', label: 'Card details', selector: '#card', boundingBox: { x: 100, y: 200, width: 400, height: 300 } },
+      enteredFrame: { frameId: 7, url },
+    });
+    await t.recorder.onCaptured(entered('https://pay.example/form'), 1, 10);
+    await t.recorder.onCaptured(entered('https://ads.bank.example/'), 1, 10);
+    await t.recorder.onCaptured(entered('https://cards.example/widget'), 1, 10);
+    const events = (await t.events()).map((e) => e.event);
+    expect(events.map((e) => e.type)).toEqual(['navigate', 'click']);
+    expect(events[1]).toMatchObject({ frameNotReached: true, target: { tag: 'iframe', label: 'Card details', selector: '#card' } });
+    expect(events[1]).not.toHaveProperty('enteredFrame');
   });
 
   it('runs the recorder in a frame that loads later, while recording', async () => {

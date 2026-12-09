@@ -10,6 +10,8 @@ export interface OverlayHooks {
   owns(target: EventTarget | null): boolean;
   /** A screenshot is about to be asked for: hide the overlay now, to save a moment before it is taken. */
   beforeScreenshot(): void;
+  /** CAP-14: the frame id of a frame element, when it is known (see the content script's entry point). */
+  frameIdOf?(element: Element): number | undefined;
 }
 
 const NO_OVERLAY: OverlayHooks = { owns: () => false, beforeScreenshot: () => undefined };
@@ -71,6 +73,9 @@ const EDITING_KEYS = new Set(['A', 'C', 'V', 'X', 'Y', 'Z', 'ArrowUp', 'ArrowDow
  */
 const ENTER_SUBMIT_WINDOW_MS = 500;
 
+/** CAP-14: the focus going into a frame this soon after Tab was moved there by the keyboard, not by a click. */
+const KEYBOARD_FOCUS_MS = 300;
+
 /** Elements that Enter activates: the click it causes is the step. */
 const ACTIVATED_BY_ENTER = 'a[href], button, summary, input[type="submit"], input[type="button"], input[type="reset"], input[type="image"], input[type="checkbox"], input[type="radio"], [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="option"]';
 
@@ -100,6 +105,8 @@ export class ContentRecorder {
   /** CAP-26: Enter pressed in a single-line text field of a form, which may be about to submit it. */
   private pendingEnter: { form: HTMLFormElement; time: number; event: CapturedEvent } | undefined;
   private focused: Element | undefined;
+  /** CAP-14: when Tab was last pressed in this frame. */
+  private lastTabAt = Number.NEGATIVE_INFINITY;
   private readonly listeners: [string, (event: Event) => void][];
 
   /**
@@ -124,6 +131,7 @@ export class ContentRecorder {
       ['keydown', (e) => this.onKeyDown(e as KeyboardEvent)],
       ['submit', (e) => this.onSubmit(e)],
       ['focusout', (e) => this.onFocusOut(e)],
+      ['blur', (e) => this.onBlur(e)],
     ];
   }
 
@@ -272,6 +280,10 @@ export class ContentRecorder {
    * is a step of its own, with a screenshot of the page before it reacts.
    */
   private onKeyDown(event: KeyboardEvent): void {
+    if (event.key === 'Tab') {
+      this.lastTabAt = this.now();
+    }
+
     const target = this.origin(event);
     if (!target) {
       return;
@@ -379,6 +391,37 @@ export class ContentRecorder {
     if (form instanceof HTMLFormElement) {
       this.submitsByEnter(form);
     }
+  }
+
+  /**
+   * CAP-14 (ADR 0076): this window lost the focus to one of its frames. A click in a frame is never seen by the page
+   * around it; if the recorder runs in that frame, the frame reports the click itself. If it cannot (another site's
+   * frame the browser does not let Nabu into), the click is still a step: a click on the frame element, which the
+   * service worker keeps, noted, only after checking that no recorder answers in that frame. Focus moved there with Tab
+   * is not a click.
+   */
+  private onBlur(event: Event): void {
+    // The window's own blur, not an element's (which this capturing listener hears too).
+    if (event.target instanceof Node || !this.trusted(event) || this.now() - this.lastTabAt <= KEYBOARD_FOCUS_MS) {
+      return;
+    }
+
+    let active = this.window.document.activeElement;
+    while (active?.shadowRoot?.activeElement) {
+      active = active.shadowRoot.activeElement;
+    }
+
+    if (!active || (active.localName !== 'iframe' && active.localName !== 'frame') || this.overlay.owns(active)) {
+      return;
+    }
+
+    if (this.focused) {
+      this.flush(this.focused);
+    }
+
+    const frameId = this.overlay.frameIdOf?.(active);
+    const url = (active as HTMLIFrameElement).src;
+    this.reportEvent({ ...this.base('click', active), enteredFrame: { ...(frameId !== undefined ? { frameId } : {}), ...(url ? { url } : {}) } }, true);
   }
 
   private onFocusOut(event: Event): void {

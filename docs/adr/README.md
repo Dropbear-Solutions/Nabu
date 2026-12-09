@@ -74,3 +74,4 @@ Add a new numbered file for each decision; supersede rather than edit accepted r
 | [0065](0065-webhooks-signing-retries-and-ssrf-defence.md) | Webhooks: Standard Webhooks signing, a day of retries, only public addresses (SSRF defence) | Accepted |
 | [0064](0064-public-api-reference-and-versioning.md) | Public API: the people of a workspace, a reference page drawn by Swagger UI, versioning and deprecation | Accepted |
 | [0063](0063-analytics-readings-privacy-modes-and-daily-counts.md) | Analytics: readings counted on the server, readers told apart a day at a time, three privacy modes, daily counts (0062 is kept for AI, M18) | Accepted |
+| [0076](0076-extension-frames-paused-sites-side-panel-addresses-and-capture-for-a-step.md) | The extension: the recorder in every frame while recording, clicks into frames it cannot reach, Enter that submits, pausing on blocked sites, what the side panel sends, and "Capture for step N" from the editor | Accepted |

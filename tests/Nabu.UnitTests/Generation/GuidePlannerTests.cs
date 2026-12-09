@@ -411,6 +411,20 @@ public sealed class GuidePlannerTests
     }
 
     [Fact]
+    public void A_click_into_a_frame_that_was_not_reached_is_noted_in_its_target_and_needs_a_look()
+    {
+        // CAP-14 (ADR 0076).
+        var frame = new EventTarget { Tag = "iframe", Label = "Card details", Selector = "#card", BoundingBox = new CssRect(100, 200, 400, 300) };
+        var plan = Plan(new PlannerEvent(Event(RecordedEventType.Click, 0, frame) with { FrameNotReached = true }, Image("frame")), Click(5, Button("Save", "#save")));
+
+        var step = plan.Steps[0];
+        (step.Text.Text, step.Text.NeedsReview).Should().Be(("Click Card details", true));
+        StepTarget.FrameNotReached(step.TargetJson).Should().BeTrue();
+        StepTarget.FrameNotReached(plan.Steps[1].TargetJson).Should().BeFalse();
+        plan.Steps[1].Text.NeedsReview.Should().BeFalse();
+    }
+
+    [Fact]
     public void The_same_key_pressed_again_soon_is_one_step_with_a_count()
     {
         var plan = Plan(Press(0, Keys("Tab"), Page()), Press(0.5, Keys("Tab"), Page()), Press(1, Keys("Tab"), Page()), Press(10, Keys("Tab"), Page()));

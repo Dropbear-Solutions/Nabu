@@ -314,6 +314,30 @@ public sealed class RecordingApiV11Tests(GuideFixture app) : IClassFixture<Guide
     }
 
     [Fact]
+    public async Task A_click_into_a_frame_the_extension_could_not_reach_is_a_step_the_editor_asks_to_check()
+    {
+        // CAP-14 (ADR 0076): the note travels with the step's target and comes back from the guide API.
+        await app.Factory.SetAutoZoomAsync(GuideFixture.Acme, on: false);
+        using var ed = await app.BearerAsync(GuideFixture.Ed);
+        var id = await StartV11Async(ed);
+        var frame = V2Event(2, "click", new
+        {
+            frameNotReached = true,
+            target = new { tag = "iframe", label = "Card details", selector = "#card", boundingBox = new { x = 100, y = 200, width = 400, height = 300 } },
+        });
+        var ids = new[] { Guid.NewGuid(), Guid.NewGuid() };
+        (await PutStepAsync(ed, id, ids[0], V2(Navigate(1), order: 1), Screenshot())).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await PutStepAsync(ed, id, ids[1], frame, Screenshot())).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await CompleteV11Async(ed, id, ids)).StatusCode.Should().Be(HttpStatusCode.Accepted);
+        await app.Factory.RunJobsAsync();
+
+        var steps = (await ed.GetFromJsonAsync<JsonElement>($"/api/v1/guides/{id}", Token)).GetProperty("steps").EnumerateArray().ToList();
+        steps.Select(s => s.GetProperty("frameNotReached").GetBoolean()).Should().Equal(false, true);
+        steps[1].GetProperty("needsReview").GetBoolean().Should().BeTrue();
+        steps[1].GetProperty("instructionHtml").GetString().Should().Be("<p>Click <strong>Card details</strong></p>");
+    }
+
+    [Fact]
     public async Task Uploads_abandoned_part_way_through_a_screenshot_are_cleaned_up()
     {
         using var ed = await app.BearerAsync(GuideFixture.Ed);

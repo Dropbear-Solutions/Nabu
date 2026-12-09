@@ -1,12 +1,12 @@
 import '../shared/browser';
 import { ALL_SITES } from '../shared/messaging';
-import type { CommandMessage, ConcealReply, ContentConfig, ManagedStatus, MeasureMessage, MeasureReply, Message, PersonalStatus, Reply, ServerStatus, Status } from '../shared/protocol';
+import type { CommandMessage, ConcealReply, ContentConfig, FrameHelloReply, ManagedStatus, MeasureMessage, MeasureReply, Message, PersonalStatus, Reply, ServerStatus, Status } from '../shared/protocol';
 import { ApiError, NabuApi, NotSignedInError, type Me } from './api';
 import { Auth, SignInError, type KeyValueStore } from './auth';
 import { badgeFor } from './badge';
 import { CaptureQueue, dataUrlToBlob, guardedCapture } from './capture';
 import { RecordingStore } from './db';
-import { composeMeasurements, recordableFrames, type FrameInfo, type FrameLevel } from './frames';
+import { composeMeasurements, frameReach, recordableFrames, type FrameInfo, type FrameLevel } from './frames';
 import { guidesForSite, searchGuides, type GuideApi } from './guides';
 import { NO_RULES, type ManagedSettings, type RecordingRules } from './policy';
 import { redactScreenshot } from './redact';
@@ -34,6 +34,8 @@ const UPLOAD_ALARM = 'nabu/uploads';
 const CONCEAL_TIMEOUT_MS = 1_500;
 /** PRV-04 and CAP-14: how long the frames of a tab may take to say what must be blurred. */
 const MEASURE_TIMEOUT_MS = 1_500;
+/** CAP-14: how long the recorder in a frame may take to say it is there. */
+const REACH_TIMEOUT_MS = 500;
 
 const local = store(chrome.storage.local);
 const redirectUri = chrome.identity.getRedirectURL();
@@ -116,6 +118,7 @@ async function injectInto(tabId: number, frameIds: number[], rules: RecordingRul
       target,
       func: (config: ContentConfig, id: number) => {
         globalThis.__nabuConfig = config;
+        globalThis.__nabuFrameId = id;
         if (window.parent !== window) {
           window.parent.postMessage({ __nabuFrame: id }, '*');
         }
@@ -148,6 +151,55 @@ async function measureTab(tabId: number, rules: RecordingRules): Promise<ReturnT
     }
   }));
   return composeMeasurements(frames, recorded, replies, rules.strict);
+}
+
+/** CAP-14 (ADR 0076): the id of the recorder's content script, registered for every frame while a recording runs. */
+const RECORDER_SCRIPT = 'nabu-recorder';
+let following: Promise<void> = Promise.resolve();
+
+/**
+ * CAP-14 (ADR 0076): while a recording runs, the browser loads the recorder into every frame (all_frames) as its
+ * document starts, including frames whose page has no address of its own (blob:, data:, about:) through
+ * match_origin_as_fallback, which only a content script the browser loads can have. It is registered at run time, not
+ * declared in the manifest, so the extension still asks for access to sites only when the person starts recording
+ * (CAP-25), and no page runs Nabu's code while nothing is recorded. A browser that does not know
+ * match_origin_as_fallback gets the script without it.
+ */
+function follow(on: boolean): Promise<void> {
+  following = following.then(async () => {
+    const scripting = chrome.scripting;
+    if (!scripting?.registerContentScripts) {
+      return;
+    }
+
+    const registered = await scripting.getRegisteredContentScripts({ ids: [RECORDER_SCRIPT] }).catch(() => []);
+    if (!on) {
+      if (registered.length > 0) {
+        await scripting.unregisterContentScripts({ ids: [RECORDER_SCRIPT] }).catch(() => undefined);
+      }
+
+      return;
+    }
+
+    if (registered.length > 0) {
+      return;
+    }
+
+    const script: chrome.scripting.RegisteredContentScript = {
+      id: RECORDER_SCRIPT,
+      js: ['content.js'],
+      matches: ALL_SITES,
+      allFrames: true,
+      runAt: 'document_start',
+      persistAcrossSessions: false,
+    };
+    try {
+      await scripting.registerContentScripts([{ ...script, matchOriginAsFallback: true }]);
+    } catch {
+      await scripting.registerContentScripts([script]).catch(() => undefined);
+    }
+  }).catch(() => undefined);
+  return following;
 }
 
 const captures = new CaptureQueue(guardedCapture({
@@ -263,6 +315,15 @@ const browserPort: BrowserPort = {
   async detach(tabId) {
     // Every frame of the tab (CAP-14).
     await chrome.tabs.sendMessage(tabId, { kind: 'nabu/detach' } satisfies Message);
+  },
+  follow,
+  async frameRecordable(tabId, frameId, rules) {
+    return recordableFrames(await framesOf(tabId), rules.sites).has(frameId);
+  },
+  async reachFrame(tabId, parentFrameId, entered, rules) {
+    // CAP-14 (ADR 0076): a recorder in the frame answers at once; one that does not answer is not there.
+    return frameReach(await framesOf(tabId), parentFrameId, entered, rules.sites, (frameId) =>
+      sendToFrame<MeasureReply>(tabId, frameId, { kind: 'nabu/measure', selectors: [], framesOnly: true }, REACH_TIMEOUT_MS).then((reply) => reply !== undefined));
   },
   async indicate(tabId, message) {
     await send(tabId, message).catch(() => undefined);
@@ -637,6 +698,23 @@ function errorMessage(error: unknown): string {
 }
 
 chrome.runtime.onMessage.addListener((message: Message, sender, sendResponse) => {
+  if (message.kind === 'nabu/frame-hello') {
+    // CAP-14 (ADR 0076): the recorder loaded itself into a frame; it records only in a recorded tab the rules allow.
+    if (sender.id !== chrome.runtime.id || sender.tab?.id === undefined || sender.frameId === undefined || isExtensionPage(sender)) {
+      return false;
+    }
+
+    const { id } = sender.tab;
+    const frameId = sender.frameId;
+    void recorder()
+      .then((r) => r.frameHello(id, frameId))
+      .then(
+        (rules) => sendResponse((rules ? { record: true, config: configOf(rules), frameId } : { record: false }) satisfies FrameHelloReply),
+        () => sendResponse({ record: false } satisfies FrameHelloReply),
+      );
+    return true;
+  }
+
   if (message.kind === 'nabu/captured' || message.kind === 'nabu/overlay-action') {
     // Only from the content script in a tab (CAP-14: in any of its frames; the overlay is in the top frame only); the
     // recorder checks the tab is being recorded and the frame may be.

@@ -489,3 +489,56 @@ group('Nabu\'s own overlay (CAP-13)', () => {
     host.remove();
   });
 });
+
+group('frames the recorder cannot get into (CAP-14, ADR 0076)', () => {
+  function frame(id: string, title: string, src: string): HTMLIFrameElement {
+    const element = document.createElement('iframe');
+    element.id = id;
+    element.title = title;
+    element.srcdoc = '<p></p>';
+    Object.defineProperty(element, 'src', { value: src });
+    document.body.append(element);
+    return element;
+  }
+
+  function startWithFrames(frameIdOf: (element: Element) => number | undefined): void {
+    recorder = new ContentRecorder(window, (message) => sent.push(message), () => clock, false, { owns: () => false, beforeScreenshot: () => undefined, frameIdOf });
+    recorder.attach();
+  }
+
+  it('reports the focus going into a frame as a click on the frame element, for the service worker to check', () => {
+    const pay = frame('pay', 'Payment form', 'https://pay.example/form');
+    startWithFrames((element) => (element === pay ? 7 : undefined));
+    pay.focus();
+    window.dispatchEvent(new FocusEvent('blur'));
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({
+      screenshot: true,
+      event: { type: 'click', target: { tag: 'iframe', label: 'Payment form' }, enteredFrame: { frameId: 7, url: 'https://pay.example/form' } },
+    });
+  });
+
+  it('reports the typing first, and nothing for Tab into a frame, the window losing focus elsewhere, or an element losing it', () => {
+    document.body.innerHTML = '<input id="q">';
+    const pay = frame('pay', 'Payment form', 'https://pay.example/form');
+    startWithFrames(() => undefined);
+    const field = $('#q') as HTMLInputElement;
+    field.focus();
+    focus(field);
+    type(field, 'Coffee');
+    window.dispatchEvent(new FocusEvent('blur'));
+    field.dispatchEvent(new FocusEvent('blur'));
+    expect(types()).toEqual([]);
+
+    pay.focus();
+    window.dispatchEvent(new FocusEvent('blur'));
+    expect(types()).toEqual(['input', 'click']);
+    expect(sent[1]!.event.enteredFrame).toEqual({ url: 'https://pay.example/form' });
+
+    field.focus();
+    field.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Tab', code: 'Tab' }));
+    pay.focus();
+    window.dispatchEvent(new FocusEvent('blur'));
+    expect(types()).toEqual(['input', 'click']);
+  });
+});

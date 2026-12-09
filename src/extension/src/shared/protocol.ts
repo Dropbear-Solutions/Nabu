@@ -74,6 +74,16 @@ export interface CapturedEvent {
   platform?: string;
   /** CAP-26: Enter in a text field that submitted its form ("Press Enter to submit"). */
   submits?: boolean;
+  /**
+   * CAP-14 (ADR 0076), click only: the person went into a frame whose page Nabu could not reach (another site's frame
+   * the browser would not let it into), so what they did inside it is not known. Uploaded with the step.
+   */
+  frameNotReached?: boolean;
+  /**
+   * CAP-14, content script → service worker only: the focus went into this frame element, which may show a frame the
+   * recorder does not run in. The service worker decides, and never stores or uploads this.
+   */
+  enteredFrame?: { frameId?: number; url?: string };
 }
 
 /** An event as uploaded to a v0.1 server: numbered from 1 within the recording. */
@@ -101,6 +111,17 @@ export interface OverlayActionMessage {
   kind: 'nabu/overlay-action';
   action: 'pause' | 'resume' | 'stop' | 'cancel-countdown';
 }
+
+/**
+ * Content script → service worker (ADR 0076): the recorder loaded itself as a frame's document started, and asks
+ * whether its frame is being recorded.
+ */
+export interface FrameHelloMessage {
+  kind: 'nabu/frame-hello';
+}
+
+/** The service worker's answer to a {@link FrameHelloMessage}: record, with these settings, or do nothing. */
+export type FrameHelloReply = { record: true; config: ContentConfig; frameId: number } | { record: false };
 
 /** Service worker → content script. */
 export interface DetachMessage {
@@ -197,7 +218,7 @@ export type CommandMessage =
   | { kind: 'nabu/guides-for-site'; url: string }
   | { kind: 'nabu/search-guides'; query: string };
 
-export type Message = CapturedMessage | OverlayActionMessage | DetachMessage | IndicatorMessage | ConcealMessage | RevealMessage | MeasureMessage | CommandMessage;
+export type Message = CapturedMessage | OverlayActionMessage | FrameHelloMessage | DetachMessage | IndicatorMessage | ConcealMessage | RevealMessage | MeasureMessage | CommandMessage;
 
 /**
  * Where a recording is. While it is being made: countdown, recording or paused (one at a time). Then it waits on this

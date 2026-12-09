@@ -302,6 +302,7 @@ internal static class GuideEndpoints
         step.PageTitle,
         step.TypedValue,
         step.NeedsReview,
+        StepTarget.FrameNotReached(step.TargetJson),
         image is null ? null : StepImageResponse.From(image),
         canEdit && step.ImageBlobKey is not null ? StepView.Parse(step.ViewJson) : null,
         canEdit ? step.FlattenDueUtc : null,
@@ -363,7 +364,8 @@ internal sealed record GuideListResponse(IReadOnlyList<GuideSummaryResponse> Ite
 /// <summary>
 /// A row of a guide. <see cref="Kind"/> (GEN-06, ADR 0033) is <c>Step</c> or <c>Section</c>, a heading whose title is
 /// <see cref="InstructionHtml"/>; clients that do not know a kind should show its text without a number. Only steps
-/// have a <see cref="Number"/>: 1, 2, 3 and on, straight through the sections.
+/// have a <see cref="Number"/>: 1, 2, 3 and on, straight through the sections. <see cref="FrameNotReached"/> (CAP-14,
+/// ADR 0076): the step was recorded as a click into a frame the extension could not get into.
 /// </summary>
 internal sealed record StepResponse(
     Guid Id,
@@ -376,6 +378,7 @@ internal sealed record StepResponse(
     string? PageTitle,
     string? TypedValue,
     bool NeedsReview,
+    bool FrameNotReached,
     StepImageResponse? Image,
     StepView? View,
     DateTime? ReviewDueUtc,

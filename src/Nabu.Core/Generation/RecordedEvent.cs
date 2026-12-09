@@ -170,6 +170,13 @@ public sealed record RecordedEvent
     public bool Submits { get; init; }
 
     /// <summary>
+    /// CAP-14 (version 2, ADR 0076): a click into a frame the extension could not get into (another site's frame the
+    /// browser would not let it reach). The target is the frame element; what was done inside the frame is not known,
+    /// which the editor says on the step. Kept only for a click.
+    /// </summary>
+    public bool FrameNotReached { get; init; }
+
+    /// <summary>
     /// PRV-01: password, new-password, current-password and one-time-code fields. Their values are dropped on the
     /// server even if a client sends them.
     /// </summary>
@@ -280,6 +287,7 @@ public sealed record RecordedEvent
             // only keys from the list, since anything else might be text.
             Keys = parsed.Type == RecordedEventType.KeyPress && !sensitive ? CleanKeys(parsed.Keys) : null,
             Platform = Cap(parsed.Platform, 20)?.ToLowerInvariant(),
+            FrameNotReached = version == Version2 && parsed.FrameNotReached && parsed.Type == RecordedEventType.Click,
             Submits = version == Version2 && parsed.Submits && parsed.Type == RecordedEventType.KeyPress && !sensitive
                 && parsed.Keys is { Key: "Enter", HasCommandModifier: false, Shift: false },
         };

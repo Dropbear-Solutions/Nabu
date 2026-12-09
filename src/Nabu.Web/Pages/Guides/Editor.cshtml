@@ -133,7 +133,9 @@
                 <span class="step-number badge rounded-pill text-bg-primary"></span>
                 <div class="flex-grow-1 min-w-0">
                     <div class="step-review alert alert-warning py-1 px-2 small mb-2" hidden>
-                        <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>@L["Check this step: the recorder could not tell what was clicked."]
+                        <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i><span class="step-review-text">@L["Check this step: the recorder could not tell what was clicked."]</span>
+                        @* CAP-14 (ADR 0076): a click into a frame the extension could not get into. *@
+                        <span class="step-frame-text" hidden>@L["Check this step: it happened inside a frame from another site that the extension could not reach, so what was done there was not recorded."]</span>
                     </div>
                     <div class="rich-text-editor step-text-editor">
                         <div class="step-editor"></div>

@@ -397,11 +397,16 @@ public sealed class GuidePlanner(IStepTextGenerator text, ITextTemplates l)
                 draft.Source.Target.InputType,
                 draft.Source.Target.BoundingBox,
                 draft.Source.DevicePixelRatio,
+                FrameNotReached = draft.Source.FrameNotReached ? true : (bool?)null,
             },
             TargetJson);
+
+        // CAP-14 (ADR 0076): what was done inside a frame the extension could not reach is not known: the editor asks
+        // for the step to be checked, and says why (StepTarget.FrameNotReached).
+        var generated = text.Generate(description);
         return new PlannedStep(
             draft.Action,
-            text.Generate(description),
+            draft.Source.FrameNotReached ? generated with { NeedsReview = true } : generated,
             draft.Image,
             highlight,
             target,

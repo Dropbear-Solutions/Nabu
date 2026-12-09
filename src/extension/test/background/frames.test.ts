@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe as group, expect, it } from 'vitest';
-import { composeMeasurements, moveOut, placeEvent, recordableFrames, type FrameInfo } from '../../src/background/frames';
+import { composeMeasurements, frameReach, moveOut, placeEvent, recordableFrames, type FrameInfo } from '../../src/background/frames';
 import type { CapturedEvent, MeasureReply } from '../../src/shared/protocol';
 
 /**
@@ -123,5 +123,29 @@ group('composeMeasurements (PRV-04, PRV-05, CAP-14, CAP-16)', () => {
 
   it('says nothing can be known when the page itself did not answer', () => {
     expect(composeMeasurements(frames, recorded, new Map(), true)).toBeUndefined();
+  });
+});
+
+group('frameReach (CAP-14, CAP-16, ADR 0076)', () => {
+  const frames: FrameInfo[] = [
+    { frameId: 0, parentFrameId: -1, url: 'https://app.example.com/checkout' },
+    { frameId: 3, parentFrameId: 0, url: 'https://pay.example/form?step=1' },
+    { frameId: 4, parentFrameId: 0, url: 'https://ads.bank.example/' },
+    { frameId: 5, parentFrameId: 0, url: 'chrome-extension://abc/page.html' },
+  ];
+  const rules = { blocked: ['*.bank.example'], allowed: [] };
+  const answering = (ids: number[]) => async (frameId: number) => ids.includes(frameId);
+
+  it('finds a recorded frame by its id or its address, and one whose recorder does not answer is not reached', async () => {
+    expect(await frameReach(frames, 0, { frameId: 3 }, rules, answering([3]))).toBe('recorded');
+    expect(await frameReach(frames, 0, { url: 'https://pay.example/form?step=1' }, rules, answering([3]))).toBe('recorded');
+    expect(await frameReach(frames, 0, { frameId: 3 }, rules, answering([]))).toBe('unreached');
+  });
+
+  it('leaves out a frame of a site never recorded, and calls a browser or extension page not reached', async () => {
+    expect(await frameReach(frames, 0, { frameId: 4 }, rules, answering([4]))).toBe('blocked');
+    expect(await frameReach(frames, 0, { url: 'https://ads.bank.example/' }, rules, answering([]))).toBe('blocked');
+    expect(await frameReach(frames, 0, { frameId: 5 }, rules, answering([5]))).toBe('unreached');
+    expect(await frameReach(frames, 0, { url: 'https://elsewhere.example/' }, rules, answering([3]))).toBe('unreached');
   });
 });
