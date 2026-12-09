@@ -13,6 +13,12 @@ public sealed record SettingValues
     /// <summary>The Nabu server, such as <c>https://nabu.example.com</c>.</summary>
     public string? ServerUrl { get; init; }
 
+    /// <summary>
+    /// For a policy: false makes its <see cref="ServerUrl"/> a default the person may change; true or not set locks it.
+    /// Ignored in the person's own settings.
+    /// </summary>
+    public bool? LockServerUrl { get; init; }
+
     /// <summary>Process names added to the excluded apps (DSK-07). Lists only add: nothing removes a default or an organisation's entry.</summary>
     public IReadOnlyList<string>? ExcludedApps { get; init; }
 
@@ -91,7 +97,11 @@ public static class SettingsMerge
             (user ?? new(), SettingSource.User),
         };
 
-        var (server, serverSource) = First(sources, v => ServerUri(v.ServerUrl));
+        // A policy's server is locked unless the policy says otherwise; an unlocked one comes after the person's choice.
+        var serverOrder = sources.Where(s => !IsPolicy(s.Source) || s.Values.LockServerUrl != false)
+            .Concat(sources.Where(s => IsPolicy(s.Source) && s.Values.LockServerUrl == false).Select(s => (s.Values, SettingSource.Default)))
+            .ToArray();
+        var (server, serverSource) = First(serverOrder, v => ServerUri(v.ServerUrl));
         var (capture, captureSource) = FirstValue(sources, v => v.CaptureMode is { } mode && Enum.IsDefined(mode) ? mode : (CaptureMode?)null);
         var (startStop, startStopSource) = First(sources, v => ParseHotkey(v.StartStopHotkey));
         var (pause, pauseSource) = First(sources, v => ParseHotkey(v.PauseHotkey));

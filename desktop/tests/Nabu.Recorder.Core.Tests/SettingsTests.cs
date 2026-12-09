@@ -114,4 +114,67 @@ public sealed class SettingsTests
             SettingsMerge.ServerUri(text).Should().BeNull();
         }
     }
+
+    [Fact]
+    public void A_policy_can_suggest_a_server_without_locking_it()
+    {
+        var policy = new SettingValues { ServerUrl = "https://suggested.example.com", LockServerUrl = false };
+
+        var chosen = SettingsMerge.Merge(policy, null, new SettingValues { ServerUrl = "https://mine.example.com" });
+        var suggested = SettingsMerge.Merge(policy, null, null);
+
+        (chosen.ServerUrl!.Host, chosen.ServerUrlLocked).Should().Be(("mine.example.com", false));
+        (suggested.ServerUrl!.Host, suggested.ServerUrlLocked).Should().Be(("suggested.example.com", false));
+        SettingsMerge.Merge(policy with { LockServerUrl = true }, null, new SettingValues { ServerUrl = "https://mine.example.com" })
+            .ServerUrlLocked.Should().BeTrue();
+    }
+
+    [Fact]
+    public void The_persons_settings_are_saved_and_read_back_and_a_damaged_file_counts_as_none()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "nabu-settings-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new UserSettingsStore(root);
+            store.Load().Should().BeEquivalentTo(new SettingValues());
+
+            store.Save(new SettingValues { ServerUrl = "https://nabu.example.com", CaptureMode = CaptureMode.Region, ExcludedApps = ["Payroll"], LockServerUrl = false });
+            var read = store.Load();
+
+            (read.ServerUrl, read.CaptureMode, read.LockServerUrl).Should().Be(("https://nabu.example.com", CaptureMode.Region, (bool?)null));
+            read.ExcludedApps.Should().Equal("Payroll");
+            File.ReadAllText(store.Path).Should().Contain("\"Region\"", "the capture mode is written by name");
+
+            File.WriteAllText(store.Path, "{ not json");
+            store.Load().Should().BeEquivalentTo(new SettingValues());
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(0x41, "A")]
+    [InlineData(0x39, "9")]
+    [InlineData(0x70, "F1")]
+    [InlineData(0x87, "F24")]
+    [InlineData(0x0D, "Enter")]
+    [InlineData(0x2C, "PrintScreen")]
+    public void Virtual_keys_have_the_names_hotkeys_use(int code, string name)
+    {
+        VirtualKeys.Name(code).Should().Be(name);
+        VirtualKeys.Code(name).Should().Be(code);
+        Hotkey.TryParse("Ctrl+" + name, out var hotkey).Should().BeTrue();
+        VirtualKeys.Code(hotkey!.Key).Should().Be(code);
+    }
+
+    [Theory]
+    [InlineData(0xBA)]
+    [InlineData(0x60)]
+    [InlineData(0xA0)]
+    public void Keys_without_a_name_are_never_reported(int code) => VirtualKeys.Name(code).Should().BeNull();
 }
