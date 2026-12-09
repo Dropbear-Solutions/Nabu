@@ -500,6 +500,30 @@ library, a search may miss guides for a few minutes after the upgrade. Nothing e
   cache and storage for Nabu, and `TRACE` requests get `405`.
 - The new `user sign-out <email>` and `user sign-out --all --yes` commands sign people out everywhere.
 
+**Security and administration (ADR 0075).** Two migrations, both adding columns and changing no existing data:
+`LinkPolicy` adds `RequirePublicLinkPassword` (off) and `MaxLinkExpiryDays` (none) to `Workspaces`, and
+`ShareLinkEmbedSites` adds a nullable `EmbedOrigins` to `ShareLinks`. Nothing to do; what people notice:
+
+- **Sharing rules.** Admins find two more settings under **Sharing outside the workspace**: a password on every link
+  anyone can open, and the most days a link may work. They apply to links made or opened to anyone from then on;
+  existing links are left as they are, and the page says how many do not meet the rules. A share link can also list
+  sites of its own that may embed its guide, besides the workspace's.
+- **Members.** An admin can sign a member out of every browser and the browser extension without deactivating them
+  (**Sign out everywhere** on the Members page, or `POST /api/v1/workspace/members/{userId}/sign-out`).
+- **People's data.** The download from the profile is now a zip: the same JSON (`personal-data.json`), the person's
+  profile picture, and the screenshots of their recordings that never became guides. `user export` writes the same zip
+  and now takes a file: `dotnet Nabu.Web.dll user export someone@example.com data.zip`.
+- **Redaction.** **Review all** lists every area waiting for review in a guide, and, for admins, in the whole
+  workspace ([redaction.md](redaction.md#reviewing-what-was-blurred)).
+- **Dashboard and branding.** The dashboard counts pages and their files and charts the last 30 days of recordings
+  (Chart.js, served by Nabu). The branding settings warn, without stopping the save, when text in the chosen colour
+  cannot be read on white.
+- **Sign-in.** Other OpenID Connect providers can be listed in `Authentication__OidcProviders__0__...`, can be limited
+  to email domains and can add people automatically ([sign-in.md](sign-in.md)); links made before keep working and
+  gain the provider's issuer at the next sign-in. An optional check of new passwords against Have I Been Pwned is off
+  unless `Identity__Password__BreachedPasswordCheck__Enabled=true`. Microsoft sign-in also reads
+  `Authentication__Microsoft__ClientCertificate__...` and `ClientSecretExpiresUtc` ([microsoft-setup.md](microsoft-setup.md)).
+
 ## How upgrades are tested
 
 Each release's own code made a test install with representative data (people, invitations, recorded and edited
