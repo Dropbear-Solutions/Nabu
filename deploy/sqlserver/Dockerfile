@@ -5,7 +5,7 @@
 #
 # Building behind a TLS-inspecting proxy? Pass its CA certificate as a build secret:
 #   docker build --secret id=extra_ca,src=/path/to/proxy-ca.crt deploy/sqlserver
-FROM mcr.microsoft.com/mssql/server:2022-latest
+FROM mcr.microsoft.com/mssql/server:2025-latest
 
 USER root
 RUN --mount=type=secret,id=extra_ca,required=false \
