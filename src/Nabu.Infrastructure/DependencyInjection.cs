@@ -241,6 +241,26 @@ public static class DependencyInjection
         services.AddJobHandler<Webhooks.DeliverWebhookJob, Webhooks.DeliverWebhookJobHandler>();
         services.AddJobLane(Webhooks.DeliverWebhookJob.JobType, configuration.GetValue(Webhooks.WebhookOptions.SectionName + ":Workers", 2));
         services.AddScoped<IMaintenanceTask, Webhooks.WebhookCleanupTask>();
+
+        // AI-01 to AI-08 (ADR 0062): off unless the operator turns it on; every call goes through the gateway.
+        services.AddOptions<Ai.AiOptions>().Bind(configuration.GetSection(Ai.AiOptions.SectionName)).ValidateDataAnnotations().ValidateOnStart();
+        services.AddHttpClient(Ai.AiClientFactory.ServerClient)
+            .RemoveAllLoggers();
+        services.AddHttpClient(Ai.AiClientFactory.WorkspaceClient)
+            .ConfigurePrimaryHttpMessageHandler(provider =>
+            {
+                var options = provider.GetRequiredService<IOptionsMonitor<Ai.AiOptions>>();
+                return Security.GuardedConnections.CreateHandler(
+                    (host, address) => Ai.AiClientFactory.Allows(options.CurrentValue, host, address),
+                    host => new Ai.AiClientFactory.AddressException(host));
+            })
+            .RemoveAllLoggers();
+        services.AddSingleton<Ai.IAiClientFactory, Ai.AiClientFactory>();
+        services.AddScoped<Ai.AiSettingsService>();
+        services.AddScoped<Ai.AiPrompts>();
+        services.AddScoped<Ai.AiInputs>();
+        services.AddScoped<Ai.AiGateway>();
+        services.AddScoped<Ai.AiSuggestionService>();
     }
 
     /// <summary>ADR 0022: domain events, written to the outbox and delivered to subscribers by a job.</summary>

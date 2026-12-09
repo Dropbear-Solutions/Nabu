@@ -164,7 +164,8 @@ public sealed class VersionService(
         for (var attempt = 1; ; attempt++)
         {
             var latest = await LatestAsync(guideId, cancellationToken);
-            if (kind == GuideVersionKind.Automatic && latest is not null && latest.ContentHash.AsSpan().SequenceEqual(hash))
+            // AI-02 (ADR 0062): a version before an AI change is not needed either when the latest one has the guide as it is.
+            if (kind is GuideVersionKind.Automatic or GuideVersionKind.BeforeAiChange && latest is not null && latest.ContentHash.AsSpan().SequenceEqual(hash))
             {
                 return null;
             }

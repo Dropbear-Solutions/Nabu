@@ -19,6 +19,19 @@ SECRET_NAME = re.compile(r"(secret|password|passwd|pwd|token|apikey|api_key|priv
 CONNECTION_PASSWORD = re.compile(r"(password|pwd|accountkey|sharedaccesssignature)\s*=\s*([^;]*)", re.I)
 ENV_REFERENCE = re.compile(r"^\$\{[A-Za-z_][A-Za-z0-9_]*\}$")
 SKIP_DIRS = {".git", "bin", "obj", "node_modules", "dist", "TestResults"}
+# The secret settings Nabu has (v1.0). Each must match SECRET_NAME: the check below fails if a rename stops covering
+# one. AI-01: AI:Default:ApiKey (a workspace's own key is encrypted in the database, never in a file).
+KNOWN_SECRETS = [
+    "ConnectionStrings:Default",
+    "ConnectionStrings:Audit",
+    "Authentication:Microsoft:ClientSecret",
+    "Authentication:Microsoft:ClientCertificate:Password",
+    "Authentication:OidcProviders:0:ClientSecret",
+    "Storage:Encryption:Key",
+    "Storage:AzureBlob:ConnectionString",
+    "Email:Smtp:Password",
+    "AI:Default:ApiKey",
+]
 
 
 def strip_json_comments(text):
@@ -115,6 +128,12 @@ def tracked_env_files(root):
 
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else "."
+    uncovered = [name for name in KNOWN_SECRETS
+                 if not (name.lower().startswith("connectionstrings:") or is_secret_name(name.split(":")[-1]))]
+    for name in uncovered:
+        print(f"::error::{name} is a secret setting the check no longer recognises")
+    if uncovered:
+        return 1
     failures = 0
     checked = 0
     tracked_env = tracked_env_files(root)

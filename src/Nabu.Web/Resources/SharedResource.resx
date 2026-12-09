@@ -243,6 +243,27 @@
   <data name="A workspace needs at least one owner." xml:space="preserve">
     <value>A workspace needs at least one owner.</value>
   </data>
+  <data name="AI" xml:space="preserve">
+    <value>AI</value>
+  </data>
+  <data name="AI can suggest better step text, a title, description and summary, tips and warnings, and names for controls it reads from screenshots. Its suggestions change nothing until an editor accepts them. Text is masked with this workspace's redaction rules and screenshots are sent with their blurs, as readers see them." xml:space="preserve">
+    <value>AI can suggest better step text, a title, description and summary, tips and warnings, and names for controls it reads from screenshots. Its suggestions change nothing until an editor accepts them. Text is masked with this workspace's redaction rules and screenshots are sent with their blurs, as readers see them.</value>
+  </data>
+  <data name="AI is on, but no AI provider is set up. An admin can set one up in the workspace's AI settings." xml:space="preserve">
+    <value>AI is on, but no AI provider is set up. An admin can set one up in the workspace's AI settings.</value>
+  </data>
+  <data name="AI is turned off for this workspace." xml:space="preserve">
+    <value>AI is turned off for this workspace.</value>
+  </data>
+  <data name="AI is turned off on this server." xml:space="preserve">
+    <value>AI is turned off on this server.</value>
+  </data>
+  <data name="AI settings saved." xml:space="preserve">
+    <value>AI settings saved.</value>
+  </data>
+  <data name="AI suggestions" xml:space="preserve">
+    <value>AI suggestions</value>
+  </data>
   <data name="API key" xml:space="preserve">
     <value>API key</value>
   </data>
@@ -531,6 +552,12 @@
   <data name="Another workspace on this server already lets people from this Microsoft organisation join." xml:space="preserve">
     <value>Another workspace on this server already lets people from this Microsoft organisation join.</value>
   </data>
+  <data name="Answered" xml:space="preserve">
+    <value>Answered</value>
+  </data>
+  <data name="Anthropic" xml:space="preserve">
+    <value>Anthropic</value>
+  </data>
   <data name="Any app or site" xml:space="preserve">
     <value>Any app or site</value>
   </data>
@@ -594,6 +621,9 @@
   <data name="Ask your administrator for an invitation. When you accept it, the workspace's guides appear here." xml:space="preserve">
     <value>Ask your administrator for an invitation. When you accept it, the workspace's guides appear here.</value>
   </data>
+  <data name="Asking the AI…" xml:space="preserve">
+    <value>Asking the AI…</value>
+  </data>
   <data name="At least {0} characters" xml:space="preserve">
     <value>At least {0} characters</value>
   </data>
@@ -626,6 +656,9 @@
   </data>
   <data name="Automatic redaction is off, so nothing would be masked." xml:space="preserve">
     <value>Automatic redaction is off, so nothing would be masked.</value>
+  </data>
+  <data name="Azure OpenAI" xml:space="preserve">
+    <value>Azure OpenAI</value>
   </data>
   <data name="Back" xml:space="preserve">
     <value>Back</value>
@@ -747,6 +780,9 @@
   <data name="Change your password" xml:space="preserve">
     <value>Change your password</value>
   </data>
+  <data name="Changed for this workspace" xml:space="preserve">
+    <value>Changed for this workspace</value>
+  </data>
   <data name="Changes asked for in your guides" xml:space="preserve">
     <value>Changes asked for in your guides</value>
   </data>
@@ -813,6 +849,9 @@
   <data name="Choose a person." xml:space="preserve">
     <value>Choose a person.</value>
   </data>
+  <data name="Choose a provider." xml:space="preserve">
+    <value>Choose a provider.</value>
+  </data>
   <data name="Choose a reviewer." xml:space="preserve">
     <value>Choose a reviewer.</value>
   </data>
@@ -867,6 +906,9 @@
   <data name="Choose at most {0} reviewers." xml:space="preserve">
     <value>Choose at most {0} reviewers.</value>
   </data>
+  <data name="Choose at most {0} steps." xml:space="preserve">
+    <value>Choose at most {0} steps.</value>
+  </data>
   <data name="Choose from 0 to {0} approvals." xml:space="preserve">
     <value>Choose from 0 to {0} approvals.</value>
   </data>
@@ -893,6 +935,9 @@
   </data>
   <data name="Choose what to do with the guides: move, tag, delete, share, unshare or export." xml:space="preserve">
     <value>Choose what to do with the guides: move, tag, delete, share, unshare or export.</value>
+  </data>
+  <data name="Choose what to suggest: StepText, Overview, Tips or ControlLabels." xml:space="preserve">
+    <value>Choose what to suggest: StepText, Overview, Tips or ControlLabels.</value>
   </data>
   <data name="Choose when Nabu emails you about each kind of notification. You always find them here and under the bell." xml:space="preserve">
     <value>Choose when Nabu emails you about each kind of notification. You always find them here and under the bell.</value>
@@ -999,8 +1044,14 @@
   <data name="Confirm your email address for Nabu" xml:space="preserve">
     <value>Confirm your email address for Nabu</value>
   </data>
+  <data name="Connection test" xml:space="preserve">
+    <value>Connection test</value>
+  </data>
   <data name="Contents" xml:space="preserve">
     <value>Contents</value>
+  </data>
+  <data name="Control names" xml:space="preserve">
+    <value>Control names</value>
   </data>
   <data name="Copy" xml:space="preserve">
     <value>Copy</value>
@@ -1236,6 +1287,9 @@
   <data name="Details" xml:space="preserve">
     <value>Details</value>
   </data>
+  <data name="Documents" xml:space="preserve">
+    <value>Documents</value>
+  </data>
   <data name="Don't ask again on this browser for 30 days" xml:space="preserve">
     <value>Don't ask again on this browser for 30 days</value>
   </data>
@@ -1347,8 +1401,17 @@
   <data name="Email is working" xml:space="preserve">
     <value>Email is working</value>
   </data>
+  <data name="Empty for OpenAI and Anthropic. For Ollama, such as http://ollama:11434/v1; for Azure OpenAI, the resource's address. Addresses on a private network work only if the server's administrator allows them." xml:space="preserve">
+    <value>Empty for OpenAI and Anthropic. For Ollama, such as http://ollama:11434/v1; for Azure OpenAI, the resource's address. Addresses on a private network work only if the server's administrator allows them.</value>
+  </data>
+  <data name="Empty to use the model above." xml:space="preserve">
+    <value>Empty to use the model above.</value>
+  </data>
   <data name="End" xml:space="preserve">
     <value>End</value>
+  </data>
+  <data name="Endpoint" xml:space="preserve">
+    <value>Endpoint</value>
   </data>
   <data name="Enter" xml:space="preserve">
     <value>Enter</value>
@@ -1404,6 +1467,9 @@
   <data name="Enter a workspace name." xml:space="preserve">
     <value>Enter a workspace name.</value>
   </data>
+  <data name="Enter an API key, or the endpoint of a server such as Ollama that needs none." xml:space="preserve">
+    <value>Enter an API key, or the endpoint of a server such as Ollama that needs none.</value>
+  </data>
   <data name="Enter one of the recovery codes you saved when you set up two-factor sign-in. Each code works once." xml:space="preserve">
     <value>Enter one of the recovery codes you saved when you set up two-factor sign-in. Each code works once.</value>
   </data>
@@ -1413,11 +1479,23 @@
   <data name="Enter the 6-digit code the app shows, and your password, to finish." xml:space="preserve">
     <value>Enter the 6-digit code the app shows, and your password, to finish.</value>
   </data>
+  <data name="Enter the API key." xml:space="preserve">
+    <value>Enter the API key.</value>
+  </data>
+  <data name="Enter the address of the Azure OpenAI resource." xml:space="preserve">
+    <value>Enter the address of the Azure OpenAI resource.</value>
+  </data>
+  <data name="Enter the endpoint as an http:// or https:// address." xml:space="preserve">
+    <value>Enter the endpoint as an http:// or https:// address.</value>
+  </data>
   <data name="Enter the full address the events go to, starting with https:// or http://." xml:space="preserve">
     <value>Enter the full address the events go to, starting with https:// or http://.</value>
   </data>
   <data name="Enter the full address the events go to, starting with https://." xml:space="preserve">
     <value>Enter the full address the events go to, starting with https://.</value>
+  </data>
+  <data name="Enter the model's name." xml:space="preserve">
+    <value>Enter the model's name.</value>
   </data>
   <data name="Enter the one-time code" xml:space="preserve">
     <value>Enter the one-time code</value>
@@ -1587,6 +1665,9 @@
   <data name="Footer text" xml:space="preserve">
     <value>Footer text</value>
   </data>
+  <data name="For" xml:space="preserve">
+    <value>For</value>
+  </data>
   <data name="For a day, each message carries a signature with the old key and one with this key, so the receiver can switch to it without missing any." xml:space="preserve">
     <value>For a day, each message carries a signature with the old key and one with this key, so the receiver can switch to it without missing any.</value>
   </data>
@@ -1622,6 +1703,9 @@
   </data>
   <data name="Give “{0}” a new signing key? For a day, messages are signed with both keys; after that, only with the new one." xml:space="preserve">
     <value>Give “{0}” a new signing key? For a day, messages are signed with both keys; after that, only with the new one.</value>
+  </data>
+  <data name="Go back to the server's" xml:space="preserve">
+    <value>Go back to the server's</value>
   </data>
   <data name="Go to Nabu" xml:space="preserve">
     <value>Go to Nabu</value>
@@ -1839,6 +1923,12 @@
   <data name="Imported team" xml:space="preserve">
     <value>Imported team</value>
   </data>
+  <data name="Improve the steps' text" xml:space="preserve">
+    <value>Improve the steps' text</value>
+  </data>
+  <data name="Improves the steps' text." xml:space="preserve">
+    <value>Improves the steps' text.</value>
+  </data>
   <data name="In review" xml:space="preserve">
     <value>In review</value>
   </data>
@@ -1950,6 +2040,9 @@
   <data name="Keeping no original deletes the {0} originals kept now, and that cannot be undone. Confirm it to go on." xml:space="preserve">
     <value>Keeping no original deletes the {0} originals kept now, and that cannot be undone. Confirm it to go on.</value>
   </data>
+  <data name="Kept encrypted, used only to call the provider, and never shown again." xml:space="preserve">
+    <value>Kept encrypted, used only to call the provider, and never shown again.</value>
+  </data>
   <data name="Key" xml:space="preserve">
     <value>Key</value>
   </data>
@@ -2003,6 +2096,9 @@
   </data>
   <data name="Latest activity" xml:space="preserve">
     <value>Latest activity</value>
+  </data>
+  <data name="Latest calls" xml:space="preserve">
+    <value>Latest calls</value>
   </data>
   <data name="Least viewed" xml:space="preserve">
     <value>Least viewed</value>
@@ -2226,6 +2322,15 @@
   <data name="Microsoft sign-in for Nabu stops working tomorrow" xml:space="preserve">
     <value>Microsoft sign-in for Nabu stops working tomorrow</value>
   </data>
+  <data name="Model" xml:space="preserve">
+    <value>Model</value>
+  </data>
+  <data name="Model for screenshots" xml:space="preserve">
+    <value>Model for screenshots</value>
+  </data>
+  <data name="Monthly token limit" xml:space="preserve">
+    <value>Monthly token limit</value>
+  </data>
   <data name="More" xml:space="preserve">
     <value>More</value>
   </data>
@@ -2319,6 +2424,9 @@
   <data name="Nabu turns processes recorded in the browser into step-by-step guides." xml:space="preserve">
     <value>Nabu turns processes recorded in the browser into step-by-step guides.</value>
   </data>
+  <data name="Nabu's own wording of this prompt has changed since this one was saved. Compare them by going back to the server's, then change it again if you still need to." xml:space="preserve">
+    <value>Nabu's own wording of this prompt has changed since this one was saved. Compare them by going back to the server's, then change it again if you still need to.</value>
+  </data>
   <data name="Name" xml:space="preserve">
     <value>Name</value>
   </data>
@@ -2327,6 +2435,9 @@
   </data>
   <data name="Name of the team {0}" xml:space="preserve">
     <value>Name of the team {0}</value>
+  </data>
+  <data name="Name the controls of steps marked &quot;label unknown&quot;" xml:space="preserve">
+    <value>Name the controls of steps marked "label unknown"</value>
   </data>
   <data name="Name, A to Z" xml:space="preserve">
     <value>Name, A to Z</value>
@@ -2339,6 +2450,9 @@
   </data>
   <data name="Name, such as Before the audit" xml:space="preserve">
     <value>Name, such as Before the audit</value>
+  </data>
+  <data name="Names a control from part of a screenshot." xml:space="preserve">
+    <value>Names a control from part of a screenshot.</value>
   </data>
   <data name="National ID number" xml:space="preserve">
     <value>National ID number</value>
@@ -2412,6 +2526,9 @@
   <data name="No" xml:space="preserve">
     <value>No</value>
   </data>
+  <data name="No AI calls yet." xml:space="preserve">
+    <value>No AI calls yet.</value>
+  </data>
   <data name="No access" xml:space="preserve">
     <value>No access</value>
   </data>
@@ -2466,8 +2583,14 @@
   <data name="No rules yet." xml:space="preserve">
     <value>No rules yet.</value>
   </data>
+  <data name="No step with a screenshot is marked &quot;label unknown&quot;." xml:space="preserve">
+    <value>No step with a screenshot is marked "label unknown".</value>
+  </data>
   <data name="No steps were recorded: clicks on empty parts of a page are skipped." xml:space="preserve">
     <value>No steps were recorded: clicks on empty parts of a page are skipped.</value>
+  </data>
+  <data name="No suggestions waiting." xml:space="preserve">
+    <value>No suggestions waiting.</value>
   </data>
   <data name="No tags yet." xml:space="preserve">
     <value>No tags yet.</value>
@@ -2489,6 +2612,9 @@
   </data>
   <data name="Nobody is in this team yet." xml:space="preserve">
     <value>Nobody is in this team yet.</value>
+  </data>
+  <data name="None" xml:space="preserve">
+    <value>None</value>
   </data>
   <data name="None (not encrypted)" xml:space="preserve">
     <value>None (not encrypted)</value>
@@ -2610,6 +2736,12 @@
   <data name="Only steps and callouts can be duplicated." xml:space="preserve">
     <value>Only steps and callouts can be duplicated.</value>
   </data>
+  <data name="Only the first {0} steps were read. Ask again for the others." xml:space="preserve">
+    <value>Only the first {0} steps were read. Ask again for the others.</value>
+  </data>
+  <data name="Only the first {0} steps were sent. Select the steps you want improved to send others." xml:space="preserve">
+    <value>Only the first {0} steps were sent. Select the steps you want improved to send others.</value>
+  </data>
   <data name="Only the guide's owner and workspace admins can share it." xml:space="preserve">
     <value>Only the guide's owner and workspace admins can share it.</value>
   </data>
@@ -2675,6 +2807,9 @@
   </data>
   <data name="Open your notifications" xml:space="preserve">
     <value>Open your notifications</value>
+  </data>
+  <data name="OpenAI or compatible (Ollama, LM Studio, vLLM)" xml:space="preserve">
+    <value>OpenAI or compatible (Ollama, LM Studio, vLLM)</value>
   </data>
   <data name="Option" xml:space="preserve">
     <value>Option</value>
@@ -2883,6 +3018,15 @@
   <data name="Profile" xml:space="preserve">
     <value>Profile</value>
   </data>
+  <data name="Prompt" xml:space="preserve">
+    <value>Prompt</value>
+  </data>
+  <data name="Prompt saved." xml:space="preserve">
+    <value>Prompt saved.</value>
+  </data>
+  <data name="Prompts" xml:space="preserve">
+    <value>Prompts</value>
+  </data>
   <data name="Provider" xml:space="preserve">
     <value>Provider</value>
   </data>
@@ -2982,6 +3126,9 @@
   <data name="Refresh" xml:space="preserve">
     <value>Refresh</value>
   </data>
+  <data name="Reject all" xml:space="preserve">
+    <value>Reject all</value>
+  </data>
   <data name="Reload" xml:space="preserve">
     <value>Reload</value>
   </data>
@@ -3023,6 +3170,9 @@
   </data>
   <data name="Remove the password" xml:space="preserve">
     <value>Remove the password</value>
+  </data>
+  <data name="Remove the saved key" xml:space="preserve">
+    <value>Remove the saved key</value>
   </data>
   <data name="Remove the selected blur or annotation" xml:space="preserve">
     <value>Remove the selected blur or annotation</value>
@@ -3219,6 +3369,9 @@
   <data name="Save to Sent Items" xml:space="preserve">
     <value>Save to Sent Items</value>
   </data>
+  <data name="Saved. Leave empty to keep it." xml:space="preserve">
+    <value>Saved. Leave empty to keep it.</value>
+  </data>
   <data name="Say “Made with Nabu” on shared guides" xml:space="preserve">
     <value>Say “Made with Nabu” on shared guides</value>
   </data>
@@ -3260,6 +3413,9 @@
   </data>
   <data name="Search titles, descriptions and steps" xml:space="preserve">
     <value>Search titles, descriptions and steps</value>
+  </data>
+  <data name="Seconds" xml:space="preserve">
+    <value>Seconds</value>
   </data>
   <data name="Section" xml:space="preserve">
     <value>Section</value>
@@ -3375,8 +3531,14 @@
   <data name="Sending" xml:space="preserve">
     <value>Sending</value>
   </data>
+  <data name="Sends one short question with nothing from this workspace in it." xml:space="preserve">
+    <value>Sends one short question with nothing from this workspace in it.</value>
+  </data>
   <data name="Server" xml:space="preserve">
     <value>Server</value>
+  </data>
+  <data name="Service" xml:space="preserve">
+    <value>Service</value>
   </data>
   <data name="Set &lt;code&gt;Authentication:Microsoft:ClientSecretExpiresOn&lt;/code&gt; to the day the secret expires, and admins are warned before it does." xml:space="preserve">
     <value>Set &lt;code&gt;Authentication:Microsoft:ClientSecretExpiresOn&lt;/code&gt; to the day the secret expires, and admins are warned before it does.</value>
@@ -3645,6 +3807,9 @@
   <data name="Someone else changed this guide in the meantime. Try again." xml:space="preserve">
     <value>Someone else changed this guide in the meantime. Try again.</value>
   </data>
+  <data name="Someone else changed this guide. Reload it and try again." xml:space="preserve">
+    <value>Someone else changed this guide. Reload it and try again.</value>
+  </data>
   <data name="Someone else changed this in the meantime." xml:space="preserve">
     <value>Someone else changed this in the meantime.</value>
   </data>
@@ -3665,6 +3830,9 @@
   </data>
   <data name="Someone mentions you in a comment." xml:space="preserve">
     <value>Someone mentions you in a comment.</value>
+  </data>
+  <data name="Someone no longer here" xml:space="preserve">
+    <value>Someone no longer here</value>
   </data>
   <data name="Someone replies in a thread you started or replied in." xml:space="preserve">
     <value>Someone replies in a thread you started or replied in.</value>
@@ -3723,6 +3891,9 @@
   <data name="Step by step" xml:space="preserve">
     <value>Step by step</value>
   </data>
+  <data name="Step text" xml:space="preserve">
+    <value>Step text</value>
+  </data>
   <data name="Step {0}" xml:space="preserve">
     <value>Step {0}</value>
   </data>
@@ -3755,6 +3926,15 @@
   </data>
   <data name="Subheading" xml:space="preserve">
     <value>Subheading</value>
+  </data>
+  <data name="Suggest tips, warnings and prerequisites" xml:space="preserve">
+    <value>Suggest tips, warnings and prerequisites</value>
+  </data>
+  <data name="Suggestions" xml:space="preserve">
+    <value>Suggestions</value>
+  </data>
+  <data name="Suggests tips, warnings and prerequisites." xml:space="preserve">
+    <value>Suggests tips, warnings and prerequisites.</value>
   </data>
   <data name="Summary" xml:space="preserve">
     <value>Summary</value>
@@ -3846,11 +4026,17 @@
   <data name="Test at most {0} characters at a time." xml:space="preserve">
     <value>Test at most {0} characters at a time.</value>
   </data>
+  <data name="Test the connection" xml:space="preserve">
+    <value>Test the connection</value>
+  </data>
   <data name="Test what is masked" xml:space="preserve">
     <value>Test what is masked</value>
   </data>
   <data name="Text" xml:space="preserve">
     <value>Text</value>
+  </data>
+  <data name="Text is masked and screenshots are sent with their blurs, as readers see them. Nothing changes until you accept a suggestion, and Nabu keeps a version of the guide first." xml:space="preserve">
+    <value>Text is masked and screenshots are sent with their blurs, as readers see them. Nothing changes until you accept a suggestion, and Nabu keeps a version of the guide first.</value>
   </data>
   <data name="Text only" xml:space="preserve">
     <value>Text only</value>
@@ -3902,6 +4088,24 @@
   </data>
   <data name="That team no longer exists." xml:space="preserve">
     <value>That team no longer exists.</value>
+  </data>
+  <data name="The AI could not tell what was clicked in {0} of the screenshots." xml:space="preserve">
+    <value>The AI could not tell what was clicked in {0} of the screenshots.</value>
+  </data>
+  <data name="The AI had nothing to suggest." xml:space="preserve">
+    <value>The AI had nothing to suggest.</value>
+  </data>
+  <data name="The AI provider answered." xml:space="preserve">
+    <value>The AI provider answered.</value>
+  </data>
+  <data name="The AI service did not answer. Try again later, or ask an admin to check the workspace's AI settings." xml:space="preserve">
+    <value>The AI service did not answer. Try again later, or ask an admin to check the workspace's AI settings.</value>
+  </data>
+  <data name="The AI service did not answer: {0}" xml:space="preserve">
+    <value>The AI service did not answer: {0}</value>
+  </data>
+  <data name="The AI's answer could not be used. Try again, or try a different model." xml:space="preserve">
+    <value>The AI's answer could not be used. Try again, or try a different model.</value>
   </data>
   <data name="The API key is deleted, with the access it was given." xml:space="preserve">
     <value>The API key is deleted, with the access it was given.</value>
@@ -4068,6 +4272,9 @@
   <data name="The message is too long." xml:space="preserve">
     <value>The message is too long.</value>
   </data>
+  <data name="The monthly limit must be between 0 and {0} tokens, the most this server allows." xml:space="preserve">
+    <value>The monthly limit must be between 0 and {0} tokens, the most this server allows.</value>
+  </data>
   <data name="The name is too long." xml:space="preserve">
     <value>The name is too long.</value>
   </data>
@@ -4100,6 +4307,15 @@
   </data>
   <data name="The people who manage a guide also see which members of the workspace read it in the last {0} days. Tell your members before you turn this on." xml:space="preserve">
     <value>The people who manage a guide also see which members of the workspace read it in the last {0} days. Tell your members before you turn this on.</value>
+  </data>
+  <data name="The prompt can be at most {0} characters long." xml:space="preserve">
+    <value>The prompt can be at most {0} characters long.</value>
+  </data>
+  <data name="The prompt is back to the server's." xml:space="preserve">
+    <value>The prompt is back to the server's.</value>
+  </data>
+  <data name="The prompt needs a [system] part and a [user] part, each on a line of its own." xml:space="preserve">
+    <value>The prompt needs a [system] part and a [user] part, each on a line of its own.</value>
   </data>
   <data name="The readings recorded so far are deleted; the number of views on each day stays." xml:space="preserve">
     <value>The readings recorded so far are deleted; the number of views on each day stays.</value>
@@ -4152,6 +4368,9 @@
   <data name="The server printed a one-time setup code in its log when it started. With Docker, run &lt;code&gt;docker compose logs web&lt;/code&gt;." xml:space="preserve">
     <value>The server printed a one-time setup code in its log when it started. With Docker, run &lt;code&gt;docker compose logs web&lt;/code&gt;.</value>
   </data>
+  <data name="The server's provider" xml:space="preserve">
+    <value>The server's provider</value>
+  </data>
   <data name="The setup code is not correct. Copy it from the server log (docker compose logs web)." xml:space="preserve">
     <value>The setup code is not correct. Copy it from the server log (docker compose logs web).</value>
   </data>
@@ -4163,6 +4382,9 @@
   </data>
   <data name="The step changed while it was being uploaded. Send it again." xml:space="preserve">
     <value>The step changed while it was being uploaded. Send it again.</value>
+  </data>
+  <data name="The step this suggestion is for has been deleted." xml:space="preserve">
+    <value>The step this suggestion is for has been deleted.</value>
   </data>
   <data name="The step to add after was deleted in the meantime." xml:space="preserve">
     <value>The step to add after was deleted in the meantime.</value>
@@ -4314,6 +4536,9 @@
   <data name="This guide could not be added to the zip. Export it again." xml:space="preserve">
     <value>This guide could not be added to the zip. Export it again.</value>
   </data>
+  <data name="This guide has no steps to improve." xml:space="preserve">
+    <value>This guide has no steps to improve.</value>
+  </data>
   <data name="This guide has no steps yet." xml:space="preserve">
     <value>This guide has no steps yet.</value>
   </data>
@@ -4395,6 +4620,9 @@
   <data name="This server does not allow that much to be recorded about readers." xml:space="preserve">
     <value>This server does not allow that much to be recorded about readers.</value>
   </data>
+  <data name="This server does not let workspaces use a provider of their own." xml:space="preserve">
+    <value>This server does not let workspaces use a provider of their own.</value>
+  </data>
   <data name="This server does not take recordings from the desktop recorder yet." xml:space="preserve">
     <value>This server does not take recordings from the desktop recorder yet.</value>
   </data>
@@ -4412,6 +4640,9 @@
   </data>
   <data name="This step has no image." xml:space="preserve">
     <value>This step has no image.</value>
+  </data>
+  <data name="This suggestion was already accepted or rejected." xml:space="preserve">
+    <value>This suggestion was already accepted or rejected.</value>
   </data>
   <data name="This test email was sent by Nabu through the {0} provider. No action is needed." xml:space="preserve">
     <value>This test email was sent by Nabu through the {0} provider. No action is needed.</value>
@@ -4443,6 +4674,12 @@
   <data name="This workspace has no webhooks yet." xml:space="preserve">
     <value>This workspace has no webhooks yet.</value>
   </data>
+  <data name="This workspace has used its AI allowance for this month. AI is off until {0:d}." xml:space="preserve">
+    <value>This workspace has used its AI allowance for this month. AI is off until {0:d}.</value>
+  </data>
+  <data name="This workspace has used its AI allowance for this month. AI is off until {0}." xml:space="preserve">
+    <value>This workspace has used its AI allowance for this month. AI is off until {0}.</value>
+  </data>
   <data name="This workspace has {0} guests." xml:space="preserve">
     <value>This workspace has {0} guests.</value>
   </data>
@@ -4454,6 +4691,9 @@
   </data>
   <data name="This workspace requires two-factor sign-in of everyone who signs in with a password. Set it up under Profile, Two-factor sign-in, then try again." xml:space="preserve">
     <value>This workspace requires two-factor sign-in of everyone who signs in with a password. Set it up under Profile, Two-factor sign-in, then try again.</value>
+  </data>
+  <data name="This workspace's own provider" xml:space="preserve">
+    <value>This workspace's own provider</value>
   </data>
   <data name="This {0} account is already linked to another Nabu account." xml:space="preserve">
     <value>This {0} account is already linked to another Nabu account.</value>
@@ -4476,8 +4716,14 @@
   <data name="Tip" xml:space="preserve">
     <value>Tip</value>
   </data>
+  <data name="Tips and warnings" xml:space="preserve">
+    <value>Tips and warnings</value>
+  </data>
   <data name="Title" xml:space="preserve">
     <value>Title</value>
+  </data>
+  <data name="Title and description" xml:space="preserve">
+    <value>Title and description</value>
   </data>
   <data name="To" xml:space="preserve">
     <value>To</value>
@@ -4496,6 +4742,21 @@
   </data>
   <data name="Tokens cannot use this endpoint." xml:space="preserve">
     <value>Tokens cannot use this endpoint.</value>
+  </data>
+  <data name="Tokens in" xml:space="preserve">
+    <value>Tokens in</value>
+  </data>
+  <data name="Tokens in and out each calendar month. Empty for the server's limit of {0}; it cannot be higher. When the limit is reached, AI is off until the next month." xml:space="preserve">
+    <value>Tokens in and out each calendar month. Empty for the server's limit of {0}; it cannot be higher. When the limit is reached, AI is off until the next month.</value>
+  </data>
+  <data name="Tokens out" xml:space="preserve">
+    <value>Tokens out</value>
+  </data>
+  <data name="Tokens per day" xml:space="preserve">
+    <value>Tokens per day</value>
+  </data>
+  <data name="Tokens used this month" xml:space="preserve">
+    <value>Tokens used this month</value>
   </data>
   <data name="Too many attempts" xml:space="preserve">
     <value>Too many attempts</value>
@@ -4665,8 +4926,14 @@
   <data name="Unknown person" xml:space="preserve">
     <value>Unknown person</value>
   </data>
+  <data name="Unknown prompt." xml:space="preserve">
+    <value>Unknown prompt.</value>
+  </data>
   <data name="Unknown status." xml:space="preserve">
     <value>Unknown status.</value>
+  </data>
+  <data name="Unknown suggestion." xml:space="preserve">
+    <value>Unknown suggestion.</value>
   </data>
   <data name="Unlink" xml:space="preserve">
     <value>Unlink</value>
@@ -4721,6 +4988,12 @@
   </data>
   <data name="Upload the video as an MP4 file." xml:space="preserve">
     <value>Upload the video as an MP4 file.</value>
+  </data>
+  <data name="Usage" xml:space="preserve">
+    <value>Usage</value>
+  </data>
+  <data name="Use AI in this workspace" xml:space="preserve">
+    <value>Use AI in this workspace</value>
   </data>
   <data name="Use a code from the authenticator app instead" xml:space="preserve">
     <value>Use a code from the authenticator app instead</value>
@@ -4854,6 +5127,9 @@
   <data name="What" xml:space="preserve">
     <value>What</value>
   </data>
+  <data name="What Nabu asks the AI, for each task. Change the wording for this workspace if you need to, such as to follow a style guide. Keep the {{placeholders}}, and the [system] and [user] lines." xml:space="preserve">
+    <value>What Nabu asks the AI, for each task. Change the wording for this workspace if you need to, such as to follow a style guide. Keep the {{placeholders}}, and the [system] and [user] lines.</value>
+  </data>
   <data name="What a new colleague does in their first days, with the guides they need." xml:space="preserve">
     <value>What a new colleague does in their first days, with the guides they need.</value>
   </data>
@@ -4880,6 +5156,9 @@
   </data>
   <data name="What they should be able to do on their own by the end of the month." xml:space="preserve">
     <value>What they should be able to do on their own by the end of the month.</value>
+  </data>
+  <data name="What this suggestion would change has been edited since. Ask for a new suggestion." xml:space="preserve">
+    <value>What this suggestion would change has been edited since. Ask for a new suggestion.</value>
   </data>
   <data name="What this training covers, and what the reader can do afterwards." xml:space="preserve">
     <value>What this training covers, and what the reader can do afterwards.</value>
@@ -5004,6 +5283,9 @@
   <data name="Workspace: {0}" xml:space="preserve">
     <value>Workspace: {0}</value>
   </data>
+  <data name="Write a title, description and summary" xml:space="preserve">
+    <value>Write a title, description and summary</value>
+  </data>
   <data name="Write each site as its address, such as https://intranet.example.com, one per line." xml:space="preserve">
     <value>Write each site as its address, such as https://intranet.example.com, one per line.</value>
   </data>
@@ -5015,6 +5297,12 @@
   </data>
   <data name="Write the colour as # and six hexadecimal digits, such as #1a73e8." xml:space="preserve">
     <value>Write the colour as # and six hexadecimal digits, such as #1a73e8.</value>
+  </data>
+  <data name="Writes a document page from guides." xml:space="preserve">
+    <value>Writes a document page from guides.</value>
+  </data>
+  <data name="Writes a guide's title, description and summary." xml:space="preserve">
+    <value>Writes a guide's title, description and summary.</value>
   </data>
   <data name="Written with + or 00, or grouped with spaces, dashes, dots or brackets." xml:space="preserve">
     <value>Written with + or 00, or grouped with spaces, dashes, dots or brackets.</value>
@@ -5367,6 +5655,9 @@
   <data name="in the colours" xml:space="preserve">
     <value>in the colours</value>
   </data>
+  <data name="none set up" xml:space="preserve">
+    <value>none set up</value>
+  </data>
   <data name="or" xml:space="preserve">
     <value>or</value>
   </data>
@@ -5387,6 +5678,9 @@
   </data>
   <data name="{0} (you)" xml:space="preserve">
     <value>{0} (you)</value>
+  </data>
+  <data name="{0} AI tokens used in the last {1} days." xml:space="preserve">
+    <value>{0} AI tokens used in the last {1} days.</value>
   </data>
   <data name="{0} B" xml:space="preserve">
     <value>{0} B</value>
@@ -5564,6 +5858,9 @@
   </data>
   <data name="{0} of {1}" xml:space="preserve">
     <value>{0} of {1}</value>
+  </data>
+  <data name="{0} of {1} tokens used this month." xml:space="preserve">
+    <value>{0} of {1} tokens used this month.</value>
   </data>
   <data name="{0} on {1}" xml:space="preserve">
     <value>{0} on {1}</value>

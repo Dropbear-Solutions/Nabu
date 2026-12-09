@@ -6,9 +6,6 @@ namespace Nabu.Core.Features;
 /// </summary>
 public enum Feature
 {
-    /// <summary>AI-01 to AI-08.</summary>
-    Ai,
-
     /// <summary>DSK-06: uploads from the Windows desktop recorder.</summary>
     DesktopUpload,
 }

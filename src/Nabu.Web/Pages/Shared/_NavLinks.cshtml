@@ -1,4 +1,5 @@
 ﻿@inject CurrentWorkspace Current
+@inject Microsoft.Extensions.Options.IOptionsMonitor<Nabu.Infrastructure.Ai.AiOptions> AiOptions
 @{
     var session = await Current.GetAsync(Context.RequestAborted);
     var page = ViewContext.RouteData.Values["page"] as string;
@@ -44,9 +45,10 @@
                 ("/Workspace/Webhooks", L["Webhooks"], "bi-broadcast"), // EXT-03 (ADR 0065)
                 ("/Workspace/Tags", L["Tags"], "bi-tags"),
                 ("/Workspace/Redaction", L["Redaction"], "bi-eye-slash"), // PRV-03, PRV-05, PRV-07
+                ("/Workspace/Ai", L["AI"], "bi-stars"), // AI-01, AI-07 (ADR 0062): only while AI is on for the server
                 ("/Workspace/Audit", L["Audit log"], "bi-journal-text"),
                 ("/Workspace/Settings", L["Settings"], "bi-gear"),
-            };
+            }.Where(a => a.Page != "/Workspace/Ai" || AiOptions.CurrentValue.Enabled).ToArray();
             var adminActive = adminPages.Any(a => Active(a.Page) is not null);
             <li class="nav-item dropdown" id="admin-menu">
                 <button class="nav-link dropdown-toggle@(adminActive ? " active" : null)" type="button" id="admin-menu-button" data-bs-toggle="dropdown" aria-expanded="false">@L["Administration"]</button>

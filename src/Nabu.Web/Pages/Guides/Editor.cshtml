@@ -55,6 +55,13 @@
                     <span class="badge rounded-pill text-bg-warning ms-1" id="review-badge" hidden></span>
                 </button>
             }
+            @if (Model.ShowAi)
+            {
+                @* AI-02 to AI-05 (ADR 0062): only while AI is on for the server and the workspace. *@
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="open-ai" aria-controls="ai-panel">
+                    <i class="bi bi-stars me-1" aria-hidden="true"></i>@L["AI"]
+                </button>
+            }
             @* EDT-12 (ADR 0057): the guide's versions. *@
             <button type="button" class="btn btn-sm btn-outline-secondary" id="open-history" aria-controls="history-panel">
                 <i class="bi bi-clock-history me-1" aria-hidden="true"></i>@L["History"]
@@ -396,6 +403,10 @@
 
 <partial name="/Pages/Guides/_CommentsPanel.cshtml" model="Model.Access" />
 <partial name="/Pages/Guides/_HistoryPanel.cshtml" model="Model.Access" />
+@if (Model.ShowAi)
+{
+    <partial name="/Pages/Guides/_AiPanel.cshtml" model="Model" />
+}
 @if (Model.RequiredApprovals > 0)
 {
     <partial name="/Pages/Guides/_ReviewPanel.cshtml" model="Model.Access" />
@@ -418,6 +429,10 @@
     <script src="~/js/pages/editor.js" asp-append-version="true"></script>
     <script src="~/js/pages/comments.js" asp-append-version="true"></script>
     <script src="~/js/pages/versions.js" asp-append-version="true"></script>
+    @if (Model.ShowAi)
+    {
+        <script src="~/js/pages/ai-suggestions.js" asp-append-version="true"></script>
+    }
     @if (Model.RequiredApprovals > 0)
     {
         <script src="~/js/pages/reviews.js" asp-append-version="true"></script>

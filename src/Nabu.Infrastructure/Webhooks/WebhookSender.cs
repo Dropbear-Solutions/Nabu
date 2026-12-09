@@ -90,46 +90,10 @@ public sealed class WebhookSender(IHttpClientFactory clients, WebhookSecrets sec
     public static SocketsHttpHandler CreateHandler(WebhookAddresses addresses)
     {
         ArgumentNullException.ThrowIfNull(addresses);
-        return new SocketsHttpHandler
-        {
-            UseProxy = false,
-            AllowAutoRedirect = false,
-            UseCookies = false,
-            AutomaticDecompression = DecompressionMethods.None,
-            ConnectTimeout = TimeSpan.FromSeconds(10),
-            PooledConnectionLifetime = TimeSpan.FromMinutes(1),
-            MaxResponseHeadersLength = 64,
-            ConnectCallback = async (context, cancellationToken) =>
-            {
-                var host = context.DnsEndPoint.Host;
-                IPAddress[] found = IPAddress.TryParse(host, out var literal)
-                    ? [literal]
-                    : await Dns.GetHostAddressesAsync(host, cancellationToken);
-                var allowed = found.Where(a => addresses.Allows(host, a)).ToList();
-                if (allowed.Count == 0)
-                {
-                    throw new WebhookAddressException(host);
-                }
-
-                SocketException? last = null;
-                foreach (var address in allowed)
-                {
-                    var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-                    try
-                    {
-                        await socket.ConnectAsync(new IPEndPoint(address, context.DnsEndPoint.Port), cancellationToken);
-                        return new NetworkStream(socket, ownsSocket: true);
-                    }
-                    catch (SocketException ex)
-                    {
-                        socket.Dispose();
-                        last = ex;
-                    }
-                }
-
-                throw last!;
-            },
-        };
+        var handler = Security.GuardedConnections.CreateHandler(addresses.Allows, host => new WebhookAddressException(host));
+        handler.AutomaticDecompression = DecompressionMethods.None;
+        handler.MaxResponseHeadersLength = 64;
+        return handler;
     }
 
     private static string Classify(HttpRequestException exception)

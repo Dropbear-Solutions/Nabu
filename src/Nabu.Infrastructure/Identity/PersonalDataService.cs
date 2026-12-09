@@ -399,6 +399,13 @@ public sealed partial class PersonalDataService(
                 await db.NotificationPreferences.Where(p => p.UserId == userId).ExecuteDeleteAsync(ct);
                 await db.GuideViews.Where(v => v.UserId == userId).ExecuteDeleteAsync(ct);
 
+                // AI-07 (ADR 0062): the usage log and suggestions stay for the workspace, without the person.
+                await db.AiUsage.Where(u => u.UserId == userId).ExecuteUpdateAsync(set => set.SetProperty(u => u.UserId, (Guid?)null), ct);
+                await db.AiSuggestions.Where(x => x.CreatedByUserId == userId).ExecuteUpdateAsync(set => set.SetProperty(x => x.CreatedByUserId, (Guid?)null), ct);
+                await db.AiSuggestions.Where(x => x.DecidedByUserId == userId).ExecuteUpdateAsync(set => set.SetProperty(x => x.DecidedByUserId, (Guid?)null), ct);
+                await db.WorkspaceAiSettings.Where(x => x.UpdatedByUserId == userId).ExecuteUpdateAsync(set => set.SetProperty(x => x.UpdatedByUserId, (Guid?)null), ct);
+                await db.AiPromptOverrides.Where(x => x.UpdatedByUserId == userId).ExecuteUpdateAsync(set => set.SetProperty(x => x.UpdatedByUserId, (Guid?)null), ct);
+
                 // EXT-03 (ADR 0065): webhook messages that name them (who did it, or a comment of theirs), from the logs.
                 var mention = userId.ToString("D");
                 await db.WebhookDeliveries.Where(d => d.Payload.Contains(mention)).ExecuteDeleteAsync(ct);

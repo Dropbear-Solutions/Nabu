@@ -29,6 +29,12 @@ public enum GuideVersionKind
     /// what the reviewers approve is exactly what readers get once it is published.
     /// </summary>
     Review = 5,
+
+    /// <summary>
+    /// AI-02 to AI-05 (ADR 0062): the guide as it was just before the first suggestion of a request was accepted, so
+    /// what the AI changed can be compared and undone.
+    /// </summary>
+    BeforeAiChange = 6,
 }
 
 /// <summary>

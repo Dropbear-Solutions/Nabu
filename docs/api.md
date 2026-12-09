@@ -108,6 +108,11 @@ Link: </api/v1/guides/7f6c.../access>; rel="successor-version"
 |---|---|---|
 | 2026-12-08 | `GET /api/v1/guides/{guideId}/shares`, `GET /shares/candidates`, `PUT` and `DELETE /shares/{userId}` | `/api/v1/guides/{guideId}/access`, `/access/candidates` and `/access/users/{userId}` |
 
+## AI suggestions (ADR 0062)
+
+While AI is on for the server and the guide's workspace, `/api/v1/guides/{id}/ai/suggestions` asks for, lists, accepts
+and rejects AI suggestions for a guide the caller can edit; otherwise it answers 404. See [AI help](ai.md#the-api).
+
 ## Webhooks (ADR 0065)
 
 A webhook tells another system what happens in a workspace. Owners and Admins add them on **Administration →

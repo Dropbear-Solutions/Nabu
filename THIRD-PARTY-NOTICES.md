@@ -24,6 +24,9 @@ licence texts of bundled native libraries into `licenses/` next to the applicati
 | SkiaSharp | MIT | Decoding, checking and re-encoding uploaded images; rendering flattened step images |
 | HtmlSanitizer (Ganss.Xss) | MIT | Allow-list sanitising of rich text (SEC-14) |
 | DiffPlex 1.9.0 | Apache-2.0 | Word differences between versions of a guide (EDT-12, ADR 0057) |
+| Microsoft.Extensions.AI 10.11.1, Microsoft.Extensions.AI.Abstractions, Microsoft.Extensions.AI.OpenAI 10.11.1 | MIT | The one chat interface for every AI provider (AI-01, ADR 0062); called only while AI is on |
+| OpenAI 2.14.0 (with System.ClientModel) | MIT | Calls to OpenAI-compatible services (OpenAI, Ollama, LM Studio, vLLM) and Azure OpenAI, only while AI is on and set up (AI-01, ADR 0062) |
+| Anthropic 13.18.0 | Apache-2.0 | Anthropic's official C# library, for calls to Anthropic, only while AI is on and set up (AI-01, ADR 0062) |
 | AngleSharp, AngleSharp.Css | MIT | HTML parsing for the sanitiser and plain-text extraction |
 | libSkiaSharp native library (`SkiaSharp.NativeAssets.Linux.NoDependencies`; `SkiaSharp.NativeAssets.Win32` in the Windows Server package) | MIT; bundles Skia (BSD-3-Clause) and other permissively licensed libraries (BSD, MIT, Apache-2.0, libpng, FreeType FTL, zlib, ICU, Adobe DNG SDK and others) | Native image codecs; the full list and licence texts ship as `licenses/SkiaSharp-native-THIRD-PARTY-NOTICES.txt` |
 | DocumentFormat.OpenXml 3.5.1 (the Open XML SDK, with DocumentFormat.OpenXml.Framework 3.5.1 and System.IO.Packaging) | MIT | Writing Word documents (EXP-04, ADR 0061); runs on the server and sends nothing anywhere |

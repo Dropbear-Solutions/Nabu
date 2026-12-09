@@ -8,8 +8,6 @@ public sealed class FeatureOptions
 {
     public const string SectionName = "Features";
 
-    public bool Ai { get; set; }
-
     public bool DesktopUpload { get; set; }
 }
 
@@ -21,7 +19,6 @@ internal sealed class FeatureFlags(IOptionsMonitor<FeatureOptions> options) : IF
         var current = options.CurrentValue;
         return feature switch
         {
-            Feature.Ai => current.Ai,
             Feature.DesktopUpload => current.DesktopUpload,
             _ => false,
         };

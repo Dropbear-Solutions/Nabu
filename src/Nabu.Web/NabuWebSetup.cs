@@ -208,6 +208,7 @@ internal static class NabuWebSetup
         api.MapTagEndpoints();
         api.MapStepEndpoints();
         api.MapVersionEndpoints();
+        api.MapAiEndpoints(); // AI-02 to AI-05 (ADR 0062)
         api.MapReviewEndpoints();
         api.MapPageEndpoints();
         api.MapShareEndpoints();

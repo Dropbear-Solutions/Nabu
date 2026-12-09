@@ -500,6 +500,18 @@ library, a search may miss guides for a few minutes after the upgrade. Nothing e
   cache and storage for Nabu, and `TRACE` requests get `405`.
 - The new `user sign-out <email>` and `user sign-out --all --yes` commands sign people out everywhere.
 
+**Each guide and page knows its language (L10N-03).** The migration `GuideAndPageLanguage` adds a `Language` column
+to guides and pages. Existing ones take their owner's language from their profile, which is the language Nabu wrote
+their step text in, or English when the owner never chose one. Nothing else changes. The language can be changed with
+`language` in `PATCH /api/v1/guides/{id}`; exports and workspace exports carry it, and AI suggestions are written in it.
+
+**AI help, off until you turn it on (AI-01 to AI-05, AI-07, AI-08, ADR 0062).** The migration `AiSettingsUsageAndSuggestions` adds
+four empty tables (`WorkspaceAiSettings`, `AiUsage`, `AiSuggestions`, `AiPromptOverrides`); nothing existing changes,
+and with the shipped settings Nabu makes no AI calls and shows no AI controls. The development flag `Features:Ai` is
+gone: `AI:Enabled` replaces it. To use AI, set `AI:Enabled=true` and a provider in `AI:Default` (its key as
+`AI__Default__ApiKey`), then turn it on in each workspace under Administration → AI ([ai.md](ai.md)). Behind a proxy
+that only lets known addresses out, allow the provider's address.
+
 ## How upgrades are tested
 
 Each release's own code made a test install with representative data (people, invitations, recorded and edited

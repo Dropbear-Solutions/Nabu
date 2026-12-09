@@ -48,6 +48,11 @@ public sealed class RateLimitOptions
     public TimeSpan BulkActionWindow { get; set; } = TimeSpan.FromMinutes(10);
 
     /// <summary>SEC-08: API requests made with one personal access token or API key per window, of any method.</summary>
+    /// <summary>AI-02 to AI-06 (ADR 0062): requests to the AI per user per window. Each one is one or more paid calls.</summary>
+    public int AiPermitLimit { get; set; } = 30;
+
+    public TimeSpan AiWindow { get; set; } = TimeSpan.FromMinutes(10);
+
     public int ApiTokenPermitLimit { get; set; } = 600;
 
     public TimeSpan ApiTokenWindow { get; set; } = TimeSpan.FromMinutes(1);
@@ -74,6 +79,7 @@ public static partial class RateLimits
     public const string Export = "export";
     public const string BulkAction = "bulk-action";
     public const string WebhookTest = "webhook-test";
+    public const string Ai = "ai";
 
     public static IServiceCollection AddNabuRateLimits(this IServiceCollection services, IConfiguration configuration)
     {
@@ -119,6 +125,7 @@ public static partial class RateLimits
             options.AddPolicy(Recording, context => PostsPerUser(context, settings => (settings.RecordingPermitLimit, settings.RecordingWindow), includePut: true));
             options.AddPolicy(Export, context => PostsPerUser(context, settings => (settings.ExportPermitLimit, settings.ExportWindow)));
             options.AddPolicy(BulkAction, context => PostsPerUser(context, settings => (settings.BulkActionPermitLimit, settings.BulkActionWindow)));
+            options.AddPolicy(Ai, context => PostsPerUser(context, settings => (settings.AiPermitLimit, settings.AiWindow)));
 
             // EXT-03 (ADR 0065): a webhook's test message, from the API or from the "Ping" handler of its page (the
             // page's other forms are not counted).

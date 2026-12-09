@@ -1,0 +1,45 @@
+@model Nabu.Web.Pages.Guides.EditorModel
+@*
+    AI-02 to AI-05 (ADR 0062): AI suggestions in a panel beside the editor, shown only while AI is on for the server and
+    the workspace. ai-suggestions.js asks for suggestions and lists them with their change word by word; nothing in the
+    guide changes until a suggestion is accepted.
+*@
+@{
+    var status = Model.Ai!;
+}
+<div class="offcanvas offcanvas-end ai-panel" tabindex="-1" id="ai-panel" aria-labelledby="ai-title" data-guide-id="@Model.Access.Guide.Id">
+    <div class="offcanvas-header border-bottom">
+        <h2 class="offcanvas-title h5" id="ai-title"><i class="bi bi-stars me-1" aria-hidden="true"></i>@L["AI suggestions"]</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="@L["Close"]"></button>
+    </div>
+    <div class="offcanvas-body d-flex flex-column gap-3">
+        <div class="alert alert-warning mb-0" id="ai-off" role="status" hidden="@status.Available">@L["This workspace has used its AI allowance for this month. AI is off until {0:d}.", status.ResetsUtc]</div>
+        <div class="vstack gap-2" id="ai-actions">
+            <button type="button" class="btn btn-outline-primary text-start" data-ai-request="StepText" disabled="@(!status.Available)">
+                <i class="bi bi-pencil me-2" aria-hidden="true"></i>@L["Improve the steps' text"]
+            </button>
+            <button type="button" class="btn btn-outline-primary text-start" data-ai-request="Overview" disabled="@(!status.Available)">
+                <i class="bi bi-card-heading me-2" aria-hidden="true"></i>@L["Write a title, description and summary"]
+            </button>
+            <button type="button" class="btn btn-outline-primary text-start" data-ai-request="Tips" disabled="@(!status.Available)">
+                <i class="bi bi-lightbulb me-2" aria-hidden="true"></i>@L["Suggest tips, warnings and prerequisites"]
+            </button>
+            <button type="button" class="btn btn-outline-primary text-start" data-ai-request="ControlLabels" disabled="@(!status.Available)">
+                <i class="bi bi-cursor me-2" aria-hidden="true"></i>@L["Name the controls of steps marked \"label unknown\""]
+            </button>
+        </div>
+        <p class="form-text mb-0">@L["Text is masked and screenshots are sent with their blurs, as readers see them. Nothing changes until you accept a suggestion, and Nabu keeps a version of the guide first."]</p>
+        <p class="small text-body-secondary mb-0" id="ai-usage" data-used="@status.TokensUsed" data-limit="@status.TokenLimit"></p>
+        <div id="ai-progress" class="d-flex align-items-center gap-2" hidden>
+            <span class="spinner-border spinner-border-sm" aria-hidden="true"></span><span>@L["Asking the AI…"]</span>
+        </div>
+        <div class="alert mb-0" id="ai-message" role="alert" hidden></div>
+        <div class="d-flex justify-content-between align-items-center">
+            <h3 class="h6 mb-0" id="ai-list-title">@L["Suggestions"]</h3>
+            <button type="button" class="btn btn-sm btn-link" id="ai-reject-all" hidden>@L["Reject all"]</button>
+        </div>
+        <ol id="ai-list" class="list-unstyled vstack gap-2 mb-0" aria-labelledby="ai-list-title" aria-busy="false"></ol>
+        <p id="ai-empty" class="text-body-secondary mb-0" hidden>@L["No suggestions waiting."]</p>
+        <div class="visually-hidden" role="status" aria-live="polite" id="ai-announcer"></div>
+    </div>
+</div>

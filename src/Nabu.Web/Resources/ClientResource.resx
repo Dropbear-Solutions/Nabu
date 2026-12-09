@@ -18,11 +18,17 @@
   <data name="1 area to review" xml:space="preserve">
     <value>1 area to review</value>
   </data>
+  <data name="1 call" xml:space="preserve">
+    <value>1 call</value>
+  </data>
   <data name="1 guide selected" xml:space="preserve">
     <value>1 guide selected</value>
   </data>
   <data name="1 match would be masked." xml:space="preserve">
     <value>1 match would be masked.</value>
+  </data>
+  <data name="1 new suggestion." xml:space="preserve">
+    <value>1 new suggestion.</value>
   </data>
   <data name="1 row changed." xml:space="preserve">
     <value>1 row changed.</value>
@@ -87,6 +93,9 @@
   <data name="API key · {0}" xml:space="preserve">
     <value>API key · {0}</value>
   </data>
+  <data name="Accept" xml:space="preserve">
+    <value>Accept</value>
+  </data>
   <data name="Access for {0}" xml:space="preserve">
     <value>Access for {0}</value>
   </data>
@@ -123,6 +132,9 @@
   <data name="All changes saved" xml:space="preserve">
     <value>All changes saved</value>
   </data>
+  <data name="All suggestions rejected." xml:space="preserve">
+    <value>All suggestions rejected.</value>
+  </data>
   <data name="Annotation" xml:space="preserve">
     <value>Annotation</value>
   </data>
@@ -150,11 +162,20 @@
   <data name="Asked for changes" xml:space="preserve">
     <value>Asked for changes</value>
   </data>
+  <data name="Asking the AI…" xml:space="preserve">
+    <value>Asking the AI…</value>
+  </data>
   <data name="Automatic redaction is off, so nothing would be masked." xml:space="preserve">
     <value>Automatic redaction is off, so nothing would be masked.</value>
   </data>
+  <data name="Before an AI suggestion was accepted" xml:space="preserve">
+    <value>Before an AI suggestion was accepted</value>
+  </data>
   <data name="Before restoring version {0}" xml:space="preserve">
     <value>Before restoring version {0}</value>
+  </data>
+  <data name="Before you start, as a note at the top" xml:space="preserve">
+    <value>Before you start, as a note at the top</value>
   </data>
   <data name="Black" xml:space="preserve">
     <value>Black</value>
@@ -296,6 +317,9 @@
   </data>
   <data name="Confirm" xml:space="preserve">
     <value>Confirm</value>
+  </data>
+  <data name="Control name" xml:space="preserve">
+    <value>Control name</value>
   </data>
   <data name="Copied. Keep it somewhere safe." xml:space="preserve">
     <value>Copied. Keep it somewhere safe.</value>
@@ -765,6 +789,9 @@
   <data name="Redone: {0}" xml:space="preserve">
     <value>Redone: {0}</value>
   </data>
+  <data name="Reject" xml:space="preserve">
+    <value>Reject</value>
+  </data>
   <data name="Remove" xml:space="preserve">
     <value>Remove</value>
   </data>
@@ -864,6 +891,9 @@
   <data name="Sent by {0} on {1}. {2} of {3} approvals." xml:space="preserve">
     <value>Sent by {0} on {1}. {2} of {3} approvals.</value>
   </data>
+  <data name="Sent for review" xml:space="preserve">
+    <value>Sent for review</value>
+  </data>
   <data name="Sent. Check your inbox." xml:space="preserve">
     <value>Sent. Check your inbox.</value>
   </data>
@@ -930,6 +960,9 @@
   <data name="Step duplicated." xml:space="preserve">
     <value>Step duplicated.</value>
   </data>
+  <data name="Step text" xml:space="preserve">
+    <value>Step text</value>
+  </data>
   <data name="Step {0}" xml:space="preserve">
     <value>Step {0}</value>
   </data>
@@ -947,6 +980,15 @@
   </data>
   <data name="Strikethrough" xml:space="preserve">
     <value>Strikethrough</value>
+  </data>
+  <data name="Suggestion accepted." xml:space="preserve">
+    <value>Suggestion accepted.</value>
+  </data>
+  <data name="Suggestion rejected." xml:space="preserve">
+    <value>Suggestion rejected.</value>
+  </data>
+  <data name="Summary, as a note at the top" xml:space="preserve">
+    <value>Summary, as a note at the top</value>
   </data>
   <data name="Tag added." xml:space="preserve">
     <value>Tag added.</value>
@@ -992,6 +1034,9 @@
   </data>
   <data name="The formatting changed." xml:space="preserve">
     <value>The formatting changed.</value>
+  </data>
+  <data name="The guide as it was before is kept as version {0}." xml:space="preserve">
+    <value>The guide as it was before is kept as version {0}.</value>
   </data>
   <data name="The guide could not be loaded." xml:space="preserve">
     <value>The guide could not be loaded.</value>
@@ -1089,6 +1134,9 @@
   <data name="Title" xml:space="preserve">
     <value>Title</value>
   </data>
+  <data name="Too many AI requests. Wait a few minutes and try again." xml:space="preserve">
+    <value>Too many AI requests. Wait a few minutes and try again.</value>
+  </data>
   <data name="Too many test emails. Wait a few minutes." xml:space="preserve">
     <value>Too many test emails. Wait a few minutes.</value>
   </data>
@@ -1176,6 +1224,9 @@
   <data name="Web page" xml:space="preserve">
     <value>Web page</value>
   </data>
+  <data name="What this would change has been edited since. Reject it and ask again." xml:space="preserve">
+    <value>What this would change has been edited since. Reject it and ask again.</value>
+  </data>
   <data name="White" xml:space="preserve">
     <value>White</value>
   </data>
@@ -1218,6 +1269,9 @@
   <data name="added:" xml:space="preserve">
     <value>added:</value>
   </data>
+  <data name="after step {0}" xml:space="preserve">
+    <value>after step {0}</value>
+  </data>
   <data name="removed:" xml:space="preserve">
     <value>removed:</value>
   </data>
@@ -1257,6 +1311,9 @@
   <data name="{0} asked for changes to version {1}." xml:space="preserve">
     <value>{0} asked for changes to version {1}.</value>
   </data>
+  <data name="{0} calls" xml:space="preserve">
+    <value>{0} calls</value>
+  </data>
   <data name="{0} can't see this guide, so they were not notified. A mention doesn't give access: share the guide with them if they should see it." xml:space="preserve">
     <value>{0} can't see this guide, so they were not notified. A mention doesn't give access: share the guide with them if they should see it.</value>
   </data>
@@ -1290,8 +1347,14 @@
   <data name="{0} matches would be masked." xml:space="preserve">
     <value>{0} matches would be masked.</value>
   </data>
+  <data name="{0} new suggestions." xml:space="preserve">
+    <value>{0} new suggestions.</value>
+  </data>
   <data name="{0} no longer has access here." xml:space="preserve">
     <value>{0} no longer has access here.</value>
+  </data>
+  <data name="{0} of {1} AI tokens used this month." xml:space="preserve">
+    <value>{0} of {1} AI tokens used this month.</value>
   </data>
   <data name="{0} of {1} guides" xml:space="preserve">
     <value>{0} of {1} guides</value>
@@ -1316,6 +1379,9 @@
   </data>
   <data name="{0} to review" xml:space="preserve">
     <value>{0} to review</value>
+  </data>
+  <data name="{0} tokens" xml:space="preserve">
+    <value>{0} tokens</value>
   </data>
   <data name="{0} unique viewers" xml:space="preserve">
     <value>{0} unique viewers</value>

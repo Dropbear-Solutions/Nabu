@@ -134,6 +134,18 @@ public class NabuDbContext(DbContextOptions<NabuDbContext> options) : IdentityUs
     /// <summary>EXT-03 (ADR 0065): events sent to webhooks, with their tries: the webhooks' log.</summary>
     public DbSet<Core.Webhooks.WebhookDelivery> WebhookDeliveries => Set<Core.Webhooks.WebhookDelivery>();
 
+    /// <summary>AI-01 and AI-07 (ADR 0062): each workspace's AI settings.</summary>
+    public DbSet<Core.Ai.WorkspaceAiSettings> WorkspaceAiSettings => Set<Core.Ai.WorkspaceAiSettings>();
+
+    /// <summary>AI-07 (ADR 0062): every AI call, for the usage chart and the monthly limit.</summary>
+    public DbSet<Core.Ai.AiUsage> AiUsage => Set<Core.Ai.AiUsage>();
+
+    /// <summary>AI-02 to AI-05 (ADR 0062): changes the AI proposes, until someone accepts or rejects them.</summary>
+    public DbSet<Core.Ai.AiSuggestion> AiSuggestions => Set<Core.Ai.AiSuggestion>();
+
+    /// <summary>AI-02 (ADR 0062): workspaces' own wording of the prompt templates.</summary>
+    public DbSet<Core.Ai.AiPromptOverride> AiPromptOverrides => Set<Core.Ai.AiPromptOverride>();
+
     /// <summary>
     /// SEC-08 (ADR 0037): the one workspace whose memberships this context sees, for a request made with an API token
     /// limited to it (<see cref="QueryFilters.TokenWorkspace"/>); null sees every workspace.

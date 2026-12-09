@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Nabu.Core.Guides;
 using Nabu.Core.Workspaces;
+using Nabu.Infrastructure.Ai;
 using Nabu.Infrastructure.Data;
 using Nabu.Infrastructure.Guides;
 using Nabu.Infrastructure.Library;
@@ -24,9 +25,15 @@ namespace Nabu.Web.Pages.Guides;
 /// step API.
 /// </summary>
 [Authorize(Policy = Policies.GuideEdit)]
-public sealed class EditorModel(NabuDbContext db, IOptions<JsonOptions> jsonOptions, TagService tags, ApprovalPolicy approvals) : PageModel
+public sealed class EditorModel(NabuDbContext db, IOptions<JsonOptions> jsonOptions, TagService tags, ApprovalPolicy approvals, AiSettingsService ai) : PageModel
 {
     public GuideAccess Access { get; private set; } = null!;
+
+    /// <summary>AI-02 to AI-05 (ADR 0062): whether AI can be used for the guide's workspace now, and if not, why.</summary>
+    public AiStatus? Ai { get; private set; }
+
+    /// <summary>The AI panel is shown while AI is on for the server and the workspace (also once the month's allowance is used, to say so).</summary>
+    public bool ShowAi => Ai?.Visible == true;
 
     /// <summary>COL-04 (ADR 0058): the approvals the guide's folders require before readers get a change; 0 for none.</summary>
     public int RequiredApprovals { get; private set; }
@@ -47,6 +54,7 @@ public sealed class EditorModel(NabuDbContext db, IOptions<JsonOptions> jsonOpti
         Access = HttpContext.GetGuideAccess();
         var guide = Access.Guide;
         RequiredApprovals = await approvals.RequiredForFolderAsync(guide.FolderId, cancellationToken);
+        Ai = await ai.StatusAsync(guide.WorkspaceId, cancellationToken);
         var guideTags = (await tags.ForGuidesAsync([guide.Id], cancellationToken)).GetValueOrDefault(guide.Id) ?? [];
         TagsJson = System.Text.Json.JsonSerializer.Serialize(guideTags.Select(t => new { id = t.Id, name = t.Name, colour = t.Colour ?? "grey" }));
         var steps = await db.Steps.AsNoTracking()

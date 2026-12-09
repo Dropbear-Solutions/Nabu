@@ -17,7 +17,6 @@ public sealed class FeatureFlagsTests
     }
 
     [Theory]
-    [InlineData(Feature.Ai)]
     [InlineData(Feature.DesktopUpload)]
     public void A_flag_switches_on_its_own_feature_only(Feature feature)
     {

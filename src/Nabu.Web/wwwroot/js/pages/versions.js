@@ -61,6 +61,10 @@
         return t('Before restoring version {0}', number(version.restoredNumber));
       case 'Restored':
         return t('Restored version {0}', number(version.restoredNumber));
+      case 'BeforeAiChange':
+        return t('Before an AI suggestion was accepted');
+      case 'Review':
+        return t('Sent for review');
       default:
         return t('Kept automatically');
     }
@@ -126,7 +130,7 @@
   // ---- opening the panel ---------------------------------------------------------------------------------------
 
   $('#open-history').on('click', function () {
-    ['comments-panel', 'review-panel'].forEach(function (id) {
+    ['comments-panel', 'review-panel', 'ai-panel'].forEach(function (id) {
       const element = document.getElementById(id);
       const open = element && bootstrap.Offcanvas.getInstance(element);
       if (open) {
