@@ -61,8 +61,8 @@ an air-gapped server refuses, and templates that admins save from their own page
 - **Bulk actions take pages (LIB-09).** A bulk action names guides and pages (`guideIds`, `pageIds`; at most 500 in
   all). Its items keep their one `GuideId` column for the item's ID and gain an `ItemType` (guide by default, so
   existing rows stay guides); each page is moved, tagged, deleted, shared or unshared by the same commands as one
-  page, which check the person's permission when the job reaches it. Bulk exports stay guides only: a page in one is
-  skipped with a reason, until pages have their own export in the bulk export's zip.
+  page, which check the person's permission when the job reaches it. A bulk export holds pages too when it is PDF,
+  Word or HTML (see Exports); in Markdown or the guide file a page is skipped with a reason.
 - **Scopes of their own, without breaking tokens (SEC-08).** Page endpoints need `pages:read` or `pages:write`. Before
   this change the guide scopes reached pages, so a token holding `guides:read` still satisfies `pages:read`, and
   `guides:write` satisfies `pages:write`; the reverse is not true. A person choosing scopes for a new token sees the
@@ -122,6 +122,20 @@ an air-gapped server refuses, and templates that admins save from their own page
   viewer, because each guide has its own sharing and a page's manager may not be allowed to share it. A page shown
   in another site therefore shows none of its guides. The link events (`link.changed`, `link.protection_changed`,
   `link.revoked`) name the page as `pageId` where they name a guide as `guideId`.
+- **Exports (EXP-02 to EXP-04, ADR 0061).** A page is exported as PDF, Word or HTML by the guides' export job, at
+  `/api/v1/pages/{id}/exports` (with the page's View policy and `pages:read`), with the same rules: the export belongs
+  to the person who asked, it is built by a job that checks their permission again, it is kept for a day, its progress
+  is pushed over the same hub. It is the same `ExportFiles` row (it gains `PageId`, `GuideId` may be empty, a check
+  keeps exactly one; the key to the page does not cascade, and the trash's purge deletes a page's exports with it),
+  the same `ExportService` (until now `GuideExportService`), the same exporters, print view and branding: a page
+  becomes the rows the exporters already write. Its headings are section headings (a level 3 heading is one level
+  down: `h3`, Word's Heading 2), a callout is a callout, and its text, images and dividers are rows without a number;
+  a video is named, with its address for YouTube and Vimeo where the server shows them, and a file is named. **Each
+  guide on it is exported as its steps**: a heading with the guide's title, then its rows, its steps numbered from 1
+  with their flattened screenshots (PRV-02), as the person exporting reads that guide now (or the pinned version), and
+  only if they can read it in Nabu; otherwise its place says so, as in the viewer. Markdown and the Nabu guide file
+  stay guides only: they carry one guide's steps to other tools, and a page is not one guide. The page's viewer has
+  the guides' Export menu with the three formats; `export.requested` names the page as `pageId`.
 - **Notifications about pages (COL-06, ADR 0041).** Comments, access given, ownership and reviews notify about pages as
   about guides: notifications name the page and link to it (or to its editor's review panel), and nobody is told about
   a page they cannot open.

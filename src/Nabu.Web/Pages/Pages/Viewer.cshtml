@@ -21,6 +21,21 @@
                     <span class="badge rounded-pill text-bg-primary ms-1" id="comment-count" hidden></span>
                 </button>
             }
+            @if (!Model.Document.NotPublished)
+            {
+                @* ADR 0074: a page is exported as the guides are, as the reader reads it. *@
+                <div class="dropdown" id="export-menu" data-item-id="@Model.Access.Page.Id" data-url="/api/v1/pages/@Model.Access.Page.Id">
+                    <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" id="export-page" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-download me-1" aria-hidden="true"></i>@L["Export"]</button>
+                    <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="export-page">
+                        @if (Model.PdfEnabled)
+                        {
+                            <li><button type="button" class="dropdown-item" data-export-format="Pdf"><i class="bi bi-filetype-pdf me-2" aria-hidden="true"></i>@L["PDF"]</button></li>
+                        }
+                        <li><button type="button" class="dropdown-item" data-export-format="Word"><i class="bi bi-file-earmark-word me-2" aria-hidden="true"></i>@L["Word (.docx)"]</button></li>
+                        <li><button type="button" class="dropdown-item" data-export-format="Html"><i class="bi bi-filetype-html me-2" aria-hidden="true"></i>@L["Web page (.html)"]</button></li>
+                    </ul>
+                </div>
+            }
             @* LIB-07 for pages (ADR 0074). *@
             <button type="button" class="btn btn-sm btn-outline-secondary" id="page-favourite" data-page-id="@Model.Access.Page.Id" aria-pressed="@(Model.IsFavourite ? "true" : "false")"
                     title="@(Model.IsFavourite ? L["Remove from favourites"] : L["Add to favourites"])">
@@ -51,6 +66,9 @@
     </div>
 
     <partial name="_StatusMessage" />
+    @* Not id="exports": an element id becomes a global, and SignalR's script would then attach itself to it. *@
+    <div id="export-list" class="vstack gap-2 mb-3 d-print-none" hidden></div>
+    <div id="export-announcer" class="visually-hidden" role="status" aria-live="polite"></div>
     <div class="row g-4">
         @if (Model.Document.Contents.Count > 1)
         {
@@ -115,6 +133,8 @@
     @if (!Model.Document.NotPublished)
     {
         <script src="~/js/pages/comments.js" asp-append-version="true"></script>
+        <script src="~/lib/signalr/dist/browser/signalr.min.js" asp-append-version="true"></script>
+        <script src="~/js/pages/export.js" asp-append-version="true"></script>
     }
     @if (Model.Access.CanManage)
     {

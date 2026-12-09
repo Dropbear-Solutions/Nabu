@@ -176,14 +176,20 @@ internal sealed class ExportFileConfiguration : IEntityTypeConfiguration<ExportF
 {
     public void Configure(EntityTypeBuilder<ExportFile> builder)
     {
-        builder.ToTable("ExportFiles");
+        // ADR 0074: an export is of a guide or of a page, never both.
+        builder.ToTable("ExportFiles", t => t.HasCheckConstraint("CK_ExportFiles_Item", "([GuideId] IS NOT NULL AND [PageId] IS NULL) OR ([GuideId] IS NULL AND [PageId] IS NOT NULL)"));
+        builder.Ignore(e => e.Item);
         builder.Property(e => e.BlobKey).HasMaxLength(BlobKeys.MaxLength);
         builder.Property(e => e.FileName).HasMaxLength(ExportFile.FileNameMaxLength);
         builder.Property(e => e.FailureReason).HasMaxLength(ExportFile.FailureReasonMaxLength);
         builder.HasIndex(e => new { e.RequestedByUserId, e.Status });
         builder.HasIndex(e => e.GuideId);
+        builder.HasIndex(e => e.PageId);
         builder.HasIndex(e => e.ExpiresUtc).HasFilter("[ExpiresUtc] IS NOT NULL");
         builder.HasOne<Guide>().WithMany().HasForeignKey(e => e.GuideId).OnDelete(DeleteBehavior.Cascade);
+
+        // A second cascade from workspaces (through pages) is not allowed: purging a page deletes its exports (TrashService).
+        builder.HasOne<Nabu.Core.Pages.Page>().WithMany().HasForeignKey(e => e.PageId).OnDelete(DeleteBehavior.NoAction);
         builder.HasOne<NabuUser>().WithMany().HasForeignKey(e => e.RequestedByUserId).OnDelete(DeleteBehavior.Cascade);
     }
 }

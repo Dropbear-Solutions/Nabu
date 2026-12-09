@@ -18,6 +18,8 @@ public sealed class StoredTextTests
             ExportGuideJobHandler.GenericFailure,
             ExportGuideJobHandler.NoAccess,
             ExportGuideJobHandler.NotPublished,
+            ExportGuideJobHandler.NoPageAccess,
+            ExportGuideJobHandler.PageNotPublished,
             PdfGuideExporter.Unavailable,
             GenerateGuideJobHandler.GenericFailure,
             GenerateGuideJobHandler.NoLongerAllowed,

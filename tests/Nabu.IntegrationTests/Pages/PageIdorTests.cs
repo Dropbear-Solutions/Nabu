@@ -91,6 +91,11 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
         ["GET /api/v1/pages/{pageId}/link"] = () => null,
         ["PUT /api/v1/pages/{pageId}/link"] = () => new { access = "Anyone" },
         ["DELETE /api/v1/pages/{pageId}/link"] = () => null,
+
+        // ADR 0074: exports.
+        ["POST /api/v1/pages/{pageId}/exports"] = () => new { format = "Html" },
+        ["GET /api/v1/pages/{pageId}/exports/{exportId}"] = () => null,
+        ["GET /api/v1/pages/{pageId}/exports/{exportId}/file"] = () => null,
     };
 
     public static TheoryData<string> Routes => [.. RouteBodies.Keys];
@@ -281,7 +286,7 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
             .Replace("{guideId}", app.Guide.Id.ToString(), StringComparison.Ordinal).Replace("{rowId}", app.Guide.ImageStepId.ToString(), StringComparison.Ordinal)
             .Replace("{userId}", Guid.NewGuid().ToString(), StringComparison.Ordinal).Replace("{teamId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
             .Replace("{number}", "1", StringComparison.Ordinal).Replace("{reviewId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
-            .Replace("{commentId}", Guid.NewGuid().ToString(), StringComparison.Ordinal);
+            .Replace("{commentId}", Guid.NewGuid().ToString(), StringComparison.Ordinal).Replace("{exportId}", Guid.NewGuid().ToString(), StringComparison.Ordinal);
         if (route == "DELETE /api/v1/pages/{pageId}/blocks/{blockId}")
         {
             path += "?rowVersion=" + Uri.EscapeDataString(Stale);
@@ -333,5 +338,6 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
             .Should().BeFalse("nobody here may save, name or restore a version of the page");
         (await GuideData.QueryAsync(app.Factory, db => db.PageReviews.AnyAsync(ct))).Should().BeFalse("nobody here may send the page for review");
         (await GuideData.QueryAsync(app.Factory, db => db.Comments.AnyAsync(c => c.ItemType == ItemType.Page, ct))).Should().BeFalse("nobody here may comment on the page");
+        (await GuideData.QueryAsync(app.Factory, db => db.ExportFiles.AnyAsync(e => e.PageId == app.Page.Id, ct))).Should().BeFalse("nobody here may export the page");
     }
 }

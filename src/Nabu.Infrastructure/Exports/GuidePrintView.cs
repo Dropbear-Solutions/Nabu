@@ -15,7 +15,9 @@ namespace Nabu.Infrastructure.Exports;
 /// is in the PDF's outline), followed by its own list of steps, which carries on the numbering. EDT-07: a callout ends
 /// the list it interrupts and is a box that starts with its label, so it reads the same in black and white. BRD-02
 /// (ADR 0061): the workspace's logo heads the page, its colour draws the rule under the title and the step numbers'
-/// badges (their digits white or black, whichever reads better), and its footer text ends every page.
+/// badges (their digits white or black, whichever reads better), and its footer text ends every page. ADR 0074: a
+/// page is printed the same way: its blocks as they are (a heading is an <c>h2</c> or <c>h3</c>), and each guide on
+/// it under its own heading, its steps numbered from 1.
 /// </summary>
 public static class GuidePrintView
 {
@@ -49,6 +51,10 @@ public static class GuidePrintView
         .callout-note { background: #cfe2ff; border-color: #0d6efd; color: #052c65; }
         .callout-warning { background: #fff3cd; border-color: #ffc107; color: #664d03; }
         .callout-danger { background: #f8d7da; border-color: #dc3545; color: #58151c; }
+        h3 { font-size: 12pt; line-height: 1.25; margin: 12pt 0 2pt; overflow-wrap: anywhere; break-after: avoid; page-break-after: avoid; }
+        .content { margin: 8pt 0; overflow-wrap: anywhere; }
+        .content p { margin: 0 0 4pt; }
+        hr { border: 0; border-top: 1px solid #adb5bd; margin: 12pt 0; }
         """;
 
     /// <summary>EXP-03: an HTML export is read on screens as well as printed, so its text is kept to a readable width.</summary>
@@ -108,6 +114,7 @@ public static class GuidePrintView
 
         html.Append("</header>\n");
         var listOpen = false;
+        var group = 0;
         foreach (var step in guide.Steps)
         {
             if (step.Kind == StepKind.Section)
@@ -118,7 +125,8 @@ public static class GuidePrintView
                     listOpen = false;
                 }
 
-                html.Append("<h2>").Append(Encode(step.InstructionText)).Append("</h2>\n");
+                var heading = step.Level >= 2 ? "h3" : "h2";
+                html.Append('<').Append(heading).Append('>').Append(Encode(step.InstructionText)).Append("</").Append(heading).Append(">\n");
                 continue;
             }
 
@@ -138,16 +146,42 @@ public static class GuidePrintView
 
             if (step.Number is not { } number)
             {
+                // ADR 0074: a block of a page, as it is: its rich text, or its image and what the image shows.
+                if (listOpen)
+                {
+                    html.Append("</ol>\n");
+                    listOpen = false;
+                }
+
+                if (!string.IsNullOrWhiteSpace(step.InstructionHtml))
+                {
+                    html.Append("<div class=\"content\">").Append(step.InstructionHtml).Append("</div>\n");
+                }
+
+                if (step.Image is { } picture)
+                {
+                    html.Append(CultureInfo.InvariantCulture, $"<figure><img src=\"{Encode(source(picture))}\" width=\"{picture.Width}\" height=\"{picture.Height}\" alt=\"{Encode(step.InstructionText)}\"></figure>\n");
+                }
+
                 continue;
             }
 
+            if (listOpen && step.Group != group)
+            {
+                html.Append("</ol>\n");
+                listOpen = false;
+            }
+
+            group = step.Group;
             if (!listOpen)
             {
                 html.Append(number == 1 ? "<ol class=\"steps\">\n" : string.Create(CultureInfo.InvariantCulture, $"<ol class=\"steps\" start=\"{number}\">\n"));
                 listOpen = true;
             }
 
-            html.Append(CultureInfo.InvariantCulture, $"<li class=\"step\" id=\"step-{number}\">\n<div class=\"step-head\"><span class=\"number\">{number}</span>")
+            // ADR 0074: the steps of each guide on a page are numbered from 1, so their anchors name the guide too.
+            var id = step.Group == 0 ? $"step-{number}" : $"g{step.Group}-step-{number}";
+            html.Append(CultureInfo.InvariantCulture, $"<li class=\"step\" id=\"{id}\">\n<div class=\"step-head\"><span class=\"number\">{number}</span>")
                 .Append("<div class=\"text\">").Append(step.InstructionHtml).Append("</div></div>\n");
             if (step.Image is { } image)
             {

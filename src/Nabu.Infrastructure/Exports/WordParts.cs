@@ -50,6 +50,17 @@ internal sealed class WordNumbering
 
     public Numbering Element { get; }
 
+    /// <summary>ADR 0074: a new list of steps that starts at 1, for the next guide on a page.</summary>
+    public int NewStepsList()
+    {
+        var id = _next++;
+        Element.Append(new NumberingInstance(
+            new AbstractNumId { Val = StepsDefinition },
+            new LevelOverride(new StartOverrideNumberingValue { Val = 1 }) { LevelIndex = 0 })
+        { NumberID = id });
+        return id;
+    }
+
     /// <summary>A new numbered list whose <paramref name="level"/> starts at 1.</summary>
     public int NewOrderedList(int level)
     {
@@ -91,6 +102,9 @@ internal static class WordStyles
     public const string Normal = "Normal";
     public const string Title = "Title";
     public const string Heading1 = "Heading1";
+
+    /// <summary>ADR 0074: a page's smaller headings, and the sections of a guide on a page.</summary>
+    public const string Heading2 = "Heading2";
     public const string Details = "NabuDetails";
     public const string Quote = "Quote";
     public const string CodeBlock = "HTMLPreformatted";
@@ -128,6 +142,13 @@ internal static class WordStyles
                     new SpacingBetweenLines { Before = "360", After = "120" },
                     new OutlineLevel { Val = 0 }),
                 run: new StyleRunProperties(new Bold(), new FontSize { Val = "28" }, new FontSizeComplexScript { Val = "28" })),
+            ParagraphStyle(Heading2, "heading 2", Normal,
+                paragraph: new StyleParagraphProperties(
+                    new KeepNext(),
+                    new KeepLines(),
+                    new SpacingBetweenLines { Before = "240", After = "80" },
+                    new OutlineLevel { Val = 1 }),
+                run: new StyleRunProperties(new Bold(), new FontSize { Val = "24" }, new FontSizeComplexScript { Val = "24" })),
             ParagraphStyle(Details, "Nabu guide details", Normal,
                 paragraph: new StyleParagraphProperties(new SpacingBetweenLines { After = "240" }),
                 run: new StyleRunProperties(new Color { Val = "595959" }, new FontSize { Val = "18" }, new FontSizeComplexScript { Val = "18" })),

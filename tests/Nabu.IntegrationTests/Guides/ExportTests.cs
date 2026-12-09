@@ -275,7 +275,7 @@ public sealed partial class ExportTests(GuideFixture app) : IClassFixture<GuideF
         var missing = await vic.SendJsonAsync(HttpMethod.Post, Exports.Path(app.Guide.Id), new { });
         missing.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await missing.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken)).GetProperty("title").GetString()
-            .Should().Be(GuideExportService.ChooseFormat);
+            .Should().Be(ExportService.ChooseFormat);
         (await vic.RequestExportAsync(app.Guide.Id, "Docx")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await vic.SendJsonAsync(HttpMethod.Post, Exports.Path(app.Guide.Id), new { format = 7 })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await vic.SendJsonAsync(HttpMethod.Post, Exports.Path(app.Guide.Id), new { format = "Markdown" }, antiforgery: false)).StatusCode

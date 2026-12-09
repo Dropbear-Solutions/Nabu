@@ -512,7 +512,10 @@ still answers up to 100 pages by default, now with `X-Total-Count` and the `page
 their versions; in a folder that requires approvals, readers get a page's published version. The migration
 `PageReviews` adds the tables of page reviews; guide reviews do not change. The migration `PageShareLinks` lets a
 share link open a page: `ShareLinks.GuideId` may now be empty for a page's link, which has `PageId` instead; existing
-links keep their guide and keep working, and "turn off every link" now covers pages' links too.
+links keep their guide and keep working, and "turn off every link" now covers pages' links too. The migration
+`PageExports` lets an export be of a page: `ExportFiles.GuideId` may now be empty for a page's export, which has
+`PageId` instead; existing exports keep their guide. API clients: an export's answer (and the progress hub's message)
+has `pageId` beside `guideId`, one of them empty, and a bulk export in PDF, Word or HTML now holds the pages it names.
 
 ## How upgrades are tested
 

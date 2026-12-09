@@ -211,7 +211,7 @@ public static class DependencyInjection
     private static void AddExports(IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<ExportOptions>().Bind(configuration.GetSection(ExportOptions.SectionName)).ValidateDataAnnotations().ValidateOnStart();
-        services.AddScoped<GuideExportService>();
+        services.AddScoped<ExportService>();
         services.TryAddSingleton<IExportNotifier, NullExportNotifier>();
         services.AddSingleton<ChromiumHost>();
         services.AddSingleton<IGuideExporter, PdfGuideExporter>();

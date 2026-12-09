@@ -234,8 +234,14 @@
   <data name="A value is required." xml:space="preserve">
     <value>A value is required.</value>
   </data>
+  <data name="A video" xml:space="preserve">
+    <value>A video</value>
+  </data>
   <data name="A video can be at most {0} MB." xml:space="preserve">
     <value>A video can be at most {0} MB.</value>
+  </data>
+  <data name="A video. Watch it on the page in Nabu." xml:space="preserve">
+    <value>A video. Watch it on the page in Nabu.</value>
   </data>
   <data name="A webhook tells another system what happens in this workspace: when a guide is made, changed, published or deleted, or someone comments, Nabu sends it a message signed with the webhook's own key. Messages that are not taken are tried again for a day." xml:space="preserve">
     <value>A webhook tells another system what happens in this workspace: when a guide is made, changed, published or deleted, or someone comments, Nabu sends it a message signed with the webhook's own key. Messages that are not taken are tried again for a day.</value>
@@ -606,6 +612,9 @@
   <data name="At least {0} different characters" xml:space="preserve">
     <value>At least {0} different characters</value>
   </data>
+  <data name="Attached file: {0}. Download it from the page in Nabu." xml:space="preserve">
+    <value>Attached file: {0}. Download it from the page in Nabu.</value>
+  </data>
   <data name="Audit log" xml:space="preserve">
     <value>Audit log</value>
   </data>
@@ -699,6 +708,9 @@
   <data name="Browsers" xml:space="preserve">
     <value>Browsers</value>
   </data>
+  <data name="By {0} · updated {1}" xml:space="preserve">
+    <value>By {0} · updated {1}</value>
+  </data>
   <data name="CSS selector" xml:space="preserve">
     <value>CSS selector</value>
   </data>
@@ -782,6 +794,9 @@
   </data>
   <data name="Choose Immediately, Daily digest or Never." xml:space="preserve">
     <value>Choose Immediately, Daily digest or Never.</value>
+  </data>
+  <data name="Choose PDF, Word or HTML." xml:space="preserve">
+    <value>Choose PDF, Word or HTML.</value>
   </data>
   <data name="Choose PDF, Word, HTML, Markdown or Nabu guide file." xml:space="preserve">
     <value>Choose PDF, Word, HTML, Markdown or Nabu guide file.</value>
@@ -2802,6 +2817,9 @@
   <data name="PDF export is not available on this server. Ask your administrator to install Chromium for Nabu, or export to Word, HTML or Markdown instead." xml:space="preserve">
     <value>PDF export is not available on this server. Ask your administrator to install Chromium for Nabu, or export to Word, HTML or Markdown instead.</value>
   </data>
+  <data name="PDF export is turned off on this server. Export to Word or HTML instead." xml:space="preserve">
+    <value>PDF export is turned off on this server. Export to Word or HTML instead.</value>
+  </data>
   <data name="PDF export is turned off on this server. Export to Word, HTML or Markdown instead." xml:space="preserve">
     <value>PDF export is turned off on this server. Export to Word, HTML or Markdown instead.</value>
   </data>
@@ -2838,8 +2856,8 @@
   <data name="Pages" xml:space="preserve">
     <value>Pages</value>
   </data>
-  <data name="Pages are not part of bulk exports. Export each page on its own." xml:space="preserve">
-    <value>Pages are not part of bulk exports. Export each page on its own.</value>
+  <data name="Pages are exported as PDF, Word or HTML: this export leaves them out." xml:space="preserve">
+    <value>Pages are exported as PDF, Word or HTML: this export leaves them out.</value>
   </data>
   <data name="Pages of guides" xml:space="preserve">
     <value>Pages of guides</value>
@@ -4542,6 +4560,9 @@
   <data name="This page is waiting for approval. You can read it once a version of it is approved." xml:space="preserve">
     <value>This page is waiting for approval. You can read it once a version of it is approved.</value>
   </data>
+  <data name="This page is waiting for approval; it can be exported once a version of it is approved." xml:space="preserve">
+    <value>This page is waiting for approval; it can be exported once a version of it is approved.</value>
+  </data>
   <data name="This page's folder does not require approvals: set its status to Published instead." xml:space="preserve">
     <value>This page's folder does not require approvals: set its status to Published instead.</value>
   </data>
@@ -4950,6 +4971,12 @@
   <data name="Video address" xml:space="preserve">
     <value>Video address</value>
   </data>
+  <data name="Video: {0}" xml:space="preserve">
+    <value>Video: {0}</value>
+  </data>
+  <data name="Video: {0}. Watch it on the page in Nabu." xml:space="preserve">
+    <value>Video: {0}. Watch it on the page in Nabu.</value>
+  </data>
   <data name="View" xml:space="preserve">
     <value>View</value>
   </data>
@@ -5264,6 +5291,9 @@
   </data>
   <data name="You can no longer open this guide." xml:space="preserve">
     <value>You can no longer open this guide.</value>
+  </data>
+  <data name="You can no longer open this page." xml:space="preserve">
+    <value>You can no longer open this page.</value>
   </data>
   <data name="You can now open it in Nabu." xml:space="preserve">
     <value>You can now open it in Nabu.</value>

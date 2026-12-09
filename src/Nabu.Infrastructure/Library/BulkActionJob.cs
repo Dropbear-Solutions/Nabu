@@ -13,6 +13,7 @@ using Nabu.Infrastructure.Data;
 using Nabu.Infrastructure.Exports;
 using Nabu.Infrastructure.Guides;
 using Nabu.Infrastructure.Localization;
+using Nabu.Infrastructure.Pages;
 using Nabu.Infrastructure.Permissions;
 
 namespace Nabu.Infrastructure.Library;
@@ -198,7 +199,7 @@ internal sealed class BulkActionJobHandler(
 
     /// <summary>
     /// ADR 0074: does the action to one page, with the same commands as for a single page, which check the person's
-    /// permission on it now. Pages have no bulk export yet: each is exported on its own.
+    /// permission on it now. A bulk export holds pages too, in the formats pages are exported in (PDF, Word and HTML).
     /// </summary>
     private async Task<ItemResult> ProcessPageAsync(BulkAction action, BulkActionItem item, string? culture, IServiceProvider services, CancellationToken cancellationToken)
     {
@@ -220,7 +221,9 @@ internal sealed class BulkActionJobHandler(
                 BulkActionKind.Delete => ItemResult.From(await services.GetRequiredService<TrashService>().DeletePageAsync(access, cancellationToken)),
                 BulkActionKind.Share => Granted(await grants.SetAsync(access.UserId, access.Item, PrincipalType.User, action.TargetUserId!.Value, action.Permission == SharePermission.Edit ? AccessLevel.Edit : AccessLevel.View, cancellationToken)),
                 BulkActionKind.Unshare => Granted(await grants.RemoveAsync(access.UserId, access.Item, PrincipalType.User, action.TargetUserId!.Value, cancellationToken)),
-                BulkActionKind.Export => ItemResult.Skipped(l["Pages are not part of bulk exports. Export each page on its own."]),
+                BulkActionKind.Export when ExportService.PagesExportAs(action.Format!.Value) =>
+                    await ExportAsync(action, item, access, services.GetRequiredService<ExportGuideJobHandler>(), cancellationToken),
+                BulkActionKind.Export => ItemResult.Skipped(l["Pages are exported as PDF, Word or HTML: this export leaves them out."]),
                 _ => throw new InvalidOperationException($"Bulk action {action.Id} has an unknown action {action.Action}."),
             };
         }
@@ -240,15 +243,20 @@ internal sealed class BulkActionJobHandler(
         _ => ItemResult.Skipped(result.Error),
     };
 
-    /// <summary>Writes the guide's export and stores it as a part of the bulk export; ADM-04 audits it as a single export.</summary>
-    private async Task<ItemResult> ExportAsync(BulkAction action, BulkActionItem item, GuideAccess access, ExportGuideJobHandler exports, CancellationToken cancellationToken)
+    /// <summary>
+    /// Writes the guide's (or, ADR 0074, the page's) export and stores it as a part of the bulk export; ADM-04 audits it
+    /// as a single export.
+    /// </summary>
+    private async Task<ItemResult> ExportAsync(BulkAction action, BulkActionItem item, IItemAccess access, ExportGuideJobHandler exports, CancellationToken cancellationToken)
     {
         var format = action.Format!.Value;
         var work = Directory.CreateTempSubdirectory("nabu-bulk-");
         try
         {
             var file = Path.Combine(work.FullName, "export.out");
-            var document = await exports.WriteFileAsync(access.Guide, format, action.RequestedByUserId, work.FullName, file, ExportProgress.None, cancellationToken);
+            var document = access is PageAccess page
+                ? await exports.WritePageFileAsync(page.Page, format, action.RequestedByUserId, work.FullName, file, ExportProgress.None, cancellationToken)
+                : await exports.WriteFileAsync(((GuideAccess)access).Guide, format, action.RequestedByUserId, work.FullName, file, ExportProgress.None, cancellationToken);
             var key = BulkExportFiles.PartKey(action.Id, item.Position, format);
             await using (var input = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true))
             {
@@ -260,7 +268,9 @@ internal sealed class BulkActionJobHandler(
                 BulkItemOutcome.Done,
                 PartBlobKey: key,
                 PartName: name.Length > BulkActionItem.PartNameMaxLength ? name[..BulkActionItem.PartNameMaxLength] : name,
-                Event: new ExportRequested(access.Guide.Id, access.Guide.Title, action.Id, format.ToString()) { WorkspaceId = action.WorkspaceId, ActorUserId = action.RequestedByUserId });
+                Event: access is PageAccess
+                    ? new ExportRequested(null, access.Title, action.Id, format.ToString(), access.Item.Id) { WorkspaceId = action.WorkspaceId, ActorUserId = action.RequestedByUserId }
+                    : new ExportRequested(access.Item.Id, access.Title, action.Id, format.ToString()) { WorkspaceId = action.WorkspaceId, ActorUserId = action.RequestedByUserId });
         }
         finally
         {

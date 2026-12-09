@@ -13,8 +13,14 @@ internal static class ExportText
     {
         ArgumentNullException.ThrowIfNull(guide);
         ArgumentNullException.ThrowIfNull(l);
-        var steps = guide.StepCount == 1 ? l["1 step"].Value : l["{0} steps", guide.StepCount].Value;
         var updated = ZipExport.FormatDate(guide.UpdatedUtc);
+        if (guide.Type == Nabu.Core.Permissions.ItemType.Page)
+        {
+            // ADR 0074: a page has no steps of its own; the guides on it number theirs.
+            return l["By {0} · updated {1}", guide.OwnerName, updated];
+        }
+
+        var steps = guide.StepCount == 1 ? l["1 step"].Value : l["{0} steps", guide.StepCount].Value;
         return string.IsNullOrEmpty(guide.SourceDomain)
             ? l["{0} · by {1} · updated {2}", steps, guide.OwnerName, updated]
             : l["{0} · by {1} · updated {2} · recorded on {3}", steps, guide.OwnerName, updated, guide.SourceDomain];

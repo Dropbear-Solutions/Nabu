@@ -336,7 +336,10 @@ namespace Nabu.Infrastructure.Data.Migrations
                     b.Property<int>("Format")
                         .HasColumnType("int");
 
-                    b.Property<Guid>("GuideId")
+                    b.Property<Guid?>("GuideId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("PageId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<int>("Progress")
@@ -355,9 +358,14 @@ namespace Nabu.Infrastructure.Data.Migrations
 
                     b.HasIndex("GuideId");
 
+                    b.HasIndex("PageId");
+
                     b.HasIndex("RequestedByUserId", "Status");
 
-                    b.ToTable("ExportFiles", (string)null);
+                    b.ToTable("ExportFiles", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ExportFiles_Item", "([GuideId] IS NOT NULL AND [PageId] IS NULL) OR ([GuideId] IS NULL AND [PageId] IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Nabu.Core.Guides.Guide", b =>
@@ -2914,8 +2922,12 @@ namespace Nabu.Infrastructure.Data.Migrations
                     b.HasOne("Nabu.Core.Guides.Guide", null)
                         .WithMany()
                         .HasForeignKey("GuideId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Nabu.Core.Pages.Page", null)
+                        .WithMany()
+                        .HasForeignKey("PageId")
+                        .OnDelete(DeleteBehavior.NoAction);
 
                     b.HasOne("Nabu.Infrastructure.Identity.NabuUser", null)
                         .WithMany()

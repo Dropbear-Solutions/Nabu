@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Nabu.Core.Permissions;
@@ -115,8 +116,14 @@ public sealed class PageLibraryTests(PageFixture app) : IClassFixture<PageFixtur
         shared.Done.Should().Be(1);
         (await GuideData.QueryAsync(app.Factory, db => db.Grants.AnyAsync(g => g.ItemType == ItemType.Page && g.ItemId == mine && g.Level == AccessLevel.Edit, Ct))).Should().BeTrue();
 
+        // ADR 0074: a bulk export holds pages too, in the formats pages are exported in.
         var exported = await Ed.RunBulkAsync(app.Factory, new { action = "Export", guideIds = new[] { app.Guide.Id }, pageIds = new[] { mine }, format = "Html" });
-        exported.SkippedGuides!.Single().Reason.Should().Be("Pages are not part of bulk exports. Export each page on its own.");
+        (exported.Done, exported.Skipped).Should().Be((2, 0));
+        var zip = Exports.ZipEntries(await (await Ed.GetAsync(exported.DownloadUrl!)).Content.ReadAsByteArrayAsync(Ct));
+        zip.Select(e => e.Key).Should().Contain(k => k.StartsWith("Checklist one", StringComparison.Ordinal)).And.HaveCount(2);
+        Encoding.UTF8.GetString(zip.Single(e => e.Key.StartsWith("Checklist one", StringComparison.Ordinal)).Value).Should().Contain("<h1>Checklist one</h1>");
+        var markdown = await Ed.RunBulkAsync(app.Factory, new { action = "Export", guideIds = new[] { app.Guide.Id }, pageIds = new[] { mine }, format = "Markdown" });
+        markdown.SkippedGuides!.Single().Reason.Should().Be("Pages are exported as PDF, Word or HTML: this export leaves them out.");
 
         var moved = await Ed.RunBulkAsync(app.Factory, new { action = "Move", pageIds = new[] { also }, folderId = await PersonalSpaceAsync() });
         moved.Done.Should().Be(1);

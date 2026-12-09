@@ -15,8 +15,17 @@ namespace Nabu.Web.Pages.Pages;
 /// each of them now (PAG-03), and a table of contents of its headings and guides (PAG-04).
 /// </summary>
 [Authorize(Policy = Policies.PageView)]
-public sealed class ViewerModel(PageContentBuilder builder, PageService pages, TrashService trash, PageTemplateService templates, IStringLocalizer<SharedResource> l) : PageModel
+public sealed class ViewerModel(
+    PageContentBuilder builder,
+    PageService pages,
+    TrashService trash,
+    PageTemplateService templates,
+    Microsoft.Extensions.Options.IOptions<Nabu.Infrastructure.Exports.ExportOptions> exportOptions,
+    IStringLocalizer<SharedResource> l) : PageModel
 {
+    /// <summary>ADR 0074: the Export menu offers PDF only where the server prints it.</summary>
+    public bool PdfEnabled => exportOptions.Value.PdfEnabled;
+
     public PageAccess Access { get; private set; } = null!;
 
     /// <summary>LIB-04 (ADR 0074): the page's tags.</summary>

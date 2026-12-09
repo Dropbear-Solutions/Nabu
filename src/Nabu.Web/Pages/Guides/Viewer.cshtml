@@ -17,7 +17,7 @@
                 <i class="bi bi-chat-left-text me-1" aria-hidden="true"></i>@L["Comments"]
                 <span class="badge rounded-pill text-bg-primary ms-1" id="comment-count" hidden></span>
             </button>
-            <div class="dropdown" id="export-menu" data-guide-id="@Model.Access.Guide.Id">
+            <div class="dropdown" id="export-menu" data-guide-id="@Model.Access.Guide.Id" data-item-id="@Model.Access.Guide.Id" data-url="/api/v1/guides/@Model.Access.Guide.Id">
                 <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" id="export-guide" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-download me-1" aria-hidden="true"></i>@L["Export"]</button>
                 <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="export-guide">
                     @if (Model.PdfEnabled)

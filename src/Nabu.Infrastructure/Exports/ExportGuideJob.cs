@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Nabu.Core.Guides;
 using Nabu.Core.Imaging;
 using Nabu.Core.Jobs;
@@ -7,11 +9,12 @@ using Nabu.Core.Permissions;
 using Nabu.Core.Storage;
 using Nabu.Infrastructure.Data;
 using Nabu.Infrastructure.Guides;
+using Nabu.Infrastructure.Pages;
 using Nabu.Infrastructure.Permissions;
 
 namespace Nabu.Infrastructure.Exports;
 
-/// <summary>EXP-01, EXP-02 and EXP-09: builds one export.</summary>
+/// <summary>EXP-01, EXP-02 and EXP-09: builds one export, of a guide or (ADR 0074) of a page.</summary>
 public sealed record ExportGuideJob(Guid ExportId) : IJobPayload
 {
     public static string JobType => "guide.export";
@@ -23,22 +26,31 @@ public sealed record ExportGuideJob(Guid ExportId) : IJobPayload
 /// Builds an export in a temporary folder and stores it as a blob. The requester's permission is checked again when
 /// the job starts, so someone who lost access in the meantime gets nothing. Only flattened images are used (PRV-02).
 /// Progress is saved and pushed to the requester as it goes: images 0–60%, the file 60–95%, storing it 95–100%.
+/// ADR 0074: a page is exported by the same job and the same exporters (see the page half of this class).
 /// </summary>
-internal sealed class ExportGuideJobHandler(
+internal sealed partial class ExportGuideJobHandler(
     NabuDbContext db,
     IPermissionService permissions,
     GuideReaders readers,
+    PageReaders pageReaders,
+    VersionService versions,
     GuideMediaService media,
     IBlobStore blobs,
     IImageProcessor images,
     IEnumerable<IGuideExporter> exporters,
     IExportNotifier notifier,
+    IOptions<PageOptions> pageOptions,
+    IStringLocalizer l,
     TimeProvider time,
     ILogger<ExportGuideJobHandler> logger) : IJobHandler<ExportGuideJob>
 {
     public const string GenericFailure = "The export could not be created. Try again.";
     public const string NoAccess = "You can no longer open this guide.";
     public const string NotPublished = "This guide is waiting for approval; it can be exported once a version of it is approved.";
+
+    /// <summary>ADR 0074: the page's own words for <see cref="NoAccess"/> and <see cref="NotPublished"/>.</summary>
+    public const string NoPageAccess = "You can no longer open this page.";
+    public const string PageNotPublished = "This page is waiting for approval; it can be exported once a version of it is approved.";
 
     /// <summary>Progress is saved and sent in steps of at least this much, so a long guide does not flood the database.</summary>
     private const int ProgressStep = 5;
@@ -64,10 +76,13 @@ internal sealed class ExportGuideJobHandler(
             return;
         }
 
-        var guide = await permissions.FindGuideAsync(export.GuideId, export.RequestedByUserId, cancellationToken);
-        if (guide is null)
+        var item = export.Item;
+        IItemAccess? access = item.Type == ItemType.Page
+            ? await permissions.FindPageAsync(item.Id, export.RequestedByUserId, cancellationToken)
+            : await permissions.FindGuideAsync(item.Id, export.RequestedByUserId, cancellationToken);
+        if (access is null)
         {
-            await FailAsync(export, NoAccess);
+            await FailAsync(export, item.Type == ItemType.Page ? NoPageAccess : NoAccess);
             return;
         }
 
@@ -81,9 +96,11 @@ internal sealed class ExportGuideJobHandler(
         {
             var progress = new ExportProgress((percent, token) => ReportAsync(export, percent, token));
             var file = Path.Combine(work.FullName, "export.out");
-            var document = await WriteFileAsync(guide.Guide, export.Format, export.RequestedByUserId, work.FullName, file, progress, cancellationToken);
+            var document = access is PageAccess page
+                ? await WritePageFileAsync(page.Page, export.Format, export.RequestedByUserId, work.FullName, file, progress, cancellationToken)
+                : await WriteFileAsync(((GuideAccess)access).Guide, export.Format, export.RequestedByUserId, work.FullName, file, progress, cancellationToken);
 
-            var key = ExportFileNames.BlobKey(export.GuideId, export.Id, export.Format);
+            var key = ExportFileNames.BlobKey(item.Id, export.Id, export.Format);
             await using (var input = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true))
             {
                 await blobs.PutAsync(key, input, cancellationToken);
@@ -98,8 +115,8 @@ internal sealed class ExportGuideJobHandler(
             export.ExpiresUtc = now + ExportFile.Lifetime;
             await db.SaveChangesAsync(cancellationToken);
             logger.LogInformation(
-                "Export {ExportId} of guide {GuideId} as {Format} finished ({Bytes} bytes, {Steps} steps).",
-                export.Id, export.GuideId, export.Format, new FileInfo(file).Length, document.StepCount);
+                "Export {ExportId} of {ItemType} {ItemId} as {Format} finished ({Bytes} bytes, {Steps} steps).",
+                export.Id, item.Type, item.Id, export.Format, new FileInfo(file).Length, document.StepCount);
             await notifier.ExportChangedAsync(export, cancellationToken);
         }
         catch (ExportUnavailableException ex)
@@ -108,7 +125,7 @@ internal sealed class ExportGuideJobHandler(
         }
         catch (Exception ex) when (context.Attempt >= ExportGuideJob.MaxAttempts && !cancellationToken.IsCancellationRequested)
         {
-            logger.LogError(ex, "Export {ExportId} of guide {GuideId} failed on its last attempt.", export.Id, export.GuideId);
+            logger.LogError(ex, "Export {ExportId} of {ItemType} {ItemId} failed on its last attempt.", export.Id, item.Type, item.Id);
             await FailAsync(export, GenericFailure);
             throw;
         }
@@ -139,7 +156,7 @@ internal sealed class ExportGuideJobHandler(
         var imageFolder = Directory.CreateDirectory(Path.Combine(folder, ExportImage.Folder)).FullName;
         var numbers = StepNumbers.Of(steps.Select(s => s.Kind));
 
-        var renditions = new List<(int Index, int Number, ImageRendition Rendition)>();
+        var renditions = new List<ImageToWrite>();
         var found = progress.Part(0, 50);
         var withImages = Math.Max(1, steps.Count(s => s.ImageBlobKey is not null));
         for (var i = 0; i < steps.Count; i++)
@@ -149,36 +166,14 @@ internal sealed class ExportGuideJobHandler(
                 // PRV-02: the flattened rendition only, with blur, crop and highlight burnt in; never the original.
                 if (await media.EnsureRenditionAsync(steps[i], RenditionSizes.Full, cancellationToken) is { } rendition)
                 {
-                    renditions.Add((i, number, rendition));
+                    renditions.Add(new ImageToWrite(i, steps[i].Id, rendition.BlobKey, rendition.Width, rendition.Height, ImageName("step", number)));
                 }
 
                 await found.ReportAsync(renditions.Count * 100 / withImages, cancellationToken);
             }
         }
 
-        var images = new ExportImage?[steps.Count];
-        var written = progress.Part(50, 100);
-        var done = 0;
-        using (var reporting = new SemaphoreSlim(1, 1))
-        {
-            var parallel = new ParallelOptions { MaxDegreeOfParallelism = ImageWorkers, CancellationToken = cancellationToken };
-            await Parallel.ForEachAsync(renditions, parallel, async (item, token) =>
-            {
-                images[item.Index] = await WriteImageAsync(steps[item.Index], item.Rendition, item.Number, imageFolder, KeepsWebP(format), token);
-
-                // Progress is saved through the database, which takes one call at a time.
-                await reporting.WaitAsync(token);
-                try
-                {
-                    await written.ReportAsync(++done * 100 / renditions.Count, token);
-                }
-                finally
-                {
-                    reporting.Release();
-                }
-            });
-        }
-
+        var images = await WriteImagesAsync(renditions, steps.Count, imageFolder, KeepsWebP(format), progress.Part(50, 100), cancellationToken);
         var exported = steps.Select((step, i) => new ExportStep(
             step.Id, numbers[i], step.ActionType, step.InstructionHtml, step.InstructionText, step.PageUrl, step.PageTitle, step.TypedValue, images[i], step.Kind, step.CalloutStyle)).ToList();
 
@@ -233,29 +228,64 @@ internal sealed class ExportGuideJobHandler(
         return new ExportBranding(workspace.Name, logo, workspace.BrandColour, workspace.ExportFooter);
     }
 
-    /// <summary>The step's flattened image as a file: copied as it is (WebP), or made PNG.</summary>
-    private async Task<ExportImage?> WriteImageAsync(Step step, ImageRendition rendition, int number, string folder, bool webp, CancellationToken cancellationToken)
+    /// <summary>
+    /// An image an export shows, in row <paramref name="Row"/>: a stored WebP image (a flattened rendition, or a page's
+    /// image) of that size, written as <paramref name="Name"/> with its extension.
+    /// </summary>
+    private sealed record ImageToWrite(int Row, Guid RowId, string BlobKey, int Width, int Height, string Name);
+
+    /// <summary>The name of an image file without its extension: <c>step-001</c>.</summary>
+    private static string ImageName(string prefix, int number) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{prefix}-{number:000}");
+
+    /// <summary>Writes the images side by side; answers each row's image (null for rows without one).</summary>
+    private async Task<ExportImage?[]> WriteImagesAsync(IReadOnlyList<ImageToWrite> pending, int rows, string folder, bool webp, ExportProgress progress, CancellationToken cancellationToken)
     {
-        await using var source = await blobs.OpenReadAsync(rendition.BlobKey, cancellationToken);
+        var written = new ExportImage?[rows];
+        var done = 0;
+        using var reporting = new SemaphoreSlim(1, 1);
+        var parallel = new ParallelOptions { MaxDegreeOfParallelism = ImageWorkers, CancellationToken = cancellationToken };
+        await Parallel.ForEachAsync(pending, parallel, async (item, token) =>
+        {
+            written[item.Row] = await WriteImageAsync(item, folder, webp, token);
+
+            // Progress is saved through the database, which takes one call at a time.
+            await reporting.WaitAsync(token);
+            try
+            {
+                await progress.ReportAsync(++done * 100 / pending.Count, token);
+            }
+            finally
+            {
+                reporting.Release();
+            }
+        });
+        return written;
+    }
+
+    /// <summary>A row's image as a file: copied as it is (WebP), or made PNG.</summary>
+    private async Task<ExportImage?> WriteImageAsync(ImageToWrite image, string folder, bool webp, CancellationToken cancellationToken)
+    {
+        await using var source = await blobs.OpenReadAsync(image.BlobKey, cancellationToken);
         if (source is null)
         {
-            logger.LogWarning("The flattened image of step {StepId} is missing; the step is exported without it.", step.Id);
+            logger.LogWarning("The image of row {RowId} is missing; the row is exported without it.", image.RowId);
             return null;
         }
 
         if (webp)
         {
-            var copy = ExportImage.FileNameFor(number, ExportImage.WebPExtension);
+            var copy = image.Name + "." + ExportImage.WebPExtension;
             await using (var target = new FileStream(Path.Combine(folder, copy), FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true))
             {
                 await source.CopyToAsync(target, cancellationToken);
             }
 
-            return new ExportImage(copy, rendition.Width, rendition.Height);
+            return new ExportImage(copy, image.Width, image.Height);
         }
 
         var png = await images.ProcessAsync(source, PngOptions, cancellationToken);
-        var name = ExportImage.FileNameFor(number);
+        var name = image.Name + ".png";
         await File.WriteAllBytesAsync(Path.Combine(folder, name), png.Data, cancellationToken);
         return new ExportImage(name, png.Width, png.Height);
     }
@@ -315,16 +345,24 @@ internal sealed class ExportGuideJobHandler(
         var readable = await readers.ReadAsync(guide, seesDraft, cancellationToken)
             ?? throw new ExportUnavailableException(NotPublished);
         var document = await LoadAsync(guide, readable, format, folder, progress.Part(0, 60), cancellationToken);
+        await WriteDocumentAsync(document, format, await CultureOfAsync(requesterId, cancellationToken), file, progress.Part(60, 95), cancellationToken);
+        return document;
+    }
+
+    /// <summary>L10N-01: the language of the person who asked for the export.</summary>
+    private Task<string?> CultureOfAsync(Guid requesterId, CancellationToken cancellationToken) =>
+        db.Users.Where(u => u.Id == requesterId).Select(u => u.Culture).SingleOrDefaultAsync(cancellationToken);
+
+    /// <summary>Writes <paramref name="document"/> in <paramref name="format"/> to <paramref name="file"/>.</summary>
+    private async Task WriteDocumentAsync(ExportDocument document, ExportFormat format, string? culture, string file, ExportProgress progress, CancellationToken cancellationToken)
+    {
         var exporter = exporters.Single(e => e.Format == format);
 
         // L10N-01: the document's own words (step headings, "updated") in the language of the person who asked for it.
-        var culture = await db.Users.Where(u => u.Id == requesterId).Select(u => u.Culture).SingleOrDefaultAsync(cancellationToken);
-        await using (var output = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+        await using var output = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
         using (Localization.CultureScope.For(culture))
         {
-            await exporter.WriteAsync(document, output, progress.Part(60, 95), cancellationToken);
+            await exporter.WriteAsync(document, output, progress, cancellationToken);
         }
-
-        return document;
     }
 }

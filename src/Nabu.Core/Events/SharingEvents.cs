@@ -94,11 +94,11 @@ public sealed record ShareLinkRevoked(Guid? GuideId, string Title, Guid LinkId, 
     public IReadOnlyDictionary<string, string> AuditDetails => ShareLinkItem.Details(GuideId, PageId);
 }
 
-/// <summary>ADM-04: an export was requested (EXP-01 and later formats).</summary>
+/// <summary>ADM-04: an export was requested (EXP-01 and later formats); ADR 0074: of a page when <see cref="PageId"/> is set.</summary>
 [EventName("export.requested")]
-public sealed record ExportRequested(Guid GuideId, string Title, Guid ExportId, string Format) : DomainEvent, IAuditedEvent
+public sealed record ExportRequested(Guid? GuideId, string Title, Guid ExportId, string Format, Guid? PageId = null) : DomainEvent, IAuditedEvent
 {
-    public AuditTarget AuditTarget => new("Guide", GuideId, Title);
+    public AuditTarget AuditTarget => PageId is { } page ? new("Page", page, Title) : new("Guide", GuideId, Title);
 
     public IReadOnlyDictionary<string, string> AuditDetails => new Dictionary<string, string> { ["exportId"] = ExportId.ToString(), ["format"] = Format };
 }
