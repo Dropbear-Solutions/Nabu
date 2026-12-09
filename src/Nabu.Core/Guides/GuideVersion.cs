@@ -10,8 +10,9 @@ public enum GuideVersionKind
     Named = 1,
 
     /// <summary>
-    /// COL-04 (ADR 0058): made when a folder started to require approvals, so a guide readers could already see stays
-    /// as they saw it; what was blurred is drawn into its screenshots.
+    /// The guide as it was published, with what was blurred drawn into its screenshots. EDT-12 (ADR 0057): made when a
+    /// guide in a folder without approvals is published. COL-04 (ADR 0058): made when a folder started to require
+    /// approvals, so a guide readers could already see stays as they saw it.
     /// </summary>
     Published = 2,
 

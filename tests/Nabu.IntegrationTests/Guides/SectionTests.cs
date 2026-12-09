@@ -118,6 +118,11 @@ public sealed class SectionTests(GuideFixture app) : IClassFixture<GuideFixture>
         data.Select(Number).Should().Equal(null, 1, 2, null, 3);
         var template = editor.QuerySelector("template#section-template") as AngleSharp.Html.Dom.IHtmlTemplateElement;
         template!.Content.QuerySelector("h2 input.section-title")!.GetAttribute("maxlength").Should().Be(Step.SectionTitleMaxLength.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        // EDT-08: and a toggle that collapses the section: a named button that says whether its rows are shown.
+        var toggle = template.Content.QuerySelector("button.section-toggle")!;
+        (toggle.GetAttribute("type"), toggle.GetAttribute("aria-expanded"), toggle.GetAttribute("data-action")).Should().Be(("button", "true", "toggle-section"));
+        toggle.TextContent.Trim().Should().Be("Steps of this section");
     }
 
     [Fact]
@@ -320,6 +325,61 @@ public sealed class SectionTests(GuideFixture app) : IClassFixture<GuideFixture>
         var v1 = JsonDocument.Parse(Exports.ZipEntries(file).Single(e => e.Key == "guide.json").Value).RootElement;
         v1.GetProperty("schemaVersion").GetInt32().Should().Be(1);
         v1.GetProperty("guide").GetProperty("steps")[0].TryGetProperty("kind", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task EDT07_a_callout_inside_a_steps_text_is_kept_and_shown_by_readers_and_every_export()
+    {
+        var guide = await SectionedGuideAsync("Callouts in steps");
+        var rows = await RowsAsync(guide.Id);
+        var step = rows.Single(r => r.GetProperty("id").GetGuid() == guide.Steps[0]);
+
+        // The editor writes each line of a callout as its own element; the server keeps one callout of paragraphs.
+        var html = "<p>Open the ledger</p><div class=\"nabu-callout\" data-callout=\"warning\" onclick=\"alert(1)\">Save your claim <strong>first</strong>.</div>"
+            + "<div class=\"nabu-callout\" data-callout=\"warning\">It is not kept otherwise.<script>alert(1)</script></div>";
+        var saved = await SendAsync(HttpMethod.Patch, $"/api/v1/guides/{guide.Id}/steps/{guide.Steps[0]}", new { rowVersion = step.GetProperty("rowVersion").GetString(), instructionHtml = html });
+        saved.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await saved.Content.ReadFromJsonAsync<JsonElement>(Token)).GetProperty("step").GetProperty("instructionHtml").GetString().Should().Be(
+            "<p>Open the ledger</p><div class=\"nabu-callout\" data-callout=\"warning\"><p>Save your claim <strong>first</strong>.</p><p>It is not kept otherwise.</p></div>");
+        (await GuideData.QueryAsync(app.Factory, db => db.Steps.Where(s => s.Id == guide.Steps[0]).Select(s => s.InstructionText).SingleAsync(Token)))
+            .Should().Be("Open the ledger\nSave your claim first.\nIt is not kept otherwise.", "search and screenshots' descriptions read the callout's words");
+
+        // A callout row holds no callout of its own, and a heading stays plain text.
+        var added = await SendAsync(HttpMethod.Post, $"/api/v1/guides/{guide.Id}/steps", new { afterStepId = guide.Steps[1], kind = "Callout", calloutStyle = "Tip", instructionHtml = "<div class=\"nabu-callout\" data-callout=\"danger\">Inner</div>" });
+        (await added.Content.ReadFromJsonAsync<JsonElement>(Token)).GetProperty("step").GetProperty("instructionHtml").GetString().Should().Be("Inner");
+
+        // The shared page shows it as a note that says what it is.
+        var link = await Ed.SendJsonAsync(HttpMethod.Put, $"/api/v1/guides/{guide.Id}/link", new { access = "Anyone" });
+        var url = new Uri((await link.Content.ReadFromJsonAsync<JsonElement>(Token)).GetProperty("url").GetString()!).PathAndQuery;
+        using var anonymous = new TestBrowser(app.Factory);
+        var shared = await anonymous.OpenAsync(url);
+        var note = shared.QuerySelector("#step-1 .step-text .callout.callout-warning")!;
+        note.GetAttribute("role").Should().Be("note");
+        note.QuerySelector(".callout-label")!.TextContent.Trim().Should().Be("Warning");
+        note.QuerySelectorAll("p").Select(p => p.TextContent).Should().Equal("Save your claim first.", "It is not kept otherwise.");
+        shared.QuerySelector(".nabu-callout").Should().BeNull("readers get the labelled note, not the stored element");
+
+        var (_, _, markdown) = await Exports.ExportAsync(app.Factory, Ed.Client, () => Ed.RequestExportAsync(guide.Id, "Markdown"));
+        Encoding.UTF8.GetString(Exports.ZipEntries(markdown).Single(e => e.Key == "guide.md").Value)
+            .Should().Contain("### Step 1\n\nOpen the ledger\n\n> **Warning:** Save your claim **first**.\n>\n> It is not kept otherwise.\n\n### Step 2");
+
+        var (_, _, native) = await Exports.ExportAsync(app.Factory, Ed.Client, () => Ed.RequestExportAsync(guide.Id, "Native"));
+        var entries = JsonDocument.Parse(Exports.ZipEntries(native).Single(e => e.Key == "guide.json").Value).RootElement.GetProperty("guide").GetProperty("steps").EnumerateArray().ToList();
+        entries[1].GetProperty("instructionHtml").GetString().Should().Contain("<div class=\"nabu-callout\" data-callout=\"warning\">");
+
+        var (_, _, docx) = await Exports.ExportAsync(app.Factory, Ed.Client, () => Ed.RequestExportAsync(guide.Id, "Word"));
+        using (var word = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(new MemoryStream(docx), isEditable: false))
+        {
+            var tables = word.MainDocumentPart!.Document!.Body!.Elements<DocumentFormat.OpenXml.Wordprocessing.Table>().ToList();
+            tables.Select(t => t.Elements<DocumentFormat.OpenXml.Wordprocessing.TableRow>().First().InnerText).Should().Equal("Warning", "Tip");
+            tables[0].InnerText.Should().Contain("It is not kept otherwise.");
+        }
+
+        var (_, _, pdf) = await Exports.ExportAsync(app.Factory, Ed.Client, () => Ed.RequestExportAsync(guide.Id, "Pdf"));
+        Exports.PdfText(pdf).Should().Contain("Warning").And.Contain("It is not kept otherwise.");
+
+        var (_, _, page) = await Exports.ExportAsync(app.Factory, Ed.Client, () => Ed.RequestExportAsync(guide.Id, "Html"));
+        Encoding.UTF8.GetString(page).Should().Contain("<div class=\"callout callout-warning\" role=\"note\"><div class=\"callout-label\">Warning</div><p>Save your claim <strong>first</strong>.</p>");
     }
 
     private static int? Number(JsonElement row) => row.GetProperty("number").ValueKind == JsonValueKind.Null ? null : row.GetProperty("number").GetInt32();

@@ -357,7 +357,17 @@ public sealed class AccessibilityTests(ServerFixture fixture) : IClassFixture<Se
             UpdatedUtc = now,
         });
         guide.Steps.Add(new Step { GuideId = guide.Id, SortOrder = 2, Kind = StepKind.Callout, CalloutStyle = CalloutStyle.Tip, InstructionHtml = "<p>Desks by a window go first.</p>", InstructionText = "Desks by a window go first.", CreatedUtc = now, UpdatedUtc = now });
-        guide.Steps.Add(new Step { GuideId = guide.Id, SortOrder = 3, ActionType = StepActionType.Manual, InstructionHtml = "<p>Confirm the booking.</p>", InstructionText = "Confirm the booking.", CreatedUtc = now, UpdatedUtc = now });
+        // EDT-07 (ADR 0077): a step whose text holds a callout, checked in the viewer and the editor.
+        guide.Steps.Add(new Step
+        {
+            GuideId = guide.Id,
+            SortOrder = 3,
+            ActionType = StepActionType.Manual,
+            InstructionHtml = "<p>Confirm the booking.</p><div class=\"nabu-callout\" data-callout=\"warning\"><p>Unconfirmed bookings are <a href=\"https://desks.example.com/help\">released</a> at noon.</p></div>",
+            InstructionText = "Confirm the booking. Unconfirmed bookings are released at noon.",
+            CreatedUtc = now,
+            UpdatedUtc = now,
+        });
         var db = services.GetRequiredService<NabuDbContext>();
         db.Guides.Add(guide);
         await db.SaveChangesAsync(ct);

@@ -521,6 +521,24 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
         await last.GetByRole(AriaRole.Button, new() { Name = "take a screenshot" }).ClickAsync();
         await Assertions.Expect(last.Locator("img.step-original")).ToHaveJSPropertyAsync("naturalWidth", 320);
         await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+
+        // EDT-09: steps 4 and 5 both have a screenshot now, so merging them asks which to keep. Keeping step 5's, step 5
+        // stays with both texts and step 4 goes; Undo brings step 4 back with its own screenshot.
+        await MenuAsync(guide.Steps[2], "Merge with the next step");
+        var merge = page.GetByRole(AriaRole.Dialog, new() { Name = "Merge steps" });
+        await Assertions.Expect(merge.GetByRole(AriaRole.Radio, new() { Name = "The screenshot of step 4" })).ToBeCheckedAsync();
+        await merge.GetByRole(AriaRole.Radio, new() { Name = "The screenshot of step 5" }).CheckAsync();
+        await merge.GetByRole(AriaRole.Button, new() { Name = "Merge", Exact = true }).ClickAsync();
+        await Assertions.Expect(page.Locator(".step-card")).ToHaveCountAsync(4);
+        await Assertions.Expect(Card(page, guide.Steps[2])).ToHaveCountAsync(0);
+        await Assertions.Expect(last.Locator(".ql-editor p")).ToHaveTextAsync(["Click Submit", "Close the window."]);
+        await Assertions.Expect(last.Locator("img.step-original")).ToHaveJSPropertyAsync("naturalWidth", 320);
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+        await page.Locator("body").PressAsync("Control+z");
+        await Assertions.Expect(page.Locator(".step-card")).ToHaveCountAsync(5);
+        await Assertions.Expect(Card(page, guide.Steps[2]).Locator("img.step-original")).ToHaveJSPropertyAsync("naturalWidth", ImageWidth);
+        await Assertions.Expect(last.Locator(".ql-editor p")).ToHaveTextAsync(["Close the window."]);
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
         await MenuAsync(guide.Steps[3], "Remove screenshot");
         await page.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Confirm" }).ClickAsync();
         await Assertions.Expect(last.Locator(".step-figure")).ToBeHiddenAsync();
@@ -540,6 +558,12 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
         await Assertions.Expect(page.Locator(".step-card").Nth(6).Locator(".ql-editor")).ToHaveTextAsync("Do part 3 of the process, then check the result");
         await Assertions.Expect(page.Locator(".step-card").Nth(6).Locator("img.step-original")).ToHaveJSPropertyAsync("naturalWidth", 1280);
         await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+
+        // EDT-11 (ADR 0077): each copy says where it came from, with a link to that guide, which the person can read.
+        var source = page.Locator(".step-card").Nth(5).Locator(".step-source");
+        await Assertions.Expect(source).ToHaveTextAsync("Copied from A long process");
+        await Assertions.Expect(source.GetByRole(AriaRole.Link, new() { Name = "A long process" })).ToHaveAttributeAsync("href", $"/guides/{other}");
+        await Assertions.Expect(page.Locator(".step-card").Nth(0).Locator(".step-source")).ToBeHiddenAsync();
         await Browser.CaptureAsync(page, "editor-inserted-steps");
         await page.Locator("body").PressAsync("Control+z");
         await Assertions.Expect(page.Locator(".step-card")).ToHaveCountAsync(5);
@@ -758,6 +782,75 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
         await page.GotoAsync($"{server.BaseUrl}/guides/{guide.Id}");
         (await page.Locator("h2.guide-section").EvaluateAsync<bool>("e => getComputedStyle(e).color === getComputedStyle(document.body).color")).Should().BeTrue();
         await Browser.CaptureAsync(page, "dark-viewer-sections");
+        _browser.ConsoleErrors.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// EDT-08: a heading's toggle collapses its section with the keyboard or the mouse: the rows under it are hidden and
+    /// the button says so (aria-expanded). Which sections are collapsed is the person's own, kept by the browser for the
+    /// guide, so a reload keeps it; a collapsed heading dragged elsewhere takes its rows with it, and a step added under
+    /// a collapsed heading opens it again.
+    /// </summary>
+    [Fact]
+    public async Task EDT08_sections_collapse_with_their_toggle_and_stay_collapsed_after_a_reload()
+    {
+        var server = fixture.Server;
+        var page = await _browser.Context.NewPageAsync();
+        await WebFlows.CreateOwnerOrSignInAsync(page, server, TestAccount.Owner);
+        var guide = await SeedSectionedGuideAsync(server, TestAccount.Owner.Email);
+        await page.GotoAsync($"{server.BaseUrl}/guides/{guide.Id}/edit");
+        ILocator Toggle(Guid heading) => Card(page, heading).GetByRole(AriaRole.Button, new() { Name = "Steps of this section" });
+        Task<string?> StoredAsync() => page.EvaluateAsync<string?>($"() => localStorage.getItem('nabu.editor.collapsed.{guide.Id}')");
+        await Assertions.Expect(Toggle(guide.Checkout)).ToHaveAttributeAsync("aria-expanded", "true");
+
+        // With the keyboard: the first section's steps are hidden, the second's are not, and the numbers stay.
+        await Toggle(guide.Checkout).FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await Assertions.Expect(Toggle(guide.Checkout)).ToHaveAttributeAsync("aria-expanded", "false");
+        await Assertions.Expect(Toggle(guide.Checkout)).ToBeFocusedAsync();
+        await Assertions.Expect(Card(page, guide.Steps[0])).ToBeHiddenAsync();
+        await Assertions.Expect(Card(page, guide.Steps[1])).ToBeHiddenAsync();
+        await Assertions.Expect(Card(page, guide.Steps[2])).ToBeVisibleAsync();
+        await Assertions.Expect(Card(page, guide.Checkout).Locator(".section-hidden-count")).ToHaveTextAsync("2 items hidden");
+        await Assertions.Expect(Card(page, guide.Steps[2]).Locator(".step-number")).ToHaveTextAsync("3");
+        await Browser.CaptureAsync(page, "editor-collapsed-section");
+
+        // Kept by this browser for this guide, not saved with it: a reload keeps it.
+        (await StoredAsync()).Should().Be($"[\"{guide.Checkout}\"]");
+        await page.ReloadAsync();
+        await Assertions.Expect(Toggle(guide.Checkout)).ToHaveAttributeAsync("aria-expanded", "false");
+        await Assertions.Expect(Card(page, guide.Steps[0])).ToBeHiddenAsync();
+
+        // With the mouse, the second section too; dragged above the first, it takes its hidden step with it.
+        await Toggle(guide.Payment).ClickAsync();
+        await Assertions.Expect(Toggle(guide.Payment)).ToHaveAttributeAsync("aria-expanded", "false");
+        await Assertions.Expect(Card(page, guide.Steps[2])).ToBeHiddenAsync();
+        await DragAboveAsync(page, Card(page, guide.Payment), Card(page, guide.Checkout));
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+        (await StepIdsAsync(page)).Should().Equal(guide.Payment, guide.Steps[2], guide.Checkout, guide.Steps[0], guide.Steps[1]);
+        await Assertions.Expect(Card(page, guide.Steps[2])).ToBeHiddenAsync();
+        await Assertions.Expect(Card(page, guide.Steps[2]).Locator(".step-number")).ToHaveTextAsync("1");
+
+        // A step added under a collapsed heading opens its section and gets the focus.
+        await Card(page, guide.Checkout).GetByRole(AriaRole.Button, new() { Name = "More actions" }).ClickAsync();
+        await Card(page, guide.Checkout).GetByRole(AriaRole.Button, new() { Name = "Add step below" }).ClickAsync();
+        await Assertions.Expect(page.Locator(".step-card")).ToHaveCountAsync(6);
+        await Assertions.Expect(Toggle(guide.Checkout)).ToHaveAttributeAsync("aria-expanded", "true");
+        await Assertions.Expect(Card(page, guide.Steps[0])).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator(".step-card").Nth(3).Locator(".ql-editor")).ToBeFocusedAsync();
+        await Assertions.Expect(Toggle(guide.Payment)).ToHaveAttributeAsync("aria-expanded", "false");
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+        (await StoredAsync()).Should().Be($"[\"{guide.Payment}\"]");
+
+        // In dark mode: the reload keeps the second section collapsed; opening it shows its step.
+        await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark });
+        await page.ReloadAsync();
+        await Assertions.Expect(Toggle(guide.Payment)).ToHaveAttributeAsync("aria-expanded", "false");
+        await Browser.CaptureAsync(page, "dark-editor-collapsed-section");
+        await Toggle(guide.Payment).ClickAsync();
+        await Assertions.Expect(Toggle(guide.Payment)).ToHaveAttributeAsync("aria-expanded", "true");
+        await Assertions.Expect(Card(page, guide.Steps[2])).ToBeVisibleAsync();
+        (await StoredAsync()).Should().BeNull();
         _browser.ConsoleErrors.Should().BeEmpty();
     }
 

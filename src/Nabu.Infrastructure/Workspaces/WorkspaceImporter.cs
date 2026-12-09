@@ -670,7 +670,8 @@ public sealed partial class WorkspaceImporter(
             return step;
         }
 
-        var instruction = Rich(record.InstructionHtml, Step.InstructionMaxLength);
+        // EDT-07 (ADR 0077): a step's text may hold callouts; a callout's may not.
+        var instruction = Rich(record.InstructionHtml, Step.InstructionMaxLength, callouts: step.Kind == StepKind.Step);
         step.InstructionHtml = instruction.Html;
         step.InstructionText = instruction.Text;
         if (step.Kind == StepKind.Callout)
@@ -1213,10 +1214,14 @@ public sealed partial class WorkspaceImporter(
         };
     }
 
-    /// <summary>Rich text through the sanitiser (SEC-14); text too long for its column is kept as plain text, shortened.</summary>
-    private RichText Rich(string? html, int maxText)
+    /// <summary>
+    /// Rich text through the sanitiser (SEC-14), with the callouts a step's text may hold when
+    /// <paramref name="callouts"/> (EDT-07); text too long for its column is kept as plain text, shortened.
+    /// </summary>
+    private RichText Rich(string? html, int maxText, bool callouts = false)
     {
-        var rich = sanitizer.Sanitize(Shorten(html ?? string.Empty, maxText * 4));
+        var source = Shorten(html ?? string.Empty, maxText * 4);
+        var rich = callouts ? sanitizer.SanitizeStep(source) : sanitizer.Sanitize(source);
         if (rich.Html.Length <= maxText * 2 && rich.Text.Length <= maxText)
         {
             return rich;

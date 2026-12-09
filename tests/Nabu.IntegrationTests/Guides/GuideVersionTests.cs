@@ -405,6 +405,50 @@ public sealed class GuideVersionTests(VersionFixture app) : IClassFixture<Versio
         (await NumbersAsync(lonely)).Should().Equal(1);
     }
 
+    [Fact]
+    public async Task EDT12_publishing_a_guide_keeps_a_version_of_it_as_published_with_its_blurs_drawn_in()
+    {
+        var guide = await app.Factory.CreateGuideAsync(VersionFixture.Ed, "Publishing");
+        var current = await GuideAsync(Ed, guide.Id);
+        current.GetProperty("status").GetString().Should().Be("Draft");
+        var published = await Ed.SendJsonAsync(HttpMethod.Patch, $"/api/v1/guides/{guide.Id}", new { rowVersion = current.GetProperty("rowVersion").GetString(), status = "Published" });
+        published.StatusCode.Should().Be(HttpStatusCode.OK, await published.Content.ReadAsStringAsync(Token));
+
+        // Before the first change, the guide as it was; then the guide as it was published, by whoever published it.
+        var versions = await VersionsAsync(Ed, guide.Id);
+        versions.Select(v => (v.GetProperty("number").GetInt32(), v.GetProperty("kind").GetString())).Should().Equal((2, "Published"), (1, "Automatic"));
+        versions[0].GetProperty("authorId").GetGuid().Should().Be(await app.Factory.UserIdAsync(VersionFixture.Ed));
+
+        // Its screenshot has what was blurred drawn in, as a file of its own: no review or originals policy changes it.
+        GuideSnapshot? snapshot;
+        await using (var scope = app.Factory.Services.CreateAsyncScope())
+        {
+            snapshot = await scope.ServiceProvider.GetRequiredService<VersionService>().ReadAsync(guide.Id, 2, Token);
+        }
+
+        var image = snapshot!.Rows.Single(r => r.Id == guide.ImageStepId).Image!;
+        image.Key.Should().NotBe(guide.ImageKey);
+        StepView.Parse(image.ViewJson).BlurredRegions.Should().BeEmpty();
+        (await GuideData.QueryAsync(app.Factory, db => db.Guides.Where(g => g.Id == guide.Id).Select(g => g.PublishedVersionNumber).SingleAsync(Token)))
+            .Should().BeNull("without approvals, readers read the guide as it is");
+
+        // Saving it as published again keeps nothing new; publishing it again after a draft keeps another.
+        async Task StatusAsync(string status)
+        {
+            var guideNow = await GuideAsync(Ed, guide.Id);
+            var response = await Ed.SendJsonAsync(HttpMethod.Patch, $"/api/v1/guides/{guide.Id}", new { rowVersion = guideNow.GetProperty("rowVersion").GetString(), status });
+            response.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        await StatusAsync("Published");
+        (await VersionsAsync(Ed, guide.Id)).Should().HaveCount(2);
+        await StatusAsync("Draft");
+        await EditAsync(Ed, guide.Id, guide.TextStepId, "<p>Wait for the receipt to arrive.</p>");
+        await StatusAsync("Published");
+        (await VersionsAsync(Ed, guide.Id)).Select(v => v.GetProperty("kind").GetString()).Should().Equal("Published", "Published", "Automatic");
+        Text((await DiffAsync(Ed, guide.Id, 2, 3)).GetProperty("rows")[1].GetProperty("text")).Should().Be("Wait for the receipt to [-upload][+arrive].");
+    }
+
     private Task<List<int>> NumbersAsync(Guid guideId) =>
         GuideData.QueryAsync(app.Factory, db => db.GuideVersions.Where(v => v.GuideId == guideId).OrderBy(v => v.Number).Select(v => v.Number).ToListAsync(Token));
 

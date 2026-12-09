@@ -1066,6 +1066,12 @@ namespace Nabu.Infrastructure.Data.Migrations
                     b.Property<int>("SortOrder")
                         .HasColumnType("int");
 
+                    b.Property<Guid?>("SourceGuideId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("SourceStepId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("TargetJson")
                         .HasMaxLength(8000)
                         .HasColumnType("nvarchar(max)");
@@ -1101,6 +1107,8 @@ namespace Nabu.Infrastructure.Data.Migrations
                             t.HasTrigger("TR_Steps_SearchText");
 
                             t.HasCheckConstraint("CK_Steps_CalloutStyle", "([Kind] = 2 AND [CalloutStyle] IS NOT NULL) OR ([Kind] <> 2 AND [CalloutStyle] IS NULL)");
+
+                            t.HasCheckConstraint("CK_Steps_Source", "([SourceGuideId] IS NULL AND [SourceStepId] IS NULL) OR ([SourceGuideId] IS NOT NULL AND [SourceStepId] IS NOT NULL)");
                         });
 
                     b.HasAnnotation("SqlServer:UseSqlOutputClause", false);

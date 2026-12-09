@@ -5,7 +5,8 @@
     as HTML. Images load lazily from addresses that always lead to the flattened image (PRV-02), at the smallest size
     that is sharp on the reader's screen (srcset, NFR-04); width and height reserve their space so the page does not
     jump while they load. GEN-06: section headings are h2 under the guide's h1, each followed by its own list of
-    steps, which carries on the numbering (start). EDT-07: callouts sit between the lists, as notes.
+    steps, which carries on the numbering (start). EDT-07: callouts sit between the lists, as notes, and a step's text
+    may hold callouts of its own (ADR 0077), which say what they are in words too.
 *@
 @using Nabu.Core.Guides
 @using Nabu.Infrastructure.Guides
@@ -118,7 +119,7 @@
                         <li class="guide-step" id="@(prefix)step-@step.Number" data-step-id="@step.Id">
                             <div class="d-flex gap-3 align-items-start mb-3">
                                 <span class="step-number badge rounded-pill text-bg-primary">@step.Number</span>
-                                <div class="step-text flex-grow-1 text-break">@Html.Raw(step.InstructionHtml)</div>
+                                <div class="step-text flex-grow-1 text-break">@Html.Raw(Callouts.ForReaders(step.InstructionHtml, L, icons: true))</div>
                             </div>
                             @if (step.ImageUrl is not null && showImages)
                             {

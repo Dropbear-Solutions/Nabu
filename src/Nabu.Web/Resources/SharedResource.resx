@@ -741,6 +741,9 @@
   <data name="Bold, italic, underline" xml:space="preserve">
     <value>Bold, italic, underline</value>
   </data>
+  <data name="Both steps have a screenshot. Which one should the merged step keep?" xml:space="preserve">
+    <value>Both steps have a screenshot. Which one should the merged step keep?</value>
+  </data>
   <data name="Branding" xml:space="preserve">
     <value>Branding</value>
   </data>
@@ -996,6 +999,9 @@
   <data name="Choose whether to keep the original screenshots." xml:space="preserve">
     <value>Choose whether to keep the original screenshots.</value>
   </data>
+  <data name="Choose which screenshot to keep." xml:space="preserve">
+    <value>Choose which screenshot to keep.</value>
+  </data>
   <data name="Choose who can open the link: workspace members or anyone with the link." xml:space="preserve">
     <value>Choose who can open the link: workspace members or anyone with the link.</value>
   </data>
@@ -1070,6 +1076,9 @@
   </data>
   <data name="Code to show the guide in another site" xml:space="preserve">
     <value>Code to show the guide in another site</value>
+  </data>
+  <data name="Collapse section" xml:space="preserve">
+    <value>Collapse section</value>
   </data>
   <data name="Colour" xml:space="preserve">
     <value>Colour</value>
@@ -2417,6 +2426,12 @@
   </data>
   <data name="Mentions" xml:space="preserve">
     <value>Mentions</value>
+  </data>
+  <data name="Merge" xml:space="preserve">
+    <value>Merge</value>
+  </data>
+  <data name="Merge steps" xml:space="preserve">
+    <value>Merge steps</value>
   </data>
   <data name="Merge with the next step" xml:space="preserve">
     <value>Merge with the next step</value>
@@ -4152,6 +4167,9 @@
   <data name="Steps" xml:space="preserve">
     <value>Steps</value>
   </data>
+  <data name="Steps of this section" xml:space="preserve">
+    <value>Steps of this section</value>
+  </data>
   <data name="Steps to insert" xml:space="preserve">
     <value>Steps to insert</value>
   </data>
@@ -4685,6 +4703,9 @@
   </data>
   <data name="The text is too long." xml:space="preserve">
     <value>The text is too long.</value>
+  </data>
+  <data name="The text of both steps is kept. The other screenshot goes with its step, which Undo brings back." xml:space="preserve">
+    <value>The text of both steps is kept. The other screenshot goes with its step, which Undo brings back.</value>
   </data>
   <data name="The title contains characters that are not allowed." xml:space="preserve">
     <value>The title contains characters that are not allowed.</value>

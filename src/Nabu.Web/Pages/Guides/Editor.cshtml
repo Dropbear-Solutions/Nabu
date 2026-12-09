@@ -151,6 +151,8 @@
                     <div class="rich-text-editor step-text-editor">
                         <div class="step-editor"></div>
                     </div>
+                    @* EDT-11 (ADR 0077): where a copied row came from; editor.js fills it in. *@
+                    <p class="step-source small text-body-secondary mt-1 mb-0" hidden></p>
                 </div>
                 <div class="step-actions d-flex gap-1 flex-shrink-0">
                     <button type="button" class="btn btn-sm btn-outline-secondary" data-action="duplicate" title="@L["Duplicate"]"><i class="bi bi-copy" aria-hidden="true"></i><span class="visually-hidden">@L["Duplicate step"]</span></button>
@@ -200,14 +202,17 @@
     </li>
 </template>
 
-@* GEN-06 and EDT-08 (ADR 0033): a section heading. It is renamed in place, moved alone or with its steps, and removed with its steps left where they are. *@
+@* GEN-06 and EDT-08 (ADR 0033): a section heading. It is renamed in place, moved alone or with its steps, and removed with its steps left where they are.
+   EDT-08: its toggle hides or shows the rows under it, for this person in this browser only (editor.js keeps it). *@
 <template id="section-template">
     <li class="step-card section-card mb-3">
         <div class="d-flex align-items-center gap-2">
             <span class="step-handle text-body-secondary" title="@L["Drag to reorder"]" aria-hidden="true"><i class="bi bi-grip-vertical"></i></span>
+            <button type="button" class="btn btn-sm btn-outline-secondary section-toggle flex-shrink-0" data-action="toggle-section" aria-expanded="true" title="@L["Collapse section"]"><i class="bi bi-chevron-down" aria-hidden="true"></i><span class="visually-hidden">@L["Steps of this section"]</span></button>
             <h2 class="section-heading flex-grow-1 min-w-0 mb-0">
                 <input type="text" class="form-control section-title" maxlength="@Nabu.Core.Guides.Step.SectionTitleMaxLength" autocomplete="off" required aria-label="@L["Section title"]" />
             </h2>
+            <span class="section-hidden-count small text-body-secondary flex-shrink-0" hidden></span>
             <button type="button" class="btn btn-sm btn-outline-danger flex-shrink-0" data-action="delete" title="@L["Remove the heading (its steps stay)"]"><i class="bi bi-x-lg" aria-hidden="true"></i><span class="visually-hidden">@L["Remove section heading"]</span></button>
             <div class="dropdown flex-shrink-0">
                 <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false" title="@L["More"]"><i class="bi bi-three-dots" aria-hidden="true"></i><span class="visually-hidden">@L["More actions"]</span></button>
@@ -223,6 +228,7 @@
             </div>
         </div>
         <div class="invalid-feedback d-block section-title-feedback"></div>
+        <p class="step-source small text-body-secondary mb-0 ms-4 ps-1" hidden></p>
     </li>
 </template>
 
@@ -243,6 +249,7 @@
                     <div class="rich-text-editor step-text-editor">
                         <div class="step-editor"></div>
                     </div>
+                    <p class="step-source small text-body-secondary mt-1 mb-0" hidden></p>
                 </div>
                 <div class="step-actions d-flex gap-1 flex-shrink-0">
                     <button type="button" class="btn btn-sm btn-outline-secondary" data-action="duplicate" title="@L["Duplicate"]"><i class="bi bi-copy" aria-hidden="true"></i><span class="visually-hidden">@L["Duplicate callout"]</span></button>
@@ -311,6 +318,48 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-primary" data-bs-dismiss="modal">@L["Close"]</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@* EDT-09: when both steps being merged have a screenshot, which one the merged step keeps. *@
+<div class="modal fade" id="merge-steps-dialog" tabindex="-1" aria-labelledby="merge-steps-title" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="merge-steps-title">@L["Merge steps"]</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Close"]"></button>
+            </div>
+            <div class="modal-body">
+                <fieldset>
+                    <legend class="fs-6">@L["Both steps have a screenshot. Which one should the merged step keep?"]</legend>
+                    <div class="row row-cols-1 row-cols-sm-2 g-3">
+                        <div class="col">
+                            <label class="card h-100 merge-choice">
+                                <img class="card-img-top merge-choice-image" id="merge-steps-this-image" alt="" />
+                                <span class="card-body d-flex gap-2 align-items-start">
+                                    <input type="radio" class="form-check-input flex-shrink-0" name="merge-keep" value="this" checked />
+                                    <span id="merge-steps-this-label"></span>
+                                </span>
+                            </label>
+                        </div>
+                        <div class="col">
+                            <label class="card h-100 merge-choice">
+                                <img class="card-img-top merge-choice-image" id="merge-steps-next-image" alt="" />
+                                <span class="card-body d-flex gap-2 align-items-start">
+                                    <input type="radio" class="form-check-input flex-shrink-0" name="merge-keep" value="next" />
+                                    <span id="merge-steps-next-label"></span>
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+                </fieldset>
+                <p class="small text-body-secondary mt-3 mb-0">@L["The text of both steps is kept. The other screenshot goes with its step, which Undo brings back."]</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@L["Cancel"]</button>
+                <button type="button" class="btn btn-primary" id="merge-steps-confirm">@L["Merge"]</button>
             </div>
         </div>
     </div>

@@ -58,4 +58,44 @@ public sealed class RichTextSanitizerTests
     [Fact]
     public void Paragraph_escapes_plain_text() =>
         RichTextSanitizer.Paragraph("Type <b> & go").Should().Be("<p>Type &lt;b&gt; &amp; go</p>");
+
+    [Fact]
+    public void EDT07_step_text_keeps_callouts_and_joins_the_lines_the_editor_writes()
+    {
+        var result = _sanitizer.SanitizeStep("<p>Open Settings.</p>"
+            + "<div class=\"nabu-callout\" data-callout=\"warning\">Line <strong>one</strong></div>"
+            + "<div class=\"nabu-callout\" data-callout=\"warning\">Line two</div>"
+            + "<div class=\"nabu-callout\" data-callout=\"tip\">A tip</div><p>Then save.</p>");
+
+        result.Html.Should().Be("<p>Open Settings.</p>"
+            + "<div class=\"nabu-callout\" data-callout=\"warning\"><p>Line <strong>one</strong></p><p>Line two</p></div>"
+            + "<div class=\"nabu-callout\" data-callout=\"tip\"><p>A tip</p></div><p>Then save.</p>");
+        result.Text.Should().Be("Open Settings.\nLine one\nLine two\nA tip\nThen save.");
+    }
+
+    [Fact]
+    public void EDT07_a_callout_keeps_its_blocks_and_comes_back_the_same()
+    {
+        const string Stored = "<div class=\"nabu-callout\" data-callout=\"note\"><p>First</p><ul><li>One</li></ul><p>Last</p></div>";
+
+        _sanitizer.SanitizeStep(Stored).Html.Should().Be(Stored);
+        _sanitizer.SanitizeStep(_sanitizer.SanitizeStep(Stored).Html).Html.Should().Be(Stored);
+    }
+
+    [Theory]
+    [InlineData("<div data-callout=\"DANGER\" class=\"other\" id=\"x\" onclick=\"alert(1)\" style=\"color:red\">Hi</div>", "<div class=\"nabu-callout\" data-callout=\"danger\"><p>Hi</p></div>")]
+    [InlineData("<div class=\"nabu-callout\" data-callout=\"tip\"><script>alert(1)</script><img src=x onerror=alert(1)>Hi</div>", "<div class=\"nabu-callout\" data-callout=\"tip\"><p>Hi</p></div>")]
+    [InlineData("<div class=\"nabu-callout\" data-callout=\"shout\">Hi</div>", "<p>Hi</p>")]
+    [InlineData("<div class=\"nabu-callout\">Hi</div>", "<p>Hi</p>")]
+    [InlineData("<p data-callout=\"tip\">Hi</p>", "<p>Hi</p>")]
+    [InlineData("<ul><li><div class=\"nabu-callout\" data-callout=\"tip\">Hi</div></li></ul>", "<ul><li>Hi</li></ul>")]
+    [InlineData("<div class=\"nabu-callout\" data-callout=\"tip\"><div class=\"nabu-callout\" data-callout=\"danger\">Hi</div></div>", "<div class=\"nabu-callout\" data-callout=\"tip\"><p>Hi</p></div>")]
+    [InlineData("<div><div class=\"nabu-callout\" data-callout=\"tip\">Hi</div></div>", "<div class=\"nabu-callout\" data-callout=\"tip\"><p>Hi</p></div>")]
+    [InlineData("<div class=\"nabu-callout\" data-callout=\"tip\"></div><div class=\"nabu-callout\" data-callout=\"note\"> <br> </div><p>Hi</p>", "<p>Hi</p>")]
+    public void EDT07_callouts_are_sanitised_and_only_whole_top_level_ones_stay(string html, string expected) =>
+        _sanitizer.SanitizeStep(html).Html.Should().Be(expected);
+
+    [Fact]
+    public void EDT07_text_that_is_not_a_step_keeps_no_callouts() =>
+        _sanitizer.Sanitize("<div class=\"nabu-callout\" data-callout=\"tip\">Hi</div>").Html.Should().Be("Hi");
 }

@@ -266,6 +266,15 @@ body.modal-open .toast-container {
   border-color: var(--bs-form-invalid-border-color);
 }
 
+/* EDT-08: a collapsed section: its toggle points right and its rows are hidden; a dashed line says there is more. */
+.section-card .section-toggle {
+  line-height: 1;
+}
+
+.section-card.section-collapsed {
+  border-bottom-style: dashed;
+}
+
 .step-media {
   border-radius: var(--bs-border-radius);
 }
@@ -330,6 +339,123 @@ body.modal-open .toast-container {
 
 .guide-callout-text > :last-child {
   margin-bottom: 0;
+}
+
+/*
+  EDT-07 (ADR 0077): a callout inside a step's text, in the viewer (.callout) and in the editor (.nabu-callout, one
+  element per line). It has the colours of Bootstrap's alerts, which keep text contrast at WCAG AA in both colour
+  modes; links in it take its text colour and stay underlined. Its label says what it is, so colour is never the only cue.
+*/
+.step-text .callout,
+.ql-editor .nabu-callout {
+  border-left: 4px solid var(--bs-primary);
+  background-color: var(--bs-primary-bg-subtle);
+  color: var(--bs-primary-text-emphasis);
+}
+
+.step-text .callout {
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--bs-border-radius);
+}
+
+.ql-editor .nabu-callout {
+  padding: 0.125rem 0.75rem;
+}
+
+.step-text .callout a,
+.ql-editor .nabu-callout a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.step-text .callout-tip,
+.ql-editor .nabu-callout[data-callout="tip"] {
+  border-left-color: var(--bs-success);
+  background-color: var(--bs-success-bg-subtle);
+  color: var(--bs-success-text-emphasis);
+}
+
+.step-text .callout-warning,
+.ql-editor .nabu-callout[data-callout="warning"] {
+  border-left-color: var(--bs-warning);
+  background-color: var(--bs-warning-bg-subtle);
+  color: var(--bs-warning-text-emphasis);
+}
+
+.step-text .callout-danger,
+.ql-editor .nabu-callout[data-callout="danger"] {
+  border-left-color: var(--bs-danger);
+  background-color: var(--bs-danger-bg-subtle);
+  color: var(--bs-danger-text-emphasis);
+}
+
+.step-text .callout-label {
+  display: block;
+}
+
+.step-text .callout > :last-child {
+  margin-bottom: 0;
+}
+
+/* The editor shows the label above the first line of a callout (rich-text.js sets the words). */
+.ql-editor .nabu-callout::before {
+  display: block;
+  font-weight: 600;
+  content: var(--nabu-ql-callout-note, "Note");
+}
+
+.ql-editor .nabu-callout[data-callout="tip"]::before {
+  content: var(--nabu-ql-callout-tip, "Tip");
+}
+
+.ql-editor .nabu-callout[data-callout="warning"]::before {
+  content: var(--nabu-ql-callout-warning, "Warning");
+}
+
+.ql-editor .nabu-callout[data-callout="danger"]::before {
+  content: var(--nabu-ql-callout-danger, "Danger");
+}
+
+.ql-editor .nabu-callout[data-callout="tip"] + .nabu-callout[data-callout="tip"]::before,
+.ql-editor .nabu-callout[data-callout="note"] + .nabu-callout[data-callout="note"]::before,
+.ql-editor .nabu-callout[data-callout="warning"] + .nabu-callout[data-callout="warning"]::before,
+.ql-editor .nabu-callout[data-callout="danger"] + .nabu-callout[data-callout="danger"]::before {
+  content: none;
+}
+
+/* The callout picker in the editor's toolbar shows the words of its choices. */
+.ql-snow .ql-picker.ql-callout {
+  width: auto;
+}
+
+.ql-snow .ql-picker.ql-callout .ql-picker-label {
+  padding-right: 1.25rem;
+}
+
+.ql-snow .ql-picker.ql-callout .ql-picker-label::before {
+  content: var(--nabu-ql-callout, "Callout");
+}
+
+.ql-snow .ql-picker.ql-callout .ql-picker-label[data-label]:not([data-label=""])[data-value]::before,
+.ql-snow .ql-picker.ql-callout .ql-picker-item[data-label]::before {
+  content: attr(data-label);
+}
+
+/* EDT-09: the screenshots to choose from when two steps are merged; the chosen one is outlined. */
+.merge-choice {
+  cursor: pointer;
+}
+
+.merge-choice:has(input:checked) {
+  border-color: var(--bs-primary);
+  box-shadow: 0 0 0 0.125rem var(--bs-primary);
+}
+
+.merge-choice-image {
+  max-height: 14rem;
+  object-fit: contain;
+  background-color: var(--bs-tertiary-bg);
 }
 
 /* EDT-13 (ADR 0056): the image editor's canvas takes the focus, for the arrow keys. */

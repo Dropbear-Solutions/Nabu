@@ -15,8 +15,9 @@ namespace Nabu.Infrastructure.Exports;
 /// <summary>
 /// EXP-04 (ADR 0061): a Word document of the guide, made with the Open XML SDK. The title, its details and the
 /// description come first; then each step is an item of one numbered list that carries on through section headings
-/// (Heading 1, so they are in Word's navigation pane, GEN-06) and callouts (boxed paragraphs that start with their
-/// label, EDT-07). Each step's flattened screenshot (PRV-02) follows its text, fitted to the page and described for
+/// (Heading 1, so they are in Word's navigation pane, GEN-06) and callouts (EDT-07: shaded tables whose header row is
+/// their label; a callout inside a step's text is one too, under the step's number). Each step's flattened screenshot
+/// (PRV-02) follows its text, fitted to the page and described for
 /// screen readers; the text is kept on the page of its screenshot. BRD-02: the workspace's logo heads the document,
 /// its colour rules the title and colours the step numbers (darkened to 4.5:1 on white if it must be), and its footer
 /// text heads every page's footer, over the title and the page number. The SDK keeps every part it writes in memory,
@@ -135,7 +136,8 @@ internal sealed class WordGuideWriter(WordprocessingDocument document, ExportDoc
                     body.Append(Paragraph(WordStyles.Heading1, step.InstructionText));
                     break;
                 case StepKind.Callout:
-                    body.Append(KeptTogether(Callout(step)));
+                    var style = step.CalloutStyle ?? CalloutStyle.Note;
+                    body.Append(KeptTogether(CalloutTable(style, _html.Convert(step.InstructionHtml, new WordBlock(0, WordStyles.Callout(style))), 0)));
                     break;
                 default:
                     if (step.Number is { } number)
@@ -162,17 +164,20 @@ internal sealed class WordGuideWriter(WordprocessingDocument document, ExportDoc
         return _images;
     }
 
-    /// <summary>A step: its text, the first paragraph numbered, then its screenshot, all indented under the number.</summary>
-    private List<Paragraph> Step(ExportStep step, int number)
+    /// <summary>
+    /// A step: its text, the first paragraph numbered, then its screenshot, all indented under the number. EDT-07: the
+    /// callouts in its text are tables, indented alike.
+    /// </summary>
+    private List<OpenXmlCompositeElement> Step(ExportStep step, int number)
     {
-        var paragraphs = _html.Convert(step.InstructionHtml, new WordBlock(StepIndent));
-        if (paragraphs.Count == 0 || paragraphs[0].ParagraphProperties?.NumberingProperties is not null)
+        var elements = _html.ConvertStep(step.InstructionHtml, new WordBlock(StepIndent), (style, paragraphs) => CalloutTable(style, paragraphs, StepIndent));
+        if (elements.Count == 0 || elements[0] is not Paragraph start || start.ParagraphProperties?.NumberingProperties is not null)
         {
-            // An empty step, or one that starts with a list, still has its number on a line of its own.
-            paragraphs.Insert(0, new Paragraph(HtmlToWord.Properties(new WordBlock(StepIndent))));
+            // An empty step, or one that starts with a list or a callout, still has its number on a line of its own.
+            elements.Insert(0, new Paragraph(HtmlToWord.Properties(new WordBlock(StepIndent))));
         }
 
-        var first = paragraphs[0].ParagraphProperties ??= new ParagraphProperties();
+        var first = ((Paragraph)elements[0]).ParagraphProperties ??= new ParagraphProperties();
         first.NumberingProperties = new NumberingProperties(new NumberingLevelReference { Val = 0 }, new NumberingId { Val = WordNumbering.StepsId });
         first.Indentation = new Indentation { Left = StepIndent.ToString(CultureInfo.InvariantCulture), Hanging = StepIndent.ToString(CultureInfo.InvariantCulture) };
 
@@ -180,34 +185,83 @@ internal sealed class WordGuideWriter(WordprocessingDocument document, ExportDoc
         {
             var available = (ContentWidth - StepIndent) * EmuPerTwip;
             var (width, height) = Fit(image, available, MaxPictureHeight);
-            paragraphs.Add(new Paragraph(
+            elements.Add(new Paragraph(
                 HtmlToWord.Properties(new WordBlock(StepIndent, WordStyles.Picture)),
                 new Run(Picture(image, width, height, ScreenshotText.Alt(l, number, step.InstructionText)))));
         }
 
-        return paragraphs;
+        return elements;
     }
 
-    /// <summary>EDT-07: the label in bold, then the text, every paragraph in the callout's boxed style.</summary>
-    private List<Paragraph> Callout(ExportStep step)
+    /// <summary>
+    /// EDT-07 and EXP-04 (ADR 0061 amended): a callout as a one-column table shaded in its style's colours, indented by
+    /// <paramref name="indent"/> twips. Its first row is a header row holding the label in bold (so Word's accessibility
+    /// checker and screen readers find a header, and the label repeats if the callout runs onto another page); the
+    /// second holds <paramref name="paragraphs"/>. The two rows share one box. An empty paragraph after the table keeps
+    /// it apart from what follows (Word joins tables that touch) and spaces it like a paragraph.
+    /// </summary>
+    private IEnumerable<OpenXmlCompositeElement> CalloutTable(CalloutStyle style, List<Paragraph> paragraphs, int indent)
     {
-        var style = WordStyles.Callout(step.CalloutStyle ?? CalloutStyle.Note);
-        var box = new WordBlock(0, style, Boxed: true);
-        var label = new Paragraph(
-            HtmlToWord.Properties(box),
-            new Run(new RunProperties { Bold = new Bold() }, Text(Callouts.Label(step.CalloutStyle ?? CalloutStyle.Note, l))));
-        return [label, .. _html.Convert(step.InstructionHtml, box)];
+        var (fill, border, _) = WordStyles.CalloutColours(style);
+        var width = (ContentWidth - indent).ToString(CultureInfo.InvariantCulture);
+        var label = Callouts.Label(style, l);
+        if (paragraphs.Count == 0)
+        {
+            paragraphs.Add(new Paragraph(HtmlToWord.Properties(new WordBlock(0, WordStyles.Callout(style)))));
+        }
+
+        TableCell Cell(IEnumerable<Paragraph> content) => new(
+        [
+            new TableCellProperties(
+                new TableCellWidth { Width = width, Type = TableWidthUnitValues.Dxa },
+                new Shading { Val = ShadingPatternValues.Clear, Color = "auto", Fill = fill }),
+            .. content,
+        ]);
+
+        var heading = new Paragraph(
+            HtmlToWord.Properties(new WordBlock(0, WordStyles.Callout(style))),
+            new Run(new RunProperties { Bold = new Bold() }, Text(label)));
+        var table = new Table(
+            new TableProperties(
+                new TableWidth { Width = width, Type = TableWidthUnitValues.Dxa },
+                new TableIndentation { Width = indent, Type = TableWidthUnitValues.Dxa },
+                new TableBorders(
+                    new TopBorder { Val = BorderValues.Single, Size = 4, Space = 0, Color = border },
+                    new LeftBorder { Val = BorderValues.Single, Size = 24, Space = 0, Color = border },
+                    new BottomBorder { Val = BorderValues.Single, Size = 4, Space = 0, Color = border },
+                    new RightBorder { Val = BorderValues.Single, Size = 4, Space = 0, Color = border },
+                    new InsideHorizontalBorder { Val = BorderValues.Nil },
+                    new InsideVerticalBorder { Val = BorderValues.Nil }),
+                new TableLayout { Type = TableLayoutValues.Fixed },
+                new TableCellMarginDefault(
+                    new TopMargin { Width = "57", Type = TableWidthUnitValues.Dxa },
+                    new TableCellLeftMargin { Width = 142, Type = TableWidthValues.Dxa },
+                    new BottomMargin { Width = "57", Type = TableWidthUnitValues.Dxa },
+                    new TableCellRightMargin { Width = 142, Type = TableWidthValues.Dxa }),
+                new TableLook { Val = "0420", FirstRow = true, LastRow = false, FirstColumn = false, LastColumn = false, NoHorizontalBand = true, NoVerticalBand = true },
+                new TableCaption { Val = WordText.Clean(label) }),
+            new TableGrid(new GridColumn { Width = width }),
+            new TableRow(new TableRowProperties(new CantSplit(), new TableHeader()), Cell([heading])),
+            new TableRow(Cell(paragraphs)));
+        var spacer = new Paragraph(new ParagraphProperties(
+            new SpacingBetweenLines { Before = "0", After = "0", Line = "120", LineRule = LineSpacingRuleValues.Exact }));
+        return [table, spacer];
     }
 
-    /// <summary>Keeps a step or callout on one page where it fits: every paragraph but the last keeps with the next.</summary>
-    private static List<Paragraph> KeptTogether(List<Paragraph> paragraphs)
+    /// <summary>
+    /// Keeps a step or callout on one page where it fits: every paragraph but the last (those in its tables too) keeps
+    /// with the next.
+    /// </summary>
+    private static List<OpenXmlCompositeElement> KeptTogether(IEnumerable<OpenXmlCompositeElement> elements)
     {
+        var list = elements.ToList();
+        var paragraphs = list.SelectMany(e => e is Paragraph paragraph ? [paragraph] : e.Descendants<Paragraph>()).ToList();
         foreach (var paragraph in paragraphs.Take(paragraphs.Count - 1))
         {
             (paragraph.ParagraphProperties ??= new ParagraphProperties()).KeepNext = new KeepNext();
         }
 
-        return paragraphs;
+        return list;
     }
 
     /// <summary>The footer of every page: the footer text, if the workspace has one, over the title and "page / pages".</summary>

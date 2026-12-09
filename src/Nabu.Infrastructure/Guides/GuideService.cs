@@ -17,7 +17,19 @@ public sealed record GuideChanges(string? Title = null, string? DescriptionHtml 
 /// Commands on guides. Callers pass a <see cref="GuideAccess"/> from <see cref="IPermissionService"/>; each command
 /// checks the permission it needs again, so a missing policy on an endpoint cannot open a hole.
 /// </summary>
-public sealed class GuideService(NabuDbContext db, RichTextSanitizer sanitizer, FolderService folders, IPermissionService permissions, IDomainEvents events, Privacy.RedactionReviewService reviews, VersionBaseline baseline, ApprovalPolicy approvals, TimeProvider time, IStringLocalizer l, ILogger<GuideService> logger)
+public sealed class GuideService(
+    NabuDbContext db,
+    RichTextSanitizer sanitizer,
+    FolderService folders,
+    IPermissionService permissions,
+    IDomainEvents events,
+    Privacy.RedactionReviewService reviews,
+    VersionBaseline baseline,
+    ApprovalPolicy approvals,
+    ReviewService approvalReviews,
+    TimeProvider time,
+    IStringLocalizer l,
+    ILogger<GuideService> logger)
 {
     public const string UntitledTitle = "Untitled guide";
 
@@ -158,7 +170,31 @@ public sealed class GuideService(NabuDbContext db, RichTextSanitizer sanitizer, 
             return ChangeResult.Conflict;
         }
 
-        return ChangeResult.Saved(guide.RowVersion);
+        var rowVersionSaved = guide.RowVersion;
+        if (guide.Status == GuideStatus.Published && previousStatus != GuideStatus.Published)
+        {
+            await KeepPublishedVersionAsync(guide.Id, access.UserId, cancellationToken);
+        }
+
+        return ChangeResult.Saved(rowVersionSaved);
+    }
+
+    /// <summary>
+    /// EDT-12 (ADR 0057): a guide published here (in a folder without approvals: one with them refuses the status)
+    /// gets a version of how it was published. The guide is published already, so a failure is logged, not answered.
+    /// </summary>
+    private async Task KeepPublishedVersionAsync(Guid guideId, Guid userId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await approvalReviews.KeepPublishedAsync(guideId, userId, cancellationToken);
+        }
+#pragma warning disable CA1031 // Publishing matters more than its entry in the history.
+        catch (Exception ex) when (ex is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            logger.LogWarning(ex, "Guide {GuideId} was published, but its published version could not be kept.", guideId);
+        }
     }
 
     /// <summary>Raises the events for what <see cref="UpdateAsync"/> actually changed (nothing for a save that changed nothing).</summary>

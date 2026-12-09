@@ -1,6 +1,6 @@
 # 57. Versions of a guide: when they are kept, what they hold, comparing and restoring them
 
-- Status: Accepted
+- Status: Accepted; versions on publishing amended 2026-12-09 (EDT-12)
 - Date: 2026-12-08
 - Requirement: EDT-12; v1.0 acceptance criterion 4
 - Builds on: ADR 0015 (the editor saves every change at once), ADR 0022 (domain events and the outbox), ADR 0027
@@ -34,7 +34,11 @@ a workspace may keep no originals at all (PRV-07, ADR 0043).
     imported. The guide as stored is kept first, in a unit of work of its own, so the history starts where the guide
     did.
   - *By name*: "Save this version" in the History panel. Naming an automatic version makes it a named one.
-  - *When published*, with COL-04 (ADR 0058).
+  - *When published*, with COL-04 (ADR 0058). *Amended 2026-12-09 (EDT-12): a guide published in a folder without
+    approvals gets a version too, of kind Published, by the person who published it, with what is blurred drawn in
+    as an approval keeps it. It is history only: readers there still read the guide as it is, and only a folder
+    that requires approvals pins a version for them. Publishing again without leaving Published keeps nothing
+    new; a failure to keep the version is logged and does not undo the publishing.*
   - *Around a restore*: before it (unless the latest version already holds the guide as it is) and after it.
 - **Retention.** The hourly maintenance thins out automatic versions: all of the last day; the last of each day for 30
   days; the last of each week for a year; older ones go. Named, published and restore versions stay, and so does the

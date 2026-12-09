@@ -24,6 +24,9 @@
   <data name="1 guide selected" xml:space="preserve">
     <value>1 guide selected</value>
   </data>
+  <data name="1 item hidden" xml:space="preserve">
+    <value>1 item hidden</value>
+  </data>
   <data name="1 match would be masked." xml:space="preserve">
     <value>1 match would be masked.</value>
   </data>
@@ -288,6 +291,9 @@
   <data name="Code copied." xml:space="preserve">
     <value>Code copied.</value>
   </data>
+  <data name="Collapse section" xml:space="preserve">
+    <value>Collapse section</value>
+  </data>
   <data name="Comment added." xml:space="preserve">
     <value>Comment added.</value>
   </data>
@@ -326,6 +332,12 @@
   </data>
   <data name="Control name" xml:space="preserve">
     <value>Control name</value>
+  </data>
+  <data name="Copied from another guide" xml:space="preserve">
+    <value>Copied from another guide</value>
+  </data>
+  <data name="Copied from {0}" xml:space="preserve">
+    <value>Copied from {0}</value>
   </data>
   <data name="Copied. Keep it somewhere safe." xml:space="preserve">
     <value>Copied. Keep it somewhere safe.</value>
@@ -440,6 +452,9 @@
   </data>
   <data name="Enter link:" xml:space="preserve">
     <value>Enter link:</value>
+  </data>
+  <data name="Expand section" xml:space="preserve">
+    <value>Expand section</value>
   </data>
   <data name="Expiry saved." xml:space="preserve">
     <value>Expiry saved.</value>
@@ -644,6 +659,9 @@
   </data>
   <data name="New section" xml:space="preserve">
     <value>New section</value>
+  </data>
+  <data name="No callout" xml:space="preserve">
+    <value>No callout</value>
   </data>
   <data name="No differences." xml:space="preserve">
     <value>No differences.</value>
@@ -1095,6 +1113,9 @@
   <data name="The screenshot could not be taken." xml:space="preserve">
     <value>The screenshot could not be taken.</value>
   </data>
+  <data name="The screenshot of step {0}" xml:space="preserve">
+    <value>The screenshot of step {0}</value>
+  </data>
   <data name="The screenshot was removed." xml:space="preserve">
     <value>The screenshot was removed.</value>
   </data>
@@ -1367,6 +1388,9 @@
   </data>
   <data name="{0} is ready and downloading." xml:space="preserve">
     <value>{0} is ready and downloading.</value>
+  </data>
+  <data name="{0} items hidden" xml:space="preserve">
+    <value>{0} items hidden</value>
   </data>
   <data name="{0} matches would be masked." xml:space="preserve">
     <value>{0} matches would be masked.</value>

@@ -46,7 +46,7 @@ internal static class StepEndpoints
             .WithSummary("Copies a step, image and layers included, right after it (EDT-02).");
         steps.MapPost("/{stepId:guid}/merge", MergeAsync)
             .WithName("MergeSteps")
-            .WithSummary("Merges a step with the step after it: its text is added, and its screenshot comes along when this step has none. The next step is deleted and can be restored for an hour (EDT-09). Send both rowVersions.");
+            .WithSummary("Merges a step with the step after it into one step with both texts (EDT-09). When both have a screenshot, keepImage says whose to keep: This (the default) or Next. The step whose screenshot is kept stays (this step, when only one or neither has one) and the other is deleted, and can be restored for an hour. Send both rowVersions.");
         steps.MapDelete("/{stepId:guid}/image", RemoveImageAsync)
             .WithName("RemoveStepImage")
             .WithSummary("Takes the screenshot off a step; its text stays (EDT-10). Query rowVersion required.");
@@ -216,7 +216,7 @@ internal static class StepEndpoints
         }
 
         var access = context.GetGuideAccess();
-        return Ok(await steps.MergeAsync(access, stepId, rowVersion, nextRowVersion, cancellationToken), access, media, l);
+        return Ok(await steps.MergeAsync(access, stepId, rowVersion, nextRowVersion, request.KeepImage ?? MergeImage.This, cancellationToken), access, media, l);
     }
 
     private static async Task<Results<Ok<StepChangeResponse>, ValidationProblem, NotFound, Conflict<ProblemDetails>>> RemoveImageAsync(
@@ -311,8 +311,8 @@ internal sealed record AddStepRequest(Guid? AfterStepId, string? InstructionHtml
 
 internal sealed record UpdateStepRequest(string? RowVersion, string? InstructionHtml, JsonElement? View, CalloutStyle? CalloutStyle = null);
 
-/// <summary>EDT-09: the row versions of the step and of the step after it.</summary>
-internal sealed record MergeStepsRequest(string? RowVersion, string? NextRowVersion);
+/// <summary>EDT-09: the row versions of the step and of the step after it, and whose screenshot to keep when both have one.</summary>
+internal sealed record MergeStepsRequest(string? RowVersion, string? NextRowVersion, MergeImage? KeepImage = null);
 
 /// <summary>EDT-11: the guide to copy from, which of its rows (all when null), and where to put them.</summary>
 internal sealed record InsertStepsRequest(Guid? SourceGuideId, IReadOnlyList<Guid>? StepIds, Guid? AfterStepId);

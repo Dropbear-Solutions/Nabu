@@ -312,19 +312,30 @@ for the list of shortcuts. In the image editor the arrow keys move the selected 
 **Callouts, and headings added and moved (EDT-07, EDT-08).** The migration `Callouts` adds a nullable `CalloutStyle`
 column to `Steps`, with a check that only callouts have one; no existing row changes. Editors find **Add section
 heading** and **Add callout** under the steps and in each step's menu; a heading's menu moves it alone or with its
-steps. A guide file with callouts is schema version 2, like one with headings (`docs/guide-format.md`).
+steps, and its toggle collapses the section, hiding its rows in the editor (`aria-expanded` says which). Which sections
+are collapsed is each person's own: the browser keeps it per guide (`localStorage`) until they sign out, and nothing is
+sent to the server. A guide file with callouts is schema version 2, like one with headings (`docs/guide-format.md`). A step's text
+can also hold callouts of its own (the **Callout** list in its toolbar; ADR 0077), with no migration: they are kept in
+the step's rich text, shown by readers and shared links, and in every export (in Word, as a shaded table).
 
-**Merging, splitting, new screenshots and steps from other guides (EDT-09 to EDT-11).** Nothing to do. A step's menu
-merges it with the next step, splits it at the cursor, takes a new screenshot through the browser's screen sharing
-(the browser asks what to share; Nabu takes one picture and stops sharing at once), and removes its screenshot. The
-editor inserts steps from another guide of the workspace that the person can read; what was blurred in their
-screenshots is drawn into the copies (ADR 0043).
+**Merging, splitting, new screenshots and steps from other guides (EDT-09 to EDT-11).** The migration
+`CopiedStepSources` adds two nullable columns to `Steps` (`SourceGuideId` and `SourceStepId`, with a check that both or
+neither are set); existing rows get null, as where they came from was not kept. A step's menu merges it with the next
+step (when both have a screenshot, the editor asks which one to keep), splits it at the cursor, takes a new screenshot
+through the browser's screen sharing (the browser asks what to share; Nabu takes one picture and stops sharing at
+once), and removes its screenshot. The editor inserts steps from another guide of the workspace that the person can
+read, as they read it (in a folder that requires approvals, someone who cannot edit the guide copies its published
+version); what was blurred in their screenshots is drawn into the copies (ADR 0043). Rows copied from now on say
+"Copied from" with the guide's title in the editor, or "Copied from another guide" for someone who cannot read it
+(ADR 0077).
 
 **Version history (EDT-12, ADR 0057).** The migration `GuideVersions` adds three tables (`GuideVersions`,
 `GuideVersionImages` and `GuideSnapshotSchedules`); no existing row changes, and no version is made during the upgrade.
 A guide gets its first version, of how it was, just before its first change after the upgrade; then one after ten
-minutes without changes, one whenever an editor saves a version with a name, and two around a restore. The hourly
-maintenance thins out the automatic ones as they get older; named versions are kept. Screenshots are shared with the guide, not copied, so versions add little
+minutes without changes, one whenever an editor saves a version with a name, one of kind `Published` whenever the
+guide is published (in any folder, with what is blurred drawn in; in a folder that requires approvals, the approval
+keeps it), and two around a restore. The hourly maintenance thins out the automatic ones as they get older; named
+and published versions are kept. Screenshots are shared with the guide, not copied, so versions add little
 storage; a screenshot that only a version shows is kept while it does, and the storage clean-up counts it as used.
 Editors find **History** in the editor's toolbar.
 
@@ -420,10 +431,12 @@ read and save as before. A step's `kind` can be `Callout`, with `calloutStyle` (
 `Danger`; null for other kinds) and no number. `POST /api/v1/guides/{id}/steps` takes `kind` (`Step` by default,
 `Section` with its title in `instructionHtml`, or `Callout`) and `calloutStyle`; `PATCH` of a callout takes
 `calloutStyle`, and refuses it for any other kind. Callouts can be duplicated; headings still cannot.
-`POST /api/v1/guides/{id}/steps/{stepId}/merge` with `{rowVersion, nextRowVersion}` merges a step with the next one;
+`POST /api/v1/guides/{id}/steps/{stepId}/merge` with `{rowVersion, nextRowVersion, keepImage}` merges a step with the
+next one (`keepImage` is `This`, the default, or `Next`: whose screenshot the merged step keeps when both have one);
 `DELETE /api/v1/guides/{id}/steps/{stepId}/image?rowVersion=…` takes a screenshot off; and
 `POST /api/v1/guides/{id}/steps/import` with `{sourceGuideId, stepIds, afterStepId}` copies rows of another guide
-(201, with the new rows in `added`). A guide's versions are at `/api/v1/guides/{id}/versions`, for people who can
+(201, with the new rows in `added`); for people who can edit a guide, its rows have `copiedFrom` (`guideId` and
+`stepId` of the row copied, or null). A guide's versions are at `/api/v1/guides/{id}/versions`, for people who can
 edit it: `GET` lists them newest first (`number`, `kind` (`Automatic`, `Named`, `Published`, `BeforeRestore` or
 `Restored`), `name`, `authorId`, `authorName`, `createdUtc`, `title`, `stepCount`, `restoredNumber`; `guides:read`);
 `POST` with `{name}` saves the guide as it is (201); `PATCH /{number}` with `{name}` names one (204);

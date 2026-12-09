@@ -4,21 +4,20 @@ using AngleSharp.Html.Parser;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
+using Nabu.Core.Guides;
+using Nabu.Infrastructure.Guides;
 
 namespace Nabu.Infrastructure.Exports;
 
-/// <summary>
-/// Where converted paragraphs go: how far they are indented (in twips) and their paragraph style, if any. In a box
-/// (<see cref="Boxed"/>, a callout drawn by its paragraphs' borders) every paragraph keeps the same indent, or Word
-/// would break the box apart: lists are written with their bullets and numbers as text, and quotes are not indented.
-/// </summary>
-internal readonly record struct WordBlock(int Indent = 0, string? Style = null, bool Boxed = false);
+/// <summary>Where converted paragraphs go: how far they are indented (in twips) and their paragraph style, if any.</summary>
+internal readonly record struct WordBlock(int Indent = 0, string? Style = null);
 
 /// <summary>
 /// EXP-04 (ADR 0061): turns the sanitised rich text of a guide (SEC-14: paragraphs, line breaks, bold, italic,
 /// underline, strike-through, links, lists, code and quotes) into Word paragraphs. Whitespace collapses as a browser
 /// collapses it, except in code blocks. Links become hyperlinks only to http, https and mailto addresses; any other
-/// keeps its words. Lists use Word's own numbering, nested up to nine levels; each numbered list starts at 1.
+/// keeps its words. Lists use Word's own numbering, nested up to nine levels; each numbered list starts at 1. EDT-07
+/// (ADR 0077): the callouts a step's text may hold are handed to the caller, which draws them as tables.
 /// </summary>
 internal sealed class HtmlToWord(MainDocumentPart main, WordNumbering numbering)
 {
@@ -44,6 +43,50 @@ internal sealed class HtmlToWord(MainDocumentPart main, WordNumbering numbering)
         body.InnerHtml = html;
         Blocks(body.ChildNodes, block, output);
         return output;
+    }
+
+    /// <summary>
+    /// EDT-07 (ADR 0077): the paragraphs of a step's text, with each callout in it (a top-level
+    /// <c>&lt;div class="nabu-callout"&gt;</c>) replaced by what <paramref name="callout"/> makes of its style and of its
+    /// paragraphs, which have the callout's paragraph style and no indent.
+    /// </summary>
+    public List<OpenXmlCompositeElement> ConvertStep(string? html, WordBlock block, Func<CalloutStyle, List<Paragraph>, IEnumerable<OpenXmlCompositeElement>> callout)
+    {
+        ArgumentNullException.ThrowIfNull(callout);
+        var output = new List<OpenXmlCompositeElement>();
+        if (string.IsNullOrWhiteSpace(html))
+        {
+            return output;
+        }
+
+        using var document = new HtmlParser().ParseDocument("<!doctype html><html><body></body></html>");
+        var body = document.Body!;
+        body.InnerHtml = html;
+        var run = new List<INode>();
+        foreach (var node in body.ChildNodes.ToList())
+        {
+            if (node is IElement element && Callouts.IsCallout(element))
+            {
+                output.AddRange(Paragraphs(run, block));
+                run.Clear();
+                var style = Callouts.StyleOf(element);
+                output.AddRange(callout(style, Paragraphs(element.ChildNodes, new WordBlock(0, WordStyles.Callout(style)))));
+            }
+            else
+            {
+                run.Add(node);
+            }
+        }
+
+        output.AddRange(Paragraphs(run, block));
+        return output;
+    }
+
+    private List<Paragraph> Paragraphs(IEnumerable<INode> nodes, WordBlock block)
+    {
+        var paragraphs = new List<Paragraph>();
+        Blocks(nodes, block, paragraphs);
+        return paragraphs;
     }
 
     /// <summary>Paragraph properties for a block, with numbering and a hanging indent for list items.</summary>
@@ -74,7 +117,7 @@ internal sealed class HtmlToWord(MainDocumentPart main, WordNumbering numbering)
         return properties;
     }
 
-    private void Blocks(INodeList nodes, WordBlock block, List<Paragraph> output)
+    private void Blocks(IEnumerable<INode> nodes, WordBlock block, List<Paragraph> output)
     {
         var inline = new InlineContent();
         foreach (var node in nodes)
@@ -101,14 +144,8 @@ internal sealed class HtmlToWord(MainDocumentPart main, WordNumbering numbering)
             case "pre":
                 output.Add(CodeBlock(element.TextContent, block));
                 break;
-            case "blockquote" when block.Boxed:
-                Blocks(element.ChildNodes, block, output);
-                break;
             case "blockquote":
                 Blocks(element.ChildNodes, block with { Indent = block.Indent + ListIndent, Style = block.Style ?? WordStyles.Quote }, output);
-                break;
-            case "ul" or "ol" when block.Boxed:
-                TextList(element, block, 0, output);
                 break;
             case "ul" or "ol":
                 List(element, block, 0, output);
@@ -174,48 +211,6 @@ internal sealed class HtmlToWord(MainDocumentPart main, WordNumbering numbering)
         }
     }
 
-    /// <summary>A list in a box: each item a paragraph of the box that starts with its bullet or number, as text.</summary>
-    private void TextList(IElement list, WordBlock block, int depth, List<Paragraph> output)
-    {
-        var number = 0;
-        foreach (var item in list.Children)
-        {
-            if (!item.LocalName.Equals("li", StringComparison.OrdinalIgnoreCase))
-            {
-                Block(item, block, output);
-                continue;
-            }
-
-            number++;
-            var marker = list.LocalName == "ol"
-                ? number.ToString(System.Globalization.CultureInfo.InvariantCulture) + "."
-                : WordNumbering.Bullets[depth % WordNumbering.Bullets.Length];
-            var inline = new InlineContent();
-            inline.AddLiteral(new string('\u00A0', 4 * Math.Min(depth, WordNumbering.MaxLevel)) + marker + "\u00A0");
-            foreach (var node in item.ChildNodes)
-            {
-                if (node is IElement element && element.LocalName is "ul" or "ol")
-                {
-                    Flush(inline, Properties(block), output);
-                    inline = new InlineContent();
-                    TextList(element, block, depth + 1, output);
-                }
-                else if (node is IElement other && BlockElements.Contains(other.LocalName) && other.LocalName is not ("p" or "div"))
-                {
-                    Flush(inline, Properties(block), output);
-                    inline = new InlineContent();
-                    Block(other, block, output);
-                }
-                else
-                {
-                    Inline(node, inline, default);
-                }
-            }
-
-            Flush(inline, Properties(block), output);
-        }
-    }
-
     /// <summary>Writes the item's paragraph, numbered if it is its first; returns whether the next one still is.</summary>
     private static bool FlushItem(InlineContent inline, WordBlock itemBlock, WordBlock textBlock, int id, int level, bool numbered, List<Paragraph> output)
     {
@@ -278,10 +273,6 @@ internal sealed class HtmlToWord(MainDocumentPart main, WordNumbering numbering)
                 {
                     case "br":
                         output.AddBreak();
-                        break;
-                    case "p" or "div":
-                        // Only inside a list item in a box: its paragraph is the item's own text.
-                        Children(element, output, format);
                         break;
                     case "strong" or "b":
                         Children(element, output, format with { Bold = true });
@@ -433,13 +424,6 @@ internal sealed class HtmlToWord(MainDocumentPart main, WordNumbering numbering)
 
                 Add(run);
             }
-        }
-
-        /// <summary>Text written exactly as it is, such as a list item's bullet; what follows starts without a space.</summary>
-        public void AddLiteral(string text)
-        {
-            Add(new Run(new Text(text) { Space = SpaceProcessingModeValues.Preserve }));
-            _afterSpace = true;
         }
 
         public void AddBreak()

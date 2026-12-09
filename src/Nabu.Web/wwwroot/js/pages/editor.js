@@ -24,6 +24,9 @@
   const ANNOTATION_PREVIEW_WIDTH = 1600; // a card draws annotations at most this many pixels wide, scaled to the card
 
   const data = JSON.parse(document.getElementById('editor-data').textContent);
+
+  /** EDT-11 (ADR 0077): titles of the guides rows were copied from, by id: only those of guides the person can read. */
+  const sourceTitles = $.extend({}, data.sourceTitles);
   const painter = window.nabu.annotations.create(data.annotationStyle);
   const guideUrl = '/api/v1/guides/' + data.id;
   const stepsUrl = guideUrl + '/steps';
@@ -460,9 +463,9 @@
 
   // ---------------------------------------------------------------- steps
 
-  // EDT-01: the rich-text boxes (wwwroot/js/rich-text.js).
-  function makeQuill(element, placeholder, onChange) {
-    return window.nabu.richText.create(element, placeholder, onChange);
+  // EDT-01: the rich-text boxes (wwwroot/js/rich-text.js). EDT-07: a step's box also offers callouts.
+  function makeQuill(element, placeholder, onChange, options) {
+    return window.nabu.richText.create(element, placeholder, onChange, options);
   }
 
   function setHtml(quill, html) {
@@ -517,11 +520,12 @@
     step.quill = makeQuill(editor, t('Describe this step'), function () {
       scheduleStep(step);
       describeImage(step);
-    });
+    }, { callouts: true });
     setHtml(step.quill, model.instructionHtml);
     step.text = field(
       function () { return quillHtml(step.quill); },
       function (html) {
+        reveal($card[0]); // EDT-08: an undone or redone edit shows where it happens
         setHtml(step.quill, html);
         step.quill.history.clear();
         scheduleStep(step);
@@ -543,9 +547,39 @@
     });
     step.quill.root.setAttribute('aria-label', t('Instruction'));
     step.quill.root.addEventListener('paste', function (e) { pasteIntoText(step, e); }, true);
+    showSource($card, model);
     renderMedia(step);
     steps.set(step.id, step);
     return step;
+  }
+
+  /**
+   * EDT-11 (ADR 0077): under a copied row, where it came from: the source guide's title, linked to it, when the person
+   * can read it; otherwise only that it came from another guide, so a title they may not see never reaches them.
+   */
+  function showSource($card, model) {
+    const $line = $card.find('.step-source');
+    const from = model.copiedFrom;
+    if (!from) {
+      $line.prop('hidden', true).empty();
+      return;
+    }
+
+    const icon = $('<i class="bi bi-box-arrow-in-down me-1" aria-hidden="true"></i>');
+    if (!Object.prototype.hasOwnProperty.call(sourceTitles, from.guideId)) {
+      $line.empty().append(icon, document.createTextNode(t('Copied from another guide'))).prop('hidden', false);
+      return;
+    }
+
+    const text = t('Copied from {0}');
+    const at = text.indexOf('{0}');
+    const link = $('<a></a>').attr('href', '/guides/' + encodeURIComponent(from.guideId)).text(sourceTitles[from.guideId]);
+    $line.empty().append(
+      icon,
+      document.createTextNode(at < 0 ? text + ' ' : text.slice(0, at)),
+      link,
+      document.createTextNode(at < 0 ? '' : text.slice(at + 3))
+    ).prop('hidden', false);
   }
 
   /** A11Y-03: a screenshot's alternative text comes from its step's text, as readers get it (ScreenshotText on the server). */
@@ -608,6 +642,7 @@
       },
       function () { return t('Rename section heading'); });
     $card.attr('data-step-id', section.id);
+    showSource($card, model);
     $input.val(textOf(model.instructionHtml));
     $input.on('focus', function () {
       beginEdit(section.text);
@@ -666,12 +701,14 @@
     }
 
     $card.attr('data-step-id', callout.id);
+    showSource($card, model);
     callout.quill = makeQuill($card.find('.step-editor')[0], t('Write the callout'), function () { scheduleStep(callout); });
     setHtml(callout.quill, model.instructionHtml);
     callout.quill.root.setAttribute('aria-label', t('Callout text'));
     callout.text = field(
       function () { return quillHtml(callout.quill); },
       function (html) {
+        reveal($card[0]);
         setHtml(callout.quill, html);
         callout.quill.history.clear();
         scheduleStep(callout);
@@ -778,6 +815,7 @@
       }
     });
     $('#no-steps').prop('hidden', number > 0);
+    applyCollapse();
   }
 
   function placeCard(step, positions) {
@@ -794,7 +832,128 @@
     }
 
     $list[0].insertBefore(step.$card[0], before);
+    reveal(step.$card[0]); // EDT-08: a row added or brought back is never hidden in a collapsed section
     renumber();
+  }
+
+  // ---------------------------------------------------------------- collapsed sections (EDT-08)
+
+  // A heading's toggle hides the rows under it, up to the next heading. Which sections are collapsed is the person's
+  // own preference for this guide, kept in this browser (localStorage) and never sent to the server. A row that is
+  // added, restored, moved or undone into a collapsed section, or that has the focus, opens it again.
+  const COLLAPSED_KEY = 'nabu.editor.collapsed.' + data.id;
+  const collapsed = new Set(readCollapsed());
+
+  function readCollapsed() {
+    try {
+      const ids = JSON.parse(window.localStorage.getItem(COLLAPSED_KEY) || '[]');
+      return Array.isArray(ids) ? ids.filter(function (id) { return typeof id === 'string'; }) : [];
+    } catch (e) {
+      return []; // storage turned off, or not what this script wrote
+    }
+  }
+
+  function writeCollapsed() {
+    try {
+      if (collapsed.size === 0) {
+        window.localStorage.removeItem(COLLAPSED_KEY);
+      } else {
+        window.localStorage.setItem(COLLAPSED_KEY, JSON.stringify(Array.from(collapsed)));
+      }
+    } catch (e) {
+      // Without storage, sections stay as they are until the page is left.
+    }
+  }
+
+  /** The heading a row is under, or null for a row before the first heading. */
+  function headingOf(card) {
+    let previous = card.previousElementSibling;
+    while (previous && !previous.classList.contains('section-card')) {
+      previous = previous.previousElementSibling;
+    }
+
+    return previous ? steps.get(previous.getAttribute('data-step-id')) || null : null;
+  }
+
+  /** The rows the person can see now. */
+  function shownRows() {
+    return Array.prototype.filter.call($list[0].children, function (card) { return !card.hidden; });
+  }
+
+  /**
+   * After rows moved: a row that could be seen before is never hidden by the move (a heading moved above it, or it
+   * moved under a collapsed heading); its section opens instead.
+   */
+  function keepShown(shown) {
+    applyCollapse();
+    shown.forEach(function (card) {
+      if (card.hidden) {
+        reveal(card);
+      }
+    });
+  }
+
+  /** Opens the collapsed section a row of the list is in, if any, so the row can be seen. */
+  function reveal(card) {
+    if (!card || card.parentNode !== $list[0] || card.classList.contains('section-card')) {
+      return;
+    }
+
+    const heading = headingOf(card);
+    if (heading && collapsed.has(heading.id)) {
+      collapsed.delete(heading.id);
+      writeCollapsed();
+      applyCollapse();
+    }
+  }
+
+  function toggleSection(section) {
+    if (collapsed.has(section.id)) {
+      collapsed.delete(section.id);
+    } else {
+      collapsed.add(section.id);
+    }
+
+    writeCollapsed();
+    applyCollapse();
+  }
+
+  /** Hides the rows of collapsed sections and shows the others; each heading's toggle says which it is. */
+  function applyCollapse() {
+    const focused = document.activeElement && $list[0].contains(document.activeElement) ? $(document.activeElement).closest('.step-card')[0] : null;
+    if (focused) {
+      reveal(focused); // never hide what the person is in
+    }
+
+    let heading = null;
+    let rows = 0;
+    function showToggle() {
+      if (!heading) {
+        return;
+      }
+
+      const shut = collapsed.has(heading.id);
+      heading.$card.toggleClass('section-collapsed', shut);
+      heading.$card.find('.section-toggle').attr('aria-expanded', shut ? 'false' : 'true')
+        .attr('title', shut ? t('Expand section') : t('Collapse section'))
+        .find('.bi').attr('class', 'bi ' + (shut ? 'bi-chevron-right' : 'bi-chevron-down'));
+      heading.$card.find('.section-hidden-count').prop('hidden', !shut || rows === 0)
+        .text(rows === 1 ? t('1 item hidden') : t('{0} items hidden', rows));
+    }
+
+    Array.prototype.forEach.call($list[0].children, function (card) {
+      if (card.classList.contains('section-card')) {
+        showToggle();
+        heading = steps.get(card.getAttribute('data-step-id')) || null;
+        rows = 0;
+        card.hidden = false;
+        return;
+      }
+
+      rows++;
+      card.hidden = !!heading && collapsed.has(heading.id);
+    });
+    showToggle();
   }
 
   // ---------------------------------------------------------------- media (IMG-01 to IMG-03, EDT-03)
@@ -1258,14 +1417,23 @@
     const card = step.$card[0];
     const before = visibleIds();
     const label = labelOf(step, t('Move step {0}', numberOf(step)), t('Move section heading'), t('Move callout'));
-    if (offset < 0 && card.previousElementSibling) {
-      $list[0].insertBefore(card.previousElementSibling, card.nextElementSibling);
-    } else if (offset > 0 && card.nextElementSibling) {
-      $list[0].insertBefore(card.nextElementSibling, card);
-    } else {
+    const passed = offset < 0 ? card.previousElementSibling : card.nextElementSibling;
+    if (!passed) {
       return;
     }
 
+    if (passed.hidden) {
+      reveal(passed); // EDT-08: never move past a row the person cannot see
+    }
+
+    const shown = shownRows();
+    if (offset < 0) {
+      $list[0].insertBefore(passed, card.nextElementSibling);
+    } else {
+      $list[0].insertBefore(passed, card);
+    }
+
+    keepShown(shown.concat([card]));
     saveOrder();
     recordOrder(label, before);
     card.scrollIntoView({ block: 'nearest' });
@@ -1312,7 +1480,9 @@
     }
 
     const before = visibleIds();
+    const shown = shownRows();
     cards.forEach(function (card) { $list[0].insertBefore(card, anchor); });
+    keepShown(shown);
     saveOrder();
     recordOrder(t('Move section with its steps'), before);
     // The menu that was used has gone with the move; its button keeps the place for the keyboard.
@@ -1338,8 +1508,43 @@
     renderMedia(step);
   }
 
-  /** EDT-09: the next step's text joins this one's, and its screenshot comes along when this step has none. */
-  function mergeNext(step, quiet) {
+  // EDT-09: when both steps have a screenshot, the person chooses which one the merged step keeps.
+  const mergeDialog = { modal: document.getElementById('merge-steps-dialog'), step: null };
+
+  function chooseMerge(step) {
+    const next = nextRow(step);
+    if (saving.blocked || step.deleted || step.kind || !next || next.kind || !step.image || !next.image) {
+      mergeNext(step);
+      return;
+    }
+
+    mergeDialog.step = step;
+    $('#merge-steps-this-image').attr('src', step.image.url);
+    $('#merge-steps-next-image').attr('src', next.image.url);
+    $('#merge-steps-this-label').text(t('The screenshot of step {0}', numberOf(step)));
+    $('#merge-steps-next-label').text(t('The screenshot of step {0}', numberOf(next)));
+    $('#merge-steps-dialog input[name="merge-keep"][value="this"]').prop('checked', true);
+    bootstrap.Modal.getOrCreateInstance(mergeDialog.modal).show();
+  }
+
+  $('#merge-steps-confirm').on('click', function () {
+    const step = mergeDialog.step;
+    const keep = $('#merge-steps-dialog input[name="merge-keep"]:checked').val() === 'next' ? 'next' : 'this';
+    mergeDialog.step = null;
+    // The merge starts once the dialog has given the focus back, so the focus can then move to the step that stays.
+    $(mergeDialog.modal).one('hidden.bs.modal', function () {
+      if (step) {
+        mergeNext(step, false, keep);
+      }
+    });
+    bootstrap.Modal.getOrCreateInstance(mergeDialog.modal).hide();
+  });
+
+  /**
+   * EDT-09: the next step's text joins this one's. Its screenshot comes along when this step has none; when both have
+   * one, `keep` ('this' or 'next') says whose the merged step keeps, and with 'next' the next step is the one that stays.
+   */
+  function mergeNext(step, quiet, keep) {
     const next = nextRow(step);
     if (saving.blocked || step.deleted || step.kind || !next || next.kind) {
       if (!quiet) {
@@ -1351,31 +1556,40 @@
 
     flushStep(step);
     flushStep(next);
-    const before = quillHtml(step.quill);
+    const keepNext = keep === 'next' && !!step.image && !!next.image;
+    const kept = keepNext ? next : step;
+    const gone = keepNext ? step : next;
+    const before = quillHtml(kept.quill);
     const moved = !step.image && !!next.image;
     const action = quiet ? null : {
       label: t('Merge steps {0} and {1}', numberOf(step), numberOf(next)),
       undo: function () {
-        restoreStep(next);
-        step.text.set(before);
+        restoreStep(gone);
+        kept.text.set(before);
         if (moved) {
           removeImage(step, true);
         }
       },
-      redo: function () { mergeNext(step, true); }
+      redo: function () { mergeNext(step, true, keepNext ? 'next' : 'this'); }
     };
     if (action) {
       record(action);
     }
 
     enqueue(function () {
-      return send('POST', stepsUrl + '/' + step.id + '/merge', { rowVersion: step.rowVersion, nextRowVersion: next.rowVersion }).then(function (result) {
-        next.deleted = true;
-        next.$card.detach();
+      const body = { rowVersion: step.rowVersion, nextRowVersion: next.rowVersion, keepImage: keepNext ? 'next' : 'this' };
+      return send('POST', stepsUrl + '/' + step.id + '/merge', body).then(function (result) {
+        const focused = gone.$card[0].contains(document.activeElement);
+        gone.deleted = true;
+        gone.$card.detach();
         rowVersionsFrom(result);
-        applyServerStep(step, result.step);
+        applyServerStep(kept, result.step);
         renumber();
         renderReview();
+        if (focused) {
+          kept.quill.focus();
+        }
+
         saving.error = null;
       }, function (xhr) {
         if (action) {
@@ -1665,6 +1879,9 @@
       return;
     }
 
+    // EDT-11: the person reads this guide (they just chose it), so its copies name it.
+    sourceTitles[guide.id] = guide.title;
+
     bootstrap.Modal.getOrCreateInstance(insertDialog.modal).hide();
     enqueue(function () {
       const body = { sourceGuideId: guide.id, stepIds: ids.length === guide.steps.length ? null : ids, afterStepId: after && !after.deleted ? after.id : null };
@@ -1724,6 +1941,13 @@
   data.steps.forEach(function (model) {
     $list.append(createStep(model).$card);
   });
+  collapsed.forEach(function (id) {
+    const row = steps.get(id);
+    if (!row || row.kind !== SECTION) {
+      collapsed.delete(id); // a heading removed since, here or elsewhere
+    }
+  });
+  writeCollapsed();
   renumber();
   renderReview();
 
@@ -1786,7 +2010,7 @@
       case 'insert-section-below': insertStep(step, SECTION); break;
       case 'insert-callout-below': insertStep(step, CALLOUT); break;
       case 'move-group-up': moveGroup(step, -1); break;
-      case 'merge-next': mergeNext(step); break;
+      case 'merge-next': chooseMerge(step); break;
       case 'split': splitStep(step); break;
       case 'remove-image': removeImage(step); break;
       case 'capture-image': captureImage(step); break;
@@ -1795,6 +2019,7 @@
       case 'move-group-down': moveGroup(step, 1); break;
       case 'move-up': move(step, -1); break;
       case 'move-down': move(step, 1); break;
+      case 'toggle-section': toggleSection(step); break;
       case 'edit-image': editImage(step); break;
       case 'replace-image':
       case 'choose-image':
@@ -1855,9 +2080,23 @@
     fallbackOnBody: true,
     onStart: function (e) {
       const step = steps.get(e.item.getAttribute('data-step-id'));
-      dragged = { before: visibleIds(), label: step ? labelOf(step, t('Move step {0}', numberOf(step)), t('Move section heading'), t('Move callout')) : t('Move a step') };
+      dragged = { before: visibleIds(), shown: shownRows(), label: step ? labelOf(step, t('Move step {0}', numberOf(step)), t('Move section heading'), t('Move callout')) : t('Move a step') };
+      if (step && step.kind === SECTION && collapsed.has(step.id)) {
+        // EDT-08: a collapsed heading is dragged with the rows it hides, which go where it is dropped.
+        dragged.rows = groupOf(step).slice(1);
+        dragged.label = t('Move section with its steps');
+      }
     },
     onEnd: function (e) {
+      if (dragged && dragged.rows && dragged.rows.length && dragged.rows.indexOf(e.item.nextElementSibling) < 0) {
+        const anchor = e.item.nextElementSibling;
+        dragged.rows.forEach(function (card) { $list[0].insertBefore(card, anchor); });
+      }
+
+      if (dragged) {
+        keepShown(dragged.shown);
+      }
+
       if (e.oldIndex !== e.newIndex) {
         saveOrder();
         if (dragged) {

@@ -76,6 +76,7 @@ public sealed class StepService(
     Privacy.RedactionService redactions,
     GuideMediaService media,
     Permissions.IPermissionService permissions,
+    GuideReaders readers,
     VersionBaseline baseline,
     TimeProvider time,
     IStringLocalizer l,
@@ -129,7 +130,7 @@ public sealed class StepService(
             RichText instruction;
             var refused = step.Kind == StepKind.Section
                 ? ValidateSectionTitle(changes.InstructionHtml, out instruction)
-                : ValidateInstruction(changes.InstructionHtml, out instruction);
+                : ValidateInstruction(changes.InstructionHtml, out instruction, step.Kind == StepKind.Step);
             if (refused is { } error)
             {
                 return StepResult.Invalid(error);
@@ -202,7 +203,9 @@ public sealed class StepService(
         }
 
         var html = request.InstructionHtml ?? string.Empty;
-        var refused = request.Kind == StepKind.Section ? ValidateSectionTitle(html, out var instruction) : ValidateInstruction(html, out instruction);
+        var refused = request.Kind == StepKind.Section
+            ? ValidateSectionTitle(html, out var instruction)
+            : ValidateInstruction(html, out instruction, request.Kind == StepKind.Step);
         if (refused is { } error)
         {
             return StepResult.Invalid(error);
@@ -282,6 +285,10 @@ public sealed class StepService(
             ImageHeight = source.ImageHeight,
             ViewJson = source.ViewJson,
             NeedsReview = source.NeedsReview,
+
+            // EDT-11: a copy of a row copied from another guide came from there too.
+            SourceGuideId = source.SourceGuideId,
+            SourceStepId = source.SourceStepId,
             CreatedUtc = now,
             UpdatedUtc = now,
         };
@@ -512,17 +519,26 @@ public sealed class StepService(
     }
 
     /// <summary>
-    /// EDT-09: merges a step with the step right after it. The second step's text is added to the first's, and its
-    /// screenshot comes along when the first has none (when both have one, the first keeps its own). The second step
+    /// EDT-09: merges a step with the step right after it into one step with both texts, the first's before the
+    /// second's. When only one of them has a screenshot, the merged step has it; when both have one,
+    /// <paramref name="keepImage"/> says whose it keeps. The first step stays, unless both have a screenshot and the
+    /// next step's is kept: then the next step stays (with its screenshot as it is, and its comments). The other step
     /// is deleted, so <see cref="RestoreAsync"/> brings it back, text and screenshot, for <see cref="UndoWindow"/>.
-    /// Both row versions are checked, so nothing someone else changed in the meantime is merged unseen.
+    /// Both row versions are checked, so nothing someone else changed in the meantime is merged unseen. The answer's
+    /// step is the one that stays.
     /// </summary>
-    public async Task<StepResult> MergeAsync(GuideAccess access, Guid stepId, byte[] rowVersion, byte[] nextRowVersion, CancellationToken cancellationToken)
+    public async Task<StepResult> MergeAsync(
+        GuideAccess access, Guid stepId, byte[] rowVersion, byte[] nextRowVersion, MergeImage keepImage, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(access);
         if (!access.CanEdit)
         {
             return StepResult.Invalid(l["You cannot edit this guide."]);
+        }
+
+        if (!Enum.IsDefined(keepImage))
+        {
+            return StepResult.Invalid(l["Choose which screenshot to keep."]);
         }
 
         var order = await db.Steps.Where(s => s.GuideId == access.Guide.Id)
@@ -552,14 +568,16 @@ public sealed class StepService(
             return StepResult.Invalid(l["Only two steps next to each other can be merged."]);
         }
 
-        if (ValidateInstruction(step.InstructionHtml + next.InstructionHtml, out var text) is { } error)
+        if (ValidateInstruction(step.InstructionHtml + next.InstructionHtml, out var text, callouts: true) is { } error)
         {
             return StepResult.Invalid(error);
         }
 
+        // When both have a screenshot and the next step's is kept, the next step stays; otherwise the first does.
+        var keepNext = step.ImageBlobKey is not null && next.ImageBlobKey is not null && keepImage == MergeImage.Next;
+        var (kept, gone) = keepNext ? (next, step) : (step, next);
         List<string> fields = [StepFields.Text];
-        var moved = step.ImageBlobKey is null && next.ImageBlobKey is not null;
-        if (moved)
+        if (step.ImageBlobKey is null && next.ImageBlobKey is not null)
         {
             // The second step keeps its own copy of these, for when it is restored (ADR 0027: images are shared by key).
             step.ImageBlobKey = next.ImageBlobKey;
@@ -574,21 +592,21 @@ public sealed class StepService(
         }
 
         var now = Now;
-        step.InstructionHtml = text.Html;
-        step.InstructionText = text.Text;
-        step.NeedsReview = step.NeedsReview || next.NeedsReview;
-        step.UpdatedUtc = now;
-        next.DeletedUtc = now;
-        next.UpdatedUtc = now;
+        kept.InstructionHtml = text.Html;
+        kept.InstructionText = text.Text;
+        kept.NeedsReview = step.NeedsReview || next.NeedsReview;
+        kept.UpdatedUtc = now;
+        gone.DeletedUtc = now;
+        gone.UpdatedUtc = now;
         db.Entry(step).Property(s => s.RowVersion).OriginalValue = rowVersion;
         db.Entry(next).Property(s => s.RowVersion).OriginalValue = nextRowVersion;
-        jobs.Enqueue(new PurgeDeletedStepJob(next.Id), now + UndoWindow);
-        Raise(access, new StepEdited(access.Guide.Id, step.Id, fields));
-        Raise(access, new StepDeleted(access.Guide.Id, next.Id));
-        var result = await SaveAsync(access, step, imageChanged: true, cancellationToken);
+        jobs.Enqueue(new PurgeDeletedStepJob(gone.Id), now + UndoWindow);
+        Raise(access, new StepEdited(access.Guide.Id, kept.Id, fields));
+        Raise(access, new StepDeleted(access.Guide.Id, gone.Id));
+        var result = await SaveAsync(access, kept, imageChanged: true, cancellationToken);
         if (result.Outcome == StepOutcome.Saved)
         {
-            logger.LogInformation("Step {NextId} of guide {GuideId} merged into step {StepId} by {UserId}.", next.Id, access.Guide.Id, step.Id, access.UserId);
+            logger.LogInformation("Step {GoneId} of guide {GuideId} merged into step {StepId} by {UserId}.", gone.Id, access.Guide.Id, kept.Id, access.UserId);
         }
 
         return result;
@@ -598,7 +616,10 @@ public sealed class StepService(
     /// EDT-11: copies rows (steps, headings and callouts) of another guide the person can read, in the same workspace,
     /// after <paramref name="afterStepId"/> (first when null); all of them when <paramref name="stepIds"/> is null. A
     /// screenshot comes with its highlight, crop and annotations. Whatever was blurred in it is drawn into the copy
-    /// (PRV-02, ADR 0043): the copy's editors may not be the original's, and must not be able to uncover it.
+    /// (PRV-02, ADR 0043): the copy's editors may not be the original's, and must not be able to uncover it. The rows
+    /// are copied as the person reads them (COL-04, ADR 0058): someone who cannot edit a guide in a folder that requires
+    /// approvals copies its published version, never its draft. Each copy remembers the guide and row it came from
+    /// (ADR 0077).
     /// </summary>
     public async Task<StepResult> InsertFromGuideAsync(GuideAccess access, Guid sourceGuideId, IReadOnlyCollection<Guid>? stepIds, Guid? afterStepId, CancellationToken cancellationToken)
     {
@@ -615,10 +636,13 @@ public sealed class StepService(
             return StepResult.NotFound;
         }
 
-        var rows = await db.Steps.AsNoTracking()
-            .Where(s => s.GuideId == source.Guide.Id)
-            .OrderBy(s => s.SortOrder).ThenBy(s => s.CreatedUtc)
-            .ToListAsync(cancellationToken);
+        if (await readers.ReadAsync(source.Guide, source.CanEdit, cancellationToken) is not { } readable)
+        {
+            // Nothing of it is published for this person yet: it does not exist for them.
+            return StepResult.NotFound;
+        }
+
+        var rows = readable.Rows.ToList();
         if (stepIds is not null)
         {
             var wanted = stepIds.ToHashSet();
@@ -669,6 +693,8 @@ public sealed class StepService(
                 PageTitle = row.PageTitle,
                 TypedValue = row.TypedValue,
                 NeedsReview = row.NeedsReview,
+                SourceGuideId = source.Guide.Id,
+                SourceStepId = row.Id,
                 CreatedUtc = now,
                 UpdatedUtc = now,
             };
@@ -860,7 +886,11 @@ public sealed class StepService(
         return null;
     }
 
-    private string? ValidateInstruction(string html, out RichText instruction)
+    /// <summary>
+    /// A step's or callout's text from the HTML a client sends. A step's text may hold callouts (EDT-07, ADR 0077); a
+    /// callout's may not.
+    /// </summary>
+    private string? ValidateInstruction(string html, out RichText instruction, bool callouts)
     {
         instruction = RichText.Empty;
         if (html.Length > Step.InstructionMaxLength * 2)
@@ -868,11 +898,21 @@ public sealed class StepService(
             return l["The instruction is too long."];
         }
 
-        instruction = sanitizer.Sanitize(html);
+        instruction = callouts ? sanitizer.SanitizeStep(html) : sanitizer.Sanitize(html);
         return instruction.Text.Length > Step.InstructionMaxLength || instruction.Html.Length > Step.InstructionMaxLength * 2
             ? l["The instruction is too long."].Value
             : null;
     }
+}
+
+/// <summary>EDT-09: whose screenshot a merged step keeps when both steps have one.</summary>
+public enum MergeImage
+{
+    /// <summary>The first step's (the step the merge was asked for).</summary>
+    This = 0,
+
+    /// <summary>The next step's.</summary>
+    Next = 1,
 }
 
 /// <summary>

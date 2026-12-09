@@ -102,6 +102,21 @@ internal static class WordStyles
     /// <summary>The paragraph style of a callout of <paramref name="style"/>: NabuCalloutTip and so on.</summary>
     public static string Callout(CalloutStyle style) => "NabuCallout" + (Enum.IsDefined(style) ? style : CalloutStyle.Note);
 
+    /// <summary>The colour of hyperlinks (<see cref="Hyperlink"/>), as hex digits.</summary>
+    public const string LinkColour = "0A58CA";
+
+    /// <summary>
+    /// EXP-04 (ADR 0061 amended): a callout's shading, border and text colours, as hex digits: the print view's, light
+    /// enough to print, with text and links that read on the shading at 4.5:1 or better (WCAG AA).
+    /// </summary>
+    public static (string Fill, string Border, string Text) CalloutColours(CalloutStyle style) => style switch
+    {
+        CalloutStyle.Tip => ("D1E7DD", "198754", "0A3622"),
+        CalloutStyle.Warning => ("FFF3CD", "FFC107", "664D03"),
+        CalloutStyle.Danger => ("F8D7DA", "DC3545", "58151C"),
+        _ => ("CFE2FF", "0D6EFD", "052C65"),
+    };
+
     /// <summary>The styles part: body text in the document's language, the title ruled in <paramref name="accent"/>.</summary>
     public static Styles Create(string language, string accent)
     {
@@ -145,29 +160,16 @@ internal static class WordStyles
             ParagraphStyle(Footer, "footer", Normal,
                 paragraph: new StyleParagraphProperties(new SpacingBetweenLines { After = "0" }),
                 run: new StyleRunProperties(new Color { Val = "6C757D" }, new FontSize { Val = "16" }, new FontSizeComplexScript { Val = "16" })),
-            CharacterStyle(Hyperlink, "Hyperlink", new StyleRunProperties(new Color { Val = "0A58CA" }, new Underline { Val = UnderlineValues.Single })),
+            CharacterStyle(Hyperlink, "Hyperlink", new StyleRunProperties(new Color { Val = LinkColour }, new Underline { Val = UnderlineValues.Single })),
             CharacterStyle(Code, "HTML Code", new StyleRunProperties(new RunFonts { Ascii = "Consolas", HighAnsi = "Consolas", ComplexScript = "Consolas" }, new FontSize { Val = "19" }, new FontSizeComplexScript { Val = "19" })));
 
-        // EDT-07: the colours of the print view's callouts; consecutive paragraphs of one callout share its box.
-        foreach (var (style, fill, border, text) in new[]
-        {
-            (CalloutStyle.Tip, "D1E7DD", "198754", "0A3622"),
-            (CalloutStyle.Note, "CFE2FF", "0D6EFD", "052C65"),
-            (CalloutStyle.Warning, "FFF3CD", "FFC107", "664D03"),
-            (CalloutStyle.Danger, "F8D7DA", "DC3545", "58151C"),
-        })
+        // EDT-07 and EXP-04 (ADR 0061 amended): a callout is a shaded table (WordGuideWriter.CalloutTable); its
+        // paragraphs have the style's text colour, which reads on its shading at WCAG AA, as links do.
+        foreach (var style in Enum.GetValues<CalloutStyle>())
         {
             styles.Append(ParagraphStyle(Callout(style), "Nabu callout " + Callouts.Name(style), Normal,
-                paragraph: new StyleParagraphProperties(
-                    new ParagraphBorders(
-                        new TopBorder { Val = BorderValues.Single, Size = 4, Space = 4, Color = border },
-                        new LeftBorder { Val = BorderValues.Single, Size = 24, Space = 6, Color = border },
-                        new BottomBorder { Val = BorderValues.Single, Size = 4, Space = 4, Color = border },
-                        new RightBorder { Val = BorderValues.Single, Size = 4, Space = 6, Color = border }),
-                    new Shading { Val = ShadingPatternValues.Clear, Color = "auto", Fill = fill },
-                    new SpacingBetweenLines { After = "0" },
-                    new Indentation { Left = "170", Right = "170" }),
-                run: new StyleRunProperties(new Color { Val = text })));
+                paragraph: new StyleParagraphProperties(new SpacingBetweenLines { Before = "0", After = "60" }),
+                run: new StyleRunProperties(new Color { Val = CalloutColours(style).Text })));
         }
 
         return styles;
