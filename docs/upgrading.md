@@ -544,3 +544,8 @@ Each release's own code made a test install with representative data (people, in
 guides, blurred screenshots, shares, links, exports, encryption at rest on). On every change, CI restores that install,
 upgrades it with the new code and checks that every person, guide, step, screenshot, link and export is still there
 and that every person can do exactly what they could before, nothing more and nothing less. See ADR 0021.
+
+v0.5 was never released on its own, so there is no install made by its code. CI also builds the database a v0.5 install
+had: the v0.1 install upgraded only as far as v0.5's last database change, with v0.5's own data added (a team, a
+Restricted folder shared with it, a tag, a comment, a favourite). It upgrades that too, and checks that nothing is lost
+and that the team still decides who sees the folder's guide.
