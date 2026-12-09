@@ -174,5 +174,6 @@ and 24 hours later, then given up. Messages can arrive out of order, and more th
 sent again (`POST .../deliveries/{deliveryId}/redeliver`). The log is kept for 30 days.
 
 **Addresses.** Webhooks reach public `https://` addresses only. To reach a system inside your network, the server's
-operator lists its host in `Webhooks:AllowedPrivateHosts` (see [the installation guide](install.md)). Nabu connects
-directly, not through a proxy, and does not follow redirects.
+operator lists its host in `Webhooks:AllowedPrivateHosts`, or sets `Webhooks:AllowPrivateNetworkTargets` to let every
+private network address through except loopback and link-local ones (see [the installation guide](install.md)). Nabu
+connects directly, not through a proxy, and does not follow redirects.

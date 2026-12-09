@@ -26,10 +26,10 @@ public sealed partial class StorageMigration(
     {
         var storage = options.Value;
         var toAzure = string.Equals(target, StorageOptions.AzureBlobProvider, StringComparison.OrdinalIgnoreCase);
-        var toDisk = string.Equals(target, StorageOptions.LocalDisk, StringComparison.OrdinalIgnoreCase);
+        var toDisk = string.Equals(target, StorageOptions.LocalDiskProvider, StringComparison.OrdinalIgnoreCase);
         if (!toAzure && !toDisk)
         {
-            throw new ArgumentException($"Copy to {StorageOptions.LocalDisk} or {StorageOptions.AzureBlobProvider}.", nameof(target));
+            throw new ArgumentException($"Copy to {StorageOptions.LocalDiskProvider} or {StorageOptions.AzureBlobProvider}.", nameof(target));
         }
 
         if ((toAzure && storage.IsAzureBlob) || (toDisk && storage.IsLocalDisk))
@@ -39,7 +39,7 @@ public sealed partial class StorageMigration(
 
         if (toAzure && !storage.AzureBlob.IsConfigured)
         {
-            throw new InvalidOperationException("Set Storage:AzureBlob:ServiceUri or Storage:AzureBlob:ConnectionString first.");
+            throw new InvalidOperationException("Set Storage:AzureBlob:AccountUrl or Storage:AzureBlob:ConnectionString first.");
         }
 
         IBlobStore source = toAzure ? disk : azure;

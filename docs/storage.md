@@ -8,6 +8,7 @@ SEC-10); the storage then holds sealed bytes only.
 ## Local disk (the default)
 
 Nothing to set. Back up the `blobs` volume with the database ([install.md](install.md), "Backups and upgrades").
+Without Docker, `Storage__LocalDisk__RootPath` names the folder (`/data/blobs` unless you change it).
 
 ## Azure Blob storage
 
@@ -18,12 +19,16 @@ Nothing to set. Back up the `blobs` volume with the database ([install.md](insta
      the container, and set
      ```bash
      Storage__Provider=AzureBlob
-     Storage__AzureBlob__ServiceUri=https://youraccount.blob.core.windows.net
+     Storage__AzureBlob__AccountUrl=https://youraccount.blob.core.windows.net
      Storage__AzureBlob__ContainerName=nabu
      ```
+     `Storage__AzureBlob__UseManagedIdentity` is `true` unless you set it to `false`, which needs a connection string.
    - **A connection string**, with the account key or a shared access signature. It is a secret: put it in
      `deploy/web.env` or a Docker secret as `Storage__AzureBlob__ConnectionString`, never in `appsettings.json` (the CI
      check refuses one that is committed).
+   Servers set up before v1 may use `Storage__AzureBlob__ServiceUri` and `Storage__RootPath`, the old names of
+   `AccountUrl` and `LocalDisk__RootPath`. They still work, and win while they are set; Nabu warns at start-up until
+   you move them.
 3. Start Nabu. The readiness check (`/health/ready`) writes, reads and deletes a small file to prove the store works.
 
 ## Moving files to Azure, or back

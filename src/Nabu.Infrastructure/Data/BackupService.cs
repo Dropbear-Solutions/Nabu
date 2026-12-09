@@ -92,7 +92,7 @@ public sealed partial class BackupService(
             lastMigration,
             main,
             audit,
-            storage.IsAzureBlob ? StorageOptions.AzureBlobProvider : StorageOptions.LocalDisk,
+            storage.IsAzureBlob ? StorageOptions.AzureBlobProvider : StorageOptions.LocalDiskProvider,
             storage.Encryption.Enabled,
             files,
             bytes);

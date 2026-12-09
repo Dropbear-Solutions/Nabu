@@ -78,7 +78,7 @@ public partial class NabuAppFactory(string connectionString) : WebApplicationFac
         builder.UseSetting("ConnectionStrings:Default", AppConnectionStrings.App);
         builder.UseSetting("ConnectionStrings:Audit", AppConnectionStrings.Audit);
         builder.UseSetting("PublicBaseUrl", "https://nabu.test");
-        builder.UseSetting("Storage:RootPath", BlobRoot);
+        builder.UseSetting("Storage:LocalDisk:RootPath", BlobRoot);
         builder.UseSetting("Proxy:Mode", "None");
         builder.UseSetting("Authentication:Microsoft:Enabled", "false");
         builder.UseSetting("Email:Provider", "Smtp");

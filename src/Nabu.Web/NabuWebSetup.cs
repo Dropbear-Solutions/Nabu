@@ -51,7 +51,7 @@ internal static class NabuWebSetup
         builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
 
         services.AddHealthChecks().AddNabuReadinessChecks();
-        builder.AddNabuTelemetry(); // DEP-10 (ADR 0053), off unless OpenTelemetry:Enabled
+        builder.AddNabuTelemetry(); // DEP-10 (ADR 0053), off unless Telemetry:Enabled
         services.AddProblemDetails();
         services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         services.AddOpenApi("v1", Endpoints.ApiDocument.Configure);
@@ -140,6 +140,14 @@ internal static class NabuWebSetup
             app.Logger.LogWarning(
                 "Microsoft sign-in is enabled but Authentication:Microsoft:TenantId and ClientId are not set, so the "
                 + "'Sign in with Microsoft' button is hidden. See docs/microsoft-setup.md.");
+        }
+
+        // The brief's v1 names replace a few settings; the old ones still work, and win while they are set.
+        foreach (var (old, renamed) in Nabu.Infrastructure.Configuration.OldSettingNames.InUse(app.Configuration))
+        {
+            app.Logger.LogWarning(
+                "{Old} is the old name of {New}: it still works, and is used instead of the new name while it is set. "
+                + "Move its value to the new name (docs/upgrading.md).", old, renamed);
         }
 
         // ADR 0003: until the first account exists, print a one-time setup code.

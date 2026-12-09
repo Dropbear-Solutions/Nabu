@@ -58,7 +58,7 @@ public sealed partial class NabuServer : WebApplicationFactory<Program>
         builder.UseSetting("ConnectionStrings:Default", app);
         builder.UseSetting("ConnectionStrings:Audit", audit);
         builder.UseSetting("PublicBaseUrl", BaseUrl);
-        builder.UseSetting("Storage:RootPath", BlobRoot);
+        builder.UseSetting("Storage:LocalDisk:RootPath", BlobRoot);
         builder.UseSetting("Proxy:Mode", "None");
         builder.UseSetting("Authentication:Microsoft:Enabled", "false");
         builder.UseSetting("Email:Provider", "Smtp");

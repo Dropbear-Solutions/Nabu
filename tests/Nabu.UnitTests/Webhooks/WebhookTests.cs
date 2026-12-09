@@ -88,6 +88,26 @@ public sealed class WebhookTests
         Addresses("*").Allows("anything.example", IPAddress.Parse("169.254.169.254")).Should().BeTrue("* opens everything");
     }
 
+    [Theory]
+    [InlineData("10.1.2.3", true)]
+    [InlineData("172.16.0.1", true)]
+    [InlineData("192.168.1.1", true)]
+    [InlineData("100.64.0.1", true)]
+    [InlineData("fd12:3456:789a::1", true)]
+    [InlineData("::ffff:10.0.0.1", true)]
+    [InlineData("127.0.0.1", false)]
+    [InlineData("::1", false)]
+    [InlineData("169.254.169.254", false)]
+    [InlineData("fe80::1", false)]
+    [InlineData("224.0.0.1", false)]
+    public void AllowPrivateNetworkTargets_opens_private_networks_but_not_loopback_or_the_metadata_service(string address, bool allowed)
+    {
+        var options = Substitute.For<IOptionsMonitor<WebhookOptions>>();
+        options.CurrentValue.Returns(new WebhookOptions { AllowPrivateNetworkTargets = true });
+        new WebhookAddresses(options).Allows("internal.example", IPAddress.Parse(address)).Should().Be(allowed, address);
+        Addresses().Allows("internal.example", IPAddress.Parse(address)).Should().BeFalse("off by default");
+    }
+
     [Fact]
     public void Signatures_match_the_standard_webhooks_example()
     {

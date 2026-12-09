@@ -14,6 +14,13 @@ public sealed class WebhookOptions
     /// </summary>
     public List<string> AllowedPrivateHosts { get; set; } = [];
 
+    /// <summary>
+    /// Lets webhooks reach every address on a private network (RFC 1918, carrier-grade NAT and IPv6 unique local
+    /// addresses), for servers whose receivers are internal. Loopback and link-local addresses, where the cloud metadata
+    /// service answers, still need their host in <see cref="AllowedPrivateHosts"/>. Off by default.
+    /// </summary>
+    public bool AllowPrivateNetworkTargets { get; set; }
+
     /// <summary>Allows <c>http://</c> addresses (off: https only, so messages and their signatures cannot be read on the way).</summary>
     public bool AllowHttp { get; set; }
 

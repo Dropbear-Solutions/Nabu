@@ -34,7 +34,7 @@ LABEL org.opencontainers.image.title="Nabu" \
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     ASPNETCORE_ENVIRONMENT=Production \
     DOTNET_CLI_TELEMETRY_OPTOUT=1 \
-    Storage__RootPath=/data/blobs \
+    Storage__LocalDisk__RootPath=/data/blobs \
     Backup__Path=/backups
 WORKDIR /app
 COPY --from=build /app ./

@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using Microsoft.Extensions.Configuration;
 
 namespace Nabu.Infrastructure.Storage;
 
@@ -7,15 +8,24 @@ public sealed class StorageOptions : IValidatableObject
 {
     public const string SectionName = "Storage";
 
-    public const string LocalDisk = "LocalDisk";
+    public const string LocalDiskProvider = "LocalDisk";
     public const string AzureBlobProvider = "AzureBlob";
 
     /// <summary>DEP-06 (ADR 0050): <c>LocalDisk</c> (a folder, a Docker volume in production) or <c>AzureBlob</c>.</summary>
-    public string Provider { get; set; } = LocalDisk;
+    public string Provider { get; set; } = LocalDiskProvider;
+
+    /// <summary>DEP-06: where the local-disk store keeps its files.</summary>
+    public LocalDiskOptions LocalDisk { get; set; } = new();
+
+    /// <summary>
+    /// <c>Storage:RootPath</c>, the old name of <c>Storage:LocalDisk:RootPath</c>. While it is set it is used instead,
+    /// and the server warns at start-up (<see cref="Configuration.OldSettingNames"/>).
+    /// </summary>
+    [ConfigurationKeyName("RootPath")]
+    public string? OldRootPath { get; set; }
 
     /// <summary>Root folder for the local-disk store; a Docker volume in production.</summary>
-    [Required]
-    public string RootPath { get; set; } = "data/blobs";
+    public string RootPath => string.IsNullOrWhiteSpace(OldRootPath) ? LocalDisk.RootPath : OldRootPath;
 
     /// <summary>DEP-06: where blobs go when <see cref="Provider"/> is <c>AzureBlob</c>.</summary>
     public AzureBlobOptions AzureBlob { get; set; } = new();
@@ -29,7 +39,7 @@ public sealed class StorageOptions : IValidatableObject
     [Range(0, 3650)]
     public int DeletedGuideRetentionDays { get; set; } = 30;
 
-    public bool IsLocalDisk => string.Equals(Provider, LocalDisk, StringComparison.OrdinalIgnoreCase);
+    public bool IsLocalDisk => string.Equals(Provider, LocalDiskProvider, StringComparison.OrdinalIgnoreCase);
 
     public bool IsAzureBlob => string.Equals(Provider, AzureBlobProvider, StringComparison.OrdinalIgnoreCase);
 
@@ -41,11 +51,19 @@ public sealed class StorageOptions : IValidatableObject
                 $"Storage:Provider '{Provider}' is not supported. Use 'LocalDisk' or 'AzureBlob'.", [nameof(Provider)]);
         }
 
+        if (IsLocalDisk && string.IsNullOrWhiteSpace(RootPath))
+        {
+            yield return new ValidationResult(
+                "Storage:Provider is LocalDisk, so set Storage:LocalDisk:RootPath to the folder that holds Nabu's files.",
+                ["LocalDisk.RootPath"]);
+        }
+
         if (IsAzureBlob && !AzureBlob.IsConfigured)
         {
             yield return new ValidationResult(
-                "Storage:Provider is AzureBlob, so set Storage:AzureBlob:ServiceUri (with the server's Azure identity) or " +
-                "Storage:AzureBlob:ConnectionString (a secret: supply it as the environment variable Storage__AzureBlob__ConnectionString or a Docker secret).",
+                "Storage:Provider is AzureBlob, so set Storage:AzureBlob:AccountUrl (with Storage:AzureBlob:UseManagedIdentity true, " +
+                "to use the server's Azure identity) or Storage:AzureBlob:ConnectionString (a secret: supply it as the environment " +
+                "variable Storage__AzureBlob__ConnectionString or a Docker secret).",
                 ["AzureBlob"]);
         }
 
@@ -57,6 +75,13 @@ public sealed class StorageOptions : IValidatableObject
                 ["Encryption.Key"]);
         }
     }
+}
+
+/// <summary>DEP-06: section <c>Storage:LocalDisk</c>.</summary>
+public sealed class LocalDiskOptions
+{
+    /// <summary>The folder that holds every file; a Docker volume in production. A relative path is under the working folder.</summary>
+    public string RootPath { get; set; } = "data/blobs";
 }
 
 public sealed class BlobEncryptionOptions

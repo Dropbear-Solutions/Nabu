@@ -24,10 +24,10 @@ public sealed class TelemetryTests(SqlServerFixture sql) : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         _factory = new NabuAppFactory(sql.NewDatabaseConnectionString());
-        _factory.Settings["OpenTelemetry:Enabled"] = "true";
+        _factory.Settings["Telemetry:Enabled"] = "true";
 
         // Port 9 (discard) on this machine: the OTLP exporters have nowhere to send to, which they put up with.
-        _factory.Settings["OTEL_EXPORTER_OTLP_ENDPOINT"] = "http://127.0.0.1:9";
+        _factory.Settings["Telemetry:OtlpEndpoint"] = "http://127.0.0.1:9";
         _factory.ServiceOverrides.Add(services => services
             .ConfigureOpenTelemetryTracerProvider(tracing => tracing.AddInMemoryExporter(_spans))
             .ConfigureOpenTelemetryMeterProvider(metrics => metrics.AddInMemoryExporter(_metrics)));

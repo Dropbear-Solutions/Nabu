@@ -15,7 +15,7 @@ public sealed class EncryptedBlobStoreTests : IDisposable
 
     public EncryptedBlobStoreTests()
     {
-        _disk = new LocalDiskBlobStore(Options.Create(new StorageOptions { RootPath = _dir.Path }));
+        _disk = new LocalDiskBlobStore(Options.Create(new StorageOptions { LocalDisk = { RootPath = _dir.Path } }));
         _store = new EncryptedBlobStore(_disk, RandomNumberGenerator.GetBytes(32), NullLogger<EncryptedBlobStore>.Instance);
     }
 

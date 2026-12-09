@@ -150,6 +150,13 @@ function Save-PoolVariable($Pool, [string] $Name, [string] $Value) {
     [void] $variables.Add($variable)
 }
 
+function Remove-PoolVariable($Pool, [string] $Name) {
+    $variables = $Pool.GetCollection('environmentVariables')
+    foreach ($existing in @($variables)) {
+        if ($existing['name'] -eq $Name) { $variables.Remove($existing) }
+    }
+}
+
 function Get-PoolVariable($Pool, [string] $Name) {
     foreach ($existing in @($Pool.GetCollection('environmentVariables'))) {
         if ($existing['name'] -eq $Name) { return [string] $existing['value'] }
@@ -298,7 +305,7 @@ $settings = [ordered] @{
     'ConnectionStrings__Default'      = Get-ConnectionString $Database
     'ConnectionStrings__Audit'        = Get-ConnectionString $AuditDatabase
     'PublicBaseUrl'                   = $publicUrl
-    'Storage__RootPath'               = Join-Path $DataPath 'blobs'
+    'Storage__LocalDisk__RootPath'    = Join-Path $DataPath 'blobs'
     'Backup__Path'                    = Join-Path $DataPath 'backups'
     'Authentication__Microsoft__Enabled' = if ($EntraClientId) { 'true' } else { 'false' }
 }
@@ -324,6 +331,8 @@ if (-not $ChromiumPath) {
 }
 if ($ChromiumPath) { $settings['Export__ChromiumExecutablePath'] = $ChromiumPath }
 foreach ($name in $settings.Keys) { Save-PoolVariable $pool $name $settings[$name] }
+# v1 renamed Storage:RootPath; an upgraded server keeps its files where they are under the new name.
+Remove-PoolVariable $pool 'Storage__RootPath'
 
 Write-Step 'Creating the HTTPS site'
 $binding = "*:${Port}:$HostName"

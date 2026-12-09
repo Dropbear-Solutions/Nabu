@@ -10,7 +10,7 @@ public sealed class LocalDiskBlobStoreTests : IDisposable
     private readonly LocalDiskBlobStore _store;
 
     public LocalDiskBlobStoreTests() =>
-        _store = new LocalDiskBlobStore(Options.Create(new StorageOptions { RootPath = _dir.Path }));
+        _store = new LocalDiskBlobStore(Options.Create(new StorageOptions { LocalDisk = { RootPath = _dir.Path } }));
 
     public void Dispose() => _dir.Dispose();
 

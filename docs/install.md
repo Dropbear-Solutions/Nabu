@@ -355,15 +355,20 @@ example:
 | `Authentication__LocalAccounts__Enabled` | `true` | `false` turns passwords off: people sign in with Microsoft or another provider only ([sign-in.md](sign-in.md)) |
 | `Storage__DeletedGuideRetentionDays` | `30` | Days a deleted guide is kept before it is removed for good |
 | `Storage__Provider` | `LocalDisk` | `AzureBlob` keeps screenshots and exports in Azure Storage instead of the `blobs` volume ([storage.md](storage.md)) |
+| `Storage__LocalDisk__RootPath` | `/data/blobs` | The folder that holds the files (the `blobs` volume in Docker). `Storage__RootPath` is its old name and still works |
 | `Notifications__DigestHour` | `8` | The hour (0 to 23), in each person's own time zone, at which the daily notification digest is emailed |
 | `Analytics__ViewRetentionDays` | `90` | Days single readings of guides are kept ([analytics.md](analytics.md)); daily counts are kept as long as the guide |
 | `Webhooks__AllowedPrivateHosts__0` (`__1`, ...) | none | Hosts on your own network that webhooks may reach ([api.md](api.md#webhooks-adr-0065)); others must be public addresses. `*` allows every host, the cloud metadata address included |
+| `Webhooks__AllowPrivateNetworkTargets` | `false` | `true` lets webhooks reach every address on a private network (10.x, 172.16-31.x, 192.168.x, 100.64-127.x and IPv6 unique local addresses); loopback and link-local addresses, the cloud metadata address among them, still need their host listed |
 | `Webhooks__AllowHttp` | `false` | Allow `http://` webhook addresses (messages and signatures would cross the network readable) |
 | `Webhooks__DeliveryRetentionDays` | `30` | Days the webhooks' logs are kept |
 | `Webhooks__Workers` | `2` | Workers per server that send webhooks and nothing else, so a slow receiver holds up no other work |
 | `Export__PdfEnabled` | `true` | Offer PDF export (needs the Chromium that the image includes; it stays running after the first PDF). Word, HTML and Markdown exports need nothing else. |
 | `Redaction__Ocr__Enabled` | `true` | Read screenshots on the server to find personal data to blur (Tesseract, included in the image; nothing leaves the server). `false` masks step text only ([redaction.md](redaction.md)) |
+| `Redaction__Ocr__Engine` | `Tesseract` | The OCR program; `None` turns OCR off, as `Redaction__Ocr__Enabled=false` does |
 | `Redaction__Ocr__Languages` | `eng` | Tesseract languages, joined with `+` (such as `eng+deu`); each needs its language data installed in the image |
+| `Redaction__Ocr__TessdataPath` | none | A folder of Tesseract language data (`eng.traineddata`...) to use instead of the data installed with Tesseract |
+| `Telemetry__Enabled`, `Telemetry__OtlpEndpoint` | `false`, none | Send traces, metrics and logs to an OpenTelemetry collector ([observability.md](observability.md)) |
 | `Identity__Password__RequiredLength` | `12` | Minimum password length for local accounts (at least 8); no upper case, digits or symbols are required, and guessable passwords are turned down ([sign-in.md](sign-in.md#passwords)) |
 | `Identity__Password__BlockListPath` | none | A text file of more passwords and words to turn down, one on each line |
 | `Identity__Sessions__IdleTimeout` | `14.00:00:00` | A sign-in not used for this long ends ([sign-in.md](sign-in.md#sessions-and-signing-in-again)) |

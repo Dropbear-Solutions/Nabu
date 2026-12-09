@@ -242,7 +242,7 @@ log refer to it.
 - `workspace export <slug> <file>` and `workspace import <file> --owner <email>` move one workspace, with its
   layers, permissions and comments, to another server or beside the others ([workspace-export.md](workspace-export.md)).
 - OpenTelemetry traces, metrics and logs can be sent to a collector you run; nothing is sent until
-  `OpenTelemetry__Enabled=true` ([observability.md](observability.md)).
+  `Telemetry__Enabled=true` ([observability.md](observability.md)).
 - The secrets check in CI (and `eng/check-config-secrets.py`) now also refuses a committed storage connection string,
   account key or shared access signature.
 - Nabu installs on Windows Server with IIS from one script, which also upgrades it ([install-windows.md](install-windows.md),
@@ -511,6 +511,22 @@ and with the shipped settings Nabu makes no AI calls and shows no AI controls. T
 gone: `AI:Enabled` replaces it. To use AI, set `AI:Enabled=true` and a provider in `AI:Default` (its key as
 `AI__Default__ApiKey`), then turn it on in each workspace under Administration → AI ([ai.md](ai.md)). Behind a proxy
 that only lets known addresses out, allow the provider's address.
+
+**Settings with new names.** A few settings take the names the v1 design gives them. The old names still work, and
+are used instead of the new ones while they are set, so nothing changes until you move them; Nabu logs a warning at
+start-up for each old name it finds. The Docker image and `Install-Nabu.ps1` already use the new names.
+
+| Old name | New name |
+|---|---|
+| `Storage:RootPath` | `Storage:LocalDisk:RootPath` |
+| `Storage:AzureBlob:ServiceUri` | `Storage:AzureBlob:AccountUrl` |
+| `OpenTelemetry:Enabled` | `Telemetry:Enabled` |
+| `OpenTelemetry:ServiceName` | `Telemetry:ServiceName` |
+
+New settings, all off or unchanged unless you set them: `Telemetry:OtlpEndpoint` (instead of
+`OTEL_EXPORTER_OTLP_ENDPOINT`), `Storage:AzureBlob:UseManagedIdentity` (default `true`, as before),
+`Webhooks:AllowPrivateNetworkTargets` (default `false`), `Redaction:Ocr:Engine` (`Tesseract`, or `None`) and
+`Redaction:Ocr:TessdataPath`. See [install.md](install.md#settings-you-may-want-to-change).
 
 ## How upgrades are tested
 
