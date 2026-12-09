@@ -510,6 +510,9 @@
 
     $card.attr('data-step-id', step.id);
     $card.find('.step-review').prop('hidden', !step.needsReview);
+    // CAP-14 (ADR 0076): a click into a frame the extension could not reach says so.
+    $card.find('.step-review-text').prop('hidden', !!model.frameNotReached);
+    $card.find('.step-frame-text').prop('hidden', !model.frameNotReached);
     const editor = $card.find('.step-editor')[0];
     step.quill = makeQuill(editor, t('Describe this step'), function () {
       scheduleStep(step);
@@ -770,6 +773,7 @@
       if (step.kind !== SECTION && step.kind !== CALLOUT) {
         number++;
         step.$card.find('.step-number').text(number);
+        step.$card.find('.step-extension-capture').text(t('Capture for step {0}', number));
         step.$card.attr('aria-label', t('Step {0}', number));
       }
     });
@@ -1497,6 +1501,88 @@
     });
   }
 
+  // ---------------------------------------------------------------- EDT-10 (ADR 0076): capture with the extension
+
+  // The extension's bridge says it is here (and whether it is signed in to this server) when the page loads, and
+  // again when asked. Messages count only from this window and this origin.
+  const extension = { ready: false, signedIn: false, requests: new Map() };
+
+  function toExtension(message) {
+    window.postMessage($.extend({ source: 'nabu-page' }, message), window.location.origin);
+  }
+
+  window.addEventListener('message', function (event) {
+    const message = event.data;
+    if (event.source !== window || event.origin !== window.location.origin || !message || message.source !== 'nabu-extension') {
+      return;
+    }
+
+    if (message.type === 'ready') {
+      extension.ready = true;
+      extension.signedIn = message.signedIn === true;
+      return;
+    }
+
+    const request = typeof message.requestId === 'string' ? extension.requests.get(message.requestId) : undefined;
+    if (!request) {
+      return;
+    }
+
+    extension.requests.delete(message.requestId);
+    if (message.type === 'capture-failed' && message.reason === 'cancelled') {
+      return;
+    }
+
+    if (!request.step.$card[0].isConnected) {
+      window.nabu.toast(t('The step was deleted, so the screenshot was not used.'));
+      return;
+    }
+
+    const file = message.type === 'captured' && typeof message.image === 'string' && message.image.indexOf('data:image/png;base64,') === 0
+      ? pngFile(message.image)
+      : null;
+    if (file) {
+      // The same upload as a pasted picture: the server checks it for personal data (PRV-02, PRV-03).
+      uploadImage(request.step, file);
+    } else {
+      window.nabu.toast(message.message || t('The extension could not take the screenshot.'), { variant: 'danger' });
+    }
+  });
+  toExtension({ type: 'hello' });
+
+  function pngFile(dataUrl) {
+    try {
+      const bytes = atob(dataUrl.slice(dataUrl.indexOf(',') + 1));
+      const buffer = new Uint8Array(bytes.length);
+      for (let i = 0; i < bytes.length; i++) {
+        buffer[i] = bytes.charCodeAt(i);
+      }
+
+      return new File([buffer], 'screenshot.png', { type: 'image/png' });
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function extensionCapture(step) {
+    if (saving.blocked) {
+      return;
+    }
+
+    if (!extension.ready || !extension.signedIn) {
+      $('#extension-missing').prop('hidden', extension.ready);
+      $('#extension-signed-out').prop('hidden', !extension.ready);
+      bootstrap.Modal.getOrCreateInstance(document.getElementById('extension-capture-dialog')).show();
+      return;
+    }
+
+    // Sent during the click, so the extension knows a person asked; it then lets them choose the tab. The guide's
+    // workspace names the redaction rules the extension captures with.
+    const requestId = (window.crypto && window.crypto.randomUUID) ? window.crypto.randomUUID() : String(Date.now());
+    extension.requests.set(requestId, { step: step });
+    toExtension({ type: 'capture', requestId: requestId, workspaceId: $('#extension-capture-dialog').attr('data-workspace') || '', step: Number(numberOf(step)) });
+  }
+
   // EDT-11: rows of another guide, copied after a row of this one.
   const insertDialog = { modal: document.getElementById('insert-steps-dialog'), after: null, guide: null, timer: null, search: 0 };
 
@@ -1704,6 +1790,7 @@
       case 'split': splitStep(step); break;
       case 'remove-image': removeImage(step); break;
       case 'capture-image': captureImage(step); break;
+      case 'extension-capture': extensionCapture(step); break;
       case 'insert-from-guide-below': openInsertDialog(step); break;
       case 'move-group-down': moveGroup(step, 1); break;
       case 'move-up': move(step, -1); break;

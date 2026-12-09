@@ -100,6 +100,33 @@ public sealed class LibraryViewTests(SqlServerFixture sql) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_side_panel_finds_a_site_s_guides_by_host_name_or_by_page_address_with_that_page_s_guides_first()
+    {
+        // GUI-01 (ADR 0076): the browser extension sends the host name or the page's address, as the person chose in
+        // its settings; the server works with either. Apple expenses has a step on https://expenses.example.com/.
+        var now = DateTime.UtcNow;
+        await AddAsync("Fig claims", Olive, _finance.Id, GuideStatus.Published, "expenses.example.com", created: now.AddDays(-5), updated: now.AddDays(-5));
+        await GuideData.ExecuteAsync(_factory, db => db.Steps.Where(s => s.GuideId == _guides["Fig claims"] && s.PageUrl != null)
+            .ExecuteUpdateAsync(set => set.SetProperty(s => s.PageUrl, "https://expenses.example.com/claims?id=7#receipt"), Ct));
+        using var olive = await SignInAsync(Olive);
+
+        (await SiteAsync(olive, "site=expenses.example.com")).Should().Equal(("Apple expenses", false), ("Fig claims", false));
+        (await SiteAsync(olive, "site=" + Uri.EscapeDataString("https://expenses.example.com/claims?id=99"))).Should().Equal(("Fig claims", true), ("Apple expenses", false));
+        (await SiteAsync(olive, "site=" + Uri.EscapeDataString("https://EXPENSES.example.com"))).Should().Equal(("Apple expenses", true), ("Fig claims", false));
+        (await SiteAsync(olive, "site=" + Uri.EscapeDataString("https://expenses.example.com/claims/new"))).Should().Equal(("Apple expenses", false), ("Fig claims", false));
+        (await SiteAsync(olive, "sort=name&site=" + Uri.EscapeDataString("https://expenses.example.com/claims"))).Should().Equal(("Fig claims", true), ("Apple expenses", false));
+        (await SiteAsync(olive, "site=" + Uri.EscapeDataString("https://payroll.example.com/claims"))).Should().Equal(("Banana payroll", false));
+
+        // The extension also sends the host as domain, which servers that do not know site filter by.
+        (await SiteAsync(olive, "domain=expenses.example.com&site=" + Uri.EscapeDataString("https://expenses.example.com/claims"))).Should().Equal(("Fig claims", true), ("Apple expenses", false));
+
+        foreach (var bad in new[] { "*.example.com", "ftp://expenses.example.com/", "javascript:alert(1)", "https://user:pw@expenses.example.com/" })
+        {
+            (await olive.SendJsonAsync(HttpMethod.Get, "/api/v1/guides?site=" + Uri.EscapeDataString(bad))).StatusCode.Should().Be(HttpStatusCode.BadRequest, bad);
+        }
+    }
+
+    [Fact]
     public async Task The_library_sorts_by_name_and_by_when_guides_were_made()
     {
         using var olive = await SignInAsync(Olive);
@@ -198,6 +225,15 @@ public sealed class LibraryViewTests(SqlServerFixture sql) : IAsyncLifetime
     }
 
     private static async Task<List<string>> TitlesAsync(TestBrowser browser, string url) => Titles(await browser.OpenAsync(url));
+
+    /// <summary>GUI-01: the guides the API lists for a site, in order, and whether each has a step on the page asked about.</summary>
+    private static async Task<List<(string Title, bool OnPage)>> SiteAsync(TestBrowser browser, string query)
+    {
+        var response = await browser.SendJsonAsync(HttpMethod.Get, "/api/v1/guides?" + query);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        return [.. (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("items").EnumerateArray()
+            .Select(i => (i.GetProperty("title").GetString()!, i.GetProperty("onPage").GetBoolean()))];
+    }
 
     /// <summary>Full-text indexing runs in the background: a search may find a new guide only after a moment.</summary>
     private static async Task<List<string>> TitlesWhenIndexedAsync(TestBrowser browser, string url, string expected)

@@ -27,6 +27,8 @@ export interface ServerGuide {
   owner?: { displayName?: string } | null;
   stepCount: number;
   updatedUtc: string;
+  /** GUI-01 (ADR 0076): asked with a page's address (`site`), the guide has a step on that page. */
+  onPage?: boolean;
 }
 
 export interface GuidePage {
@@ -126,10 +128,14 @@ export class NabuApi {
    * GUI-01 and GUI-02 (ADR 0049): the workspace's guides the person can see, from the library API: by site (`domain`,
    * the host a guide was recorded on) or by a search of titles, descriptions and step text (`q`, LIB-02).
    */
-  listGuides(origin: string, workspaceId: string, query: { domain?: string; q?: string; pageSize?: number }): Promise<GuidePage> {
+  listGuides(origin: string, workspaceId: string, query: { domain?: string; site?: string; q?: string; pageSize?: number }): Promise<GuidePage> {
     const parameters = new URLSearchParams();
     if (query.domain) {
       parameters.set('domain', query.domain);
+    }
+
+    if (query.site) {
+      parameters.set('site', query.site);
     }
 
     if (query.q) {

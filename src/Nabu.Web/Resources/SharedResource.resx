@@ -756,6 +756,12 @@
   <data name="Caption (optional)" xml:space="preserve">
     <value>Caption (optional)</value>
   </data>
+  <data name="Capture a tab with the browser extension" xml:space="preserve">
+    <value>Capture a tab with the browser extension</value>
+  </data>
+  <data name="Capture for this step" xml:space="preserve">
+    <value>Capture for this step</value>
+  </data>
   <data name="Card number" xml:space="preserve">
     <value>Card number</value>
   </data>
@@ -791,6 +797,9 @@
   </data>
   <data name="Check the checkbox" xml:space="preserve">
     <value>Check the checkbox</value>
+  </data>
+  <data name="Check this step: it happened inside a frame from another site that the extension could not reach, so what was done there was not recorded." xml:space="preserve">
+    <value>Check this step: it happened inside a frame from another site that the extension could not reach, so what was done there was not recorded.</value>
   </data>
   <data name="Check this step: the recorder could not tell what was clicked." xml:space="preserve">
     <value>Check this step: the recorder could not tell what was clicked.</value>
@@ -1980,6 +1989,9 @@
   <data name="In the editor, outside text boxes" xml:space="preserve">
     <value>In the editor, outside text boxes</value>
   </data>
+  <data name="In the extension's settings, add this server, {0}, and sign in." xml:space="preserve">
+    <value>In the extension's settings, add this server, {0}, and sign in.</value>
+  </data>
   <data name="In the image editor" xml:space="preserve">
     <value>In the image editor</value>
   </data>
@@ -2003,6 +2015,9 @@
   </data>
   <data name="Insert steps from another guide below" xml:space="preserve">
     <value>Insert steps from another guide below</value>
+  </data>
+  <data name="Install the Nabu browser extension for Chrome, Edge or Firefox. Your administrator can tell you where to find it." xml:space="preserve">
+    <value>Install the Nabu browser extension for Chrome, Edge or Firefox. Your administrator can tell you where to find it.</value>
   </data>
   <data name="Introduction" xml:space="preserve">
     <value>Introduction</value>
@@ -2033,6 +2048,9 @@
   </data>
   <data name="It has expired. Invitations last seven days." xml:space="preserve">
     <value>It has expired. Invitations last seven days.</value>
+  </data>
+  <data name="It is not installed in this browser, or this page was opened before it was. To use it:" xml:space="preserve">
+    <value>It is not installed in this browser, or this page was opened before it was. To use it:</value>
   </data>
   <data name="It was withdrawn, or a newer invitation replaced it." xml:space="preserve">
     <value>It was withdrawn, or a newer invitation replaced it.</value>
@@ -3042,6 +3060,9 @@
   <data name="Press {0}" xml:space="preserve">
     <value>Press {0}</value>
   </data>
+  <data name="Press {0} to submit" xml:space="preserve">
+    <value>Press {0} to submit</value>
+  </data>
   <data name="Press {0} {1} times" xml:space="preserve">
     <value>Press {0} {1} times</value>
   </data>
@@ -3176,6 +3197,9 @@
   </data>
   <data name="Reload the page and try again." xml:space="preserve">
     <value>Reload the page and try again.</value>
+  </data>
+  <data name="Reload this page and try again." xml:space="preserve">
+    <value>Reload this page and try again.</value>
   </data>
   <data name="Reload to see their changes, then make yours again." xml:space="preserve">
     <value>Reload to see their changes, then make yours again.</value>
@@ -3807,6 +3831,9 @@
   <data name="Signing key" xml:space="preserve">
     <value>Signing key</value>
   </data>
+  <data name="Site is a host name, such as app.example.com, or a web address that starts with http:// or https://." xml:space="preserve">
+    <value>Site is a host name, such as app.example.com, or a web address that starts with http:// or https://.</value>
+  </data>
   <data name="Sites that may show guides" xml:space="preserve">
     <value>Sites that may show guides</value>
   </data>
@@ -4170,6 +4197,9 @@
   <data name="The Microsoft account could not be unlinked. Try again." xml:space="preserve">
     <value>The Microsoft account could not be unlinked. Try again.</value>
   </data>
+  <data name="The Nabu browser extension can take this step's screenshot from any tab you choose, blurred as your workspace's redaction rules ask." xml:space="preserve">
+    <value>The Nabu browser extension can take this step's screenshot from any tab you choose, blurred as your workspace's redaction rules ask.</value>
+  </data>
   <data name="The OpenAPI document" xml:space="preserve">
     <value>The OpenAPI document</value>
   </data>
@@ -4250,6 +4280,9 @@
   </data>
   <data name="The export could not be created. Try again." xml:space="preserve">
     <value>The export could not be created. Try again.</value>
+  </data>
+  <data name="The extension is installed but not signed in to this server. In its settings, add {0} if it is not there, sign in, and try again." xml:space="preserve">
+    <value>The extension is installed but not signed in to this server. In its settings, add {0} if it is not there, sign in, and try again.</value>
   </data>
   <data name="The field must be a number." xml:space="preserve">
     <value>The field must be a number.</value>
@@ -5411,6 +5444,9 @@
   </data>
   <data name="You are seeing the guide as it is now. Its folder requires approvals, so readers see version {0}, published {1}." xml:space="preserve">
     <value>You are seeing the guide as it is now. Its folder requires approvals, so readers see version {0}, published {1}.</value>
+  </data>
+  <data name="You can also paste or drop an image on the step, or take a new screenshot with your browser's screen sharing." xml:space="preserve">
+    <value>You can also paste or drop an image on the step, or take a new screenshot with your browser's screen sharing.</value>
   </data>
   <data name="You can no longer create guides in this workspace." xml:space="preserve">
     <value>You can no longer create guides in this workspace.</value>

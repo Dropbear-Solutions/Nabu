@@ -73,6 +73,20 @@
             <div class="form-text" id="allowed-also"></div>
           </div>
 
+          <fieldset class="mb-3">
+            <legend class="form-label fs-6 fw-semibold mb-1" data-i18n="sidePanelAddressLegend">To find guides for the page you are on, the side panel sends your Nabu server</legend>
+            <div class="form-check">
+              <input class="form-check-input" type="radio" name="side-panel-address" id="side-panel-host" value="host" aria-describedby="side-panel-host-help">
+              <label class="form-check-label" for="side-panel-host" data-i18n="sidePanelAddressHost">Only the site's name</label>
+              <div class="form-text mt-0" id="side-panel-host-help" data-i18n="sidePanelAddressHostHelp">Such as app.example.com. Guides recorded on the site are listed.</div>
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="radio" name="side-panel-address" id="side-panel-page" value="page" aria-describedby="side-panel-page-help">
+              <label class="form-check-label" for="side-panel-page" data-i18n="sidePanelAddressPage">The page's address</label>
+              <div class="form-text mt-0" id="side-panel-page-help" data-i18n="sidePanelAddressPageHelp">Such as https://app.example.com/expenses/new, without anything after ? or #. Guides with a step on that page come first.</div>
+            </div>
+          </fieldset>
+
           <button type="submit" class="btn btn-primary" data-i18n="save">Save</button>
         </form>
       </div>

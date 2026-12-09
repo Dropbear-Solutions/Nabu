@@ -1,7 +1,9 @@
 ﻿using System.Globalization;
+using System.Linq.Expressions;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Nabu.Core.Guides;
+using Nabu.Core.Library;
 using Nabu.Core.Permissions;
 using Nabu.Core.Workspaces;
 using Nabu.Infrastructure.Data;
@@ -64,11 +66,13 @@ public sealed record LibraryQuery(
     Guid? TagId = null,
     StatusFilter Status = StatusFilter.Active,
     DateTime? UpdatedFromUtc = null,
-    DateTime? UpdatedBeforeUtc = null)
+    DateTime? UpdatedBeforeUtc = null,
+    GuideSite? Site = null)
 {
     /// <summary>Whether anything narrows the list beyond the folder and the view.</summary>
     public bool IsFiltered => !string.IsNullOrWhiteSpace(Search) || OwnerId is not null || !string.IsNullOrEmpty(Domain)
-        || TagId is not null || Status != StatusFilter.Active || UpdatedFromUtc is not null || UpdatedBeforeUtc is not null;
+        || TagId is not null || Status != StatusFilter.Active || UpdatedFromUtc is not null || UpdatedBeforeUtc is not null
+        || Site is not null;
 }
 
 /// <summary>One guide in the library, with what the person may do with it.</summary>
@@ -88,7 +92,8 @@ public sealed record LibraryItem(
     Guid FolderId = default,
     bool IsFavourite = false,
     IReadOnlyList<Library.TagView>? Tags = null,
-    bool ReadsPublishedVersion = false);
+    bool ReadsPublishedVersion = false,
+    bool OnPage = false);
 
 /// <summary>A page of the library. <see cref="Search"/> is the search as it was understood (empty for none).</summary>
 public sealed record LibraryPage(IReadOnlyList<LibraryItem> Items, int Total, int Page, int PageSize, string Search)
@@ -128,7 +133,7 @@ public sealed class GuideLibrary(NabuDbContext db, IPermissionService permission
         {
             try
             {
-                return await PageAsync(await MatchFullTextAsync(visible, terms, cancellationToken), query.Sort, number, size, terms, userId, role, cancellationToken);
+                return await PageAsync(await MatchFullTextAsync(visible, terms, cancellationToken), query.Sort, number, size, terms, query.Site?.Page, userId, role, cancellationToken);
             }
             catch (SqlException ex) when (FullTextSearch.IsUnavailableError(ex))
             {
@@ -137,7 +142,7 @@ public sealed class GuideLibrary(NabuDbContext db, IPermissionService permission
         }
 
         var matching = terms.Count > 0 ? MatchLike(visible, terms) : visible;
-        return await PageAsync(matching, query.Sort, number, size, terms, userId, role, cancellationToken);
+        return await PageAsync(matching, query.Sort, number, size, terms, query.Site?.Page, userId, role, cancellationToken);
     }
 
     /// <summary>LIB-05: the owners, app or site names and tags of the guides the person can see, for the filters.</summary>
@@ -218,6 +223,12 @@ public sealed class GuideLibrary(NabuDbContext db, IPermissionService permission
         if (!string.IsNullOrEmpty(query.Domain))
         {
             guides = guides.Where(g => g.SourceDomain == query.Domain);
+        }
+
+        if (query.Site is { } site)
+        {
+            // GUI-01 (ADR 0076): a host name or a page's address; either way, the guides recorded on that host.
+            guides = guides.Where(g => g.SourceDomain == site.Host);
         }
 
         if (query.TagId is { } tagId)
@@ -310,25 +321,32 @@ public sealed class GuideLibrary(NabuDbContext db, IPermissionService permission
         int number,
         int size,
         IReadOnlyList<string> terms,
+        string? page,
         Guid userId,
         WorkspaceRole role,
         CancellationToken cancellationToken)
     {
         var total = await guides.CountAsync(cancellationToken);
 
+        // GUI-01 (ADR 0076): asked about a page, guides with a step on it come first.
+        var onPage = OnPage(page);
+        var byPage = onPage is null ? null : guides.OrderByDescending(onPage);
+        IOrderedQueryable<Guide> Order<TKey>(Expression<Func<Guide, TKey>> key, bool descending = false) => byPage is null
+            ? descending ? guides.OrderByDescending(key) : guides.OrderBy(key)
+            : descending ? byPage.ThenByDescending(key) : byPage.ThenBy(key);
+
         // NFR-03 (ADR 0070): the page's guides first, by ID alone, then what is shown of those few. Ordering and skipping
         // whole rows, with their owners and step counts, made a deep page take seconds.
         var ordered = sort switch
         {
-            LibrarySort.Oldest => guides.OrderBy(g => g.UpdatedUtc).ThenBy(g => g.Id),
-            LibrarySort.Name => guides.OrderBy(g => g.Title).ThenBy(g => g.Id),
-            LibrarySort.NameDescending => guides.OrderByDescending(g => g.Title).ThenBy(g => g.Id),
-            LibrarySort.Created => guides.OrderByDescending(g => g.CreatedUtc).ThenBy(g => g.Id),
-            LibrarySort.CreatedOldest => guides.OrderBy(g => g.CreatedUtc).ThenBy(g => g.Id),
-            LibrarySort.MostViewed => guides
-                .OrderByDescending(g => db.GuideViewTotals.Where(t => t.GuideId == g.Id).Select(t => t.Views).FirstOrDefault())
+            LibrarySort.Oldest => Order(g => g.UpdatedUtc).ThenBy(g => g.Id),
+            LibrarySort.Name => Order(g => g.Title).ThenBy(g => g.Id),
+            LibrarySort.NameDescending => Order(g => g.Title, descending: true).ThenBy(g => g.Id),
+            LibrarySort.Created => Order(g => g.CreatedUtc, descending: true).ThenBy(g => g.Id),
+            LibrarySort.CreatedOldest => Order(g => g.CreatedUtc).ThenBy(g => g.Id),
+            LibrarySort.MostViewed => Order(g => db.GuideViewTotals.Where(t => t.GuideId == g.Id).Select(t => t.Views).FirstOrDefault(), descending: true)
                 .ThenByDescending(g => g.UpdatedUtc).ThenBy(g => g.Id),
-            _ => guides.OrderByDescending(g => g.UpdatedUtc).ThenBy(g => g.Id),
+            _ => Order(g => g.UpdatedUtc, descending: true).ThenBy(g => g.Id),
         };
         var pageIds = await ordered
             .Skip((number - 1) * size)
@@ -371,6 +389,11 @@ public sealed class GuideLibrary(NabuDbContext db, IPermissionService permission
                      where pinned.Contains(g.Id) && v.Number == g.PublishedVersionNumber
                      select new { g.Id, v.Title, v.StepCount, Published = g.PublishedUtc ?? v.CreatedUtc })
                 .ToDictionaryAsync(p => p.Id, cancellationToken);
+        // GUI-01: which of them have a step on the page asked about. Not said of a guide read in its published version,
+        // whose current steps the reader does not see (COL-04).
+        var onThisPage = onPage is null
+            ? []
+            : await db.Guides.AsNoTracking().Where(g => ids.Contains(g.Id) && !pinned.Contains(g.Id)).Where(onPage).Select(g => g.Id).ToListAsync(cancellationToken);
         var items = rows.Select(r =>
             {
                 var level = levels[r.Id];
@@ -392,9 +415,27 @@ public sealed class GuideLibrary(NabuDbContext db, IPermissionService permission
                     r.FolderId,
                     favourites.Contains(r.Id),
                     guideTags.GetValueOrDefault(r.Id) ?? [],
-                    ReadsPublishedVersion: pinned.Contains(r.Id));
+                    ReadsPublishedVersion: pinned.Contains(r.Id),
+                    OnPage: onThisPage.Contains(r.Id));
             })
             .ToList();
         return new LibraryPage(items, total, number, size, string.Join(' ', terms));
+    }
+
+    /// <summary>
+    /// GUI-01 (ADR 0076): a guide with a step on the page (<see cref="GuideSite.Page"/>): its address, perhaps followed by
+    /// a query or a fragment. Null when no page was asked about.
+    /// </summary>
+    private Expression<Func<Guide, bool>>? OnPage(string? page)
+    {
+        if (page is null)
+        {
+            return null;
+        }
+
+        var withQuery = page + "?";
+        var withFragment = page + "#";
+        return g => db.Steps.Any(s => s.GuideId == g.Id && s.Kind == StepKind.Step
+            && (s.PageUrl == page || s.PageUrl!.StartsWith(withQuery) || s.PageUrl!.StartsWith(withFragment)));
     }
 }

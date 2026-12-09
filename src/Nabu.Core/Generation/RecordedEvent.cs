@@ -26,8 +26,9 @@ public enum RecordedEventType
     Navigate,
 
     /// <summary>
-    /// CAP-26 (version 2): a key combination with Ctrl, Alt or Meta, or Enter, Escape or Tab outside a text field. Never
-    /// kept for a password field (PRV-01).
+    /// CAP-26 (version 2): a key combination with Ctrl, Alt or Meta, or Enter, Escape or Tab outside a text field, or
+    /// Enter that submitted a form from a text field (<see cref="RecordedEvent.Submits"/>). Never kept for a password
+    /// field (PRV-01).
     /// </summary>
     KeyPress,
 
@@ -262,6 +263,19 @@ public sealed record RecordedEvent
         || Type is RecordedEventType.SwitchWindow or RecordedEventType.ExcludedApp;
 
     /// <summary>
+    /// CAP-26 (version 2): Enter, on its own, pressed in a text field submitted the field's form ("Press Enter to
+    /// submit"). Kept only for such a key press.
+    /// </summary>
+    public bool Submits { get; init; }
+
+    /// <summary>
+    /// CAP-14 (version 2, ADR 0076): a click into a frame the extension could not get into (another site's frame the
+    /// browser would not let it reach). The target is the frame element; what was done inside the frame is not known,
+    /// which the editor says on the step. Kept only for a click.
+    /// </summary>
+    public bool FrameNotReached { get; init; }
+
+    /// <summary>
     /// PRV-01: password, new-password, current-password and one-time-code fields. Their values are dropped on the
     /// server even if a client sends them.
     /// </summary>
@@ -378,6 +392,9 @@ public sealed record RecordedEvent
             // only keys from the list, since anything else might be text.
             Keys = parsed.Type == RecordedEventType.KeyPress && !sensitive ? CleanKeys(parsed.Keys) : null,
             Platform = Cap(parsed.Platform, 20)?.ToLowerInvariant(),
+            FrameNotReached = version == Version2 && parsed.FrameNotReached && parsed.Type == RecordedEventType.Click,
+            Submits = version == Version2 && parsed.Submits && parsed.Type == RecordedEventType.KeyPress && !sensitive
+                && parsed.Keys is { Key: "Enter", HasCommandModifier: false, Shift: false },
         };
         error = null;
         return true;

@@ -86,13 +86,15 @@ by your organisation**: choose **Connect to …** with its address, then sign in
 3. Work through the process. The toolbar badge shows **REC**, and a small indicator in the corner of the page shows the
    number of steps, with **Pause** and **Stop** (drag it aside if it covers something). Every click is a step with a
    screenshot; text you type is one step when you leave the field; dropdowns, checkboxes, page changes and keyboard
-   shortcuts (such as Ctrl+S) are steps too. The countdown and the indicator are hidden before every screenshot, so they
+   shortcuts (such as Ctrl+S) are steps too, and so is Enter when it submits a form from a text field ("Press Enter to
+   submit"). Nabu never records what you type key by key. The countdown and the indicator are hidden before every screenshot, so they
    are never in your guide.
 4. Clicks and typing inside embedded frames (a payment form, a report) and inside web components count as steps too,
    highlighted where they are on the page. See [Frames and web components](#frames-and-web-components).
 5. Moving to another tab or window of the browser is a step too ("Switch to tab: …"), and the recording follows you
-   there. Tabs that show the browser's own pages, Nabu's pages, protected sites or sites Nabu does not record (see
-   [Site lists](#site-lists)) are not followed or captured.
+   there. Tabs that show the browser's own pages, Nabu's pages, protected sites or sites Nabu does not record are not
+   followed or captured. On a site Nabu does not record, recording pauses by itself until you leave it (see
+   [Site lists](#site-lists)).
 6. Use **Pause** and **Resume** to leave something out, **Take screenshot** (**Alt+Shift+S**) for a step that shows the
    page as it is, and **Delete last step** (**Alt+Shift+Z**) to remove a mistake.
 7. Choose **Stop and upload** (or press **Alt+Shift+R** again). The recording uploads, the server writes the guide, and
@@ -132,10 +134,18 @@ can wait, and you can start a new one while they do.
 
 ## Frames and web components
 
-CAP-14 and CAP-15 (ADR 0046). The recorder runs in every frame of the page that shows a site Nabu may record, from the
-same site or another one, and in frames that load later. A step in a frame is placed on the page you see: its
-highlight is where the frame shows it, and the step has the page's address and title. Its selector starts with the
-frames' own, joined with ` >>> `, for example `#checkout >>> #pay`.
+CAP-14 and CAP-15 (ADR 0046, ADR 0076). The recorder runs in every frame of the page that shows a site Nabu may
+record, from the same site or another one, and in frames that load later. While you record, the browser starts it in
+each frame as the frame loads (all frames, including frames made by the page itself, such as `blob:` and `about:`
+frames); it records only in the tabs you record. A step in a frame is placed on the page you see: its highlight is
+where the frame shows it, and the step has the page's address and title. Its selector starts with the frames' own,
+joined with ` >>> `, for example `#checkout >>> #pay`.
+
+Some frames cannot be reached: the browser keeps extensions out of a few sites, other extensions' pages and pages that
+your organisation blocks for extensions. A click into such a frame is still a step, a click on the frame with its
+highlight, and the guide editor marks it: **Check this step: it happened inside a frame from another site that the
+extension could not reach**. What you did inside that frame is not recorded. A frame of a site on a list of sites never
+recorded is left out altogether (see [Site lists](#site-lists)).
 
 Inside web components, the step is about the element you used, not the component around it, and its label is read
 where the element is. Components that close their content to the page (a closed shadow root) are recorded as the
@@ -152,6 +162,13 @@ An address such as `https://online.bank.example/login` is read as its host. Port
 part. On a blocked site, Nabu never records, follows a tab or takes a screenshot; when a blocked site is shown in a
 frame of another page, that frame is blurred whole in every screenshot, and nothing in it is recorded. Starting a
 recording on a blocked site says why it cannot.
+
+When you go to a blocked site while recording, in the recorded tab or by moving to a tab of one, recording **pauses by
+itself** (ADR 0076). A banner at the top of the page says why and how to carry on, and the popup shows **Paused on a
+blocked site**. Nothing is captured while recording is paused. Go back to the page you were recording, or on to another
+site, and recording carries on by itself; the banner goes. **Hide** closes the banner, and stopping the recording from
+the toolbar button works as always. If you had paused recording yourself, it stays paused until you resume it. The
+banner is the only thing Nabu puts in a page of a blocked site: it reads nothing of the page.
 
 There are three lists, and each can only make recording stricter:
 
@@ -416,7 +433,50 @@ the whole library: titles, descriptions and the text of steps. Each guide opens 
 
 Everything in the panel works with the keyboard: Tab moves between the search box and the guides, Enter searches or
 opens a guide, and Esc clears the search. While the panel is open it sends your server the host name of the page in
-front (for example `expenses.example.com`), never the page's address or content, and only to find its guides.
+front (for example `expenses.example.com`), never the page's content, and only to find its guides.
+
+You choose in the extension's **Settings**, under **Privacy**, what the panel sends (GUI-01, ADR 0076):
+
+- **Only the site's name** (the default): the host name, as above. The panel lists the guides recorded on the site.
+- **The page's address**: also the page's address without anything after `?` or `#` (for example
+  `https://expenses.example.com/claims/new`), which often holds search words, ids or tokens. Guides with a step on
+  that very page come first, marked **On this page**. A server older than this version ignores the address and lists
+  the site's guides as before.
+
+## Capture for a step
+
+EDT-10 (ADR 0076). In the guide editor, each step's **⋯** menu has **Capture for step N**. It asks the extension for a
+new screenshot of that step from a tab you choose:
+
+1. Open the page you want in a tab of the same browser, as you want it to look.
+2. In the editor, choose **Capture for step N** in the step's menu.
+3. The extension opens a small window of its own that lists your tabs (all but the editor's). Choose one with the
+   mouse or the arrow keys and press **Capture this tab**. Cancel, Esc or closing the window gives the editor nothing.
+4. The tab comes to the front for a moment and is captured; then the editor is back in front and the screenshot
+   replaces the step's, as a pasted image would. The step's blurs, crop and annotations start again, as they do when
+   you replace an image.
+
+The screenshot is taken with your workspace's rules, as a recording is: strict mode when the workspace or you ask for
+it (sensitive data blurred on your computer before upload), the CSS selector rules, and frames of blocked sites
+blurred. A tab of a site the [site lists](#site-lists) keep Nabu off is shown in the list but cannot be chosen. The
+server then checks the new screenshot for personal data as it does every screenshot added in the editor
+([redaction.md](redaction.md)). It cannot be used while you are recording: finish the recording first.
+
+It needs the extension installed in the browser you edit in and signed in to the server the guide is on. If it is not,
+the button opens a dialog that says how to get it: install the extension, add the server in its settings, sign in, and
+reload the editor. The extension asks for access to all sites before the first capture, as before the first recording,
+if it does not have it yet.
+
+How the page and the extension talk:
+
+- The extension adds a small bridge script only to the pages of servers you added in its settings (it has their
+  access since you added them), and only to the top page, not to frames. No other site can talk to the extension.
+- The bridge answers two questions from the page: whether the extension is there and signed in to this server, and
+  "capture for step N". It takes them only from the page's own window and address, and a capture only within moments
+  of a click on the page (the browser's user activation); it never runs anything for the page.
+- Nothing is captured until you choose the tab in the extension's own window, which no web page can reach. The
+  screenshot goes back only to the editor tab that asked, and only if it still shows the same server; the extension
+  does not keep it.
 
 ## Language and colours
 
@@ -428,7 +488,10 @@ device), and follow the device until you sign in.
 
 - The recorder runs only in the tabs you record in (the one you started in, tabs opened from it, and tabs you move to
   while recording), in the frames of those tabs that show sites Nabu may record, and only while recording. It is
-  removed when you stop.
+  removed when you stop. While a recording runs, a page that loads in another tab starts the recorder too, only to ask
+  whether its tab is recorded; it is not, so it stops there and records nothing. Nothing of Nabu's recorder runs in
+  any page while nothing is recorded. The pages of your own Nabu server get the small bridge of
+  [Capture for a step](#capture-for-a-step), which reads nothing of them.
 - For each step it keeps the kind of action, the page address and title, the element's role, label and position,
   and a screenshot of the visible part of the tab. A screenshot is taken only while the recorded tab is the one on
   screen: a step that happens while you are looking at another tab, or with the window minimised, is kept without
@@ -450,8 +513,8 @@ device), and follow the device until you sign in.
 
 | Permission | Why |
 |---|---|
-| Access to all sites (asked for before the first recording) | Recording the pages you work in, and taking screenshots of them |
-| `activeTab`, `scripting`, `tabs` | Starting the recorder in the tab you record, and following you to other tabs |
+| Access to all sites (asked for before the first recording or capture) | Recording the pages you work in, and taking screenshots of them |
+| `activeTab`, `scripting`, `tabs` | Starting the recorder in the tab you record and in its frames as they load, and following you to other tabs; the bridge in your server's pages and the list of tabs for [Capture for a step](#capture-for-a-step) |
 | `webNavigation` | Listing a recorded tab's frames, and noticing when one loads, so the recorder runs in them |
 | `storage`, `unlimitedStorage` | Settings, the sign-in, and recordings waiting to upload |
 | `identity` | Signing in on your server's own page |

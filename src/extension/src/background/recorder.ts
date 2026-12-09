@@ -1,6 +1,6 @@
 import type { CapturedEvent, CapturedMessage, IndicatorMessage, OverlayActionMessage, RecordingStatus } from '../shared/protocol';
 import type { Auth } from './auth';
-import type { CaptureQueue, CaptureTarget } from './capture';
+import { CaptureSkipped, type CaptureQueue, type CaptureTarget } from './capture';
 import type { LocalRecording, RecordingStore } from './db';
 import { describeAction } from './describe';
 import { placeEvent, type FrameLevel } from './frames';
@@ -44,8 +44,27 @@ export interface BrowserPort {
   reconfigure?(tabId: number, rules: RecordingRules): Promise<void>;
   /** Tells the content script in every frame of a tab to stop listening and remove what it shows. */
   detach(tabId: number): Promise<void>;
+  /**
+   * CAP-14 (ADR 0076): while a recording runs (`on`), the browser loads the recorder into every frame of every tab as
+   * the frame's document starts (all frames, and blob:, data: and about: frames through match_origin_as_fallback);
+   * each asks whether it is being recorded (see {@link Recorder.frameHello}). Off when no recording runs.
+   */
+  follow?(on: boolean): Promise<void>;
+  /** CAP-14 and CAP-16: whether the rules let the recorder run in this frame of a tab (and the frames around it). */
+  frameRecordable?(tabId: number, frameId: number, rules: RecordingRules): Promise<boolean>;
+  /**
+   * CAP-14 (ADR 0076): the focus went from a frame of a recorded tab into a frame element. `'recorded'` when the
+   * recorder runs in the frame it shows (which reports its own clicks), `'blocked'` when the rules do not allow that
+   * frame's site (CAP-16), `'unreached'` when the recorder could not get into it.
+   */
+  reachFrame?(tabId: number, parentFrameId: number, entered: { frameId?: number; url?: string }, rules: RecordingRules): Promise<'recorded' | 'blocked' | 'unreached'>;
   /** CAP-13: what the page shows: the countdown, the recording indicator or nothing. */
   indicate(tabId: number, message: IndicatorMessage): Promise<void>;
+  /**
+   * CAP-16 (ADR 0076): shows (or removes) the banner in the page of a tab on a site Nabu never records, saying that the
+   * recording is paused, why, and how to carry on.
+   */
+  siteBanner?(tabId: number, show: boolean): Promise<void>;
   /** Shows the state of the recordings on the toolbar button. */
   refreshBadge(): Promise<void>;
   toBlob(dataUrl: string): Promise<Blob>;
@@ -91,6 +110,8 @@ export class Recorder {
   private readonly pendingNavigations = new Map<number, { url: string; timer: ReturnType<typeof setTimeout> }>();
   /** The rules of the recording being made, as last read or changed (ADR 0047). */
   private rulesCache: RecordingRules | undefined;
+  /** Whether the recording being made is recording (not counting down or paused), as last changed; unknown after a restart. */
+  private capturing: boolean | undefined;
 
   constructor(
     private readonly store: RecordingStore,
@@ -114,6 +135,10 @@ export class Recorder {
     const status: RecordingStatus = { phase: recording.phase, steps: recording.steps };
     if (recording.lastAction) {
       status.lastAction = recording.lastAction;
+    }
+
+    if (recording.phase === 'paused' && recording.pausedOnSite) {
+      status.pausedOnSite = true;
     }
 
     return status;
@@ -176,6 +201,8 @@ export class Recorder {
       }
 
       await this.store.save(recording);
+      this.capturing = false;
+      await this.browser.follow?.(true).catch(() => undefined);
       await this.browser.refreshBadge();
       this.captures.clear();
       if (options.countdown) {
@@ -200,6 +227,8 @@ export class Recorder {
       const tab = await this.browser.getTab(recording.activeTabId ?? recording.tabIds[0]!);
       if (!tab || !isRecordable(tab.url, rulesOf(recording).sites)) {
         // The tab was closed, or left the web (or for a site never recorded), while counting down: there is nothing to record.
+        this.capturing = undefined;
+        await this.browser.follow?.(false).catch(() => undefined);
         await this.store.delete(recording.id);
         await this.browser.refreshBadge();
         return;
@@ -224,11 +253,36 @@ export class Recorder {
   }
 
   pause(): Promise<void> {
-    return this.setPhase('recording', 'paused');
+    return this.exclusive(async () => {
+      const recording = await this.active();
+      if (recording.pausedOnSite) {
+        // CAP-16: paused on a blocked site already; the person's own pause stays when they leave it.
+        const { tabId } = recording.pausedOnSite;
+        delete recording.pausedOnSite;
+        await this.store.save(recording);
+        await this.browser.siteBanner?.(tabId, false).catch(() => undefined);
+        return;
+      }
+
+      await this.changePhase(recording, 'recording', 'paused');
+    });
   }
 
   resume(): Promise<void> {
-    return this.setPhase('paused', 'recording');
+    return this.exclusive(async () => {
+      const recording = await this.active();
+      if (recording.pausedOnSite) {
+        const tab = await this.browser.getTab(recording.pausedOnSite.tabId);
+        if (tab && onBlockedSite(tab.url, rulesOf(recording))) {
+          throw new RecorderError('Nabu does not record on this site. Recording carries on by itself when you go back to the page you were recording, or on to a site Nabu may record.');
+        }
+
+        await this.resumeFromSite(recording);
+        return;
+      }
+
+      await this.changePhase(recording, 'paused', 'recording');
+    });
   }
 
   /** CAP-17: removes the last captured step. */
@@ -256,7 +310,9 @@ export class Recorder {
     return this.exclusive(async () => {
       const recording = await this.store.active();
       if (recording?.phase !== 'recording') {
-        throw new RecorderError(recording?.phase === 'paused' ? 'Resume recording to take a screenshot.' : 'Nothing is being recorded.');
+        throw new RecorderError(recording?.pausedOnSite
+          ? 'Nabu does not record on this site.'
+          : recording?.phase === 'paused' ? 'Resume recording to take a screenshot.' : 'Nothing is being recorded.');
       }
 
       const tab = await this.browser.getTab(recording.activeTabId ?? recording.tabIds.at(-1)!);
@@ -285,6 +341,8 @@ export class Recorder {
       }
 
       this.rulesCache = undefined;
+      this.capturing = undefined;
+      await this.browser.follow?.(false).catch(() => undefined);
       await this.detachAll(recording);
       this.captures.clear();
       recording.phase = 'queued';
@@ -313,6 +371,7 @@ export class Recorder {
   async resumePending(): Promise<void> {
     await this.browser.refreshBadge();
     const recording = await this.store.active();
+    await this.browser.follow?.(recording !== undefined && ['countdown', 'recording', 'paused'].includes(recording.phase)).catch(() => undefined);
     if (recording?.phase === 'countdown') {
       await this.finishCountdown(recording.id);
     }
@@ -323,14 +382,8 @@ export class Recorder {
    * the event is placed in the top page (see {@link placeEvent}); a frame the rules do not allow is not recorded.
    */
   onCaptured(message: CapturedMessage, tabId: number, windowId: number, frameId = 0): Promise<void> {
-    // Ask for the screenshot now, before anything else waits: the page is about to react to the click. The recording's
-    // rules are known here unless the service worker has just started, when they are read first.
-    const cached = this.rulesCache;
-    const screenshot = !message.screenshot
-      ? undefined
-      : cached
-        ? this.captures.request({ tabId, windowId, rules: cached })
-        : this.store.active().then((r) => this.captures.request({ tabId, windowId, rules: rulesOf(r) }));
+    // Ask for the screenshot now, before anything else waits: the page is about to react to the click.
+    const screenshot = message.screenshot ? this.screenshotFor(tabId, windowId) : undefined;
     screenshot?.catch(() => undefined);
     return this.exclusive(async () => {
       const recording = await this.store.active();
@@ -344,6 +397,18 @@ export class Recorder {
       }
 
       let event = message.event;
+      if (event.enteredFrame) {
+        // CAP-14 (ADR 0076): the focus went into a frame. Only a frame the recorder could not get into is a step here,
+        // noted; a recorded frame reports its own clicks, and a frame of a site never recorded is left out (CAP-16).
+        const { enteredFrame, ...rest } = event;
+        const reach = this.browser.reachFrame ? await this.browser.reachFrame(tabId, frameId, enteredFrame, rulesOf(recording)).catch(() => 'unreached' as const) : 'unreached';
+        if (reach !== 'unreached') {
+          return;
+        }
+
+        event = { ...rest, frameNotReached: true };
+      }
+
       if (frameId !== 0) {
         const levels = this.browser.locateFrame ? await this.browser.locateFrame(tabId, frameId, rulesOf(recording)).catch(() => undefined) : undefined;
         if (levels === 'blocked') {
@@ -361,6 +426,21 @@ export class Recorder {
 
       await this.record(recording, event, screenshot);
     });
+  }
+
+  /**
+   * CAP-14 (ADR 0076): the recorder loaded itself into a frame as its document started, and asks whether to record.
+   * The rules of the recording when the frame belongs to a recorded tab and the rules allow it; undefined otherwise,
+   * and the recorder there does nothing.
+   */
+  async frameHello(tabId: number, frameId: number): Promise<RecordingRules | undefined> {
+    const recording = await this.store.active();
+    if (!recording || !['countdown', 'recording', 'paused'].includes(recording.phase) || !recording.tabIds.includes(tabId)) {
+      return undefined;
+    }
+
+    const rules = rulesOf(recording);
+    return (await this.browser.frameRecordable?.(tabId, frameId, rules).catch(() => false)) ? rules : undefined;
   }
 
   /** CAP-14: a frame of a recorded tab finished loading; the recorder runs in it if the rules allow. */
@@ -392,6 +472,21 @@ export class Recorder {
       if (recording.phase === 'recording' || recording.phase === 'paused') {
         for (const tabId of recording.tabIds) {
           await this.browser.reconfigure?.(tabId, rules).catch(() => undefined);
+        }
+
+        // CAP-16 (ADR 0076): the page the person is on was blocked, or the blocked site they are on is allowed now.
+        const tabId = recording.pausedOnSite?.tabId ?? recording.activeTabId;
+        const tab = tabId === undefined ? undefined : await this.browser.getTab(tabId);
+        if (tab && recording.phase === 'recording' && onBlockedSite(tab.url, rules)) {
+          await this.pauseOnSite(recording, tab.id, true);
+        } else if (recording.pausedOnSite && !(tab && onBlockedSite(tab.url, rules))) {
+          await this.resumeFromSite(recording);
+          if (tab && isRecordable(tab.url, rules.sites) && !recording.tabIds.includes(tab.id)
+            && (await this.browser.inject(tab.id, rules).then(() => true, () => false))) {
+            recording.tabIds.push(tab.id);
+            recording.activeTabId = tab.id;
+            await this.store.save(recording);
+          }
         }
 
         // A page the recorder runs in again shows the indicator again.
@@ -429,11 +524,34 @@ export class Recorder {
 
     return this.exclusive(async () => {
       const recording = await this.store.active();
-      if (!recording || (recording.phase !== 'recording' && recording.phase !== 'paused') || !recording.tabIds.includes(tabId)) {
+      const pausedHere = recording?.pausedOnSite?.tabId === tabId;
+      if (!recording || (recording.phase !== 'recording' && recording.phase !== 'paused') || !(recording.tabIds.includes(tabId) || pausedHere)) {
         return;
       }
 
       const rules = rulesOf(recording);
+      const url = change.url ?? tab.url;
+      if ((change.url || change.status === 'complete') && (tabId === recording.activeTabId || pausedHere)) {
+        if (onBlockedSite(url, rules)) {
+          // CAP-16 (ADR 0076): the person went on to a site Nabu never records: recording pauses at once, and the page
+          // says so once it has loaded.
+          await this.pauseOnSite(recording, tabId, change.status === 'complete');
+        } else if (pausedHere) {
+          // They left it: recording carries on, in this tab.
+          await this.resumeFromSite(recording);
+          if (!recording.tabIds.includes(tabId)) {
+            recording.tabIds.push(tabId);
+          }
+
+          recording.activeTabId = tabId;
+          await this.store.save(recording);
+        }
+      }
+
+      if (!recording.tabIds.includes(tabId)) {
+        return;
+      }
+
       if (change.status === 'complete' && isRecordable(tab.url, rules.sites)) {
         if (await this.browser.inject(tabId, rules).then(() => true, () => false)) {
           await this.browser.indicate(tabId, this.indicator(recording));
@@ -483,13 +601,25 @@ export class Recorder {
   onTabActivated(tabId: number): Promise<void> {
     return this.exclusive(async () => {
       const recording = await this.store.active();
-      if (!recording || (recording.phase !== 'recording' && recording.phase !== 'paused') || recording.activeTabId === tabId) {
+      if (!recording || (recording.phase !== 'recording' && recording.phase !== 'paused') || recording.pausedOnSite?.tabId === tabId) {
         return;
       }
 
       const tab = await this.browser.getTab(tabId);
       const rules = rulesOf(recording);
-      if (!tab || !isRecordable(tab.url, rules.sites) || (tab.incognito ?? false) !== (recording.incognito ?? false)) {
+      const sameKind = (tab?.incognito ?? false) === (recording.incognito ?? false);
+      if (tab && sameKind && onBlockedSite(tab.url, rules)) {
+        // CAP-16 (ADR 0076): a tab of a site Nabu never records: recording pauses while the person is there.
+        await this.pauseOnSite(recording, tabId, true);
+        return;
+      }
+
+      if (recording.pausedOnSite) {
+        // They left the blocked site: recording carries on (and follows them if this tab may be recorded).
+        await this.resumeFromSite(recording);
+      }
+
+      if (recording.activeTabId === tabId || !tab || !isRecordable(tab.url, rules.sites) || !sameKind) {
         return;
       }
 
@@ -564,7 +694,24 @@ export class Recorder {
     });
   }
 
+  /**
+   * The screenshot of a step, asked for at once, only while recording: nothing is captured while the recording counts
+   * down or is paused (CAP-16). The recording's rules and phase are known here unless the service worker has just
+   * started, when they are read first.
+   */
+  private screenshotFor(tabId: number, windowId: number): Promise<string> {
+    const rules = this.rulesCache;
+    if (rules && this.capturing !== undefined) {
+      return this.capturing ? this.captures.request({ tabId, windowId, rules }) : Promise.reject(new CaptureSkipped('Not recording.'));
+    }
+
+    return this.store.active().then((r) => r?.phase === 'recording'
+      ? this.captures.request({ tabId, windowId, rules: rulesOf(r) })
+      : Promise.reject(new CaptureSkipped('Not recording.')));
+  }
+
   private async begin(recording: LocalRecording, tab: TabInfo): Promise<void> {
+    this.capturing = true;
     await this.browser.indicate(tab.id, this.indicator(recording));
 
     // The first step shows where the process starts.
@@ -612,19 +759,50 @@ export class Recorder {
     return true;
   }
 
-  private setPhase(from: 'recording' | 'paused', to: 'recording' | 'paused'): Promise<void> {
-    return this.exclusive(async () => {
-      const recording = await this.active();
-      if (recording.phase === from) {
-        recording.phase = to;
-        await this.store.save(recording);
-        await this.browser.refreshBadge();
-        this.captures.clear();
-        for (const tabId of recording.tabIds) {
-          await this.browser.indicate(tabId, this.indicator(recording));
-        }
+  /** Pauses or resumes; the indicator in every recorded page but `blockedTab` (whose recorder is gone, CAP-16) says so. */
+  private async changePhase(recording: LocalRecording, from: 'recording' | 'paused', to: 'recording' | 'paused', blockedTab?: number): Promise<void> {
+    if (recording.phase === from) {
+      recording.phase = to;
+      await this.store.save(recording);
+      this.capturing = to === 'recording';
+      await this.browser.refreshBadge();
+      this.captures.clear();
+      for (const tabId of recording.tabIds.filter((id) => id !== blockedTab)) {
+        await this.browser.indicate(tabId, this.indicator(recording));
       }
-    });
+    }
+  }
+
+  /**
+   * CAP-16 (ADR 0076): the person is on a site Nabu never records, in this tab. A recording that is recording pauses
+   * itself (nothing is captured while it is paused) and the page shows a banner saying why and how to carry on, when
+   * `banner` is set (the page has loaded). A pause the person chose stays theirs, with no banner.
+   */
+  private async pauseOnSite(recording: LocalRecording, tabId: number, banner: boolean): Promise<void> {
+    if (recording.phase === 'recording') {
+      recording.pausedOnSite = { tabId };
+      await this.changePhase(recording, 'recording', 'paused', tabId);
+    } else if (!recording.pausedOnSite) {
+      return;
+    } else if (recording.pausedOnSite.tabId !== tabId) {
+      await this.browser.siteBanner?.(recording.pausedOnSite.tabId, false).catch(() => undefined);
+      recording.pausedOnSite = { tabId };
+      await this.store.save(recording);
+    }
+
+    if (banner) {
+      await this.browser.siteBanner?.(tabId, true).catch(() => undefined);
+    }
+  }
+
+  /** CAP-16 (ADR 0076): the person left the blocked site: recording carries on, and the banner goes. */
+  private async resumeFromSite(recording: LocalRecording): Promise<void> {
+    const tabId = recording.pausedOnSite?.tabId;
+    delete recording.pausedOnSite;
+    await this.changePhase(recording, 'paused', 'recording');
+    if (tabId !== undefined) {
+      await this.browser.siteBanner?.(tabId, false).catch(() => undefined);
+    }
   }
 
   private async active(): Promise<LocalRecording> {
@@ -650,6 +828,8 @@ export class Recorder {
   /** Deletes the recording being made, and everything it shows in pages. */
   private async forget(recording: LocalRecording): Promise<void> {
     this.rulesCache = undefined;
+    this.capturing = undefined;
+    await this.browser.follow?.(false).catch(() => undefined);
     await this.detachAll(recording);
     this.captures.clear();
     await this.store.delete(recording.id);
@@ -659,6 +839,11 @@ export class Recorder {
   private async detachAll(recording: LocalRecording): Promise<void> {
     for (const tabId of recording.tabIds) {
       await this.browser.detach(tabId).catch(() => undefined);
+    }
+
+    if (recording.pausedOnSite) {
+      await this.browser.siteBanner?.(recording.pausedOnSite.tabId, false).catch(() => undefined);
+      delete recording.pausedOnSite;
     }
   }
 
@@ -680,6 +865,11 @@ export class Recorder {
 
 function navigateEvent(url: string, title: string | undefined, now: number): CapturedEvent {
   return { type: 'navigate', timestamp: new Date(now).toISOString(), url, ...(title ? { title } : {}), devicePixelRatio: 1 };
+}
+
+/** CAP-16: a page on the web that the site lists keep Nabu off (not a browser page, which is never recorded anyway). */
+function onBlockedSite(url: string | undefined, rules: RecordingRules): boolean {
+  return isRecordable(url) && !isRecordable(url, rules.sites);
 }
 
 /** ADR 0047: a recording's rules; none for a recording made before the extension kept them. */

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 using Nabu.Core.Common;
 using Nabu.Core.Guides;
+using Nabu.Core.Library;
 using Nabu.Core.Permissions;
 using Nabu.Infrastructure.Data;
 using Nabu.Infrastructure.Guides;
@@ -32,7 +33,7 @@ internal static class GuideEndpoints
             .RequireAuthorization(Policies.WorkspaceMember)
             .RequireApiScope(ApiScopes.GuidesRead)
             .WithName("ListGuides")
-            .WithSummary("Lists the guides in the current workspace that the caller can see. q searches titles, descriptions and step text (LIB-02). folder shows one folder (and everything below it when searching or filtering), favourites=true the caller's favourites; owner, domain, tag, status (active, draft, inreview, published, archived or all; active leaves out archived guides), from and to (when last updated: ISO 8601 times, from inclusive, to exclusive) filter (LIB-05); sort is newest (default), oldest, name, namedescending, created or createdoldest (LIB-06).");
+            .WithSummary("Lists the guides in the current workspace that the caller can see. q searches titles, descriptions and step text (LIB-02). folder shows one folder (and everything below it when searching or filtering), favourites=true the caller's favourites; owner, domain, tag, status (active, draft, inreview, published, archived or all; active leaves out archived guides), from and to (when last updated: ISO 8601 times, from inclusive, to exclusive) filter (LIB-05); sort is newest (default), oldest, name, namedescending, created or createdoldest (LIB-06). site (GUI-01) is a host name or a web page's address: the guides recorded on its host, and with an address, those with a step on that page first, marked onPage.");
         guides.MapPost("/", CreateAsync)
             .RequireAuthorization(Policies.WorkspaceEditor)
             .RequireApiScope(ApiScopes.GuidesWrite)
@@ -109,11 +110,18 @@ internal static class GuideEndpoints
         string? status,
         DateTimeOffset? from,
         DateTimeOffset? to,
+        string? site,
         CancellationToken cancellationToken)
     {
         if (await current.GetAsync(cancellationToken) is not { } session)
         {
             return TypedResults.Forbid();
+        }
+
+        GuideSite? guideSite = null;
+        if (site is not null && !GuideSite.TryParse(site, out guideSite))
+        {
+            return Invalid(l["Site is a host name, such as app.example.com, or a web address that starts with http:// or https://."], "site");
         }
 
         if (!TryParseSort(sort, out var order))
@@ -126,7 +134,7 @@ internal static class GuideEndpoints
             return Invalid(l["Status is active, draft, inreview, published, archived or all."], "status");
         }
 
-        var query = new LibraryQuery(q, order, page ?? 1, Math.Clamp(pageSize ?? 50, 1, MaxPageSize), folder, favourites == true, owner, domain, tag, statusFilter, from?.UtcDateTime, to?.UtcDateTime);
+        var query = new LibraryQuery(q, order, page ?? 1, Math.Clamp(pageSize ?? 50, 1, MaxPageSize), folder, favourites == true, owner, domain, tag, statusFilter, from?.UtcDateTime, to?.UtcDateTime, guideSite);
         var result = await library.ListAsync(session.WorkspaceId, session.UserId, session.Role, query, cancellationToken);
         // COL-04: the guide's current first screenshot is not for readers of a published version.
         var thumbnails = await media.ExistingThumbnailsAsync([.. result.Items.Where(i => !i.ReadsPublishedVersion).Select(i => i.Id)], MediaAudience.ForUser(session.UserId), cancellationToken);
@@ -143,7 +151,8 @@ internal static class GuideEndpoints
                 i.CreatedUtc,
                 i.FolderId,
                 i.IsFavourite,
-                [.. (i.Tags ?? []).Select(TagResponse.From)]))
+                [.. (i.Tags ?? []).Select(TagResponse.From)],
+                i.OnPage))
             .ToList();
         return TypedResults.Ok(new GuideListResponse(items, result.Total, result.Page, result.PageSize, result.Search));
     }
@@ -302,6 +311,7 @@ internal static class GuideEndpoints
         step.PageTitle,
         step.TypedValue,
         step.NeedsReview,
+        StepTarget.FrameNotReached(step.TargetJson),
         image is null ? null : StepImageResponse.From(image),
         canEdit && step.ImageBlobKey is not null ? StepView.Parse(step.ViewJson) : null,
         canEdit ? step.FlattenDueUtc : null,
@@ -356,14 +366,16 @@ internal sealed record GuideSummaryResponse(
     DateTime CreatedUtc,
     Guid FolderId,
     bool Favourite,
-    IReadOnlyList<TagResponse> Tags);
+    IReadOnlyList<TagResponse> Tags,
+    bool OnPage);
 
 internal sealed record GuideListResponse(IReadOnlyList<GuideSummaryResponse> Items, int Total, int Page, int PageSize, string Search);
 
 /// <summary>
 /// A row of a guide. <see cref="Kind"/> (GEN-06, ADR 0033) is <c>Step</c> or <c>Section</c>, a heading whose title is
 /// <see cref="InstructionHtml"/>; clients that do not know a kind should show its text without a number. Only steps
-/// have a <see cref="Number"/>: 1, 2, 3 and on, straight through the sections.
+/// have a <see cref="Number"/>: 1, 2, 3 and on, straight through the sections. <see cref="FrameNotReached"/> (CAP-14,
+/// ADR 0076): the step was recorded as a click into a frame the extension could not get into.
 /// </summary>
 internal sealed record StepResponse(
     Guid Id,
@@ -376,6 +388,7 @@ internal sealed record StepResponse(
     string? PageTitle,
     string? TypedValue,
     bool NeedsReview,
+    bool FrameNotReached,
     StepImageResponse? Image,
     StepView? View,
     DateTime? ReviewDueUtc,

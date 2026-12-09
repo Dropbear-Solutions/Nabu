@@ -47,6 +47,9 @@ public sealed record StepDescription
     /// ("Click the <b>Save</b> button in <b>Notepad</b>"); a window switch and an excluded app are about it.
     /// </summary>
     public string? App { get; init; }
+
+    /// <summary>Key press (CAP-26): Enter in a text field submitted its form.</summary>
+    public bool Submits { get; init; }
 }
 
 /// <summary>GEN-02: writes a step's instruction. The MVP uses templates only; AI rewriting may come later.</summary>
@@ -314,12 +317,17 @@ public sealed class TemplateStepTextGenerator(ITextTemplates l) : IStepTextGener
         return Write(l["Go to {0}"], review: false, url is null ? Value.Bold(title) : Value.Link(title, url));
     }
 
-    /// <summary>CAP-26: "Press <b>Ctrl+S</b>", or "Press <b>Tab</b> 3 times".</summary>
+    /// <summary>CAP-26: "Press <b>Ctrl+S</b>", "Press <b>Tab</b> 3 times", or "Press <b>Enter</b> to submit".</summary>
     private StepText Press(StepDescription step)
     {
         if (KeyName(step.Keys, step.Platform, l) is not { } name)
         {
             return Write(l["Press a key"], review: true);
+        }
+
+        if (step.Submits)
+        {
+            return Write(l["Press {0} to submit"], review: false, Value.Bold(name));
         }
 
         return step.Presses > 1

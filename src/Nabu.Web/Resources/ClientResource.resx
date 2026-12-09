@@ -243,6 +243,9 @@
   <data name="Cancel" xml:space="preserve">
     <value>Cancel</value>
   </data>
+  <data name="Capture for step {0}" xml:space="preserve">
+    <value>Capture for step {0}</value>
+  </data>
   <data name="Card number" xml:space="preserve">
     <value>Card number</value>
   </data>
@@ -1020,6 +1023,9 @@
   <data name="The export could not be started. Try again." xml:space="preserve">
     <value>The export could not be started. Try again.</value>
   </data>
+  <data name="The extension could not take the screenshot." xml:space="preserve">
+    <value>The extension could not take the screenshot.</value>
+  </data>
   <data name="The folder could not be moved." xml:space="preserve">
     <value>The folder could not be moved.</value>
   </data>
@@ -1082,6 +1088,9 @@
   </data>
   <data name="The screenshot was replaced." xml:space="preserve">
     <value>The screenshot was replaced.</value>
+  </data>
+  <data name="The step was deleted, so the screenshot was not used." xml:space="preserve">
+    <value>The step was deleted, so the screenshot was not used.</value>
   </data>
   <data name="The tags could not be saved. Try again." xml:space="preserve">
     <value>The tags could not be saved. Try again.</value>

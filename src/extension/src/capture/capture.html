@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title data-i18n="captureWindowTitle">Nabu: choose a tab</title>
+  <link rel="stylesheet" href="./capture.css">
+  <script type="module" src="../shared/theme.ts"></script>
+</head>
+<body class="p-3">
+  <main>
+    <header class="d-flex align-items-center gap-2 mb-2">
+      <img src="/icons/icon-32.png" width="24" height="24" alt="">
+      <h1 class="h5 mb-0" id="heading">Capture for a step</h1>
+    </header>
+    <p class="small text-body-secondary" id="intro"></p>
+
+    <div id="message" class="alert alert-danger py-2 small d-none" role="alert"></div>
+    <p id="working" class="small d-none" role="status" data-i18n="capturing">Taking the screenshot…</p>
+
+    <form id="choose-form" novalidate>
+      <fieldset class="mb-3">
+        <legend class="form-label fs-6 fw-semibold" data-i18n="captureTabsLegend">Your tabs</legend>
+        <div id="tabs" class="list-group"></div>
+        <p id="no-tabs" class="small text-body-secondary d-none" data-i18n="captureNoTabs">There is no other tab to capture. Open the page you want in a tab, then come back to this window.</p>
+      </fieldset>
+      <div class="d-flex gap-2">
+        <button type="submit" id="capture" class="btn btn-primary" data-i18n="captureButton">Capture this tab</button>
+        <button type="button" id="cancel" class="btn btn-outline-secondary" data-i18n="cancel">Cancel</button>
+      </div>
+    </form>
+  </main>
+  <script type="module" src="./capture.ts"></script>
+</body>
+</html>

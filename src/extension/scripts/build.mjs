@@ -63,6 +63,8 @@ async function buildFor(browser, folder) {
           popup: join(root, 'src', 'popup', 'popup.html'),
           options: join(root, 'src', 'options', 'options.html'),
           sidepanel: join(root, 'src', 'sidepanel', 'sidepanel.html'),
+          // EDT-10 (ADR 0076): the window in which the person chooses the tab to capture for a step.
+          capture: join(root, 'src', 'capture', 'capture.html'),
         },
       },
     },
@@ -72,6 +74,8 @@ async function buildFor(browser, folder) {
   for (const [entry, format, fileName] of [
     ['src/background/index.ts', 'es', 'background.js'],
     ['src/content/index.ts', 'iife', 'content.js'],
+    // EDT-10 (ADR 0076): the bridge between the Nabu server's own pages and the extension.
+    ['src/bridge/index.ts', 'iife', 'bridge.js'],
   ]) {
     await build({
       ...common,

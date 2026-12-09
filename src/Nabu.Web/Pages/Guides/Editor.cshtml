@@ -1,6 +1,8 @@
 ﻿@page "/guides/{guideId:guid}/edit"
 @model Nabu.Web.Pages.Guides.EditorModel
+@using Nabu.Infrastructure.Configuration
 @using Nabu.Web.Security
+@inject IPublicUrls Urls
 @{
     ViewData["Title"] = L["Edit {0}", Model.Access.Guide.Title];
 }
@@ -140,7 +142,9 @@
                 <span class="step-number badge rounded-pill text-bg-primary"></span>
                 <div class="flex-grow-1 min-w-0">
                     <div class="step-review alert alert-warning py-1 px-2 small mb-2" hidden>
-                        <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>@L["Check this step: the recorder could not tell what was clicked."]
+                        <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i><span class="step-review-text">@L["Check this step: the recorder could not tell what was clicked."]</span>
+                        @* CAP-14 (ADR 0076): a click into a frame the extension could not get into. *@
+                        <span class="step-frame-text" hidden>@L["Check this step: it happened inside a frame from another site that the extension could not reach, so what was done there was not recorded."]</span>
                     </div>
                     <div class="rich-text-editor step-text-editor">
                         <div class="step-editor"></div>
@@ -165,6 +169,8 @@
                             <li><hr class="dropdown-divider" /></li>
                             <li class="step-has-image-only"><button type="button" class="dropdown-item" data-action="replace-image"><i class="bi bi-image me-2" aria-hidden="true"></i>@L["Replace image"]</button></li>
                             <li class="step-can-capture" hidden><button type="button" class="dropdown-item" data-action="capture-image"><i class="bi bi-camera me-2" aria-hidden="true"></i>@L["Take a new screenshot"]</button></li>
+                            @* EDT-10 (ADR 0076): the browser extension captures a tab the person chooses; the number is the step's. *@
+                            <li><button type="button" class="dropdown-item" data-action="extension-capture"><i class="bi bi-window-stack me-2" aria-hidden="true"></i><span class="step-extension-capture">@L["Capture for this step"]</span></button></li>
                             <li class="step-has-image-only"><button type="button" class="dropdown-item text-danger" data-action="remove-image"><i class="bi bi-x-square me-2" aria-hidden="true"></i>@L["Remove screenshot"]</button></li>
                         </ul>
                     </div>
@@ -274,6 +280,35 @@
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@L["Cancel"]</button>
                 <button type="button" class="btn btn-primary" id="insert-steps-confirm" disabled>@L["Insert"]</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@* EDT-10 (ADR 0076): "Capture for step N" when the browser extension is not here, or not signed in to this server.
+   The server is named by its public address, never by the Host header. *@
+<div class="modal fade" id="extension-capture-dialog" tabindex="-1" aria-labelledby="extension-capture-title" aria-hidden="true" data-workspace="@Model.Access.Guide.WorkspaceId">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="extension-capture-title">@L["Capture a tab with the browser extension"]</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Close"]"></button>
+            </div>
+            <div class="modal-body">
+                <p>@L["The Nabu browser extension can take this step's screenshot from any tab you choose, blurred as your workspace's redaction rules ask."]</p>
+                <div id="extension-missing">
+                    <p class="mb-1">@L["It is not installed in this browser, or this page was opened before it was. To use it:"]</p>
+                    <ol>
+                        <li>@L["Install the Nabu browser extension for Chrome, Edge or Firefox. Your administrator can tell you where to find it."]</li>
+                        <li>@L["In the extension's settings, add this server, {0}, and sign in.", Urls.BaseUri.GetLeftPart(UriPartial.Authority)]</li>
+                        <li>@L["Reload this page and try again."]</li>
+                    </ol>
+                </div>
+                <p id="extension-signed-out" hidden>@L["The extension is installed but not signed in to this server. In its settings, add {0} if it is not there, sign in, and try again.", Urls.BaseUri.GetLeftPart(UriPartial.Authority)]</p>
+                <p class="small text-body-secondary mb-0">@L["You can also paste or drop an image on the step, or take a new screenshot with your browser's screen sharing."]</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary" data-bs-dismiss="modal">@L["Close"]</button>
             </div>
         </div>
     </div>

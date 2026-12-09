@@ -22,7 +22,7 @@ export function describeAction(event: CapturedEvent | undefined): string | undef
     case 'navigate':
       return `Go to ${pageName(event) ?? 'a page'}`;
     case 'keyPress':
-      return event.keys ? `Press ${keyName(event.keys, event.platform)}` : 'Press a key';
+      return event.keys ? `Press ${keyName(event.keys, event.platform)}${event.submits ? ' to submit' : ''}` : 'Press a key';
     case 'switchTab':
       return `Switch to ${pageName(event) ?? 'another tab'}`;
     case 'screenshot':

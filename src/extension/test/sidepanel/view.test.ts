@@ -30,6 +30,16 @@ group('guideItems (GUI-01, GUI-02)', () => {
     expect(item!.textContent).toContain('7 steps · Ada Lovelace · updated');
   });
 
+  it('says when a guide has a step on the page in front, before its status (GUI-01, ADR 0076)', () => {
+    const [item] = guideItems(document, [{ ...guide, onPage: true }], 'https://nabu.example.com');
+    const link = item!.querySelector('a')!;
+    const described = link.getAttribute('aria-describedby')!.split(' ').map((id) => item!.querySelector(`#${id}`)!.textContent);
+    expect(described.slice(0, 2)).toEqual(['On this page', 'Published']);
+    expect([...item!.querySelectorAll('.badge')].map((badge) => badge.textContent)).toEqual(['On this page', 'Published']);
+    const [other] = guideItems(document, [guide], 'https://nabu.example.com');
+    expect(other!.textContent).not.toContain('On this page');
+  });
+
   it('gives each list its own ids, so a guide can be in both', () => {
     const [site] = guideItems(document, [guide], 'https://nabu.example.com', 'site');
     const [result] = guideItems(document, [guide], 'https://nabu.example.com', 'results');

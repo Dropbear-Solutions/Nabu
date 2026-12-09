@@ -507,6 +507,24 @@ public sealed class StepEditingTests(GuideFixture app) : IClassFixture<GuideFixt
     }
 
     [Fact]
+    public async Task Each_step_can_ask_the_extension_for_a_screenshot_and_says_how_to_get_it_when_it_is_not_there()
+    {
+        // EDT-10 (ADR 0076): "Capture for step N" in each step's menu; without the extension, a dialog says how to get it.
+        var seeded = await app.Factory.CreateGuideAsync(GuideFixture.Ed, "Extension capture");
+        var workspaceId = await GuideData.QueryAsync(app.Factory, db => db.Guides.Where(g => g.Id == seeded.Id).Select(g => g.WorkspaceId).SingleAsync(TestContext.Current.CancellationToken));
+
+        var page = await Ed.OpenAsync($"/guides/{seeded.Id}/edit");
+
+        var template = page.QuerySelector("template#step-template")!.InnerHtml;
+        template.Should().Contain("data-action=\"extension-capture\"").And.Contain("step-extension-capture");
+        var dialog = page.QuerySelector("#extension-capture-dialog")!;
+        dialog.GetAttribute("data-workspace").Should().Be(workspaceId.ToString(), "the extension captures with the rules of the guide's workspace");
+        dialog.QuerySelector("#extension-missing ol")!.Children.Should().HaveCount(3);
+        dialog.QuerySelector("#extension-missing")!.TextContent.Should().Contain("https://nabu.test", "the steps name the server to sign in to, by its public address");
+        dialog.QuerySelector("#extension-signed-out")!.HasAttribute("hidden").Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Text_in_the_editor_data_cannot_close_its_script_element()
     {
         // SEC-14: the editor embeds the guide as JSON in a script element; < and > are escaped, so a title cannot end it.

@@ -41,6 +41,16 @@ group('Settings (CAP-25)', () => {
     expect(await settings.activeServer()).toBe('https://b.example');
     expect(await settings.workspace('https://a.example')).toBeUndefined();
   });
+
+  it('sends only host names from the side panel unless the person chose the page’s address (GUI-01, ADR 0076)', async () => {
+    const store = new MemoryStore();
+    const settings = new Settings(store);
+    expect(await settings.sidePanelAddress()).toBe('host');
+    await settings.setSidePanelAddress('page');
+    expect(await settings.sidePanelAddress()).toBe('page');
+    await store.set({ sidePanelAddress: 'everything' });
+    expect(await settings.sidePanelAddress()).toBe('host');
+  });
 });
 
 group('describeAction', () => {

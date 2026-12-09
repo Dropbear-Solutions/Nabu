@@ -1,6 +1,7 @@
 # 49. The side panel: guides for the site you are on, and the library's search
 
-- Status: Accepted
+- Status: Accepted; amended by ADR 0076 (the person may choose to send the page's address, without its query and
+  fragment, so that guides with a step on that page come first)
 - Date: 2026-12-07
 - Requirement: GUI-01, GUI-02 (with BRD-06 for its colours)
 - Builds on: ADR 0013 (the browser extension), ADR 0029 (localisation), ADR 0030 (colour modes), ADR 0048 (Firefox)

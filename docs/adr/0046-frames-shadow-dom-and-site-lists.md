@@ -1,6 +1,7 @@
 # 46. Frames, Shadow DOM, and the sites the extension may record
 
-- Status: Accepted
+- Status: Accepted; amended by ADR 0076 (the recorder is also registered for every frame while recording; clicks into
+  frames it cannot reach are noted steps; recording pauses on a blocked site)
 - Date: 2026-12-07
 - Requirement: CAP-14, CAP-15, CAP-16
 - Builds on: ADR 0013 (the browser extension), ADR 0045 (recording API v1.1, where `isRecordable` was introduced)
