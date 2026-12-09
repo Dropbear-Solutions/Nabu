@@ -100,6 +100,7 @@ opened the library and its search, filtered to what was shared with them. Now:
 ## Consequences
 
 - One rule, tested once as pure code and once across every surface (the permission matrix integration test checks the
-  API, the viewer page, images, editing, sharing, exports and the library against the rule for 189 combinations).
+  API, the viewer page, images, editing, sharing, exports and the library against the rule for 297 combinations,
+  with grants to people and to teams at every level, and the folder, guide and page actions by level).
 - A Viewer who owns a guide (after a demotion) can now comment on it, not only read it: the cap is Comment.
 - A grant on a folder costs one row however many guides it holds; checking it costs a prefix comparison.

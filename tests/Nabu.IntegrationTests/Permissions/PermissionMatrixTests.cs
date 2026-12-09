@@ -7,7 +7,9 @@ using Nabu.Core.Permissions;
 using Nabu.Core.Workspaces;
 using Nabu.IntegrationTests.Accounts;
 using Nabu.IntegrationTests.Guides;
+using Nabu.Infrastructure.Library;
 using Nabu.IntegrationTests.Infrastructure;
+using Nabu.IntegrationTests.Library;
 using Nabu.IntegrationTests.Pages;
 
 namespace Nabu.IntegrationTests.Permissions;
@@ -17,7 +19,9 @@ namespace Nabu.IntegrationTests.Permissions;
 /// in each, owned by the workspace owner, and one grant (to the person or to their team) on one of them. Every
 /// surface must agree with <see cref="PermissionRules"/>, which the unit tests pin down by example. ADR 0074: beside
 /// each guide is a page, with an image block, given the same grant, and every surface of pages must agree too; so must
-/// the folder tree, search, and comments on both.
+/// the folder tree, search, and comments on both. Grants are given to the person or to a team they are in, at every
+/// level; the actions on folders, guides and pages (rename, Restricted, move, delete, restore) are checked by level on
+/// trees of their own (v0.5 acceptance criteria 1 and 2).
 /// </summary>
 public sealed class PermissionMatrixFixture(SqlServerFixture sql) : IAsyncLifetime
 {
@@ -80,12 +84,12 @@ public sealed class PermissionMatrixFixture(SqlServerFixture sql) : IAsyncLifeti
         var scenarios = new List<(GrantTarget Target, AccessLevel Level, PrincipalType Principal)> { (GrantTarget.None, AccessLevel.None, PrincipalType.User) };
         foreach (var target in new[] { GrantTarget.Guide, GrantTarget.Top, GrantTarget.Locked, GrantTarget.Inner })
         {
+            // v0.5 criteria 1 and 2: a team is given every level, as a person is.
             foreach (var level in new[] { AccessLevel.View, AccessLevel.Comment, AccessLevel.Edit, AccessLevel.Manage })
             {
                 scenarios.Add((target, level, PrincipalType.User));
+                scenarios.Add((target, level, PrincipalType.Team));
             }
-
-            scenarios.Add((target, AccessLevel.Edit, PrincipalType.Team));
         }
 
         var n = 0;
@@ -313,16 +317,21 @@ public sealed class PermissionMatrixTests(PermissionMatrixFixture app) : IClassF
             var browser = app.People[c.Subject];
             var api = await browser.SendJsonAsync(HttpMethod.Get, $"/api/v1/guides/{c.GuideId}");
             var page = await browser.GetAsync($"/guides/{c.GuideId}");
+            var editor = await browser.GetAsync($"/guides/{c.GuideId}/edit");
             if (c.Expected == AccessLevel.None)
             {
                 api.StatusCode.Should().Be(HttpStatusCode.NotFound, c.Name);
                 page.StatusCode.Should().Be(HttpStatusCode.NotFound, c.Name);
+                editor.StatusCode.Should().Be(HttpStatusCode.NotFound, c.Name);
                 continue;
             }
 
             api.StatusCode.Should().Be(HttpStatusCode.OK, c.Name);
             (await api.Content.ReadFromJsonAsync<JsonElement>(Token)).GetProperty("permission").GetString().Should().Be(c.Expected.ToString(), c.Name);
             page.StatusCode.Should().Be(HttpStatusCode.OK, c.Name);
+
+            // The editor opens with Edit; below it, the guide is there but closed (403).
+            editor.StatusCode.Should().Be(c.Expected >= AccessLevel.Edit ? HttpStatusCode.OK : HttpStatusCode.Forbidden, c.Name);
         }
     }
 
@@ -378,6 +387,181 @@ public sealed class PermissionMatrixTests(PermissionMatrixFixture app) : IClassF
         // every guide outside a Restricted folder.
         var others = app.Cases.Where(c => c.Subject != subject).ToList();
         listed.Intersect(others.Select(c => c.GuideId)).Should().BeEquivalentTo(others.Where(c => c.Name.EndsWith("guide in Top", StringComparison.Ordinal)).Select(c => c.GuideId));
+    }
+
+    [Theory]
+    [MemberData(nameof(LibraryReaders))]
+    public async Task The_extension_side_panel_lists_exactly_the_guides_a_member_can_see_on_the_site_GUI_01(WorkspaceRole subject)
+    {
+        // v0.5 acceptance criterion 1: the side panel asks the guide list for the site of the open tab (every seeded guide
+        // was recorded on expenses.example.com).
+        var listed = await GuideIdsAsync(app.People[subject], "site=" + Uri.EscapeDataString("https://expenses.example.com/claims"));
+
+        var mine = app.Cases.Where(c => c.Subject == subject).ToList();
+        listed.Intersect(mine.Select(c => c.GuideId)).Should().BeEquivalentTo(mine.Where(c => c.Expected >= AccessLevel.View).Select(c => c.GuideId));
+        var others = app.Cases.Where(c => c.Subject != subject).ToList();
+        listed.Intersect(others.Select(c => c.GuideId)).Should().BeEquivalentTo(others.Where(c => c.Place == PermissionMatrixFixture.Place.Top).Select(c => c.GuideId));
+    }
+
+    [Fact]
+    public async Task A_viewer_without_a_grant_opens_no_export_of_a_restricted_guide()
+    {
+        var vi = app.People[WorkspaceRole.Viewer];
+        var olive = app.People[WorkspaceRole.Owner];
+        var hidden = app.Cases.Where(c => c.Subject == WorkspaceRole.Viewer && c.Target == PermissionMatrixFixture.GrantTarget.None && c.Place != PermissionMatrixFixture.Place.Top).ToList();
+        hidden.Should().HaveCount(2).And.OnlyContain(c => c.Expected == AccessLevel.None);
+        await app.Factory.RunJobsAsync();
+        foreach (var c in hidden)
+        {
+            var exported = await olive.RequestExportAsync(c.GuideId, "Markdown");
+            exported.StatusCode.Should().Be(HttpStatusCode.Accepted, c.Name);
+            var exportId = (await exported.Content.ReadFromJsonAsync<JsonElement>(Token)).GetProperty("id").GetGuid();
+            await app.Factory.RunJobsAsync();
+            (await olive.GetAsync($"{Exports.Path(c.GuideId)}/{exportId}/file")).StatusCode.Should().Be(HttpStatusCode.OK, "the owner's export is made");
+            foreach (var url in new[] { $"{Exports.Path(c.GuideId)}/{exportId}", $"{Exports.Path(c.GuideId)}/{exportId}/file", $"/guides/{c.GuideId}/edit" })
+            {
+                (await vi.GetAsync(url)).StatusCode.Should().Be(HttpStatusCode.NotFound, $"{c.Name}: {url}");
+            }
+        }
+    }
+
+    public static TheoryData<WorkspaceRole, AccessLevel, PrincipalType> Actions
+    {
+        get
+        {
+            var data = new TheoryData<WorkspaceRole, AccessLevel, PrincipalType>();
+            foreach (var subject in new[] { WorkspaceRole.Guest, WorkspaceRole.Viewer, WorkspaceRole.Editor })
+            {
+                data.Add(subject, AccessLevel.None, PrincipalType.User);
+                foreach (var level in new[] { AccessLevel.View, AccessLevel.Comment, AccessLevel.Edit, AccessLevel.Manage })
+                {
+                    data.Add(subject, level, PrincipalType.User);
+                    data.Add(subject, level, PrincipalType.Team);
+                }
+            }
+
+            return data;
+        }
+    }
+
+    /// <summary>
+    /// WP-3 matrix, the actions: a Restricted folder F given <paramref name="level"/> (to the person or their team), with
+    /// S (a guide and a page in it), T (where things move) and D (to delete) in it. Renaming needs Edit; Restricted,
+    /// moving, deleting and restoring need Manage, for folders, guides and pages alike. Refusals of what the person can
+    /// see answer 403 (guides and pages) or 400 with the reason (folders); what they cannot see, 404.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Actions))]
+    public async Task Folders_guides_and_pages_are_renamed_restricted_moved_deleted_and_restored_by_level(WorkspaceRole subject, AccessLevel level, PrincipalType principal)
+    {
+        var who = app.People[subject];
+        var userId = app.PersonIds[subject];
+        var oliveId = app.PersonIds[WorkspaceRole.Owner];
+        var name = $"Act {subject} {level} {principal}";
+        var f = await app.Factory.CreateFolderAsync(app.WorkspaceId, oliveId, name, restricted: true);
+        var s = await app.Factory.CreateFolderAsync(app.WorkspaceId, oliveId, name + " S", f);
+        var t = await app.Factory.CreateFolderAsync(app.WorkspaceId, oliveId, name + " T", f);
+        var d = await app.Factory.CreateFolderAsync(app.WorkspaceId, oliveId, name + " D", f);
+        var guide = await app.Factory.CreateGuideAsync(PermissionMatrixFixture.Olive, name + " guide", s.Id);
+        var pageId = await app.Factory.CreatePageAsync(app.WorkspaceId, oliveId, name + " page", s.Id, WorkspaceRole.Owner);
+        var grants = new Dictionary<Guid, AccessLevel>();
+        if (level != AccessLevel.None)
+        {
+            var principalId = principal == PrincipalType.User
+                ? userId
+                : await GuideData.QueryAsync(app.Factory, db => db.Teams.Where(team => team.WorkspaceId == app.WorkspaceId && team.Name == "Team of " + subject).Select(team => team.Id).SingleAsync(Token));
+            await GuideData.ExecuteAsync(app.Factory, db =>
+            {
+                db.Grants.Add(new Grant
+                {
+                    WorkspaceId = app.WorkspaceId,
+                    ItemType = ItemType.Folder,
+                    ItemId = f.Id,
+                    PrincipalType = principal,
+                    PrincipalId = principalId,
+                    Level = level,
+                    CreatedByUserId = oliveId,
+                    CreatedUtc = DateTime.UtcNow,
+                });
+                return Task.CompletedTask;
+            });
+            grants[f.Id] = level;
+        }
+
+        AccessLevel Rule(Guid item, params Folder[] chain) =>
+            PermissionRules.Resolve(new PermissionFacts(subject, false, [.. chain.Select(c => new FolderNode(c.Id, c.IsRestricted))], grants, item));
+        var onF = Rule(f.Id, f);
+        var onS = Rule(s.Id, f, s);
+        var onD = Rule(d.Id, f, d);
+        var onGuide = Rule(guide.Id, f, s);
+        var onPage = Rule(pageId, f, s);
+        (onS, onD, onGuide, onPage).Should().Be((onF, onF, onF, onF), "everything in F inherits F's access");
+        var because = $"{subject}, {principal} {level}: {onF}";
+
+        // What a folder command answers: 404 out of sight, 400 with the reason below the level it needs, else done.
+        HttpStatusCode Folder(AccessLevel held, AccessLevel needed, HttpStatusCode done) =>
+            held == AccessLevel.None ? HttpStatusCode.NotFound : held < needed ? HttpStatusCode.BadRequest : done;
+
+        // What an item command answers: 404 out of sight, 403 below the level it needs, else done.
+        HttpStatusCode Item(AccessLevel held, AccessLevel needed, HttpStatusCode done) =>
+            held == AccessLevel.None ? HttpStatusCode.NotFound : held < needed ? HttpStatusCode.Forbidden : done;
+
+        // Reading.
+        var read = await who.SendJsonAsync(HttpMethod.Get, $"/api/v1/guides/{guide.Id}");
+        read.StatusCode.Should().Be(Item(onGuide, AccessLevel.View, HttpStatusCode.OK), because);
+        (await who.SendJsonAsync(HttpMethod.Get, $"/api/v1/pages/{pageId}")).StatusCode.Should().Be(Item(onPage, AccessLevel.View, HttpStatusCode.OK), because);
+
+        // Folders: rename (Edit), Restricted off and on again (Manage), move (Manage), delete (Manage).
+        (await who.SendJsonAsync(HttpMethod.Patch, $"/api/v1/folders/{s.Id}", new { name = name + " renamed" })).StatusCode
+            .Should().Be(Folder(onS, AccessLevel.Edit, HttpStatusCode.NoContent), because);
+        (await app.Factory.FolderAsync(s.Id)).Name.Should().Be(onS >= AccessLevel.Edit ? name + " renamed" : name + " S", because);
+        var opened = await who.SendJsonAsync(HttpMethod.Patch, $"/api/v1/folders/{f.Id}", new { restricted = false });
+        opened.StatusCode.Should().Be(Folder(onF, AccessLevel.Manage, HttpStatusCode.NoContent), because);
+        if (opened.IsSuccessStatusCode)
+        {
+            (await app.Factory.FolderAsync(f.Id)).IsRestricted.Should().BeFalse(because);
+            (await who.SendJsonAsync(HttpMethod.Patch, $"/api/v1/folders/{f.Id}", new { restricted = true })).StatusCode.Should().Be(HttpStatusCode.NoContent, because);
+        }
+
+        (await app.Factory.FolderAsync(f.Id)).IsRestricted.Should().BeTrue(because);
+        (await who.SendJsonAsync(HttpMethod.Put, $"/api/v1/folders/{d.Id}/parent", new { parentId = t.Id })).StatusCode
+            .Should().Be(Folder(onD, AccessLevel.Manage, HttpStatusCode.NoContent), because);
+        (await app.Factory.FolderAsync(d.Id)).ParentId.Should().Be(onD >= AccessLevel.Manage ? t.Id : f.Id, because);
+        var deleted = await who.SendJsonAsync(HttpMethod.Delete, $"/api/v1/folders/{d.Id}");
+        deleted.StatusCode.Should().Be(Folder(onD, AccessLevel.Manage, HttpStatusCode.OK), because);
+        await ExpectRestoreAsync(d.Id, deleted.IsSuccessStatusCode, () => app.Factory.TrashFolderAsync(d.Id, oliveId));
+
+        // Guides and pages: move into T, delete, restore (Manage).
+        (await who.SendJsonAsync(HttpMethod.Put, $"/api/v1/guides/{guide.Id}/folder", new { folderId = t.Id })).StatusCode
+            .Should().Be(Item(onGuide, AccessLevel.Manage, HttpStatusCode.NoContent), because);
+        (await app.Factory.GuideRowAsync(guide.Id)).FolderId.Should().Be(onGuide >= AccessLevel.Manage ? t.Id : s.Id, because);
+        (await who.SendJsonAsync(HttpMethod.Put, $"/api/v1/pages/{pageId}/folder", new { folderId = t.Id })).StatusCode
+            .Should().Be(Item(onPage, AccessLevel.Manage, HttpStatusCode.NoContent), because);
+        var guideDeleted = await who.SendJsonAsync(HttpMethod.Delete, $"/api/v1/guides/{guide.Id}");
+        guideDeleted.StatusCode.Should().Be(Item(onGuide, AccessLevel.Manage, HttpStatusCode.NoContent), because);
+        await ExpectRestoreAsync(guide.Id, guideDeleted.IsSuccessStatusCode, () => app.Factory.TrashGuideAsync(guide.Id, oliveId));
+        var pageDeleted = await who.SendJsonAsync(HttpMethod.Delete, $"/api/v1/pages/{pageId}");
+        pageDeleted.StatusCode.Should().Be(Item(onPage, AccessLevel.Manage, HttpStatusCode.OK), because);
+        await ExpectRestoreAsync(pageId, pageDeleted.IsSuccessStatusCode, async () =>
+        {
+            (await app.People[WorkspaceRole.Owner].SendJsonAsync(HttpMethod.Delete, $"/api/v1/pages/{pageId}")).StatusCode.Should().Be(HttpStatusCode.OK);
+            return Guid.Empty;
+        });
+
+        // Restoring needs Manage, as deleting does: what the person deleted comes back; what the owner deleted stays in
+        // the trash for anyone who cannot manage it.
+        async Task ExpectRestoreAsync(Guid itemId, bool deletedByThem, Func<Task<Guid>> deleteAsOwner)
+        {
+            if (!deletedByThem)
+            {
+                await deleteAsOwner();
+            }
+
+            var entry = await GuideData.QueryAsync(app.Factory, db => db.TrashEntries.Where(e => e.ItemId == itemId).Select(e => e.Id).SingleAsync(Token));
+            var restored = await app.Factory.WithTrashAsync(trash => trash.RestoreAsync(userId, entry, Token));
+            restored.Outcome.Should().Be(onF >= AccessLevel.Manage ? LibraryOutcome.Done : LibraryOutcome.NotFound, $"{because}: restoring {itemId}");
+            (await GuideData.QueryAsync(app.Factory, db => db.TrashEntries.AnyAsync(e => e.Id == entry, Token))).Should().Be(onF < AccessLevel.Manage, because);
+        }
     }
 
     [Fact]

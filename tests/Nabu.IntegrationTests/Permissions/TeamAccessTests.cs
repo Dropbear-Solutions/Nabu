@@ -158,6 +158,36 @@ public sealed class TeamAccessTests(SqlServerFixture sql) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_teams_edit_on_a_folder_edits_guides_in_its_subfolders_until_the_member_leaves_the_team_criterion_2()
+    {
+        // v0.5 acceptance criterion 2. Eve is an Editor who cannot see Board (Restricted) or Minutes inside it.
+        var leaders = await CreateTeamAsync("Board team", Eve);
+        var eveId = await _factory.UserIdAsync(Eve);
+        using var olive = await SignInAsync(Olive);
+        using var eve = await SignInAsync(Eve);
+        (await eve.SendJsonAsync(HttpMethod.Get, $"/api/v1/guides/{_q3.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        (await olive.SendJsonAsync(HttpMethod.Put, $"/api/v1/folders/{_board.Id}/access/teams/{leaders}", new { level = "Edit" })).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Edit on Board reaches Q3 minutes, in Minutes below it: Eve changes it.
+        var read = await (await eve.SendJsonAsync(HttpMethod.Get, $"/api/v1/guides/{_q3.Id}")).Content.ReadFromJsonAsync<JsonElement>(Ct);
+        read.GetProperty("permission").GetString().Should().Be("Edit");
+        var patched = await eve.SendJsonAsync(HttpMethod.Patch, $"/api/v1/guides/{_q3.Id}", new { rowVersion = read.GetProperty("rowVersion").GetString(), title = "Q3 minutes, corrected" });
+        patched.StatusCode.Should().Be(HttpStatusCode.OK, await patched.Content.ReadAsStringAsync(Ct));
+        (await _factory.QueryAsync(db => db.Guides.Where(g => g.Id == _q3.Id).Select(g => g.Title).SingleAsync(Ct))).Should().Be("Q3 minutes, corrected");
+        (await eve.GetAsync($"/guides/{_q3.Id}/edit")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Taken out of the team, her very next request is refused: no cache, no sign-in again needed.
+        (await olive.SendJsonAsync(HttpMethod.Delete, $"/api/v1/workspace/teams/{leaders}/members/{eveId}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await eve.SendJsonAsync(HttpMethod.Get, $"/api/v1/guides/{_q3.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        read = await (await olive.SendJsonAsync(HttpMethod.Get, $"/api/v1/guides/{_q3.Id}")).Content.ReadFromJsonAsync<JsonElement>(Ct);
+        (await eve.SendJsonAsync(HttpMethod.Patch, $"/api/v1/guides/{_q3.Id}", new { rowVersion = read.GetProperty("rowVersion").GetString(), title = "Too late" })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await eve.GetAsync($"/guides/{_q3.Id}/edit")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await FolderLevelsAsync(eve)).Should().NotContainKey("Board").And.NotContainKey("Minutes");
+        (await _factory.EventsAsync("team.member_removed")).Should().ContainSingle();
+    }
+
+    [Fact]
     public async Task Levels_are_capped_by_role_and_owners_and_admins_are_not_offered()
     {
         using var olive = await SignInAsync(Olive);
