@@ -116,6 +116,14 @@ public sealed class AccessibilityTests(ServerFixture fixture) : IClassFixture<Se
             await Assertions.Expect(page.Locator("#history-panel")).ToBeVisibleAsync();
             await RecordAsync(page, "history panel", problems, scheme);
 
+            // EDT-10 (ADR 0076): without the extension, "Capture for step N" opens a dialog that says how to get it.
+            await page.GotoAsync($"{server.BaseUrl}/guides/{guideId}/edit");
+            var capture = page.GetByRole(AriaRole.Button, new() { Name = "Capture for step 1", IncludeHidden = true });
+            await page.Locator(".step-card").Filter(new() { Has = capture }).GetByRole(AriaRole.Button, new() { Name = "More actions" }).ClickAsync();
+            await capture.ClickAsync();
+            await Assertions.Expect(page.Locator("#extension-capture-dialog")).ToBeVisibleAsync();
+            await RecordAsync(page, "capture with the extension", problems, scheme);
+
             await page.GotoAsync($"{server.BaseUrl}/guides/{guideId}/edit");
             await page.GetByRole(AriaRole.Button, new() { Name = "Edit image" }).First.ClickAsync();
             await Assertions.Expect(page.Locator("#image-editor")).ToHaveAttributeAsync("data-ready", "true");

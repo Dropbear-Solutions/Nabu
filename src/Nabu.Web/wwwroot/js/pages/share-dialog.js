@@ -192,11 +192,16 @@
   function saveLink() {
     clearError();
     const wanted = $linkAccess.val();
+    // A11Y-02: the control in use is disabled while saving, which takes the focus away, and Create link then goes.
+    // The focus comes back: to the new link's address (selected, ready to copy), or to the control that had it, so
+    // people who use the keyboard keep their place in the dialog (and Esc still closes it).
+    const had = document.activeElement;
+    let created = false;
     $linkAccess.prop('disabled', true);
     $('#share-link-create').prop('disabled', true);
     return window.nabu.api('PUT', base + '/link', { access: wanted })
       .done(function (saved) {
-        const created = link === null;
+        created = link === null;
         link = saved;
         renderLink();
         notify(created ? t('Link created.') : (saved.access === 'Anyone' ? t('Anyone with the link can now open it.') : t('Only workspace members can now open the link.')));
@@ -208,6 +213,16 @@
       .always(function () {
         $linkAccess.prop('disabled', false);
         $('#share-link-create').prop('disabled', false);
+        const lost = !document.activeElement || document.activeElement === document.body;
+        if (!$dialog.hasClass('show') || !lost) {
+          return;
+        }
+
+        if (created) {
+          $linkUrl.trigger('focus');
+        } else if (had && $(had).is(':visible')) {
+          $(had).trigger('focus');
+        }
       });
   }
 
