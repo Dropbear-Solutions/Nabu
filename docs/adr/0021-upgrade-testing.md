@@ -50,7 +50,7 @@ end. It then checks the facts, not the shape:
 When a milestone changes how a fact is stored, it updates the check to find the same fact in the new shape, in the
 same pull request as the migration. A check is never deleted to make an upgrade pass.
 
-**CI** runs these tests in their own job ("Upgrade from v0.1") on every push; the integration job excludes them.
+**CI** runs these tests in their own job ("Upgrade from v0.1 and v0.5") on every push; the integration job excludes them.
 
 ## Consequences
 

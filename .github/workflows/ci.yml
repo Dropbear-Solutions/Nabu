@@ -73,7 +73,7 @@ jobs:
   upgrade:
     # DEP-13 / ADR 0021: restore a database and blob store made by a released version, migrate them with this
     # commit's code and check that no data was lost and nobody's access changed.
-    name: Upgrade from v0.1 (restored database and blobs)
+    name: Upgrade from v0.1 and v0.5 (restored database and blobs)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
