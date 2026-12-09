@@ -54,7 +54,7 @@ jobs:
       - name: Build everything but the DevExpress app (warnings are errors)
         run: dotnet build desktop/Nabu.Recorder.Oss.slnf -c Release
       - name: Core tests
-        run: dotnet test desktop/tests/Nabu.Recorder.Core.Tests --no-build -c Release --logger "trx;LogFileName=desktop-core.trx"
+        run: dotnet test --project desktop/tests/Nabu.Recorder.Core.Tests --no-build -c Release --report-xunit-trx --report-xunit-trx-filename desktop-core.trx
       - name: Upload test results
         if: failure()
         uses: actions/upload-artifact@v4
@@ -88,13 +88,13 @@ jobs:
         run: dotnet build desktop/Nabu.Recorder.Oss.slnf -c Release
 
       - name: Core tests
-        run: dotnet test desktop/tests/Nabu.Recorder.Core.Tests --no-build -c Release --logger "trx;LogFileName=desktop-core-windows.trx"
+        run: dotnet test --project desktop/tests/Nabu.Recorder.Core.Tests --no-build -c Release --report-xunit-trx --report-xunit-trx-filename desktop-core-windows.trx
 
       # The UI tests drive a real desktop with synthetic input. They have not yet run on a hosted runner; until they have
       # been green for a while they report without failing the job. Remove continue-on-error then.
       - name: UI tests (hooks, UI Automation, capture)
         continue-on-error: true
-        run: dotnet test desktop/tests/Nabu.Recorder.UiTests --no-build -c Release --filter "Category=Desktop&Category!=MultiMonitor" --logger "trx;LogFileName=desktop-ui.trx"
+        run: dotnet test --project desktop/tests/Nabu.Recorder.UiTests --no-build -c Release --filter "Category=Desktop&Category!=MultiMonitor" --report-xunit-trx --report-xunit-trx-filename desktop-ui.trx
 
       - name: Upload test results
         if: always()
