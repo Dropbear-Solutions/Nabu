@@ -128,7 +128,7 @@ internal sealed partial class ExportGuideJobHandler
     }
 
     /// <summary>
-    /// PAG-03: a guide on the page, as the requester reads it now (the version a block is pinned to, if it is pinned):
+    /// PAG-03: a guide on the page, as its readers read it now (the version a block is pinned to, if it is pinned):
     /// a heading with its title, its description, then its rows, its steps numbered from 1 as group <paramref name="group"/>.
     /// </summary>
     private async Task AddGuideAsync(List<ExportStep> rows, List<ImageToWrite> pending, PageBlock block, Guid guideId, Guid requesterId, int group, CancellationToken cancellationToken)
@@ -144,10 +144,11 @@ internal sealed partial class ExportGuideJobHandler
             return;
         }
 
+        // PAG-03 (ADR 0080): a live block is what the guide's readers get, for everyone, as in the page viewer.
         var pinned = block.GuideVersionNumber;
         var readable = pinned is { } number
             ? await readers.VersionAsync(guide, number, level >= AccessLevel.Edit, cancellationToken)
-            : await readers.ReadAsync(guide, level >= AccessLevel.Edit, cancellationToken);
+            : await readers.ReadAsync(guide, seesDraft: false, cancellationToken);
         if (readable is null)
         {
             rows.Add(Content(block.Id, Paragraph(pinned is null ? l["The guide shown here is waiting for approval."] : l["The version of the guide shown here is not available to you."]), string.Empty));

@@ -217,16 +217,22 @@ internal static class PageEndpoints
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(context);
         var block = await pageReaders.BlockAsync(reader.Page, blockId, reader.SeesDraft, cancellationToken);
-        if (block is not { Kind: PageBlockKind.Guide, GuideId: { } guideId, GuideVersionNumber: { } number } || reader.UserId is not { } userId)
+        if (block is not { Kind: PageBlockKind.Guide, GuideId: { } guideId } || reader.UserId is not { } userId)
         {
             return Results.NotFound();
         }
 
         var level = await permissions.GetLevelAsync(userId, ItemRef.Guide(guideId), cancellationToken);
         var guide = level >= AccessLevel.View ? await db.Guides.AsNoTracking().SingleOrDefaultAsync(g => g.Id == guideId && g.DeletedUtc == null, cancellationToken) : null;
+
+        // PAG-03 (ADR 0080): a live block shows the version its guide's readers get, for everyone: the one published last
+        // in a folder that requires approvals. Elsewhere a live block shows the guide itself, whose images are its own.
+        var number = block.GuideVersionNumber
+            ?? (guide is not null && await readers.PinnedAsync(guide, cancellationToken) ? guide.PublishedVersionNumber : null);
         if (guide is null
-            || await readers.VersionAsync(guide, number, level >= AccessLevel.Edit, cancellationToken) is null
-            || await versions.ImageAsync(guideId, number, rowId, cancellationToken) is not { } shown)
+            || number is not { } shownNumber
+            || await readers.VersionAsync(guide, shownNumber, level >= AccessLevel.Edit, cancellationToken) is null
+            || await versions.ImageAsync(guideId, shownNumber, rowId, cancellationToken) is not { } shown)
         {
             return Results.NotFound();
         }

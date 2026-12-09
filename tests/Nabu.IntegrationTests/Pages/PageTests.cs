@@ -126,18 +126,35 @@ public sealed class PageTests(PageFixture app) : IClassFixture<PageFixture>
         await EditStepAsync(guide.Id, guide.ImageStepId, "<p>Click <strong>New trip</strong></p>");
         (await Vic.HtmlAsync($"/pages/{id}")).Should().Contain("Click <strong>New trip</strong>").And.NotContain("New expense");
 
-        // C11 and COL-04: once the folder requires approvals, readers read the published version; editors the guide as it is.
+        // C11 and COL-04: once the folder requires approvals, readers read the published version. PAG-03 (ADR 0080): so does
+        // everyone on a page, the guide's editors included, who are told so and can open the draft.
         await GuideData.ExecuteAsync(app.Factory, db => db.Guides.Where(g => g.Id == guide.Id).ExecuteUpdateAsync(set => set.SetProperty(g => g.Status, Core.Guides.GuideStatus.Published), Ct));
         (await Olive.SendJsonAsync(HttpMethod.Put, $"/api/v1/folders/{travel.Id}/approvals", new { requiredApprovals = 1 })).StatusCode.Should().Be(HttpStatusCode.NoContent);
         await app.Factory.RunJobsAsync();
         await EditStepAsync(guide.Id, guide.ImageStepId, "<p>Click <strong>New journey</strong></p>");
-        (await Vic.HtmlAsync($"/pages/{id}")).Should().Contain("New trip").And.NotContain("New journey");
-        (await Ed.HtmlAsync($"/pages/{id}")).Should().Contain("New journey");
+        (await Vic.HtmlAsync($"/pages/{id}")).Should().Contain("New trip").And.NotContain("New journey").And.NotContain("page-guide-draft-note");
+        var edsView = Parser.ParseDocument(await Ed.HtmlAsync($"/pages/{id}"));
+        edsView.Body!.InnerHtml.Should().Contain("New trip").And.NotContain("New journey");
+        var published = edsView.QuerySelectorAll(".page-guide").First(g => g.TextContent.Contains("Book a trip", StringComparison.Ordinal));
+        published.QuerySelector(".page-guide-draft-note")!.TextContent.Should().Contain("This is the version of the guide approved last, which readers see.");
+        published.QuerySelector(".page-guide-draft-note a")!.GetAttribute("href").Should().Be($"/guides/{guide.Id}");
+        (await Ed.HtmlAsync($"/guides/{guide.Id}")).Should().Contain("New journey", "the guide's own viewer shows its editors the draft");
 
-        // A guide never published is not shown to readers; nor is one in the trash, to anyone.
+        // Its screenshots are the published version's, from the page's address for the block, for editors and readers alike.
+        var screenshot = published.QuerySelector("img.step-image")!.GetAttribute("src")!;
+        screenshot.Should().StartWith($"/pages/{id}/blocks/").And.Contain($"/rows/{guide.ImageStepId}/image");
+        foreach (var reader in new[] { Vic, Ed })
+        {
+            (await reader.GetAsync(screenshot)).StatusCode.Should().BeOneOf(HttpStatusCode.OK, HttpStatusCode.Redirect);
+        }
+
+        // A guide never published is not shown to readers, nor to its editors, who are told why; nor is one in the trash, to anyone.
         var draft = await app.Factory.CreateGuideAsync(GuideFixture.Ed, "Claim mileage", travel.Id, uniqueImage: true);
         await Ed.AddBlockAsync(id, "Guide", new { guideId = draft.Id });
         (await Vic.HtmlAsync($"/pages/{id}")).Should().Contain("The guide shown here is waiting for approval.").And.NotContain("Claim mileage");
+        var waiting = Parser.ParseDocument(await Ed.HtmlAsync($"/pages/{id}")).QuerySelectorAll(".page-guide-unavailable").Single();
+        waiting.TextContent.Should().Contain("The guide shown here is waiting for approval.").And.Contain("Readers see this note until a version of the guide is approved.").And.NotContain("Claim mileage");
+        waiting.QuerySelector("a")!.GetAttribute("href").Should().Be($"/guides/{draft.Id}");
         (await Ed.SendJsonAsync(HttpMethod.Delete, $"/api/v1/guides/{guide.Id}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
         foreach (var reader in new[] { Vic, Ed })
         {
@@ -547,8 +564,9 @@ public sealed class PageTests(PageFixture app) : IClassFixture<PageFixture>
         library.QuerySelectorAll("#page-list a").Select(a => (a.TextContent.Trim(), a.GetAttribute("href"))).Should().Contain(("Expense policy overview", $"/pages/{id}"));
         library.QuerySelector("#new-page").Should().BeNull("Viewers make no pages");
 
-        // Search finds pages by the words of their titles; filters that pages do not have leave them out.
-        (await Vic.OpenAsync("/w/acme?q=policy+overview")).QuerySelectorAll("#page-list a").Select(a => a.TextContent.Trim()).Should().Equal("Expense policy overview");
+        // Search finds pages by the words of their titles; filters that pages do not have leave them out. LIB-02 (ADR 0080):
+        // Full-Text Search indexes a new page in the background, so the first search waits for it.
+        (await PageTitlesUntilFoundAsync(Vic, "/w/acme?q=policy+overview", "Expense policy overview")).Should().Equal("Expense policy overview");
         (await Vic.OpenAsync("/w/acme?q=zzzz")).QuerySelector("#page-list").Should().BeNull();
         (await Vic.OpenAsync("/w/acme?domain=example.com")).QuerySelector("#page-list").Should().BeNull();
 
@@ -572,6 +590,22 @@ public sealed class PageTests(PageFixture app) : IClassFixture<PageFixture>
     }
 
     private static string Csp(HttpResponseMessage response) => string.Join(' ', response.Headers.GetValues("Content-Security-Policy"));
+
+    /// <summary>The titles in the library's list of pages at <paramref name="url"/>, once <paramref name="title"/> is among them or 45 seconds passed.</summary>
+    private static async Task<List<string>> PageTitlesUntilFoundAsync(TestBrowser browser, string url, string title)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(45);
+        while (true)
+        {
+            var titles = (await browser.OpenAsync(url)).QuerySelectorAll("#page-list a").Select(a => a.TextContent.Trim()).ToList();
+            if (titles.Contains(title) || DateTime.UtcNow > deadline)
+            {
+                return titles;
+            }
+
+            await Task.Delay(250, Ct);
+        }
+    }
 
     private static async Task<List<Guid>> PageIdsAsync(TestBrowser browser, Guid? folderId)
     {

@@ -3123,6 +3123,9 @@
   <data name="Open the comment" xml:space="preserve">
     <value>Open the comment</value>
   </data>
+  <data name="Open the draft" xml:space="preserve">
+    <value>Open the draft</value>
+  </data>
   <data name="Open the folder" xml:space="preserve">
     <value>Open the folder</value>
   </data>
@@ -3449,6 +3452,9 @@
   </data>
   <data name="Readers see the guide as it is now, as each of them may read it, or the version you pin. Those who cannot see it see a note instead." xml:space="preserve">
     <value>Readers see the guide as it is now, as each of them may read it, or the version you pin. Those who cannot see it see a note instead.</value>
+  </data>
+  <data name="Readers see this note until a version of the guide is approved." xml:space="preserve">
+    <value>Readers see this note until a version of the guide is approved.</value>
   </data>
   <data name="Reading screenshots" xml:space="preserve">
     <value>Reading screenshots</value>
@@ -5120,6 +5126,9 @@
   </data>
   <data name="This is not a .NET regular expression." xml:space="preserve">
     <value>This is not a .NET regular expression.</value>
+  </data>
+  <data name="This is the version of the guide approved last, which readers see. Its draft may have changes." xml:space="preserve">
+    <value>This is the version of the guide approved last, which readers see. Its draft may have changes.</value>
   </data>
   <data name="This link can no longer be shown (the server's keys changed). It still works for people who have it: revoke it and create a new one." xml:space="preserve">
     <value>This link can no longer be shown (the server's keys changed). It still works for people who have it: revoke it and create a new one.</value>
