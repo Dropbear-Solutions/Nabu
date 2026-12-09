@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using Nabu.Infrastructure.Configuration;
 using Nabu.Infrastructure.Identity;
@@ -86,6 +87,106 @@ public sealed class OpenIdConnectProvidersTests
             .FailureMessage.Should().Contain("Authentication:OpenIdConnect:Providers");
         new SignInMethodsValidator(noMicrosoft, Options.Create(new OpenIdConnectProvidersOptions { Providers = { ["keycloak"] = Complete() } })).Validate(null, local)
             .Succeeded.Should().BeTrue("another provider is a way to sign in");
+    }
+
+    [Fact]
+    public void The_briefs_array_form_is_read_as_well_as_the_named_form()
+    {
+        // SEC-04: Authentication:OidcProviders, an array of objects with a Name, next to Authentication:OpenIdConnect:Providers.
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Authentication:OpenIdConnect:Providers:okta:DisplayName"] = "Okta",
+            ["Authentication:OpenIdConnect:Providers:okta:Authority"] = "https://acme.okta.com",
+            ["Authentication:OpenIdConnect:Providers:okta:ClientId"] = "nabu",
+            ["Authentication:OidcProviders:0:Name"] = "keycloak",
+            ["Authentication:OidcProviders:0:Authority"] = "https://sso.example.com/realms/main",
+            ["Authentication:OidcProviders:0:ClientId"] = "nabu",
+            ["Authentication:OidcProviders:0:ClientSecret"] = "from-environment",
+            ["Authentication:OidcProviders:0:Scopes:0"] = "openid",
+            ["Authentication:OidcProviders:0:Scopes:1"] = "email",
+            ["Authentication:OidcProviders:0:AllowedEmailDomains:0"] = "example.com",
+            ["Authentication:OidcProviders:0:AutoProvisionUsers"] = "true",
+            ["Authentication:OidcProviders:0:DefaultRole"] = "Editor",
+        }).Build();
+
+        var options = OpenIdConnectProvidersOptions.Read(configuration);
+
+        options.Enabled().Select(p => p.Id).Should().Equal("keycloak", "okta");
+        var keycloak = options.Find("keycloak")!;
+        (keycloak.DisplayName, keycloak.ClientSecret, keycloak.AutoProvisionUsers, keycloak.DefaultRole).Should().Be(("keycloak", "from-environment", true, "Editor"));
+        keycloak.AllowedEmailDomains.Should().Equal("example.com");
+        keycloak.SectionFor("keycloak").Should().Be("Authentication:OidcProviders:0", "messages name the setting as it was written");
+        new OpenIdConnectProvidersValidator().Validate(null, options).Succeeded.Should().BeTrue();
+    }
+
+    [Fact]
+    public void An_array_entry_without_a_name_or_with_a_name_already_used_is_reported()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Authentication:OpenIdConnect:Providers:keycloak:DisplayName"] = "Keycloak",
+            ["Authentication:OidcProviders:0:Name"] = "keycloak",
+            ["Authentication:OidcProviders:0:Authority"] = "https://other.example.com",
+            ["Authentication:OidcProviders:1:Authority"] = "https://nameless.example.com",
+        }).Build();
+
+        var result = new OpenIdConnectProvidersValidator().Validate(null, OpenIdConnectProvidersOptions.Read(configuration));
+
+        result.FailureMessage.Should().Contain("Authentication:OidcProviders:0: the name 'keycloak' is already used")
+            .And.Contain("Authentication:OidcProviders:1:Name is empty");
+    }
+
+    [Fact]
+    public void Domains_roles_and_automatic_joining_are_checked_at_start_up()
+    {
+        var provider = Complete();
+        provider.AllowedEmailDomains = ["example.com", "not a domain"];
+        provider.DefaultRole = "Owner";
+        provider.AutoProvisionUsers = true;
+        OpenIdConnectProvidersValidator.Problems("sso", provider).Should().Contain(p => p.Contains("AllowedEmailDomains must list domain names", StringComparison.Ordinal))
+            .And.Contain(p => p.Contains("DefaultRole is 'Owner'", StringComparison.Ordinal));
+
+        var open = Complete();
+        open.AutoProvisionUsers = true;
+        OpenIdConnectProvidersValidator.Problems("google", open).Should().ContainSingle()
+            .Which.Should().Contain("AutoProvisionUsers is true, so Authentication:OpenIdConnect:Providers:google:AllowedEmailDomains must list", "anyone with an account at the provider would join otherwise");
+
+        open.AllowedEmailDomains = ["@Example.COM."];
+        OpenIdConnectProvidersValidator.Problems("google", open).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("kim@example.com", true, true)]
+    [InlineData("Kim@EXAMPLE.com", true, true)]
+    [InlineData("kim@sub.example.com", true, false)]
+    [InlineData("kim@example.com.evil.test", true, false)]
+    [InlineData("kim@example.org", true, false)]
+    [InlineData("kim@example.com", false, false)]
+    [InlineData(null, true, false)]
+    public void Only_verified_addresses_in_an_allowed_domain_may_sign_in(string? email, bool verified, bool allowed)
+    {
+        var provider = Complete();
+        provider.AllowedEmailDomains = ["example.com"];
+
+        provider.IsEmailAllowed(email, verified).Should().Be(allowed);
+        Complete().IsEmailAllowed(email, verified).Should().BeTrue("without a list, the domain does not matter");
+    }
+
+    [Fact]
+    public void The_login_key_holds_the_issuer_so_two_issuers_with_one_subject_never_meet()
+    {
+        var first = ExternalLoginKeys.For("https://sso.example.com/realms/acme", "248289761001");
+        var second = ExternalLoginKeys.For("https://sso.example.com/realms/other", "248289761001");
+
+        first.Should().NotBe(second);
+        first.Should().Be(ExternalLoginKeys.For("https://sso.example.com/realms/acme", "248289761001"));
+        first.Should().MatchRegex("^[0-9a-f]{16}:248289761001$");
+        ExternalLoginKeys.For("https://sso.example.com", new string('x', 255)).Length.Should().BeLessThanOrEqualTo(ExternalLoginKeys.MaxLength);
+
+        // A login from before v1.0 is keyed by the subject alone; a subject shaped like a new key never counts as one.
+        ExternalLoginKeys.CanBeLegacyKey("248289761001").Should().BeTrue();
+        ExternalLoginKeys.CanBeLegacyKey(first).Should().BeFalse();
+        ExternalLoginKeys.CanBeLegacyKey(null).Should().BeFalse();
     }
 
     private static OpenIdConnectProviderOptions Complete() => new()

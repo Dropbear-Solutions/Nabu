@@ -291,8 +291,11 @@ public sealed class WorkspaceService(
         return OperationResult<Guid>.Ok(invitation.WorkspaceId);
     }
 
-    /// <summary>Adds a user to a workspace directly (Microsoft auto-provisioning, SEC-16). No-op if already a member.</summary>
-    public async Task AddMemberAsync(Guid workspaceId, Guid userId, WorkspaceRole role, CancellationToken cancellationToken)
+    /// <summary>
+    /// Adds a user to a workspace directly (Microsoft auto-provisioning, SEC-16; another provider's, SEC-04, with its
+    /// scheme as <paramref name="via"/>). No-op if already a member.
+    /// </summary>
+    public async Task AddMemberAsync(Guid workspaceId, Guid userId, WorkspaceRole role, CancellationToken cancellationToken, string via = MemberJoined.ViaMicrosoft)
     {
         var now = Now;
         await db.InTransactionAsync(async ct =>
@@ -306,7 +309,7 @@ public sealed class WorkspaceService(
                 ct);
             if (joined == 1)
             {
-                events.Raise(new MemberJoined(userId, role.ToString(), MemberJoined.ViaMicrosoft) { WorkspaceId = workspaceId, ActorUserId = userId });
+                events.Raise(new MemberJoined(userId, role.ToString(), via) { WorkspaceId = workspaceId, ActorUserId = userId });
             }
 
             return joined;
@@ -693,6 +696,23 @@ public sealed class WorkspaceService(
     }
 
     /// <summary>SEC-16: the workspace that people from this Microsoft tenant join automatically, if any.</summary>
+    /// <summary>
+    /// SEC-04: the workspace people who sign in with an OpenID Connect provider join automatically: the one whose
+    /// address name is <paramref name="slug"/>, or, when it is empty, the server's only workspace. Null when there is
+    /// no such workspace, or several and none is named.
+    /// </summary>
+    public async Task<Guid?> FindWorkspaceForProviderAsync(string? slug, CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrWhiteSpace(slug))
+        {
+            var name = slug.Trim().ToLowerInvariant();
+            return await db.Workspaces.Where(w => w.Slug == name).Select(w => (Guid?)w.Id).SingleOrDefaultAsync(cancellationToken);
+        }
+
+        var first = await db.Workspaces.OrderBy(w => w.Id).Select(w => w.Id).Take(2).ToListAsync(cancellationToken);
+        return first.Count == 1 ? first[0] : null;
+    }
+
     public async Task<Guid?> FindWorkspaceForTenantAsync(string tenantId, CancellationToken cancellationToken)
     {
         var normalized = EntraTenants.Normalize(tenantId);

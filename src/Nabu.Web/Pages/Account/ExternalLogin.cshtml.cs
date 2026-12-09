@@ -132,6 +132,7 @@ public sealed class ExternalLoginModel(
             ExternalSignInStatus.NotAllowed => l["This account can't sign in yet. Ask your administrator."],
             ExternalSignInStatus.Deactivated => l["Your account has been deactivated, so you can't sign in. Ask an admin of your workspace to reactivate you."],
             ExternalSignInStatus.InvalidResponse => l["{0} didn't return the details Nabu needs. Try again.", chosen.DisplayName],
+            ExternalSignInStatus.DomainRefused => l["Your {0} account's email address isn't in a domain this server accepts. Ask your administrator.", chosen.DisplayName],
             ExternalSignInStatus.Failed => result.Error ?? l["Something went wrong. Try again."],
             _ => l["Your {0} account isn't linked to a Nabu account. If you already have one, sign in another way, then link {0} from your profile. Otherwise, ask your administrator for an invitation to the email address {0} has verified for you.", chosen.DisplayName],
         };

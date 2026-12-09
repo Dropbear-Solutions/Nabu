@@ -6,7 +6,7 @@ People can sign in to Nabu in three ways, which can be combined:
 |---|---|---|
 | Email address and password, with optional two-factor sign-in | On by default (`Authentication__LocalAccounts__Enabled`) | [Two-factor sign-in](#two-factor-sign-in) below |
 | "Sign in with Microsoft" (Microsoft Entra ID) | `Authentication__Microsoft__*` | [microsoft-setup.md](microsoft-setup.md) |
-| Any other OpenID Connect provider: Keycloak, Okta, Google, Authentik, ... | `Authentication__OpenIdConnect__Providers__*` | [Other identity providers](#other-identity-providers-openid-connect) below |
+| Any other OpenID Connect provider: Keycloak, Okta, Google, Authentik, ... | `Authentication__OpenIdConnect__Providers__*` or `Authentication__OidcProviders__*` | [Other identity providers](#other-identity-providers-openid-connect) below |
 
 Throughout this page, `https://nabu.example.com` stands for your `PublicBaseUrl`. Settings that are lists or less
 common go in `deploy/web.env` (next to `.env`; create it if it does not exist). Both files stay on your server: git
@@ -199,20 +199,67 @@ Authentication__OpenIdConnect__Providers__keycloak__ClientSecret=<the client sec
 | `RequireVerifiedEmail` | `true` | Accept a new person only if the provider says it has verified their email address (`email_verified`). Set `false` only for a provider that verifies every address but does not say so. |
 | `Enabled` | `true` | `false` hides the button and stops sign-ins with the provider, without deleting the settings. People keep their links. |
 | `RequireHttpsMetadata` | `true` | Only for testing against a provider on plain http. |
+| `AllowedEmailDomains__0`, `AllowedEmailDomains__1`, ... | none | When set, only people whose email address at the provider is in one of these domains can sign in or link the provider, whether or not they already have an account. Exact domains (`example.com` does not include `sales.example.com`; list it too). The address must be verified, unless `RequireVerifiedEmail` is `false`. |
+| `AutoProvisionUsers` | `false` | `true` lets someone from an allowed domain with no account and no invitation in: their account is made at their first sign-in and they join the workspace below with `DefaultRole`. Needs `AllowedEmailDomains`, so that not everyone with an account at the provider can join. `false`: only people with an account or a pending invitation can sign in. |
+| `DefaultRole` | `Viewer` | The role of people who join automatically: `Viewer`, `Editor` or `Admin` (never `Owner`). |
+| `Workspace` | empty | The workspace people join automatically, by the name in its address (`/w/<name>/...`). Empty: the server's only workspace. A server with several workspaces must name one, or nobody joins (the log says so). |
 
 Add as many providers as you like, each with its own ID. Restart with `docker compose up -d`. If a required setting is
-missing, the Authority is not https, or the ID is not valid, Nabu refuses to start and the log names the setting.
+missing, the Authority is not https, the ID is not valid, a domain or the role is not valid, or `AutoProvisionUsers` is
+on without `AllowedEmailDomains`, Nabu refuses to start and the log names the setting.
+
+#### The same settings as a list
+
+The providers can also be written as a list under `Authentication:OidcProviders`, one entry per provider, with the
+ID as `Name` (`DisplayName` is the `Name` when left out). In `appsettings.Production.json`:
+
+```json
+{
+  "Authentication": {
+    "OidcProviders": [
+      {
+        "Name": "keycloak",
+        "DisplayName": "Company login",
+        "Authority": "https://sso.example.com/realms/main",
+        "ClientId": "nabu",
+        "ClientSecret": "",
+        "Scopes": [ "openid", "profile", "email" ],
+        "AllowedEmailDomains": [ "example.com" ],
+        "AutoProvisionUsers": false,
+        "DefaultRole": "Viewer"
+      }
+    ]
+  }
+}
+```
+
+Leave `ClientSecret` empty there and set it as an environment variable, by the entry's position in the list:
+`Authentication__OidcProviders__0__ClientSecret=<the client secret>` (in `deploy/web.env`). The whole list can be
+given that way too (`Authentication__OidcProviders__0__Name=keycloak`, and so on). Both forms can be used at once, as
+long as no ID is used twice.
 
 ### 3. How accounts are matched
 
-A provider identifies each person by a permanent ID (its `sub` claim). Nabu links that ID to a Nabu account and finds
-the account by it afterwards, never by email address. When someone signs in with an ID that is not linked yet:
+A provider identifies each person by a permanent ID (its `sub` claim), unique at that provider (its issuer). Nabu
+links the issuer and that ID together to a Nabu account and finds the account by them afterwards, never by email
+address, so that two providers (or one provider moved to another realm) that happen to give the same ID can never
+reach the same account. When someone signs in with an ID that is not linked yet:
 
 1. **An invitation**: if there is a pending invitation for the email address the provider gives, and the provider says
    it has verified that address, the invitation is accepted and a new account is created.
-2. **A new server**: if Nabu has no accounts at all, the person continues on the setup page and needs the one-time
+2. **Joining automatically**, only with `AutoProvisionUsers=true`: a verified address in one of the
+   `AllowedEmailDomains` gets an account and joins the provider's workspace with `DefaultRole`.
+3. **A new server**: if Nabu has no accounts at all, the person continues on the setup page and needs the one-time
    setup code from the server log, like any first account.
-3. Otherwise they see "Your ... account isn't linked to a Nabu account", and are told to ask for an invitation.
+4. Otherwise they see "Your ... account isn't linked to a Nabu account", and are told to ask for an invitation.
+
+With `AllowedEmailDomains`, an address outside those domains is turned away before any of this, even for someone who
+already has an account and a linked provider ("Your ... account's email address isn't in a domain this server
+accepts").
+
+**Upgrading from v0.5.** Links made before v1.0 hold the provider's ID without the issuer. Nothing needs doing: the
+first time each person signs in with the provider (or links it again), Nabu finds the old link, gives it the new key
+in place and signs them in. Nobody is signed out or locked out.
 
 A sign-in is **never** linked to an existing account just because the email addresses match: anyone who could create
 an account with that address at the provider could otherwise take the Nabu account over. People who already have a
@@ -232,9 +279,10 @@ unlink it there too, unless it is their only way to sign in.
 |---|---|
 | The provider shows an error about the redirect URI | The redirect URI registered at the provider is not exactly `PublicBaseUrl` + `/signin-oidc-<ID>`. Check the scheme, host, port, ID and that there is no trailing slash. |
 | "Sign-in with Acme SSO didn't complete" on the sign-in page | The provider refused the request or Nabu could not redeem the code: often a wrong client secret, or a client that is not allowed the authorization code flow. The web log (`docker compose logs web`) has the provider's reason. |
-| "Your Acme SSO account isn't linked to a Nabu account" | There is no pending invitation for the address the provider reported, the provider sent no address (check that the client may use the `email` scope) or did not say it is verified, or the address belongs to an existing account (which must link the provider from its profile). |
+| "Your Acme SSO account isn't linked to a Nabu account" | There is no pending invitation for the address the provider reported, the provider sent no address (check that the client may use the `email` scope) or did not say it is verified, or the address belongs to an existing account (which must link the provider from its profile). With `AutoProvisionUsers`, also check `Workspace` (the log says when it names no workspace). |
+| "Your Acme SSO account's email address isn't in a domain this server accepts" | The provider is limited by `AllowedEmailDomains`, and the address it gave is in another domain, or is not verified. |
 | "Acme SSO didn't return the details Nabu needs" | The sign-in came back without the provider's ID for the person, or took too long. Try again; if it keeps happening, check the client's settings at the provider. |
-| Startup error naming `Authentication:OpenIdConnect:Providers:<ID>` | A required setting is missing or malformed; the message says which. |
+| Startup error naming `Authentication:OpenIdConnect:Providers:<ID>` or `Authentication:OidcProviders:<n>` | A required setting is missing or malformed; the message says which. |
 
 ## Servers without passwords
 

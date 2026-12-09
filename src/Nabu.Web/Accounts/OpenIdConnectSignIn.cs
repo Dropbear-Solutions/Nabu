@@ -18,13 +18,14 @@ internal static partial class OpenIdConnectSignIn
 {
     public static IServiceCollection AddNabuOpenIdConnectProviders(this IServiceCollection services, IConfiguration configuration)
     {
+        // Both forms: Authentication:OpenIdConnect:Providers:{id} and the brief's Authentication:OidcProviders array.
         var section = configuration.GetSection(OpenIdConnectProvidersOptions.SectionName);
-        services.AddOptions<OpenIdConnectProvidersOptions>().Bind(section).ValidateOnStart();
+        services.AddOptions<OpenIdConnectProvidersOptions>().Bind(section).PostConfigure(options => options.AddArrayForm(configuration)).ValidateOnStart();
         services.AddSingleton<IValidateOptions<OpenIdConnectProvidersOptions>, OpenIdConnectProvidersValidator>();
         services.AddScoped<ExternalAccountService>();
 
         // Schemes are registered only for valid, enabled providers: the validator reports the others at start.
-        var settings = section.Get<OpenIdConnectProvidersOptions>() ?? new();
+        var settings = OpenIdConnectProvidersOptions.Read(configuration);
         foreach (var (id, provider) in settings.Enabled().Where(p => OpenIdConnectProvidersOptions.IsValidId(p.Id) && OpenIdConnectProvidersValidator.Problems(p.Id, p.Provider).Count == 0))
         {
             var scheme = OpenIdConnectProvidersOptions.SchemeFor(id);
@@ -59,19 +60,24 @@ internal static partial class OpenIdConnectSignIn
                 };
                 options.Events.OnTokenValidated = context =>
                 {
-                    // Identity's external login key is the NameIdentifier claim: make it the provider's subject.
-                    if (context.Principal?.Identity is ClaimsIdentity identity && identity.FindFirst("sub")?.Value is { Length: > 0 } subject)
+                    // Identity's external login key is the NameIdentifier claim: make it the provider's issuer and
+                    // subject together (ExternalLoginKeys), so two issuers with the same subject never meet. The
+                    // issuer is the ID token's, which the handler has checked against the provider's metadata.
+                    if (context.Principal?.Identity is ClaimsIdentity identity
+                        && identity.FindFirst("sub") is { Value.Length: > 0 } subject
+                        && (identity.FindFirst("iss")?.Value ?? subject.Issuer) is { Length: > 0 } issuer
+                        && issuer != ClaimsIdentity.DefaultIssuer)
                     {
                         foreach (var claim in identity.FindAll(ClaimTypes.NameIdentifier).ToList())
                         {
                             identity.RemoveClaim(claim);
                         }
 
-                        identity.AddClaim(new Claim(ClaimTypes.NameIdentifier, subject));
+                        identity.AddClaim(new Claim(ClaimTypes.NameIdentifier, ExternalLoginKeys.For(issuer, subject.Value)));
                     }
                     else
                     {
-                        context.Fail("The provider's ID token had no subject.");
+                        context.Fail("The provider's ID token had no subject or issuer.");
                     }
 
                     return Task.CompletedTask;
@@ -104,12 +110,12 @@ internal sealed class OpenIdConnectProvidersValidator : IValidateOptions<OpenIdC
     public ValidateOptionsResult Validate(string? name, OpenIdConnectProvidersOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        var failures = new List<string>();
+        var failures = new List<string>(options.ArrayProblems);
         foreach (var (key, provider) in options.Providers.Where(p => p.Value.Enabled))
         {
             if (!OpenIdConnectProvidersOptions.IsValidId(key.ToLowerInvariant()))
             {
-                failures.Add($"{OpenIdConnectProvidersOptions.SectionName}:Providers:{key}: a provider's name must be 1 to 32 lower-case letters, digits and hyphens, starting with a letter.");
+                failures.Add($"{provider.SectionFor(key)}: a provider's name must be 1 to 32 lower-case letters, digits and hyphens, starting with a letter.");
                 continue;
             }
 
@@ -121,7 +127,7 @@ internal sealed class OpenIdConnectProvidersValidator : IValidateOptions<OpenIdC
 
     public static IReadOnlyList<string> Problems(string id, OpenIdConnectProviderOptions provider)
     {
-        var section = $"{OpenIdConnectProvidersOptions.SectionName}:Providers:{id}";
+        var section = provider.SectionFor(id);
         var problems = new List<string>();
         if (string.IsNullOrWhiteSpace(provider.DisplayName))
         {
@@ -144,17 +150,37 @@ internal sealed class OpenIdConnectProvidersValidator : IValidateOptions<OpenIdC
             problems.Add($"{section}:Scopes must include \"email\": an invitation is matched by the email address the provider gives.");
         }
 
+        if (provider.NormalizedDomains() is null)
+        {
+            problems.Add($"{section}:AllowedEmailDomains must list domain names only, such as example.com.");
+        }
+
+        if (!provider.TryGetDefaultRole(out _))
+        {
+            problems.Add($"{section}:DefaultRole is '{provider.DefaultRole}'; use Viewer, Editor or Admin.");
+        }
+
+        // Without a domain list, anyone who can make an account at the provider (Google, for one) would join a workspace.
+        if (provider.AutoProvisionUsers && provider.AllowedEmailDomains.Count == 0)
+        {
+            problems.Add($"{section}:AutoProvisionUsers is true, so {section}:AllowedEmailDomains must list the domains whose people may join, such as example.com.");
+        }
+
         return problems;
     }
 }
 
 /// <summary>
-/// SEC-04: what Nabu uses from a provider's sign-in: the login key (the provider's subject), the email address and
-/// whether the provider verified it, and the name.
+/// SEC-04: what Nabu uses from a provider's sign-in: the login key (the provider's issuer and subject,
+/// <see cref="ExternalLoginKeys"/>), the email address and whether the provider verified it, and the name.
+/// <see cref="Subject"/> is the key of a login made before v1.0, when the key was the subject alone.
 /// </summary>
-public sealed record ExternalIdentity(string ProviderId, string ProviderName, string ProviderKey, string? Email, bool EmailVerified, string? DisplayName)
+public sealed record ExternalIdentity(string ProviderId, string ProviderName, string ProviderKey, string? Email, bool EmailVerified, string? DisplayName, string? Subject = null)
 {
     public string Scheme => OpenIdConnectProvidersOptions.SchemeFor(ProviderId);
+
+    /// <summary>The key a login of this person made before v1.0 has, or null when there can be none.</summary>
+    public string? LegacyKey => ExternalLoginKeys.CanBeLegacyKey(Subject) && Subject != ProviderKey ? Subject : null;
 
     public static ExternalIdentity? TryRead(ExternalLoginInfo? info, string providerName)
     {
@@ -173,6 +199,7 @@ public sealed record ExternalIdentity(string ProviderId, string ProviderName, st
             info.ProviderKey,
             System.Net.Mail.MailAddress.TryCreate(email?.Trim(), out var address) && address.Address.Length <= 256 ? address.Address : null,
             verified,
-            string.IsNullOrWhiteSpace(name) ? null : name.Trim());
+            string.IsNullOrWhiteSpace(name) ? null : name.Trim(),
+            principal.FindFirstValue("sub"));
     }
 }

@@ -4461,6 +4461,9 @@
   <data name="This {0} account is already linked to another Nabu account." xml:space="preserve">
     <value>This {0} account is already linked to another Nabu account.</value>
   </data>
+  <data name="This {0} account's email address isn't in a domain this server accepts for {0}." xml:space="preserve">
+    <value>This {0} account's email address isn't in a domain this server accepts for {0}.</value>
+  </data>
   <data name="Thumbprint" xml:space="preserve">
     <value>Thumbprint</value>
   </data>
@@ -5351,6 +5354,9 @@
   </data>
   <data name="Your {0} account isn't linked to a Nabu account. If you already have one, sign in another way, then link {0} from your profile. Otherwise, ask your administrator for an invitation to the email address {0} has verified for you." xml:space="preserve">
     <value>Your {0} account isn't linked to a Nabu account. If you already have one, sign in another way, then link {0} from your profile. Otherwise, ask your administrator for an invitation to the email address {0} has verified for you.</value>
+  </data>
+  <data name="Your {0} account's email address isn't in a domain this server accepts. Ask your administrator." xml:space="preserve">
+    <value>Your {0} account's email address isn't in a domain this server accepts. Ask your administrator.</value>
   </data>
   <data name="Zoom screenshots to what was clicked" xml:space="preserve">
     <value>Zoom screenshots to what was clicked</value>
