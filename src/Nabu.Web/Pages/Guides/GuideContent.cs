@@ -26,6 +26,12 @@ public sealed record GuideContent(
     public IReadOnlyList<GuideContentStep> Steps => [.. Groups.SelectMany(g => g.Steps)];
 
     /// <summary>
+    /// SHR-10 (ADR 0080): the print view the Print button opens (the one the PDF is made from), for this reader; null
+    /// where there is none, and the button prints the page itself.
+    /// </summary>
+    public string? PrintUrl { get; init; }
+
+    /// <summary>
     /// What the viewer shows of <paramref name="guide"/> as the person reads it (<paramref name="readable"/>: the guide
     /// itself, or COL-04's published version); <paramref name="imageUrl"/> makes the address of a step's image at one
     /// of <see cref="RenditionSizes"/>.

@@ -237,6 +237,21 @@ public sealed class ExportRenderingTests : IDisposable
     }
 
     [Fact]
+    public void SHR10_the_print_view_in_the_browser_is_the_pdfs_with_its_nonce_the_readers_images_and_only_the_print_script_ADR_0080()
+    {
+        var html = GuidePrintView.RenderForBrowser(Guide("Order <script>alert(1)</script>"), English, image => "/guides/g/steps/" + image.FileName + "/image", "n0nce", "/js/print-view.js");
+
+        html.Should().Contain("<h1>Order &lt;script&gt;alert(1)&lt;/script&gt;</h1>")
+            .And.Contain("<style nonce=\"n0nce\">")
+            .And.Contain("content=\"default-src 'none'; img-src &#39;self&#39;; script-src &#39;self&#39;; style-src 'unsafe-inline'\"")
+            .And.Contain("<script src=\"/js/print-view.js\" defer></script>")
+            .And.Contain("<img src=\"/guides/g/steps/step-001.png/image\" width=\"640\" height=\"400\" alt=\"Screenshot of step 1: Click Order\">")
+            .And.Contain("<div class=\"text\"><p>Click <strong>Order</strong></p></div>")
+            .And.Contain("<meta name=\"viewport\"", "it is read on screen before it is printed");
+        System.Text.RegularExpressions.Regex.Matches(html, "<script").Should().ContainSingle("the guide's own text never becomes a script");
+    }
+
+    [Fact]
     public void Progress_of_a_phase_is_scaled_into_its_part_of_the_whole()
     {
         var reported = new List<int>();

@@ -54,7 +54,10 @@ public sealed class ViewerModel(
         var readable = await readers.ReadAsync(Access.Guide, Access.CanEdit, cancellationToken);
         Guide = readable is null
             ? null
-            : await GuideContent.LoadAsync(db, Access.Guide, readable, (step, size) => GuideImageEndpoints.StepImagePath(guideId, step.Id, size), cancellationToken);
+            : await GuideContent.LoadAsync(db, Access.Guide, readable, (step, size) => GuideImageEndpoints.StepImagePath(guideId, step.Id, size), cancellationToken) with
+            {
+                PrintUrl = GuidePrintEndpoints.PrintPath(guideId),
+            };
         if (Guide is not null)
         {
             // ANL-01 (ADR 0063): someone read it.

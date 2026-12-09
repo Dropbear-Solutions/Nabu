@@ -18,6 +18,9 @@
   <data name="(not set)" xml:space="preserve">
     <value>(not set)</value>
   </data>
+  <data name="(opens in a new tab)" xml:space="preserve">
+    <value>(opens in a new tab)</value>
+  </data>
   <data name="(restricted)" xml:space="preserve">
     <value>(restricted)</value>
   </data>
