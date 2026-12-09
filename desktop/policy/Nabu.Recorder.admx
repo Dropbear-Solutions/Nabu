@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DSK-11 (ADR 0069): Group Policy and Intune (ADMX ingestion) template for the Nabu desktop recorder. Every policy
+  writes under Software\Policies\Nabu\Recorder, in HKEY_LOCAL_MACHINE (Computer Configuration) or HKEY_CURRENT_USER
+  (User Configuration); the computer's policy wins. Value names match docs/desktop-recorder.md.
+-->
+<policyDefinitions xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <policyNamespaces>
+    <target prefix="nabu" namespace="Nabu.Policies.Recorder" />
+  </policyNamespaces>
+  <resources minRequiredRevision="1.0" />
+  <supportedOn>
+    <definitions>
+      <definition name="SUPPORTED_NabuRecorder1" displayName="$(string.SUPPORTED_NabuRecorder1)" />
+    </definitions>
+  </supportedOn>
+  <categories>
+    <category name="Nabu" displayName="$(string.Nabu)" />
+    <category name="Recorder" displayName="$(string.Recorder)">
+      <parentCategory ref="Nabu" />
+    </category>
+  </categories>
+  <policies>
+    <policy name="ServerUrl" class="Both" displayName="$(string.ServerUrl)" explainText="$(string.ServerUrl_Explain)" presentation="$(presentation.ServerUrl)" key="Software\Policies\Nabu\Recorder">
+      <parentCategory ref="Recorder" />
+      <supportedOn ref="SUPPORTED_NabuRecorder1" />
+      <elements>
+        <text id="ServerUrl" valueName="ServerUrl" required="true" maxLength="2048" />
+        <boolean id="LockServerUrl" valueName="LockServerUrl">
+          <trueValue>
+            <decimal value="1" />
+          </trueValue>
+          <falseValue>
+            <decimal value="0" />
+          </falseValue>
+        </boolean>
+      </elements>
+    </policy>
+    <policy name="ExcludedApps" class="Both" displayName="$(string.ExcludedApps)" explainText="$(string.ExcludedApps_Explain)" presentation="$(presentation.ExcludedApps)" key="Software\Policies\Nabu\Recorder">
+      <parentCategory ref="Recorder" />
+      <supportedOn ref="SUPPORTED_NabuRecorder1" />
+      <elements>
+        <list id="ExcludedApps" key="Software\Policies\Nabu\Recorder\ExcludedApps" valuePrefix="" />
+      </elements>
+    </policy>
+    <policy name="StrictMode" class="Both" displayName="$(string.StrictMode)" explainText="$(string.StrictMode_Explain)" key="Software\Policies\Nabu\Recorder" valueName="StrictMode">
+      <parentCategory ref="Recorder" />
+      <supportedOn ref="SUPPORTED_NabuRecorder1" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
+    </policy>
+    <policy name="CaptureMode" class="Both" displayName="$(string.CaptureMode)" explainText="$(string.CaptureMode_Explain)" presentation="$(presentation.CaptureMode)" key="Software\Policies\Nabu\Recorder">
+      <parentCategory ref="Recorder" />
+      <supportedOn ref="SUPPORTED_NabuRecorder1" />
+      <elements>
+        <enum id="CaptureMode" valueName="CaptureMode" required="true">
+          <item displayName="$(string.CaptureMode_Window)">
+            <value>
+              <string>Window</string>
+            </value>
+          </item>
+          <item displayName="$(string.CaptureMode_Monitor)">
+            <value>
+              <string>Monitor</string>
+            </value>
+          </item>
+          <item displayName="$(string.CaptureMode_Region)">
+            <value>
+              <string>Region</string>
+            </value>
+          </item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="Hotkeys" class="Both" displayName="$(string.Hotkeys)" explainText="$(string.Hotkeys_Explain)" presentation="$(presentation.Hotkeys)" key="Software\Policies\Nabu\Recorder">
+      <parentCategory ref="Recorder" />
+      <supportedOn ref="SUPPORTED_NabuRecorder1" />
+      <elements>
+        <text id="StartStopHotkey" valueName="StartStopHotkey" maxLength="40" />
+        <text id="PauseHotkey" valueName="PauseHotkey" maxLength="40" />
+        <text id="ScreenshotHotkey" valueName="ScreenshotHotkey" maxLength="40" />
+      </elements>
+    </policy>
+  </policies>
+</policyDefinitions>

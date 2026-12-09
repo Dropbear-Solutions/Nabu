@@ -1,0 +1,100 @@
+<#
+.SYNOPSIS
+    DSK-10 (ADR 0069): packs the published recorder as an MSIX with MakeAppx, signs it with SignTool when a
+    certificate is given, and writes the .appinstaller file when an update address is given.
+
+.EXAMPLE
+    dotnet publish desktop/src/Nabu.Recorder.App -c Release -o out/publish
+    ./desktop/packaging/build-msix.ps1 -PublishDir out/publish -OutputDir out/msix -Version 1.0.0.42
+
+.NOTES
+    Without -CertificatePath the package is not signed: Windows installs it only with developer mode on, or after
+    signing it with your organisation's certificate. The certificate's subject must equal -Publisher.
+    The certificate password is read from the NABU_SIGNING_PASSWORD environment variable, never from the command line
+    of this script.
+#>
+param(
+    [Parameter(Mandatory)] [string] $PublishDir,
+    [Parameter(Mandatory)] [string] $OutputDir,
+    [string] $Version = '1.0.0.0',
+    [string] $Publisher = 'CN=Nabu Development',
+    [string] $UpdateBaseUrl,
+    [string] $CertificatePath,
+    [string] $TimestampUrl = 'http://timestamp.digicert.com'
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+if ($Version -notmatch '^\d+\.\d+\.\d+\.\d+$') {
+    throw "The version must have four parts, such as 1.0.0.42: $Version"
+}
+
+if ($UpdateBaseUrl -and -not $UpdateBaseUrl.StartsWith('https://')) {
+    throw 'The update address must start with https://.'
+}
+
+function Find-SdkTool([string] $name) {
+    $kits = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+    $tool = Get-ChildItem $kits -Directory -ErrorAction SilentlyContinue |
+        Where-Object Name -Match '^10\.' |
+        Sort-Object { [version]$_.Name } -Descending |
+        ForEach-Object { Join-Path $_.FullName "x64\$name" } |
+        Where-Object { Test-Path $_ } |
+        Select-Object -First 1
+    if (-not $tool) {
+        throw "$name was not found: install the Windows SDK."
+    }
+
+    return $tool
+}
+
+function Expand-Template([string] $path) {
+    $text = Get-Content $path -Raw
+    $text = $text.Replace('$(Publisher)', [Security.SecurityElement]::Escape($Publisher))
+    $text = $text.Replace('$(Version)', $Version)
+    if ($UpdateBaseUrl) {
+        $text = $text.Replace('$(UpdateBaseUrl)', [Security.SecurityElement]::Escape($UpdateBaseUrl.TrimEnd('/') + '/'))
+    }
+
+    return $text
+}
+
+$makeAppx = Find-SdkTool 'makeappx.exe'
+New-Item -ItemType Directory -Force $OutputDir | Out-Null
+$layout = Join-Path $OutputDir 'layout'
+if (Test-Path $layout) {
+    Remove-Item $layout -Recurse -Force
+}
+
+Copy-Item $PublishDir $layout -Recurse
+Copy-Item (Join-Path $PSScriptRoot 'Assets') (Join-Path $layout 'Assets') -Recurse -Force
+Set-Content (Join-Path $layout 'AppxManifest.xml') (Expand-Template (Join-Path $PSScriptRoot 'Package.appxmanifest')) -Encoding utf8
+
+$package = Join-Path $OutputDir "Nabu.Recorder_$($Version)_x64.msix"
+& $makeAppx pack /o /h SHA256 /d $layout /p $package
+if ($LASTEXITCODE -ne 0) {
+    throw "MakeAppx failed ($LASTEXITCODE)."
+}
+
+if ($CertificatePath) {
+    if (-not $env:NABU_SIGNING_PASSWORD) {
+        throw 'Set NABU_SIGNING_PASSWORD to the certificate password.'
+    }
+
+    $signTool = Find-SdkTool 'signtool.exe'
+    & $signTool sign /fd SHA256 /f $CertificatePath /p $env:NABU_SIGNING_PASSWORD /tr $TimestampUrl /td SHA256 $package
+    if ($LASTEXITCODE -ne 0) {
+        throw "SignTool failed ($LASTEXITCODE)."
+    }
+}
+else {
+    Write-Warning 'No certificate: the package is not signed.'
+}
+
+if ($UpdateBaseUrl) {
+    Set-Content (Join-Path $OutputDir 'Nabu.Recorder.appinstaller') (Expand-Template (Join-Path $PSScriptRoot 'Nabu.Recorder.appinstaller')) -Encoding utf8
+}
+
+Remove-Item $layout -Recurse -Force
+Write-Host "Packed $package"
