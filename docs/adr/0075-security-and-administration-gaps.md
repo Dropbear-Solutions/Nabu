@@ -1,10 +1,11 @@
-# 75. Security and administration gaps: signing members out, sharing policy, embed sites per link
+# 75. Security and administration gaps: signing members out, sharing policy, embed sites per link, and more
 
 - Status: Accepted
 - Date: 2026-12-09
-- Requirement: SEC-12, ADM-03, SHR-05, SHR-06
-- Builds on: ADR 0035 (deactivating members), ADR 0038 (server-side sessions), ADR 0060 (share-link passwords,
-  expiry and embeds), ADR 0073 (ASVS level 2)
+- Requirement: SEC-12, ADM-03, SHR-05, SHR-06, ADM-01, ADM-09, BRD-01, and Review all for the redaction review
+- Builds on: ADR 0035 (deactivating members), ADR 0038 (server-side sessions), ADR 0043 (the redaction review),
+  ADR 0044 (administration and people's data), ADR 0060 (share-link passwords, expiry and embeds), ADR 0063
+  (Chart.js), ADR 0066 (branding in the app), ADR 0073 (ASVS level 2)
 
 ## Context
 
@@ -139,3 +140,14 @@ screenshots, or an admin checking a workspace, needs them in one place:
   meanwhile is left alone with a message. On the workspace's list each guide's access is checked again for the admin.
 - The forms work without scripts. After a decision the page returns to the same screenshot while something in it still
   waits, then to the next.
+
+## Consequences
+
+- Admins can end a member's sessions without taking anything else from them. Personal access tokens are not revoked
+  by it: they are the person's own, revoked on their Tokens page; deactivating the member is the stronger step.
+- The link rules and per-link sites apply to guides' share links. Pages have no share links yet; the rules are in
+  `LinkPolicy` (Core) so that page links can use them when they come.
+- The personal-data zip can be large for someone with many unfinished recordings; it is written to a temporary file
+  first, so the server needs that much free temporary space while the download runs.
+- Review all shows editors nothing they could not see in the image editor, and admins nothing they could not already
+  open; every decision is a step change, with its history and audit trail.
