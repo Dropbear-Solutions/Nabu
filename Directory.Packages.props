@@ -14,6 +14,9 @@
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Options.DataAnnotations" Version="10.0.15" />
+    <!-- NFR-12: a transitive dependency (of the SQL Server client and Azure libraries), pinned past 10.0.2 for
+         GHSA-jhxf-6qff-p2jg (High). Microsoft's own package, MIT, already in the build: no new dependency. -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Web.LibraryManager.Build" Version="3.0.114" />
   </ItemGroup>
   <ItemGroup Label="Email">
