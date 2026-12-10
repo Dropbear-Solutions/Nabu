@@ -71,8 +71,12 @@ name that points somewhere else later (DNS rebinding) gains nothing. Refused: lo
 unique local), shared address space, link-local (with the cloud metadata service), multicast, documentation,
 benchmarking and reserved ranges, and IPv6 addresses that carry such an IPv4 address (mapped, NAT64, 6to4). The client
 uses no proxy (a proxy would make the check on Nabu's side meaningless), follows no redirect (a 3xx is a failure), sends
-no cookies and reads only the answer's status. Addresses are checked when a webhook is saved too, where it can be: an
-address that is not public, `localhost`, and an address with a user name and password are refused. Only `https://`
+no cookies and reads only the answer's status. Addresses are checked when a webhook is saved too: an address that is not
+public, `localhost`, a name whose addresses are all ones a webhook may not reach (looked up then, for at most 3
+seconds), and an address with a user name and password are refused. A name that cannot be looked up yet is taken,
+since the connection is checked anyway. *Amended 2026-12-10:* names used to be looked up only when a message was sent,
+so a name pointing at a private address was taken and failed later as `not-public`; the brief asks for URLs that
+resolve to such addresses to be refused, and checked again at delivery. Only `https://`
 addresses are taken unless `Webhooks:AllowHttp` is set, and the setting applies when a message is sent too
 (`insecure`). Servers whose receivers are inside the network list their hosts
 in `Webhooks:AllowedPrivateHosts` (the server's operator decides this, not a workspace); `*` allows everything, for an

@@ -249,5 +249,7 @@ sent again (`POST .../deliveries/{deliveryId}/redeliver`). The log is kept for 3
 
 **Addresses.** Webhooks reach public `https://` addresses only. To reach a system inside your network, the server's
 operator lists its host in `Webhooks:AllowedPrivateHosts`, or sets `Webhooks:AllowPrivateNetworkTargets` to let every
-private network address through except loopback and link-local ones (see [the installation guide](install.md)). Nabu
-connects directly, not through a proxy, and does not follow redirects.
+private network address through except loopback and link-local ones (see [the installation guide](install.md)). A
+webhook is refused when it is saved if its host is such an address or a name whose addresses are all such addresses,
+and every connection is checked again on the address it is opened to, as DNS can change. Nabu connects directly, not
+through a proxy, and does not follow redirects.

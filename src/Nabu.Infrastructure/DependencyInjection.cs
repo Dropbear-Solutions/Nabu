@@ -240,6 +240,7 @@ public static class DependencyInjection
         // EXT-03 and INT-08 (ADR 0065): webhooks, signed, retried for a day, and only to public addresses.
         services.AddOptions<Webhooks.WebhookOptions>().Bind(configuration.GetSection(Webhooks.WebhookOptions.SectionName)).ValidateDataAnnotations().ValidateOnStart();
         services.AddSingleton<Webhooks.WebhookAddresses>();
+        services.AddSingleton<Security.IHostLookup, Security.DnsHostLookup>();
         services.AddSingleton<Webhooks.WebhookSecrets>();
         services.AddHttpClient(Webhooks.WebhookSender.ClientName)
             .ConfigurePrimaryHttpMessageHandler(provider => Webhooks.WebhookSender.CreateHandler(provider.GetRequiredService<Webhooks.WebhookAddresses>()))

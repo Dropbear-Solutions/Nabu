@@ -72,6 +72,7 @@ public sealed class WebhookFixture(SqlServerFixture sql) : IAsyncLifetime
         Factory.Settings["Webhooks:AllowedPrivateHosts:0"] = "127.0.0.1";
         Factory.Settings["Webhooks:AllowHttp"] = "true";
         Factory.ServiceOverrides.Add(services => services.AddSingleton<TimeProvider>(Clock));
+        Factory.ServiceOverrides.Add(services => services.AddSingleton<Nabu.Infrastructure.Security.IHostLookup>(new FakeHostLookup()));
         Owner = new TestBrowser(Factory);
         await Owner.SetupOwnerAsync(Factory, Olive, "Hooks");
         Editor = await Owner.AddMemberAsync(Factory, Ed, WorkspaceRole.Editor, "Ed Editor");
@@ -366,6 +367,7 @@ public sealed class WebhookTests(WebhookFixture app) : IClassFixture<WebhookFixt
             "http://10.0.0.1/ssrf",
             "http://0.0.0.0/ssrf",
             "http://[::ffff:169.254.169.254]/ssrf",
+            "https://intranet.example/ssrf",
         })
         {
             var refused = await app.Factory.ApiAsync(app.OwnerToken, HttpMethod.Post, "/api/v1/workspace/webhooks", new { name = "Inside", url, events = new[] { "guide.created" } });
@@ -381,6 +383,16 @@ public sealed class WebhookTests(WebhookFixture app) : IClassFixture<WebhookFixt
         }
 
         (await app.Factory.QueryAsync(db => db.Webhooks.CountAsync(w => w.Name == "Inside" || w.Name == "Odd", Ct))).Should().Be(0);
+
+        // A name with one public address among private ones is taken (only the public one is ever connected to), and
+        // so is a name that cannot be looked up yet: both are checked again on every connection.
+        foreach (var url in new[] { "https://mixed.example/in", "https://not-yet.example/in" })
+        {
+            var taken = await app.Factory.ApiAsync(app.OwnerToken, HttpMethod.Post, "/api/v1/workspace/webhooks", new { name = "Named", url, events = new[] { "guide.created" } });
+            taken.StatusCode.Should().Be(HttpStatusCode.Created, url);
+            var id = (await taken.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("webhook").GetProperty("id").GetGuid();
+            (await app.Factory.ApiAsync(app.OwnerToken, HttpMethod.Delete, $"/api/v1/workspace/webhooks/{id}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        }
 
         // A name is checked on the address it leads to when the connection is opened, so pointing it somewhere private
         // later (DNS rebinding) gains nothing. Here the webhook's address is changed to localhost behind the API's back.
@@ -631,4 +643,18 @@ public sealed class WebhookTests(WebhookFixture app) : IClassFixture<WebhookFixt
         response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
         return [.. (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).EnumerateArray()];
     }
+}
+
+/// <summary>
+/// EXT-03 (ADR 0065): names for the save-time SSRF check. <c>intranet.example</c> has only private addresses,
+/// <c>mixed.example</c> a private and a public one; every other name cannot be looked up.
+/// </summary>
+internal sealed class FakeHostLookup : Nabu.Infrastructure.Security.IHostLookup
+{
+    public Task<IPAddress[]?> FindAsync(string host, CancellationToken cancellationToken) => Task.FromResult<IPAddress[]?>(host switch
+    {
+        "intranet.example" => [IPAddress.Parse("10.20.30.40"), IPAddress.Parse("fd00::1")],
+        "mixed.example" => [IPAddress.Parse("10.20.30.41"), IPAddress.Parse("93.184.215.14")],
+        _ => null,
+    });
 }
