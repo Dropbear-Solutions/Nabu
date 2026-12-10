@@ -66,7 +66,7 @@ further down, which give the details.
 
 **The databases.** Nabu's own login and the audit database came with v0.5 (ADR 0023) and do not change: no new login,
 database or password, and `db provision` (the `provision` container) has nothing new to do. When the web server
-starts (or with `--migrate-only` first), it applies the v1.0 migrations, from `Callouts` to `StepPageHost`. Most add
+starts (or with `--migrate-only` first), it applies the v1.0 migrations, from `Callouts` to `PublishedSearchTextCol04`. Most add
 empty tables or columns. These touch existing rows, and take longer on a large install:
 
 - `GuideSearchText` fills a new column with every word of each guide (a few seconds per 10,000 guides). At the next
@@ -103,7 +103,7 @@ Some settings take new names: `Storage:LocalDisk:RootPath`, `Storage:AzureBlob:A
 names still work, with a warning in the log), and other sign-in providers can be listed in
 `Authentication__OidcProviders__0__...`. See **Settings with new names** and **Security and administration** below.
 
-**For API clients.** Version 1 of the API only grows; `apiMinorVersion` goes from 2 to 4. The v0.1 sharing calls
+**For API clients.** Version 1 of the API only grows; `apiMinorVersion` goes from 2 to 5. The v0.1 sharing calls
 (`/api/v1/guides/{id}/shares`) are deprecated in favour of `/access` and say so in their headers; they keep working.
 Steps can be callouts, exports can be `Word` and `Html`, and there are new calls for versions, reviews, pages,
 analytics, webhooks and the workspace's members ([api.md](api.md), [api-versioning.md](api-versioning.md)). API calls
@@ -758,6 +758,15 @@ version they read, not the draft's; editors still search the draft. At the next 
 the new tables, and a background job writes the words of the versions published before the upgrade, 100 guides and
 100 pages at a time: until it has, those readers do not find such guides and pages by search (seconds, or minutes
 with many published versions), and never by words that are only in the draft.
+
+**The desktop app of each guide (LIB-05).** The migration `GuideSourceApp` adds the nullable column `SourceApp` to
+`Guides`; it changes no existing row. Guides made from the Windows desktop recorder from now on keep the app they were
+recorded in, and the library filters by it. API clients see `sourceApp` in a guide and can send `app` to
+`GET /api/v1/guides`.
+
+**Extension sign-ins listed one by one (SEC-12, ADR 0038).** Nothing to do. Each sign-in of the browser extension or the
+desktop recorder from now on is listed on **Signed-in devices** with the browser and address it came from, and signs out
+alone. Extensions that signed in before the upgrade show as "Unknown browser" until they sign in again.
 
 ## How upgrades are tested
 
