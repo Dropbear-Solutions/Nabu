@@ -289,6 +289,7 @@ public static class DependencyInjection
         services.AddScoped<IDomainEvents, OutboxDomainEvents>();
         services.AddJobHandler<DispatchOutboxMessage, DispatchOutboxMessageHandler>();
         services.AddScoped<IMaintenanceTask, OutboxCleanupTask>();
+        services.AddScoped<IMaintenanceTask, OutboxRedeliveryTask>();
 
         // ADM-04, ADR 0023: the audit log, in its own database that this server may append to and read only. A testing
         // environment may switch it off (Audit:Enabled), and then needs no audit database.

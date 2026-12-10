@@ -41,4 +41,10 @@ public sealed class OutboxOptions
 
     /// <summary>Days a delivered event is kept in the outbox (it holds client addresses, so not for long).</summary>
     public int RetentionDays { get; set; } = 7;
+
+    /// <summary>
+    /// NFR-08: an event still undelivered this long after it happened, and this long after its delivery last failed for
+    /// good, is delivered again (<see cref="OutboxRedeliveryTask"/>). Longer than the ten tries of a delivery take.
+    /// </summary>
+    public TimeSpan RedeliverAfter { get; set; } = TimeSpan.FromHours(6);
 }
