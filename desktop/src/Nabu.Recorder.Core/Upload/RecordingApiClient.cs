@@ -12,7 +12,7 @@ namespace Nabu.Recorder.Core.Upload;
 /// <summary>What the server says about itself (<c>GET /api/v1/server-info</c>, anonymous).</summary>
 public sealed record ServerInfo(string Product, string Version, int ApiVersion, int ApiMinorVersion)
 {
-    /// <summary>The server takes recordings from the desktop recorder (<c>Features:DesktopUpload</c>); servers before it do not say.</summary>
+    /// <summary>The server takes recordings from the desktop recorder (every server from v1.0); servers before it do not say.</summary>
     public bool DesktopRecorder { get; init; }
 
     /// <summary>Recording API v1.1 with the desktop fields (ADR 0068).</summary>

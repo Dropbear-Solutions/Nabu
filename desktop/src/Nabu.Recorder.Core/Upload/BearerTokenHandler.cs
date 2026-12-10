@@ -55,7 +55,7 @@ public sealed class BearerTokenHandler(IAccessTokenSource tokens, Uri server) : 
 /// <summary>DSK-06 (ADR 0068): how the recorder signs in to a Nabu server.</summary>
 public static class SignInSettings
 {
-    /// <summary>The server's public client for the desktop recorder, registered while <c>Features:DesktopUpload</c> is on.</summary>
+    /// <summary>The server's public client for the desktop recorder, which every server from v1.0 registers.</summary>
     public const string ClientId = "nabu-desktop";
 
     /// <summary>The same scopes as the browser extension: the person's identity, refresh tokens and the API.</summary>

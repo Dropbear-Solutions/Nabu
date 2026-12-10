@@ -24,7 +24,7 @@ public enum StartOutcome
     /// <summary>No server is set: the person (or the organisation's policy) must set one.</summary>
     NoServer,
 
-    /// <summary>The server is not Nabu, is too old, or has the desktop recorder turned off (<c>Features:DesktopUpload</c>).</summary>
+    /// <summary>The server is not Nabu, or is older than v1.0, the first to take desktop recordings.</summary>
     ServerRefuses,
 
     SignInNeeded,
