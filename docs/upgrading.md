@@ -66,7 +66,7 @@ further down, which give the details.
 
 **The databases.** Nabu's own login and the audit database came with v0.5 (ADR 0023) and do not change: no new login,
 database or password, and `db provision` (the `provision` container) has nothing new to do. When the web server
-starts (or with `--migrate-only` first), it applies the v1.0 migrations, from `Callouts` to `PublishedSearchTextCol04`. Most add
+starts (or with `--migrate-only` first), it applies the v1.0 migrations, from `Callouts` to `JobWorkspace`. Most add
 empty tables or columns. These touch existing rows, and take longer on a large install:
 
 - `GuideSearchText` fills a new column with every word of each guide (a few seconds per 10,000 guides). At the next
@@ -79,6 +79,10 @@ empty tables or columns. These touch existing rows, and take longer on a large i
   Nabu" on shared guides for every workspace. Owners and admins change both in the workspace settings.
 - `AdminScopeAndPageScopesForGuideTokens` renames the token scope `workspace:admin` to `admin` and gives tokens with
   the guide scopes the page scopes, which the guide scopes no longer reach (see **Token scopes** in the v0.1 notes).
+
+`JobWorkspace`, the last, adds an empty `WorkspaceId` column to `Jobs` and two small filtered indexes; it changes no
+row. Events whose delivery failed for good in the 30 days before the upgrade are delivered again in the first hours
+after it, once each (see **Background work that failed** in the v0.1 notes).
 
 Back up the audit database with Nabu's database, as since v0.5; `backup` does both.
 
@@ -771,6 +775,17 @@ with many published versions), and never by words that are only in the draft.
 `Guides`; it changes no existing row. Guides made from the Windows desktop recorder from now on keep the app they were
 recorded in, and the library filters by it. API clients see `sourceApp` in a guide and can send `app` to
 `GET /api/v1/guides`.
+
+**Background work that failed (NFR-08, ADR 0022).** The migration `JobWorkspace` adds the nullable column
+`WorkspaceId` to `Jobs` and two small filtered indexes; it changes no existing row. Jobs that fail for good are no
+longer only in the log: `docker compose exec web nabu jobs list` lists them (`jobs list --all` also counts what waits
+and runs), and `jobs retry <ID>` or `jobs retry --failed --yes` puts them back in the queue (on Windows,
+`.\Invoke-NabuCommand.ps1 jobs list`; [install.md](install.md#background-work-that-failed-nfr-08)). Owners and admins
+see their workspace's failed work of the last 30 days on its dashboard, with **Try again**. Jobs queued before the
+upgrade have no workspace, so only the operator sees them. Events whose delivery to the audit log, notifications and
+webhooks failed for good in the 30 days before the upgrade are delivered again in the first hours after it, once each
+(`Outbox__RedeliverAfter`, 6 hours by default). A recording whose guide could not be made now keeps its screenshots for
+7 days, so it can be tried again.
 
 **Extension sign-ins listed one by one (SEC-12, ADR 0038).** Nothing to do. Each sign-in of the browser extension or the
 desktop recorder from now on is listed on **Signed-in devices** with the browser and address it came from, and signs out
