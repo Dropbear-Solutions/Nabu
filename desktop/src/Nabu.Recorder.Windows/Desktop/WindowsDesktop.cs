@@ -51,10 +51,11 @@ public sealed class WindowsDesktop : IDesktop, IDisposable
     public Task<bool?> ReadToggleAsync(ElementSnapshot element, CancellationToken cancellationToken) =>
         _automation.ReadToggleAsync(element, cancellationToken);
 
-    public Task<ScreenTextResult> ScreenTextAsync(CaptureArea area, WindowSnapshot window, RedactionPolicy policy, CancellationToken cancellationToken)
+    public Task<ScreenTextResult> ScreenTextAsync(CaptureArea area, WindowSnapshot window, RedactionPolicy policy, ExcludedApps excluded, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(policy);
+        ArgumentNullException.ThrowIfNull(excluded);
 
         // An elevated window's controls cannot be read, so in strict mode nothing in it can be shown to be safe.
         if (window.IsElevated && policy.NeedsScreenText)
@@ -62,8 +63,10 @@ public sealed class WindowsDesktop : IDesktop, IDisposable
             return Task.FromResult(new ScreenTextResult([], Complete: false));
         }
 
-        return _automation.ScreenTextAsync(area, window, policy, cancellationToken);
+        return _automation.ScreenTextAsync(area, window, policy, excluded, cancellationToken);
     }
+
+    public IReadOnlyList<ScreenWindow> WindowsOver(PixelRect area) => NativeWindows.WindowsOver(area);
 
     public Task<CapturedFrame?> CaptureAsync(CaptureArea area, WindowSnapshot window, CancellationToken cancellationToken)
     {

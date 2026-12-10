@@ -49,7 +49,9 @@ request (Name, ControlType, AutomationId, ClassName, IsPassword, BoundingRectang
 recorded as they are typed: when focus leaves a text control, the session reads its value once with `ValuePattern`,
 unless it is a password control (checked again just before reading) or in an excluded app. A password control's step
 says only that a value was entered (`masked`). Check boxes are read with `TogglePattern` or `SelectionItemPattern`
-after 150 ms.
+after 150 ms. *Amended 2026-12-10 (ADR 0085): a text control is also followed when the keyboard focus reaches it
+(`EVENT_OBJECT_FOCUS`), and Tab, Shift+Tab, Enter or the focus moving end it, as a click does. Leaving a password
+control is a masked `input` step with no value; the session had made none.*
 
 **Elevated windows.** Windows' User Interface Privilege Isolation stops a program running without administrator rights
 from hooking or automating one that runs with them. A window of an elevated program is reported with `isElevated`;
@@ -64,12 +66,16 @@ Windows.Graphics.Capture is unavailable, GDI copies the screen instead. The yell
 Windows allows it. Points and boxes are physical pixels relative to the image, with the image's `scale` (DPI / 96), so
 the server places highlights within a pixel at 100 %, 150 % and 200 % (tested to ±4 px). The recorder's own windows
 (indicator, preview, settings) call `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`: no capture, Nabu's or
-another program's, shows them.
+another program's, shows them. *Amended 2026-12-10 (ADR 0085): so does every other top-level window of the process
+(the tray menu, drop-down lists), from a WinEvent hook on the process's own windows, and a click on the recorder's
+tray icon in Explorer is not a step.*
 
 **Excluded apps (DSK-07).** Password managers (KeePass, KeePassXC, 1Password, Bitwarden, LastPass, Dashlane, Keeper,
 Enpass, RoboForm) and the Windows credential prompt are always excluded; the organisation (ADR 0069) and the person
 add to the list, by process name, with a trailing `*` for a prefix. While an excluded app is in front nothing is
-captured or read: one `excludedApp` step says "Used *app*", with no screenshot and no control.
+captured or read: one `excludedApp` step says "Used *app*", with no screenshot and no control. *Amended 2026-12-10
+(ADR 0085): a monitor or region screenshot of another app blacks out every window of an excluded app that shows in
+it, before the image is kept, and a packaged app is matched by its own program rather than ApplicationFrameHost.*
 
 **Redaction on the computer (PRV-04, PRV-05).** When a recording starts the recorder reads the workspace's recording
 policy (`GET /recordings/policy`) and keeps it on disk for offline recordings; a workspace never seen means strict mode

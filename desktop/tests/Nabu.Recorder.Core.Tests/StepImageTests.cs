@@ -34,6 +34,48 @@ public sealed class StepImageTests
     }
 
     [Fact]
+    public void DSK_07_a_blacked_out_region_is_black_and_the_rest_is_kept()
+    {
+        const int width = 400, height = 300, pitch = width * 4;
+        var frame = Frame(width, height, pitch);
+
+        var png = StepImage.FromBgra(frame, width, height, pitch, new PixelRect(100, 50, 200, 150), [], [new PixelRect(20, 20, 60, 40), new PixelRect(190, 140, 50, 50)]);
+
+        using var image = SKBitmap.Decode(png);
+        image.GetPixel(20, 20).Should().Be(SKColors.Black);
+        image.GetPixel(79, 59).Should().Be(SKColors.Black);
+        image.GetPixel(199, 149).Should().Be(SKColors.Black, "a region partly outside the image is cut to it");
+        image.GetPixel(80, 60).Should().Be(Expected(180, 110), "outside it the pixels are the frame's");
+        image.GetPixel(150, 120).Should().Be(Expected(250, 170));
+    }
+
+    [Fact]
+    public void DSK_07_a_blur_around_a_blacked_out_window_blurs_black_not_the_window()
+    {
+        // A white "window" on black: if the blur came first, its light would spread into the blurred pixels around it.
+        const int width = 200, height = 100, pitch = width * 4;
+        var frame = new byte[pitch * height];
+        var window = new PixelRect(60, 30, 40, 20);
+        for (var y = window.Y; y < window.Bottom; y++)
+        {
+            frame.AsSpan((y * pitch) + (window.X * 4), window.Width * 4).Fill(255);
+        }
+
+        var blur = new PixelRect(40, 10, 80, 60);
+        var png = StepImage.FromBgra(frame, width, height, pitch, new PixelRect(0, 0, width, height), [blur], [window]);
+
+        using var image = SKBitmap.Decode(png);
+        for (var y = blur.Y; y < blur.Bottom; y++)
+        {
+            for (var x = blur.X; x < blur.Right; x++)
+            {
+                var pixel = image.GetPixel(x, y);
+                Math.Max(pixel.Red, Math.Max(pixel.Green, pixel.Blue)).Should().BeLessThan(40, $"({x}, {y}) is blurred from black only");
+            }
+        }
+    }
+
+    [Fact]
     public void Blurring_twice_gives_different_pixels_so_there_is_nothing_stable_to_match_text_against()
     {
         const int width = 120, height = 80;

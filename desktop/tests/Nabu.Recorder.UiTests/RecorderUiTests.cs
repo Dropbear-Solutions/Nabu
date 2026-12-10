@@ -5,6 +5,7 @@ using Microsoft.Win32;
 using Nabu.Recorder.Core.Geometry;
 using Nabu.Recorder.Core.Model;
 using Nabu.Recorder.Core.Privacy;
+using Nabu.Recorder.Core.Properties;
 using Nabu.Recorder.Core.Queue;
 using Nabu.Recorder.Core.Recording;
 using Nabu.Recorder.Core.Settings;
@@ -193,7 +194,7 @@ public sealed class RecorderUiTests : IAsyncLifetime
         region.Bounds.Width.Should().BeCloseTo(frame.Width - 20, 1, "both corner pixels are in the region");
         region.Bounds.Height.Should().BeCloseTo(frame.Height - 20, 1);
         region.Scale.Should().BeApproximately(window.Scale, 0.01, "the region keeps its monitor's scale");
-        NativeWindows.TitledWindows().Should().NotContain(w => w.Title.StartsWith("Nabu: choose", StringComparison.Ordinal), "the picker has closed");
+        NativeWindows.TitledWindows().Should().NotContain(w => w.Title == Strings.RegionPickerTitle, "the picker has closed");
         TestDesktop.Foreground().Should().Be(app.Window, "the window that was at the front is given the front back");
     }
 
@@ -334,10 +335,12 @@ public sealed class RecorderUiTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// WP-18, v1.0 acceptance 1: a recording of more than ten steps across the WPF test app and Notepad. Each step is
-    /// the right kind, in the right program, named for its control, with a screenshot of its size; the password is
-    /// never written. Windows' Settings app is not driven here: its window belongs to ApplicationFrameHost and its
-    /// pages change between Windows builds (docs/desktop-recorder.md, "Tests").
+    /// WP-18, v1.0 acceptance 1: a recording of more than ten steps across the WPF test app, Notepad and Windows'
+    /// Settings app. Each step is the right kind, in the right program, named for its control, with a screenshot of its
+    /// size; the password is never written. Settings is a packaged app in a frame of ApplicationFrameHost's: its step
+    /// names SystemSettings, not the frame's program (DSK-01, ADR 0085). Only switching to it is recorded, since its
+    /// pages change between Windows builds; where this Windows has no Settings app, the test goes on without it and
+    /// says so.
     /// </summary>
     [Fact]
     public async Task WP_18_eleven_steps_across_the_test_app_and_Notepad_are_named_for_their_controls_and_never_keep_the_password()
@@ -346,6 +349,11 @@ public sealed class RecorderUiTests : IAsyncLifetime
         var ct = TestContext.Current.CancellationToken;
         using var app = await TestDesktop.StartAppAsync();
         using var notepad = await TestDesktop.StartNotepadAsync();
+        using var settings = await TestDesktop.StartSettingsAsync();
+        if (settings is null)
+        {
+            TestContext.Current.AddWarning("Windows' Settings app did not open here: the recording leaves it out.");
+        }
 
         // Notepad beside the test app (over it where the monitor is too narrow); each is brought to the front before use.
         var frame = _desktop!.WindowAt(await CentreAsync(app, "SignIn"))!.Frame;
@@ -371,6 +379,11 @@ public sealed class RecorderUiTests : IAsyncLifetime
             editor.Should().NotBeNull("Notepad's text has the keyboard");
             await TestDesktop.ClickAsync(editor!.Bounds.Center);
             await TestDesktop.TypeAsync("NOTES");
+            if (settings is not null)
+            {
+                await TestDesktop.BringToFrontAsync(settings.Window);
+            }
+
             await TestDesktop.BringToFrontAsync(app.Window);
             await TestDesktop.ClickAsync(cancel);
         });
@@ -379,6 +392,7 @@ public sealed class RecorderUiTests : IAsyncLifetime
         {
             const string InTestApp = "NABU.RECORDER.TESTAPP";
             const string InNotepad = "NOTEPAD";
+            var inSettings = TestDesktop.SettingsProcess.ToUpperInvariant();
 
             var notepadClick = steps.Where(s => s.Event.Type == EventTypes.Click && Program(s) == InNotepad).Select(s => s.Event.Control).Should().ContainSingle().Which!;
             notepadClick.ControlType.Should().BeOneOf(["Edit", "Document"], "Notepad's text box is an edit control or a document");
@@ -387,7 +401,8 @@ public sealed class RecorderUiTests : IAsyncLifetime
             // What was typed in Notepad is a step only where Notepad's text box gives UI Automation its text.
             var typedInNotepad = steps.Where(s => s.Event.Type == EventTypes.Input && Program(s) == InNotepad).ToList();
             typedInNotepad.Should().OnlyContain(s => s.Event.Value!.Contains("notes", StringComparison.OrdinalIgnoreCase));
-            steps.Except(typedInNotepad).Select(s => (s.Event.Type, Program(s), s.Event.Control?.Name)).Should().Equal(
+            List<(string, string, string?)> expected =
+            [
                 (EventTypes.Click, InTestApp, "File name:"),
                 (EventTypes.Input, InTestApp, "File name:"),
                 (EventTypes.Click, InTestApp, "Password"),
@@ -397,8 +412,15 @@ public sealed class RecorderUiTests : IAsyncLifetime
                 (EventTypes.Click, InTestApp, "Sign in"),
                 (EventTypes.SwitchWindow, InNotepad, null),
                 (EventTypes.Click, InNotepad, notepadClick.Name),
-                (EventTypes.SwitchWindow, InTestApp, null),
-                (EventTypes.Click, InTestApp, "Cancel"));
+            ];
+            if (settings is not null)
+            {
+                expected.Add((EventTypes.SwitchWindow, inSettings, null));
+            }
+
+            expected.AddRange([(EventTypes.SwitchWindow, InTestApp, null), (EventTypes.Click, InTestApp, "Cancel")]);
+            steps.Except(typedInNotepad).Select(s => (s.Event.Type, Program(s), s.Event.Control?.Name)).Should().Equal(expected);
+            steps.Select(Program).Should().NotContain("APPLICATIONFRAMEHOST", "a packaged app's steps name the app, not the frame around it");
             steps.Count.Should().BeGreaterThanOrEqualTo(11);
             steps.Single(s => s.Event.Type == EventTypes.Input && s.Event.Control!.Name == "File name:").Event.Value.Should().Be("report");
             steps.Single(s => s.Event.Type == EventTypes.Input && s.Event.Control!.Name == "Password").Event.Should().Match<DesktopEvent>(e => e.Masked && e.Value == null);

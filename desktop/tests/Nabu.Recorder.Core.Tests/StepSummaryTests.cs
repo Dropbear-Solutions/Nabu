@@ -26,8 +26,11 @@ public sealed class StepSummaryTests
     public void A_masked_value_is_never_shown()
     {
         var password = Event(EventTypes.Input, new ControlInfo { Name = "Password", IsPassword = true }) with { Masked = true, Value = "should-not-show" };
+        var hidden = Event(EventTypes.Input, new ControlInfo { Name = "Account" }) with { Masked = true, Value = "should-not-show" };
 
-        StepSummary.Describe(password).Should().Be("Type a hidden value in Password in Notepad");
+        // PRV-01: a password control's step reads as the extension's does.
+        StepSummary.Describe(password).Should().Be("Enter password in Password in Notepad");
+        StepSummary.Describe(hidden).Should().Be("Type a hidden value in Account in Notepad");
     }
 
     private static DesktopEvent Event(string type, ControlInfo? control = null) => new() { Type = type, App = Notepad, Control = control };

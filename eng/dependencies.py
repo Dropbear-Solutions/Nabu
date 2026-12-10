@@ -7,7 +7,8 @@
 
 `check` looks at every kind of dependency Nabu has:
 
-- NuGet packages of every project, transitive ones included (`dotnet list package --vulnerable`);
+- NuGet packages of every project, transitive ones included (`dotnet list package --vulnerable`), in Nabu.sln and in
+  the Windows desktop recorder's own solution, desktop/Nabu.Recorder.sln (its DevExpress app included);
 - the browser extension's npm packages (`npm audit`; run `npm ci` in src/extension first);
 - the front-end libraries LibMan copies into wwwroot/lib (libman.json), which no package manager audits, by asking
   OSV (https://osv.dev), the open database GitHub's advisories also feed, about each name and version.
@@ -16,6 +17,8 @@ Only names and versions of open-source packages are sent, from CI, never from a 
 libman libraries as CycloneDX components with their npm package URLs; the server's and the extension's SBOMs come from
 the CycloneDX tools (see release.yml). `image-sbom` turns the SBOM BuildKit attaches to the Docker image (SPDX, made by
 Syft) into CycloneDX, so the release carries the image's packages in the same format (see docker-publish.yml).
+
+The desktop recorder's SBOM comes from the CycloneDX tool too, in the release's Windows job.
 
 An advisory checked and found not to affect Nabu goes into eng/accepted-advisories.json with the reason and a date to
 look again; it is then reported but does not fail the check, until that date passes. An accepted advisory that no
@@ -41,6 +44,9 @@ EXTENSION = ROOT / "src" / "extension"
 OSV_BATCH = "https://api.osv.dev/v1/querybatch"
 NPM_REGISTRY = "https://registry.npmjs.org"
 ACCEPTED = ROOT / "eng" / "accepted-advisories.json"
+# NFR-12: every .NET solution in the repository. The desktop recorder is kept apart from Nabu.sln (OSS-13, ADR 0068),
+# so it is listed on its own; a solution added later belongs here too.
+SOLUTIONS = (ROOT / "Nabu.sln", ROOT / "desktop" / "Nabu.Recorder.sln")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -99,22 +105,24 @@ def osv_findings(libraries: list[tuple[str, str]], post=_post_json) -> list[Find
     return findings
 
 
-def nuget_findings(run=subprocess.run) -> list[Finding]:
-    """One finding per vulnerable NuGet package and advisory, from `dotnet list package --vulnerable --include-transitive`."""
-    result = run(
-        ["dotnet", "list", str(ROOT / "Nabu.sln"), "package", "--vulnerable", "--include-transitive", "--format", "json", "--output-version", "1"],
-        capture_output=True, text=True, check=False)
-    if result.returncode != 0:
-        raise RuntimeError(f"dotnet list package failed:\n{result.stdout}\n{result.stderr}")
+def nuget_findings(run=subprocess.run, solutions: tuple[pathlib.Path, ...] = SOLUTIONS) -> list[Finding]:
+    """One finding per vulnerable NuGet package and advisory, from `dotnet list package --vulnerable --include-transitive`
+    on each solution. A package in more than one solution is one finding."""
     findings = []
-    for project in json.loads(result.stdout).get("projects", []):
-        for framework in project.get("frameworks", []):
-            for package in framework.get("topLevelPackages", []) + framework.get("transitivePackages", []):
-                for vuln in package.get("vulnerabilities", []):
-                    url = vuln.get("advisoryurl", "")
-                    findings.append(Finding(
-                        advisory_id(url),
-                        f"NuGet {package['id']} {package.get('resolvedVersion', '?')} ({vuln.get('severity', '?')}): {url}"))
+    for solution in solutions:
+        result = run(
+            ["dotnet", "list", str(solution), "package", "--vulnerable", "--include-transitive", "--format", "json", "--output-version", "1"],
+            capture_output=True, text=True, check=False)
+        if result.returncode != 0:
+            raise RuntimeError(f"dotnet list package failed for {solution.name}:\n{result.stdout}\n{result.stderr}")
+        for project in json.loads(result.stdout).get("projects", []):
+            for framework in project.get("frameworks", []):
+                for package in framework.get("topLevelPackages", []) + framework.get("transitivePackages", []):
+                    for vuln in package.get("vulnerabilities", []):
+                        url = vuln.get("advisoryurl", "")
+                        findings.append(Finding(
+                            advisory_id(url),
+                            f"NuGet {package['id']} {package.get('resolvedVersion', '?')} ({vuln.get('severity', '?')}): {url}"))
     return sorted(set(findings), key=lambda f: f.text)
 
 

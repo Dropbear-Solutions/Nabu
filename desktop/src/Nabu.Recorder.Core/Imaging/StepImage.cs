@@ -22,10 +22,11 @@ public static class StepImage
 
     /// <summary>
     /// The step's PNG from a frame of BGRA pixels (as Windows.Graphics.Capture gives them, <paramref name="rowPitch"/>
-    /// bytes a row): cut to <paramref name="crop"/> (relative to the frame), then blurred in <paramref name="blur"/>
-    /// (relative to the cut image).
+    /// bytes a row): cut to <paramref name="crop"/> (relative to the frame), blacked out in <paramref name="blackout"/>,
+    /// then blurred in <paramref name="blur"/> (both relative to the cut image). DSK-07: the blacked-out parts (excluded
+    /// apps' windows) are overwritten as soon as they are copied, before a blur could mix their pixels into others.
     /// </summary>
-    public static byte[] FromBgra(ReadOnlySpan<byte> pixels, int width, int height, int rowPitch, PixelRect crop, IReadOnlyList<PixelRect> blur)
+    public static byte[] FromBgra(ReadOnlySpan<byte> pixels, int width, int height, int rowPitch, PixelRect crop, IReadOnlyList<PixelRect> blur, IReadOnlyList<PixelRect>? blackout = null)
     {
         if (width <= 0 || height <= 0 || (long)width * height > MaxPixels || rowPitch < width * 4 || pixels.Length < ((long)rowPitch * (height - 1)) + (width * 4))
         {
@@ -52,7 +53,26 @@ public static class StepImage
             target[i] = 255;
         }
 
+        Blackout(target, bitmap.RowBytes, new PixelRect(0, 0, visible.Width, visible.Height), blackout ?? []);
         return Encode(bitmap, blur);
+    }
+
+    /// <summary>Sets every pixel of <paramref name="regions"/> (cut to <paramref name="bounds"/>) to opaque black.</summary>
+    private static void Blackout(Span<byte> pixels, int rowBytes, PixelRect bounds, IReadOnlyList<PixelRect> regions)
+    {
+        foreach (var region in regions)
+        {
+            var visible = region.Intersect(bounds);
+            for (var row = visible.Y; row < visible.Bottom; row++)
+            {
+                var line = pixels.Slice((row * rowBytes) + (visible.X * 4), visible.Width * 4);
+                line.Clear();
+                for (var i = 3; i < line.Length; i += 4)
+                {
+                    line[i] = 255;
+                }
+            }
+        }
     }
 
     /// <summary>A PNG with <paramref name="blur"/> (relative to it) blurred, as a new PNG.</summary>

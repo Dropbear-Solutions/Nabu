@@ -1,11 +1,12 @@
 using Nabu.Recorder.Core.Model;
+using Nabu.Recorder.Core.Properties;
 
 namespace Nabu.Recorder.Core.Recording;
 
 /// <summary>
 /// DSK-01: a line for each step in the recorder's preview, so the person can see what was recorded and delete a step
 /// before it is uploaded. The guide's wording is the server's (StepTextGenerator); this is only a preview. A masked
-/// value is never shown.
+/// value is never shown. L10N-01: the wording is in Properties/Strings.resx, in the language Windows shows.
 /// </summary>
 public static class StepSummary
 {
@@ -16,17 +17,18 @@ public static class StepSummary
         var target = Target(step);
         return step.Type switch
         {
-            EventTypes.Click => $"Click {target}",
-            EventTypes.DoubleClick => $"Double-click {target}",
-            EventTypes.Input when step.Masked || step.Value is null => $"Type a hidden value in {target}",
-            EventTypes.Input => $"Type \"{step.Value}\" in {target}",
-            EventTypes.Select => $"Select \"{step.Option ?? step.Value}\" in {target}",
-            EventTypes.Check => $"{(step.Checked == false ? "Clear" : "Tick")} {target}",
-            EventTypes.KeyPress when step.Keys is { } keys => $"Press {Chord(keys)}",
-            EventTypes.KeyPress => "Press a key",
-            EventTypes.SwitchWindow => $"Switch to {app}",
-            EventTypes.Screenshot => $"Screenshot of {app}",
-            EventTypes.ExcludedApp => $"Used {app}",
+            EventTypes.Click => Texts.Format(Strings.StepClick, target),
+            EventTypes.DoubleClick => Texts.Format(Strings.StepDoubleClick, target),
+            EventTypes.Input when step.Control?.IsPassword == true => Texts.Format(Strings.StepPassword, target),
+            EventTypes.Input when step.Masked || step.Value is null => Texts.Format(Strings.StepHiddenValue, target),
+            EventTypes.Input => Texts.Format(Strings.StepType, step.Value, target),
+            EventTypes.Select => Texts.Format(Strings.StepSelect, step.Option ?? step.Value, target),
+            EventTypes.Check => Texts.Format(step.Checked == false ? Strings.StepClear : Strings.StepTick, target),
+            EventTypes.KeyPress when step.Keys is { } keys => Texts.Format(Strings.StepPress, Chord(keys)),
+            EventTypes.KeyPress => Strings.StepPressKey,
+            EventTypes.SwitchWindow => Texts.Format(Strings.StepSwitch, app),
+            EventTypes.Screenshot => Texts.Format(Strings.StepScreenshot, app),
+            EventTypes.ExcludedApp => Texts.Format(Strings.StepUsedApp, app),
             _ => step.Type,
         };
     }
@@ -38,13 +40,13 @@ public static class StepSummary
         var where = step.App.Name ?? step.App.ProcessName;
         return (name, type) switch
         {
-            ({ Length: > 0 }, { Length: > 0 }) => $"{name} ({type}) in {where}",
-            ({ Length: > 0 }, _) => $"{name} in {where}",
-            (_, { Length: > 0 }) => $"a {type} in {where}",
+            ({ Length: > 0 }, { Length: > 0 }) => Texts.Format(Strings.TargetNameTypeApp, name, type, where),
+            ({ Length: > 0 }, _) => Texts.Format(Strings.TargetNameApp, name, where),
+            (_, { Length: > 0 }) => Texts.Format(Strings.TargetTypeApp, type, where),
             _ => where,
         };
     }
 
     private static string Chord(KeyChord keys) =>
-        string.Join('+', new[] { keys.Ctrl ? "Ctrl" : null, keys.Alt ? "Alt" : null, keys.Shift ? "Shift" : null, keys.Meta ? "Win" : null, keys.Key }.OfType<string>());
+        string.Join('+', new[] { keys.Ctrl ? Strings.KeyCtrl : null, keys.Alt ? Strings.KeyAlt : null, keys.Shift ? Strings.KeyShift : null, keys.Meta ? Strings.KeyWin : null, keys.Key }.OfType<string>());
 }

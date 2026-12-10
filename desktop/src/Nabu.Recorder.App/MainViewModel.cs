@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using DevExpress.Mvvm;
+using Nabu.Recorder.Core.Properties;
 using Nabu.Recorder.Core.Recording;
 using Nabu.Recorder.Windows;
 using Nabu.Recorder.Windows.SignIn;
@@ -21,7 +22,8 @@ public sealed class StepItem(Guid id, string text, BitmapSource? thumbnail)
 
 /// <summary>
 /// DSK-01 (ADR 0068): what the tray menu, the main window and the recording indicator show and do. Commands go to the
-/// <see cref="RecorderHost"/>; its events come back on the interface thread.
+/// <see cref="RecorderHost"/>; its events come back on the interface thread. L10N-01: every text is in
+/// <see cref="Strings"/>.
 /// </summary>
 public sealed class MainViewModel : ViewModelBase
 {
@@ -46,8 +48,8 @@ public sealed class MainViewModel : ViewModelBase
         _host.StateChanged += (_, _) => _dispatcher.BeginInvoke(Refresh);
         _host.StepRecorded += (_, step) => _dispatcher.BeginInvoke(() => Steps.Add(Item(step)));
         _host.Problem += (_, message) => _dispatcher.BeginInvoke(() => Status = message);
-        _host.SignInNeeded += (_, _) => _dispatcher.BeginInvoke(() => Status = "Sign in to Nabu again to upload your recordings.");
-        _host.GuideReady += (_, _) => _dispatcher.BeginInvoke(() => Status = "Your guide is ready in Nabu.");
+        _host.SignInNeeded += (_, _) => _dispatcher.BeginInvoke(() => Status = Strings.StatusSignInAgain);
+        _host.GuideReady += (_, _) => _dispatcher.BeginInvoke(() => Status = Strings.StatusGuideReady);
         Refresh();
     }
 
@@ -112,18 +114,18 @@ public sealed class MainViewModel : ViewModelBase
         if (_host.State != RecorderState.Idle)
         {
             await _host.StopAsync();
-            Status = "Recording stopped. It is uploaded now, or as soon as Nabu can be reached.";
+            Status = Strings.StatusStopped;
             return;
         }
 
         Steps.Clear();
         Status = await _host.StartAsync() switch
         {
-            StartOutcome.Started => $"Recording. Press {_host.Settings.StartStopHotkey} to stop.",
-            StartOutcome.NoServer => "Set your Nabu server in the settings first.",
-            StartOutcome.SignInNeeded => "Sign in to Nabu before recording.",
-            StartOutcome.ServerRefuses => "This Nabu server does not take desktop recordings. Ask your administrator.",
-            StartOutcome.NoRegion => "Recording did not start: no region was chosen.",
+            StartOutcome.Started => Texts.Format(Strings.StatusRecording, _host.Settings.StartStopHotkey),
+            StartOutcome.NoServer => Strings.StatusNoServer,
+            StartOutcome.SignInNeeded => Strings.StatusSignInFirst,
+            StartOutcome.ServerRefuses => Strings.StatusServerRefuses,
+            StartOutcome.NoRegion => Strings.StatusNoRegion,
             _ => Status,
         };
     }
@@ -142,12 +144,12 @@ public sealed class MainViewModel : ViewModelBase
 
     private async Task SignInAsync()
     {
-        Status = "Sign in in your browser…";
+        Status = Strings.StatusSigningIn;
         Status = await _host.SignInAsync() switch
         {
-            SignInOutcome.SignedIn => "Signed in.",
-            SignInOutcome.Cancelled => "Sign-in was cancelled.",
-            _ => "Sign-in failed. Check the server address and try again.",
+            SignInOutcome.SignedIn => Strings.StatusSignedIn,
+            SignInOutcome.Cancelled => Strings.StatusSignInCancelled,
+            _ => Strings.StatusSignInFailed,
         };
         Refresh();
     }
@@ -155,8 +157,8 @@ public sealed class MainViewModel : ViewModelBase
     private async Task SignOutAsync()
     {
         Status = await _host.SignOutAsync()
-            ? "Signed out."
-            : "Signed out on this computer. Nabu could not be reached to end the session: it ends on its own, or on your Sessions page.";
+            ? Strings.StatusSignedOut
+            : Strings.StatusSignedOutHere;
         Refresh();
     }
 
@@ -182,8 +184,8 @@ public sealed class MainViewModel : ViewModelBase
     {
         var state = _host.State;
         IsRecording = state != RecorderState.Idle;
-        StartStopText = IsRecording ? "Stop recording" : "Start recording";
-        PauseText = state == RecorderState.Paused ? "Resume" : "Pause";
+        StartStopText = IsRecording ? Strings.StopRecording : Strings.StartRecording;
+        PauseText = state == RecorderState.Paused ? Strings.Resume : Strings.Pause;
         ServerText = _host.Settings.ServerUrl?.Host;
         IsSignedIn = _host.IsSignedIn;
         PauseCommand.RaiseCanExecuteChanged();

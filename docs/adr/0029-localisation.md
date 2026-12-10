@@ -86,3 +86,9 @@ guide is L10N-04 (v2).
   unchanged; the same recording by someone whose profile is in English comes out in English.
 
 AI text (AI-01 to AI-08) will be asked for in the same language when M18 adds it.
+
+*Amended 2026-12-10 (ADR 0085): the Windows desktop recorder's text is translatable too. It is in
+`desktop/src/Nabu.Recorder.Core/Properties/Strings.resx`, with names as keys (XAML needs names it can refer to with
+`x:Static`, and the generated `Strings` class gives them), a comment for translators on each, and translations as
+satellite assemblies beside it. Crowdin and Weblate read it like the server's files. `StringsTests` checks the
+windows and the app's code hold no text of their own, and checks translations as `TranslationFilesTests` does.*

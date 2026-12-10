@@ -1,6 +1,7 @@
 # 72. Dependency scanning and SBOMs
 
-- Status: Accepted; amended 2026-12-09 (the Docker image's SBOM is attached to the release in CycloneDX too)
+- Status: Accepted; amended 2026-12-09 (the Docker image's SBOM is attached to the release in CycloneDX too) and
+  2026-12-10 (the desktop recorder is checked and has an SBOM)
 - Date: 2026-12-08
 - Requirement: NFR-12
 - Builds on: ADR 0048 (reproducible extension builds), ADR 0054 (air-gapped installs: libraries served from the app)
@@ -73,3 +74,19 @@ the GitHub release as `nabu-{version}-docker-image.cdx.json`, in CycloneDX like 
 - The **Release** workflow creates the release and the two workflows start together, so the step waits for the release
   (up to 30 minutes) before uploading. The workflow needs `contents: write` for that.
 - The attestation stays in the registry as before; the file on the release is the same list in the other format.
+
+## Amendment (2026-12-10): the desktop recorder
+
+*Amended 2026-12-10:* the desktop recorder is a solution of its own, `desktop/Nabu.Recorder.sln` (OSS-13, ADR 0068),
+so the check, which listed `Nabu.sln`, never saw its packages, and the release had no SBOM of it. NuGet's audit at
+restore fails its build on a known advisory, but nothing looked again on Mondays or before a release, and nothing
+could be accepted with a reason.
+
+- `eng/dependencies.py check` lists the vulnerable NuGet packages of every solution in `SOLUTIONS`: `Nabu.sln` and
+  `desktop/Nabu.Recorder.sln`, the DevExpress app included (its packages restore from nuget.org without a licence, on
+  Linux too). An advisory found in either fails the check and is accepted the same way. The **Dependencies** workflow
+  and the **Release** step restore both solutions first.
+- The release's Windows job, which builds the recorder, writes `nabu-{version}-desktop-recorder.cdx.json` with the same
+  CycloneDX .NET tool and options as the server's (`--recursive --exclude-test-projects`), and attaches it with the
+  package. A release built without the DevExpress licence or the signing certificate has no recorder package, and so
+  no recorder SBOM.

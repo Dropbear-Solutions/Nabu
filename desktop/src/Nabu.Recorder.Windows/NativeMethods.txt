@@ -30,13 +30,19 @@ UnregisterHotKey
 SetWinEventHook
 UnhookWinEvent
 EVENT_SYSTEM_FOREGROUND
+EVENT_OBJECT_FOCUS
 WINEVENT_OUTOFCONTEXT
 WINEVENT_SKIPOWNPROCESS
 GetDoubleClickTime
 GetSystemMetrics
 
-// DSK-01, DSK-03, DSK-04: windows, monitors and DPI.
+// DSK-01, DSK-03, DSK-04, DSK-07: windows, monitors and DPI; the app inside ApplicationFrameHost's frame; what hides what.
 GetForegroundWindow
+GetClassName
+FindWindowEx
+GetWindowLong
+WINDOW_EX_STYLE
+GetWindowDisplayAffinity
 WindowFromPhysicalPoint
 GetAncestor
 GetWindowThreadProcessId
@@ -67,8 +73,10 @@ TOKEN_ELEVATION
 CloseHandle
 GetCurrentProcess
 
-// CAP-13: the recorder's own windows stay out of every capture.
+// CAP-13: the recorder's own windows stay out of every capture, menus and drop-down lists too.
 SetWindowDisplayAffinity
+EVENT_OBJECT_CREATE
+EVENT_OBJECT_SHOW
 
 // DSK-03: the region picker covers each monitor exactly, then gives the front back to the window that had it.
 SetWindowPos

@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using Nabu.Recorder.Core.Properties;
 
 namespace Nabu.Recorder.Core.Upload;
 
@@ -15,10 +17,6 @@ public sealed class LoopbackReceiver : IDisposable
 {
     private const int MaxRequestBytes = 16 * 1024;
 
-    private const string Page =
-        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Nabu</title></head>"
-        + "<body style=\"font-family:system-ui,sans-serif;margin:3rem\"><h1>Nabu desktop recorder</h1>"
-        + "<p>You can close this tab and go back to the recorder.</p></body></html>";
 
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
 
@@ -42,7 +40,7 @@ public sealed class LoopbackReceiver : IDisposable
             var target = await ReadTargetAsync(stream, cancellationToken);
             if (target is not null && target.StartsWith("/?", StringComparison.Ordinal))
             {
-                await RespondAsync(stream, "200 OK", Page, cancellationToken);
+                await RespondAsync(stream, "200 OK", Page(), cancellationToken);
                 return new Uri(RedirectUri, target);
             }
 
@@ -84,6 +82,16 @@ public sealed class LoopbackReceiver : IDisposable
         var text = Encoding.ASCII.GetString(buffer, 0, read);
         var line = text.Split("\r\n", 2)[0].Split(' ');
         return line.Length == 3 && line[0] == "GET" && line[2].StartsWith("HTTP/1.", StringComparison.Ordinal) ? line[1] : null;
+    }
+
+    /// <summary>L10N-01: the page in the language of the recorder's texts; every text is encoded.</summary>
+    internal static string Page()
+    {
+        var language = CultureInfo.CurrentUICulture.Name is { Length: > 0 } name ? name : "en";
+        return "<!DOCTYPE html><html lang=\"" + WebUtility.HtmlEncode(language) + "\"><head><meta charset=\"utf-8\"><title>"
+            + WebUtility.HtmlEncode(Strings.SignInPageTitle) + "</title></head>"
+            + "<body style=\"font-family:system-ui,sans-serif;margin:3rem\"><h1>" + WebUtility.HtmlEncode(Strings.SignInPageHeading) + "</h1>"
+            + "<p>" + WebUtility.HtmlEncode(Strings.SignInPageText) + "</p></body></html>";
     }
 
     private static async Task RespondAsync(NetworkStream stream, string status, string body, CancellationToken cancellationToken)

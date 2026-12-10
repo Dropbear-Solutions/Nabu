@@ -54,7 +54,11 @@ not https, a hotkey without a modifier) is ignored, so the next place decides.
 **Templates.** `desktop/policy/Nabu.Recorder.admx` with `en-US/Nabu.Recorder.adml` puts these under
 Nabu > Desktop recorder in both Computer and User Configuration. The same template is imported into Intune
 (Devices > Configuration > Imported Administrative templates); a test checks that the template writes exactly the
-values the recorder reads. docs/desktop-recorder.md has the steps for Group Policy and Intune.
+values the recorder reads. docs/desktop-recorder.md has the steps for Group Policy and Intune. *Amended 2026-12-10
+(ADR 0085): `desktop/packaging/Install-NabuRecorder.ps1`, attached to each release, installs the package silently
+(provisioned for every person, or for the current one) and writes `ServerUrl`, `LockServerUrl` and `StrictMode` under
+`HKEY_LOCAL_MACHINE`, from parameters or MSI-style properties (`SERVERURL=`), so a deployment tool set up for an MSI
+gets the same switches. It supports `-WhatIf` and can be signed.*
 
 **The workspace's policy still applies.** What the organisation sets on the computer adds to, and never relaxes, the
 recording policy of the workspace on the server (ADR 0047): strict mode from either applies.

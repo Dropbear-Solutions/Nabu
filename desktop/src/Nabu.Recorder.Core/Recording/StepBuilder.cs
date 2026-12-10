@@ -44,6 +44,13 @@ public sealed class StepBuilder(RedactionPolicy policy, ExcludedApps excluded)
         };
     }
 
+    /// <summary>
+    /// PRV-01: focus left a password control. Its value is never read, so there is none to pass: the step says only that
+    /// a password was entered there (masked, with the control's name), as the extension's step for a password field does.
+    /// </summary>
+    public DesktopEvent SecretInput(int order, DateTimeOffset at, WindowSnapshot window, ElementSnapshot element, CaptureArea? area) =>
+        Input(order, at, window, element, null, area) with { Value = null, Masked = true };
+
     public DesktopEvent Select(int order, DateTimeOffset at, WindowSnapshot window, ElementSnapshot element, string? option, CaptureArea? area)
     {
         ArgumentNullException.ThrowIfNull(element);
@@ -183,5 +190,15 @@ public static class ShortcutFilter
         }
 
         return !inText && keys.Key is "Enter" or "Escape" or "Tab";
+    }
+
+    /// <summary>
+    /// DSK-02: Tab, Shift+Tab and Enter move on from a text control (to the next control, or past what was entered). They
+    /// type no character into a field a step could keep, so the recorder may react to them; it still never sees text.
+    /// </summary>
+    public static bool MovesFocus(KeyChord keys)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        return !keys.Ctrl && !keys.Alt && !keys.Meta && keys.Key is "Tab" or "Enter";
     }
 }

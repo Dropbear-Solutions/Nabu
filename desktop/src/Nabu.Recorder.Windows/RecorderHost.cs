@@ -2,6 +2,7 @@ using System.Net.NetworkInformation;
 using Microsoft.Extensions.Logging;
 using Nabu.Recorder.Core.Geometry;
 using Nabu.Recorder.Core.Privacy;
+using Nabu.Recorder.Core.Properties;
 using Nabu.Recorder.Core.Queue;
 using Nabu.Recorder.Core.Recording;
 using Nabu.Recorder.Core.Settings;
@@ -69,7 +70,7 @@ public sealed partial class RecorderHost : IAsyncDisposable
         _desktop = new WindowsDesktop();
         _hooks = new InputHooks();
         _hooks.HotkeyPressed += OnHotkey;
-        _hooks.HotkeyUnavailable += (_, action) => Problem?.Invoke(this, $"Another program uses the {action} hotkey. Choose another in the settings.");
+        _hooks.HotkeyUnavailable += (_, action) => Problem?.Invoke(this, Texts.Format(Strings.ProblemHotkeyTaken, HotkeyText(action)));
         _uploader = new Uploader(_queue, Client, TimeProvider.System, loggers.CreateLogger<Uploader>());
         _uploader.GuideReady += OnGuideReady;
         Settings = ReadSettings();
@@ -209,6 +210,9 @@ public sealed partial class RecorderHost : IAsyncDisposable
             {
                 DoubleClickTime = WindowsDesktop.DoubleClickTime(),
                 DoubleClickDistance = WindowsDesktop.DoubleClickDistance(),
+
+                // CAP-13: the app's tray icon shows this as its tooltip, which is its name to UI Automation.
+                OwnTrayIcon = Strings.AppName,
             };
             session.StepRecorded += (_, step) => StepRecorded?.Invoke(this, step);
             session.Start();
@@ -405,9 +409,9 @@ public sealed partial class RecorderHost : IAsyncDisposable
                     {
                         Problem?.Invoke(this, outcome switch
                         {
-                            StartOutcome.NoServer => "Set your Nabu server in the recorder's settings first.",
-                            StartOutcome.SignInNeeded => "Sign in to Nabu before recording.",
-                            _ => "The Nabu server does not take desktop recordings.",
+                            StartOutcome.NoServer => Strings.StatusNoServer,
+                            StartOutcome.SignInNeeded => Strings.StatusSignInFirst,
+                            _ => Strings.StatusServerRefuses,
                         });
                     }
 
@@ -429,9 +433,17 @@ public sealed partial class RecorderHost : IAsyncDisposable
         catch (IOException e)
         {
             LogHotkeyFailed(_logger, action, e);
-            Problem?.Invoke(this, "The recorder could not save to this computer's disk.");
+            Problem?.Invoke(this, Strings.ProblemDisk);
         }
     }
+
+    /// <summary>L10N-01: what a hotkey does, to complete "Another program uses the hotkey to …".</summary>
+    private static string HotkeyText(HotkeyAction action) => action switch
+    {
+        HotkeyAction.StartStop => Strings.HotkeyStartStop,
+        HotkeyAction.Pause => Strings.HotkeyPause,
+        _ => Strings.HotkeyScreenshot,
+    };
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Recording {RecordingId} started (strict mode {StrictMode}).")]
     private static partial void LogStarted(ILogger logger, Guid recordingId, bool strictMode);

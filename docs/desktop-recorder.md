@@ -25,6 +25,8 @@ feed).
 4. Select **Sign in**. Your browser opens Nabu's sign-in page; sign in as usual (Microsoft sign-in and two-factor
    codes work). The browser then says you can close the tab.
 
+The recorder speaks the language Windows is set to, where it has a translation, and English otherwise.
+
 The recorder stays signed in until you select **Sign out**, or you end its session on your Nabu account's
 **Sessions** page. **Sign out** ends the session on the server too; if Nabu cannot be reached then, the recorder says
 so, and the session ends on its own (by default after 14 days unused) or on the **Sessions** page.
@@ -38,7 +40,8 @@ so, and the session ends on its own (by default after 14 days unused) or on the 
 | Add a screenshot step without clicking | Ctrl+Shift+F11 | The tray menu |
 
 While a recording runs, a small "Nabu is recording" sign stays at the top of the screen. It, and every window of the
-recorder, is never in a screenshot. Each step appears in the recorder window with its screenshot; **Delete** removes
+recorder (its tray menu and lists too), is never in a screenshot, and a click on the recorder's tray icon is not a
+step. Each step appears in the recorder window with its screenshot; **Delete** removes
 a step before it is uploaded. When you stop, the recording is uploaded, and the guide opens in Nabu's editor when it is
 ready (turn this off in Settings). The guide remembers the app it was recorded in: the library's **Desktop app**
 filter (`app=` in its address and in `GET /api/v1/guides`) finds the guides recorded in one app.
@@ -56,16 +59,20 @@ screen is never in a screenshot.
 ### What is recorded, and what is not
 
 - **Clicks** with the control you clicked: its name, its kind (button, text box, …) and where it is.
-- **Values you enter** in a text box or choose in a list, read once when you leave the field. The recorder never
-  records keys as you type them.
-- **Passwords are never recorded.** A password box's step says only that you entered a value.
+- **Values you enter** in a text box or choose in a list, read once when you leave the field: with a click, Tab,
+  Shift+Tab or Enter, or when the focus moves on by itself. A field you reach with the keyboard counts as one you
+  clicked. The recorder never records keys as you type them.
+- **Passwords are never recorded.** A password box is never read: when you leave one, the step says only "Enter
+  password in *field*", as the browser extension's does. If you only passed through it, delete that step in the
+  recorder window.
 - **Shortcuts** with Ctrl, Alt or Windows (such as Ctrl+S), and Enter, Escape and Tab outside text fields. Ctrl+C,
   Ctrl+V and other editing keys in text fields are not steps.
 - **Switching to another window.**
 - **Apps never recorded.** Password managers (KeePass, KeePassXC, 1Password, Bitwarden, LastPass, Dashlane, Keeper,
   Enpass, RoboForm) and the Windows credential prompt are always excluded, as are apps your organisation adds; add
   your own in Settings. While one of them is in front, nothing is captured or read: the guide only says "Used
-  *app*".
+  *app*". When a screenshot shows the whole monitor or a region, any window of these apps in it is blacked out, and
+  its text is not read.
 - **Redaction.** Your workspace's rules apply on your computer before anything is saved: windows and controls they name
   are blurred. In **strict mode** (set by you, your workspace or your organisation) everything that looks like an
   email address, phone number, card number, IBAN or key is blurred too, and a screenshot whose contents the recorder
@@ -96,13 +103,38 @@ recording policy and redaction rules (control-name rules are made for the deskto
 
 ### Deploy
 
-Each GitHub release of Nabu has the recorder as a signed MSIX package, `Nabu.Recorder_1.0.0.0_x64.msix`, and an App
-Installer file, `Nabu.Recorder.appinstaller` (when the release was built with a signing certificate; see
-[ci-secrets.md](ci-secrets.md)):
+Each GitHub release of Nabu has the recorder as a signed MSIX package, `Nabu.Recorder_1.0.0.0_x64.msix`, an App
+Installer file, `Nabu.Recorder.appinstaller`, and the install script `Install-NabuRecorder.ps1` (when the release was
+built with a signing certificate; see [ci-secrets.md](ci-secrets.md)):
 
-- **Intune**: Apps > Windows > Add > **Line-of-business app**, select the `.msix`. Assign it to users or devices.
-- **Configuration Manager**: create an application of type **Windows app package (.msix)**.
-- **By hand or script**: `Add-AppxPackage Nabu.Recorder_1.0.0.0_x64.msix`, or for every new user of a computer
+- **Silent install with the server set** (DSK-11): `Install-NabuRecorder.ps1`, run as an administrator, writes the
+  policy values you give and installs the package for every person who signs in to the computer:
+
+  ```powershell
+  .\Install-NabuRecorder.ps1 -ServerUrl https://nabu.example.com -LockServerUrl 1 -StrictMode 1
+  ```
+
+  It takes the `.msix` beside it (or `-PackagePath`). `-Scope CurrentUser` installs for the person running it only
+  (no administrator rights needed when no policy value is given). `-WhatIf` shows what it would do. Tools set up for an
+  MSI can pass the values as properties instead: `SERVERURL=https://nabu.example.com LOCKSERVERURL=1 STRICTMODE=1`.
+  A value you leave out is not changed. It stops with a clear message, and exit code 1, when a value is wrong, it is
+  not run as an administrator, or Windows does not trust the package's certificate. The script has no dynamic code, so
+  you can sign it (`Set-AuthenticodeSignature`) where the execution policy is `AllSigned`.
+- **Intune**: as a **Windows app (Win32)**: put the script and the `.msix` in a folder, wrap it with the Microsoft
+  Win32 Content Prep Tool, and use this install command (64-bit PowerShell, which installing for every person needs):
+
+  ```
+  %windir%\sysnative\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File Install-NabuRecorder.ps1 SERVERURL=https://nabu.example.com LOCKSERVERURL=1
+  ```
+
+  Install it for the system, and detect it with the MSIX's package family name. Or, without the script, add the
+  `.msix` under Apps > Windows > Add > **Line-of-business app**, assign it to users or devices, and set the policy as
+  below.
+- **Configuration Manager**: a script deployment of `Install-NabuRecorder.ps1` with the `.msix` as content, or an
+  application of type **Windows app package (.msix)** with the policy set by Group Policy.
+- **Group Policy**: the script as a computer start-up script (it does nothing new when run again with the same
+  package and values), or the ADMX template for the policy (below) with the package deployed another way.
+- **By hand**: `Add-AppxPackage Nabu.Recorder_1.0.0.0_x64.msix`, or for every new user of a computer
   `Add-AppxProvisionedPackage -Online -PackagePath Nabu.Recorder_1.0.0.0_x64.msix -SkipLicense`.
 - **App Installer, with automatic updates**: people download `Nabu.Recorder.appinstaller` and open it. Windows
   installs the recorder, then checks for a newer version once a day and when the recorder starts, and updates it in the
@@ -139,8 +171,9 @@ settings. Lists only add, and strict mode only turns on.
 appear under **Administrative Templates > Nabu > Desktop recorder**, in Computer and User Configuration.
 
 **Intune.** Devices > Configuration > **Import ADMX**: upload `Nabu.Recorder.admx` and `Nabu.Recorder.adml`, then
-create a profile from **Imported Administrative templates** and set the policies. Alternatively, a PowerShell script or
-a Win32 app can write the registry values above.
+create a profile from **Imported Administrative templates** and set the policies. Alternatively, the install script
+(above) writes `ServerUrl`, `LockServerUrl` and `StrictMode` as it installs; a PowerShell script of your own can write
+the other values.
 
 A policy change applies the next time the recorder starts.
 
@@ -170,17 +203,19 @@ The core tests cover the recorder's logic with a fake desktop, including the coo
 tests (WP-18) use the real hooks, UI Automation and capture. They start the WPF test app (and Notepad), click and type
 with synthetic input, and check:
 
-- the steps of a recording of more than ten steps across the test app and Notepad: their kind, their program and the
-  name of each control, and that the password is never written;
+- the steps of a recording of more than ten steps across the test app, Notepad and Windows' Settings app: their kind,
+  their program and the name of each control, and that the password is never written. Settings is a packaged app,
+  shown in a frame that belongs to `ApplicationFrameHost`; its step must name `SystemSettings`. Where Windows has no
+  Settings app, the test leaves it out and says so in a warning;
 - that an app excluded in settings, or by policy, is one "Used *app*" step, and that nothing in it is captured or read
   (the policy test writes a temporary key under `HKEY_CURRENT_USER\Software\NabuUiTests-…` and deletes it);
 - that each click lands within 4 pixels of its control in the screenshot, in window, monitor and region mode;
 - the region picker: dragging, Enter, Esc, and that it is never in a screenshot;
 - that the recorder's own windows are never in a screenshot.
 
-They skip anywhere but an interactive Windows session. Do not use the mouse or keyboard while they run. Windows'
-Settings app is not tested automatically: its window belongs to `ApplicationFrameHost` and its pages change between
-Windows builds. Record a few steps in it by hand before a release ([release checklist](release-checklist.md)).
+They skip anywhere but an interactive Windows session. Do not use the mouse or keyboard while they run. The test only
+switches to Settings, since its pages change between Windows builds: record a few steps in it by hand before a release
+([release checklist](release-checklist.md)).
 
 In CI, a failing UI test fails the Windows job. The run's summary lists the tests the runner skipped, and why.
 
@@ -203,6 +238,10 @@ others at a Windows computer (not over Remote Desktop, which sets its own scale)
 4. With a second monitor at another scale (such as a laptop at 150 % and a monitor at 100 %), the tests marked
    `Category=MultiMonitor` run too; without one they skip.
 
+Every text the recorder shows is in `src/Nabu.Recorder.Core/Properties/Strings.resx` (L10N-01, ADR 0085): use
+`Strings.Name` in code and `{x:Static p:Strings.Name}` in XAML, never a text of your own; `StringsTests` checks it.
+Translators start at [translating.md](translating.md).
+
 `Nabu.Recorder.App` uses DevExpress WPF v26.1 (commercial, DSK-14). Its packages are on nuget.org; building it needs
 your DevExpress licence key in `DevExpress_License.txt` in `%AppData%\DevExpress` (DevExpress's installer puts it there).
 Never commit a licence key or a private feed address. Package it with:
@@ -215,4 +254,6 @@ dotnet publish desktop/src/Nabu.Recorder.App -c Release -o out/publish
 `-UpdateBaseUrl` (where the `.appinstaller` file is published) also writes the `.appinstaller`; `-PackageBaseUrl` is
 where the `.msix` is published, when not in the same folder. The "Desktop recorder" workflow packs an MSIX on every
 build, as an artifact. The Release workflow packs the release's: version `1.2.3.0` for tag `v1.2.3`, signed, with the
-`.appinstaller` pointing at the latest release, and attaches both to the GitHub release (DSK-10, ADR 0082).
+`.appinstaller` pointing at the latest release, and attaches both to the GitHub release (DSK-10, ADR 0082), with
+the install script and a CycloneDX SBOM of the recorder's packages, `nabu-{version}-desktop-recorder.cdx.json`
+(NFR-12, ADR 0072). The dependency check, on every push and every Monday, covers the recorder's solution too.

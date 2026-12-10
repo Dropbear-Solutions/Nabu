@@ -7,26 +7,27 @@
                  xmlns:dxb="http://schemas.devexpress.com/winfx/2008/xaml/bars"
                  xmlns:dxmvvm="http://schemas.devexpress.com/winfx/2008/xaml/mvvm"
                  xmlns:local="clr-namespace:Nabu.Recorder.App"
+                 xmlns:p="clr-namespace:Nabu.Recorder.Core.Properties;assembly=Nabu.Recorder.Core"
                  mc:Ignorable="d"
                  d:DataContext="{d:DesignInstance Type=local:MainViewModel}"
-                 Title="Nabu recorder"
+                 Title="{x:Static p:Strings.AppName}"
                  Icon="Assets/nabu.ico"
                  Width="460"
                  Height="560"
                  WindowStartupLocation="CenterScreen">
   <dxmvvm:Interaction.Behaviors>
-    <!-- DSK-01: the tray icon and its menu. -->
-    <dx:NotifyIconService Icon="pack://application:,,,/Nabu.Recorder;component/Assets/nabu.ico" Tooltip="Nabu recorder" LeftClickCommand="{Binding ShowCommand}">
+    <!-- DSK-01: the tray icon and its menu. L10N-01: every text is in Properties/Strings.resx of Nabu.Recorder.Core. -->
+    <dx:NotifyIconService Icon="pack://application:,,,/Nabu.Recorder;component/Assets/nabu.ico" Tooltip="{x:Static p:Strings.AppName}" LeftClickCommand="{Binding ShowCommand}">
       <dx:NotifyIconService.ContextMenu>
-        <dxb:PopupMenu>
+        <dxb:PopupMenu x:Name="TrayMenu">
           <dxb:BarButtonItem Content="{Binding StartStopText}" Command="{Binding StartStopCommand}" />
           <dxb:BarButtonItem Content="{Binding PauseText}" Command="{Binding PauseCommand}" />
-          <dxb:BarButtonItem Content="Take a screenshot" Command="{Binding ScreenshotCommand}" />
+          <dxb:BarButtonItem Content="{x:Static p:Strings.TakeScreenshot}" Command="{Binding ScreenshotCommand}" />
           <dxb:BarItemSeparator />
-          <dxb:BarButtonItem Content="Show the recorder" Command="{Binding ShowCommand}" />
-          <dxb:BarButtonItem Content="Settings" Command="{Binding SettingsCommand}" />
+          <dxb:BarButtonItem Content="{x:Static p:Strings.ShowRecorder}" Command="{Binding ShowCommand}" />
+          <dxb:BarButtonItem Content="{x:Static p:Strings.Settings}" Command="{Binding SettingsCommand}" />
           <dxb:BarItemSeparator />
-          <dxb:BarButtonItem Content="Exit" Command="{Binding ExitCommand}" />
+          <dxb:BarButtonItem Content="{x:Static p:Strings.Exit}" Command="{Binding ExitCommand}" />
         </dxb:PopupMenu>
       </dx:NotifyIconService.ContextMenu>
     </dx:NotifyIconService>
@@ -34,26 +35,26 @@
 
   <DockPanel Margin="12">
     <StackPanel DockPanel.Dock="Top">
-      <TextBlock FontSize="16" FontWeight="SemiBold" Text="{Binding ServerText, TargetNullValue='No Nabu server set'}" />
+      <TextBlock FontSize="16" FontWeight="SemiBold" Text="{Binding ServerText, TargetNullValue={x:Static p:Strings.NoServer}}" />
       <StackPanel Margin="0,8,0,0" Orientation="Horizontal">
         <dx:SimpleButton Content="{Binding StartStopText}" Command="{Binding StartStopCommand}" MinWidth="130" />
         <dx:SimpleButton Content="{Binding PauseText}" Command="{Binding PauseCommand}" Margin="8,0,0,0" />
-        <dx:SimpleButton Content="Screenshot" Command="{Binding ScreenshotCommand}" Margin="8,0,0,0" />
+        <dx:SimpleButton Content="{x:Static p:Strings.Screenshot}" Command="{Binding ScreenshotCommand}" Margin="8,0,0,0" />
       </StackPanel>
       <StackPanel Margin="0,8,0,0" Orientation="Horizontal">
-        <dx:SimpleButton Content="Sign in" Command="{Binding SignInCommand}" />
-        <dx:SimpleButton Content="Sign out" Command="{Binding SignOutCommand}" Margin="8,0,0,0" />
-        <dx:SimpleButton Content="Settings" Command="{Binding SettingsCommand}" Margin="8,0,0,0" />
+        <dx:SimpleButton Content="{x:Static p:Strings.SignIn}" Command="{Binding SignInCommand}" />
+        <dx:SimpleButton Content="{x:Static p:Strings.SignOut}" Command="{Binding SignOutCommand}" Margin="8,0,0,0" />
+        <dx:SimpleButton Content="{x:Static p:Strings.Settings}" Command="{Binding SettingsCommand}" Margin="8,0,0,0" />
       </StackPanel>
       <TextBlock Margin="0,8,0,8" Text="{Binding Status}" TextWrapping="Wrap" />
     </StackPanel>
 
     <!-- The step preview: each step with its screenshot; a step can be deleted before it is uploaded. -->
-    <ListBox ItemsSource="{Binding Steps}" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Recorded steps">
+    <ListBox ItemsSource="{Binding Steps}" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{x:Static p:Strings.RecordedSteps}">
       <ListBox.ItemTemplate>
         <DataTemplate DataType="{x:Type local:StepItem}">
           <DockPanel Margin="4">
-            <dx:SimpleButton DockPanel.Dock="Right" Content="Delete" VerticalAlignment="Center"
+            <dx:SimpleButton DockPanel.Dock="Right" Content="{x:Static p:Strings.Delete}" VerticalAlignment="Center"
                              Command="{Binding DataContext.DeleteStepCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
                              CommandParameter="{Binding}" />
             <Image DockPanel.Dock="Left" Source="{Binding Thumbnail}" Width="120" Margin="0,0,8,0" Stretch="Uniform" />

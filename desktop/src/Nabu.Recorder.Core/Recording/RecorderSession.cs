@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 using Nabu.Recorder.Core.Geometry;
@@ -24,7 +25,10 @@ public sealed record StepRecorded(Guid RecordingId, QueuedStep Step, byte[]? Png
 /// once; a single worker takes signals off a bounded queue, in order, and does the slow part: the screenshot first (so it
 /// shows the screen as it was when the button went down), then UI Automation, redaction and the step. A full queue drops
 /// signals rather than ever holding up the person's mouse or keyboard. Typed text is read only with UI Automation, when
-/// the control loses focus (DSK-02); the keyboard hook reports shortcuts only.
+/// the control loses focus (DSK-02): a text control is followed from when it is clicked or gets the keyboard focus
+/// (Tab, a shortcut, a dialog opening), and read when a click, Tab, Shift+Tab, Enter or the focus moving takes the
+/// person elsewhere. A password control is never read: its step says only that a password was entered (PRV-01). The
+/// keyboard hook reports shortcuts and those keys only, never text.
 /// </summary>
 public sealed partial class RecorderSession : IAsyncDisposable
 {
@@ -50,6 +54,7 @@ public sealed partial class RecorderSession : IAsyncDisposable
     private Task? _worker;
     private int _order;
     private int _dropped;
+    private int _focusQueued;
     private WindowSnapshot? _lastWindow;
     private string? _lastExcluded;
     private (ElementSnapshot Element, WindowSnapshot Window, string? Initial)? _editing;
@@ -85,6 +90,12 @@ public sealed partial class RecorderSession : IAsyncDisposable
     /// <summary>The recorder's own process: its windows, tray menu and indicator are never recorded.</summary>
     public int OwnProcessId { get; init; } = Environment.ProcessId;
 
+    /// <summary>
+    /// CAP-13 (ADR 0085): the name of the recorder's icon in the notification area (its tooltip). The icon is drawn by
+    /// Explorer, not the recorder, so without this a click that opens the recorder's menu would be a step.
+    /// </summary>
+    public string? OwnTrayIcon { get; init; }
+
     /// <summary>Signals dropped because the worker fell behind.</summary>
     public int Dropped => Volatile.Read(ref _dropped);
 
@@ -100,6 +111,9 @@ public sealed partial class RecorderSession : IAsyncDisposable
         State = RecorderState.Recording;
         _lastWindow = _desktop.ForegroundWindow();
         _worker = Task.Run(() => RunAsync(_stopping.Token));
+
+        // DSK-02: a text control that already has the keyboard is followed as if focus had just reached it.
+        Post(new FocusSignal(_time.GetUtcNow()));
     }
 
     public void Pause()
@@ -117,6 +131,7 @@ public sealed partial class RecorderSession : IAsyncDisposable
             State = RecorderState.Recording;
             _lastWindow = null;
             _editing = null;
+            Post(new FocusSignal(_time.GetUtcNow()));
         }
     }
 
@@ -131,9 +146,22 @@ public sealed partial class RecorderSession : IAsyncDisposable
             return false;
         }
 
+        // DSK-02: the focus moves often (each item the arrow keys pass in a list). One focus signal waiting is enough,
+        // since the worker asks where the focus is when it gets to it; the others are not queued.
+        var focus = signal is FocusSignal;
+        if (focus && Interlocked.Exchange(ref _focusQueued, 1) == 1)
+        {
+            return true;
+        }
+
         if (_signals.Writer.TryWrite(signal))
         {
             return true;
+        }
+
+        if (focus)
+        {
+            Volatile.Write(ref _focusQueued, 0);
         }
 
         Interlocked.Increment(ref _dropped);
@@ -196,6 +224,9 @@ public sealed partial class RecorderSession : IAsyncDisposable
             case ForegroundSignal foreground:
                 await OnForegroundAsync(foreground, cancellationToken);
                 break;
+            case FocusSignal:
+                await OnFocusAsync(cancellationToken);
+                break;
             case ScreenshotSignal screenshot:
                 await OnScreenshotAsync(screenshot, cancellationToken);
                 break;
@@ -241,6 +272,11 @@ public sealed partial class RecorderSession : IAsyncDisposable
 
         var (area, png) = await CaptureAsync(window, mouse.Point, cancellationToken);
         var element = await _desktop.ElementAtAsync(mouse.Point, cancellationToken);
+        if (IsOwnTrayIcon(window, element))
+        {
+            return;
+        }
+
         await FinishEditingAsync(element, cancellationToken);
         await SwitchedAsync(window, mouse.At, withStep: false, cancellationToken);
 
@@ -261,11 +297,9 @@ public sealed partial class RecorderSession : IAsyncDisposable
                 await SaveAsync(Guid.CreateVersion7(_time.GetUtcNow()), _builder.Check(NextOrder(), _time.GetUtcNow(), window, element, on, area), null, cancellationToken);
             }
         }
-        else if (ControlTypes.TakesText(element.ControlType) && !(_editing?.Element.SameControlAs(element) ?? false))
+        else
         {
-            // DSK-02: remember the value now; what was typed is read when the control loses focus.
-            var initial = element.IsPassword ? null : await _desktop.ReadValueAsync(element, cancellationToken);
-            _editing = (element, window, initial);
+            await StartEditingAsync(element, window, cancellationToken);
         }
     }
 
@@ -277,6 +311,24 @@ public sealed partial class RecorderSession : IAsyncDisposable
         }
 
         var focused = await _desktop.FocusedElementAsync(cancellationToken);
+        if (ShortcutFilter.MovesFocus(shortcut.Keys) && (_editing is not null || IsTextControl(focused)))
+        {
+            // DSK-02: Tab, Shift+Tab and Enter in a text control are part of filling it in, not steps (as for the extension),
+            // but they move on from it. What was typed is read now. The program may not have moved the focus yet, so the text
+            // control that has it (the next one, or the same one after Enter in a text of several lines) is followed from
+            // here, and the focus signal that follows settles where the focus went. A password control just left is not
+            // followed again: its value cannot be compared, so leaving it a second time would be a second password step.
+            _lastClick = null;
+            var left = _editing?.Element;
+            await FinishEditingAsync(null, cancellationToken);
+            if (!(focused is { IsPassword: true } && focused.SameControlAs(left)))
+            {
+                await StartEditingAsync(focused, window, cancellationToken);
+            }
+
+            return;
+        }
+
         if (!ShortcutFilter.Keep(shortcut.Keys, focused, [_settings.StartStopHotkey, _settings.PauseHotkey, _settings.ScreenshotHotkey]))
         {
             return;
@@ -296,6 +348,29 @@ public sealed partial class RecorderSession : IAsyncDisposable
         }
 
         await SwitchedAsync(window, foreground.At, withStep: true, cancellationToken);
+    }
+
+    /// <summary>
+    /// DSK-02: the keyboard focus moved. The text control it left is read (as when a click leaves it), and a text control
+    /// it reached is followed from now on, as a click into it would be. Nothing is read in an excluded app or the
+    /// recorder's own windows; an excluded app's "Used" step comes from the switch to it or a click in it.
+    /// </summary>
+    private async Task OnFocusAsync(CancellationToken cancellationToken)
+    {
+        Volatile.Write(ref _focusQueued, 0);
+        if (_desktop.ForegroundWindow() is not { } window || window.ProcessId == OwnProcessId || _builder.IsExcluded(window))
+        {
+            return;
+        }
+
+        var focused = await _desktop.FocusedElementAsync(cancellationToken);
+        if (focused is { ProcessId: var process } && process == OwnProcessId)
+        {
+            return;
+        }
+
+        await FinishEditingAsync(focused, cancellationToken);
+        await StartEditingAsync(focused, window, cancellationToken);
     }
 
     private async Task OnScreenshotAsync(ScreenshotSignal screenshot, CancellationToken cancellationToken)
@@ -342,13 +417,36 @@ public sealed partial class RecorderSession : IAsyncDisposable
             return;
         }
 
-        await FinishEditingAsync(null, cancellationToken);
+        // A control of another window is left; one of this window may already be followed (its focus signal came first).
+        if (_editing is { } editing && editing.Window.Handle != window.Handle)
+        {
+            await FinishEditingAsync(null, cancellationToken);
+        }
+
         _lastClick = null;
         var (area, png) = await CaptureAsync(window, window.Frame.Center, window.Frame, cancellationToken);
         await SaveAsync(Guid.CreateVersion7(at), _builder.SwitchWindow(NextOrder(), at, window, area), png, cancellationToken);
     }
 
-    /// <summary>DSK-02: when focus leaves the control being typed into, its new value becomes an input or select step.</summary>
+    /// <summary>
+    /// DSK-02: follows <paramref name="element"/> when it is a text control not followed yet: its value now is kept, to
+    /// compare with its value when focus leaves it. A password control's value is never read.
+    /// </summary>
+    private async Task StartEditingAsync(ElementSnapshot? element, WindowSnapshot window, CancellationToken cancellationToken)
+    {
+        if (!IsTextControl(element) || (_editing?.Element.SameControlAs(element) ?? false))
+        {
+            return;
+        }
+
+        var initial = element.IsPassword ? null : await _desktop.ReadValueAsync(element, cancellationToken);
+        _editing = (element, window, initial);
+    }
+
+    /// <summary>
+    /// DSK-02: when focus leaves the control being typed into, its new value becomes an input or select step. A password
+    /// control's value is never read: leaving it is a masked input step (PRV-01).
+    /// </summary>
     private async Task FinishEditingAsync(ElementSnapshot? next, CancellationToken cancellationToken)
     {
         if (_editing is not { } editing || editing.Element.SameControlAs(next))
@@ -359,9 +457,12 @@ public sealed partial class RecorderSession : IAsyncDisposable
         _editing = null;
         var element = editing.Element;
         var now = _time.GetUtcNow();
+        var area = AreaFor(editing.Window, element.Bounds.Center, element.Bounds);
         if (element.IsPassword)
         {
-            // PRV-01: that something was typed is not even known; the click on the control says where.
+            // Whether anything was typed cannot be known without reading keys, which the recorder never does: the step
+            // says a password was entered here, and the person deletes it in the preview if none was.
+            await SaveAsync(Guid.CreateVersion7(now), _builder.SecretInput(NextOrder(), now, editing.Window, element, area), null, cancellationToken);
             return;
         }
 
@@ -371,7 +472,6 @@ public sealed partial class RecorderSession : IAsyncDisposable
             return;
         }
 
-        var area = AreaFor(editing.Window, element.Bounds.Center, element.Bounds);
         var step = element.ControlType == "ComboBox"
             ? _builder.Select(NextOrder(), now, editing.Window, element, value, area)
             : _builder.Input(NextOrder(), now, editing.Window, element, value, area);
@@ -414,8 +514,12 @@ public sealed partial class RecorderSession : IAsyncDisposable
 
         // The image shows exactly the part of the area the frame had.
         var shown = area with { Bounds = crop.Value.Offset(frame.ScreenBounds.X, frame.ScreenBounds.Y) };
+
+        // DSK-07: a screenshot of the screen (a monitor, a region, or a window copied from the screen) can show an
+        // excluded app's window beside or over the one the step is in: it is blacked out where it shows.
+        var excluded = frame.WindowOnly ? [] : ExcludedWindowMask.Regions(shown, _desktop.WindowsOver(shown.Bounds), _settings.ExcludedApps);
         var text = _builder.Policy.NeedsScreenText
-            ? await _desktop.ScreenTextAsync(shown, window, _builder.Policy, cancellationToken)
+            ? await _desktop.ScreenTextAsync(shown, window, _builder.Policy, _settings.ExcludedApps, cancellationToken)
             : ScreenTextResult.Empty;
         var blur = RedactionPlanner.BlurRegions(shown, text.Texts, _builder.Policy, text.Complete);
         if (_builder.Policy.IsWindowHidden(window.Title) && shown.ToImage(window.Frame) is { } hidden)
@@ -423,7 +527,7 @@ public sealed partial class RecorderSession : IAsyncDisposable
             blur = [.. blur, hidden];
         }
 
-        return (shown, StepImage.FromBgra(frame.Pixels, frame.Width, frame.Height, frame.RowPitch, crop.Value, blur));
+        return (shown, StepImage.FromBgra(frame.Pixels, frame.Width, frame.Height, frame.RowPitch, crop.Value, blur, excluded));
     }
 
     private async Task<Guid> SaveAsync(Guid stepId, DesktopEvent @event, byte[]? png, CancellationToken cancellationToken)
@@ -435,6 +539,16 @@ public sealed partial class RecorderSession : IAsyncDisposable
     }
 
     private int NextOrder() => Interlocked.Increment(ref _order);
+
+    /// <summary>CAP-13: the recorder's own icon in Explorer's notification area (or the overflow of hidden icons).</summary>
+    private bool IsOwnTrayIcon(WindowSnapshot window, ElementSnapshot? element) =>
+        OwnTrayIcon is { Length: > 0 } icon
+        && string.Equals(element?.Name, icon, StringComparison.Ordinal)
+        && string.Equals(ExcludedApps.ProcessName(window.ProcessName), "explorer", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A control a person types into: a text box, a document, an editable list, or any password control.</summary>
+    private static bool IsTextControl([NotNullWhen(true)] ElementSnapshot? element) =>
+        element is not null && (ControlTypes.TakesText(element.ControlType) || element.IsPassword);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "A step could not be recorded ({Error}).")]
     private static partial void LogStepFailed(ILogger logger, string error, Exception exception);

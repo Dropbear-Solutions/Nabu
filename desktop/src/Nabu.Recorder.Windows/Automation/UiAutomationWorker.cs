@@ -32,7 +32,9 @@ internal sealed class UiAutomationWorker : IDisposable
     private IUIAutomation2? _automation;
     private IUIAutomationCacheRequest? _elementCache;
     private IUIAutomationCacheRequest? _textCache;
-    private IUIAutomationCondition? _onScreen;
+    private IUIAutomationCacheRequest? _secretCache;
+    private IUIAutomationCondition? _onScreenText;
+    private IUIAutomationCondition? _onScreenSecret;
 
     public UiAutomationWorker()
     {
@@ -96,13 +98,17 @@ internal sealed class UiAutomationWorker : IDisposable
 
     /// <summary>
     /// PRV-04, PRV-05: the controls in the windows that show in <paramref name="area"/>, front to back, with their names and
-    /// values, for redaction. Window titles are added when the policy has window rules.
+    /// values, for redaction. Window titles are added when the policy has window rules. PRV-01: password controls are
+    /// found in a search of their own that never asks for a value, so UI Automation is never asked for theirs. DSK-07:
+    /// the windows of excluded apps are not looked into (the recorder blacks them out).
     /// </summary>
-    public async Task<ScreenTextResult> ScreenTextAsync(CaptureArea area, WindowSnapshot window, RedactionPolicy policy, CancellationToken cancellationToken)
+    public async Task<ScreenTextResult> ScreenTextAsync(CaptureArea area, WindowSnapshot window, RedactionPolicy policy, ExcludedApps excluded, CancellationToken cancellationToken)
     {
         var windows = area.Mode == CaptureMode.Window
             ? [((HWND)window.Handle, window.Title ?? string.Empty, window.Frame)]
-            : NativeWindows.TitledWindows().Where(w => !w.Frame.Intersect(area.Bounds).IsEmpty).ToList();
+            : NativeWindows.TitledWindows()
+                .Where(w => !w.Frame.Intersect(area.Bounds).IsEmpty && !excluded.IsExcluded(NativeWindows.ProcessName(w.Window)))
+                .ToList();
         var texts = new List<ScreenText>();
         if (policy.WindowNames.Count > 0)
         {
@@ -126,12 +132,18 @@ internal sealed class UiAutomationWorker : IDisposable
                 }
 
                 var root = automation.ElementFromHandle(handle);
-                var elements = root?.FindAllBuildCache(TreeScope.TreeScope_Subtree, _onScreen!, _textCache!);
-                for (var i = 0; i < (elements?.Length ?? 0) && found.Count < MaxScreenTexts; i++)
+                foreach (var elements in new[]
                 {
-                    if (ScreenTextOf(elements!.GetElement(i)) is { } text && !text.Bounds.Intersect(area.Bounds).IsEmpty)
+                    root?.FindAllBuildCache(TreeScope.TreeScope_Subtree, _onScreenText!, _textCache!),
+                    root?.FindAllBuildCache(TreeScope.TreeScope_Subtree, _onScreenSecret!, _secretCache!),
+                })
+                {
+                    for (var i = 0; i < (elements?.Length ?? 0) && found.Count < MaxScreenTexts; i++)
                     {
-                        found.Add(text);
+                        if (ScreenTextOf(elements!.GetElement(i)) is { } text && !text.Bounds.Intersect(area.Bounds).IsEmpty)
+                        {
+                            found.Add(text);
+                        }
                     }
                 }
             }
@@ -171,18 +183,25 @@ internal sealed class UiAutomationWorker : IDisposable
             _elementCache.AddProperty(property);
         }
 
+        // PRV-01: the value is asked for only of controls that are not password controls; those have a cache without it.
         _textCache = _automation.CreateCacheRequest();
+        _secretCache = _automation.CreateCacheRequest();
         foreach (var property in new[]
         {
             UIA_PROPERTY_ID.UIA_NamePropertyId, UIA_PROPERTY_ID.UIA_ControlTypePropertyId, UIA_PROPERTY_ID.UIA_AutomationIdPropertyId,
-            UIA_PROPERTY_ID.UIA_IsPasswordPropertyId, UIA_PROPERTY_ID.UIA_BoundingRectanglePropertyId, UIA_PROPERTY_ID.UIA_ValueValuePropertyId,
+            UIA_PROPERTY_ID.UIA_IsPasswordPropertyId, UIA_PROPERTY_ID.UIA_BoundingRectanglePropertyId,
         })
         {
             _textCache.AddProperty(property);
+            _secretCache.AddProperty(property);
         }
 
+        _textCache.AddProperty(UIA_PROPERTY_ID.UIA_ValueValuePropertyId);
         _textCache.AutomationElementMode = AutomationElementMode.AutomationElementMode_None;
-        _onScreen = _automation.CreatePropertyCondition(UIA_PROPERTY_ID.UIA_IsOffscreenPropertyId, false);
+        _secretCache.AutomationElementMode = AutomationElementMode.AutomationElementMode_None;
+        var onScreen = _automation.CreatePropertyCondition(UIA_PROPERTY_ID.UIA_IsOffscreenPropertyId, false);
+        _onScreenText = _automation.CreateAndCondition(onScreen, _automation.CreatePropertyCondition(UIA_PROPERTY_ID.UIA_IsPasswordPropertyId, false));
+        _onScreenSecret = _automation.CreateAndCondition(onScreen, _automation.CreatePropertyCondition(UIA_PROPERTY_ID.UIA_IsPasswordPropertyId, true));
 
         foreach (var work in _work.GetConsumingEnumerable())
         {

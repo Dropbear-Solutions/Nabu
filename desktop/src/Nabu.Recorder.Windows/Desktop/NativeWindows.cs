@@ -14,11 +14,17 @@ using Windows.Win32.UI.WindowsAndMessaging;
 namespace Nabu.Recorder.Windows.Desktop;
 
 /// <summary>
-/// DSK-01, DSK-03, DSK-04: windows, monitors and processes from Win32. The recorder is Per-Monitor V2 DPI aware, so every
-/// coordinate here is in physical pixels on the virtual screen.
+/// DSK-01, DSK-03, DSK-04, DSK-07: windows, monitors and processes from Win32. The recorder is Per-Monitor V2 DPI aware,
+/// so every coordinate here is in physical pixels on the virtual screen.
 /// </summary>
 internal static unsafe class NativeWindows
 {
+    /// <summary>The class of the frame ApplicationFrameHost draws around a packaged app's window.</summary>
+    public const string FrameHostClass = "ApplicationFrameWindow";
+
+    /// <summary>The class of a packaged app's own window, inside the frame.</summary>
+    public const string CoreWindowClass = "Windows.UI.Core.CoreWindow";
+
     private static readonly Lazy<bool> SelfElevated = new(() => IsElevated(PInvoke.GetCurrentProcess()) == true);
 
     public static IReadOnlyList<MonitorInfo> Monitors()
@@ -50,8 +56,8 @@ internal static unsafe class NativeWindows
             return null;
         }
 
-        uint processId;
-        if (PInvoke.GetWindowThreadProcessId(window, &processId) == 0)
+        var processId = ProcessOf(window);
+        if (processId == 0)
         {
             return null;
         }
@@ -70,6 +76,75 @@ internal static unsafe class NativeWindows
         {
             IsElevated = elevated,
         };
+    }
+
+    /// <summary>
+    /// DSK-01, DSK-07 (ADR 0085): the process of the program a top-level window belongs to. A packaged app (Windows'
+    /// Settings, Store apps) shows its window inside a frame of ApplicationFrameHost's; its own process is that of the
+    /// <see cref="CoreWindowClass"/> window inside the frame, so steps name the app and excluded apps are matched by its
+    /// name. A suspended app's frame may hold no such window: then it is ApplicationFrameHost's. 0 when the window is gone.
+    /// </summary>
+    public static uint ProcessOf(HWND window)
+    {
+        uint processId;
+        if (PInvoke.GetWindowThreadProcessId(window, &processId) == 0)
+        {
+            return 0;
+        }
+
+        if (string.Equals(ClassName(window), FrameHostClass, StringComparison.Ordinal))
+        {
+            var app = PInvoke.FindWindowEx(window, HWND.Null, CoreWindowClass, null);
+            uint appProcessId;
+            if (!app.IsNull && PInvoke.GetWindowThreadProcessId(app, &appProcessId) != 0 && appProcessId != 0)
+            {
+                return appProcessId;
+            }
+        }
+
+        return processId;
+    }
+
+    /// <summary>The program's name (its file name without <c>.exe</c>) of a top-level window; empty when it cannot be read.</summary>
+    public static string ProcessName(HWND window) => ExcludedApps.ProcessName(Process((int)ProcessOf(window)).Path) ?? string.Empty;
+
+    /// <summary>
+    /// DSK-07 (ADR 0085): the visible, not minimised and not cloaked top-level windows that overlap <paramref name="area"/>,
+    /// front to back (EnumWindows gives them in z-order), with their programs. Only names and frames are read, as for
+    /// <see cref="Snapshot"/>: nothing inside the windows.
+    /// </summary>
+    public static IReadOnlyList<ScreenWindow> WindowsOver(PixelRect area)
+    {
+        var found = new List<(HWND Window, PixelRect Frame)>();
+        PInvoke.EnumWindows((window, _) =>
+        {
+            if (PInvoke.IsWindowVisible(window) && !PInvoke.IsIconic(window) && !IsCloaked(window))
+            {
+                var frame = Frame(window);
+                if (frame.IntersectsWith(area))
+                {
+                    found.Add((window, frame));
+                }
+            }
+
+            return true;
+        }, default);
+
+        var names = new Dictionary<uint, string>();
+        var windows = new List<ScreenWindow>(found.Count);
+        foreach (var (window, frame) in found)
+        {
+            var processId = ProcessOf(window);
+            if (!names.TryGetValue(processId, out var name))
+            {
+                name = ExcludedApps.ProcessName(Process((int)processId).Path) ?? string.Empty;
+                names[processId] = name;
+            }
+
+            windows.Add(new ScreenWindow((nint)window.Value, name, frame) { Opaque = IsOpaque(window) });
+        }
+
+        return windows;
     }
 
     public static string? Title(HWND window)
@@ -114,6 +189,35 @@ internal static unsafe class NativeWindows
     }
 
     public static PixelRect Rect(RECT rect) => PixelRect.FromEdges(rect.left, rect.top, rect.right, rect.bottom);
+
+    private static string? ClassName(HWND window)
+    {
+        Span<char> buffer = stackalloc char[256];
+        var length = PInvoke.GetClassName(window, buffer);
+        return length > 0 ? new string(buffer[..length]) : null;
+    }
+
+    /// <summary>A window Windows keeps hidden though it says it is visible: on another virtual desktop, or a suspended app's.</summary>
+    private static bool IsCloaked(HWND window)
+    {
+        uint cloaked;
+        return PInvoke.DwmGetWindowAttribute(window, DWMWINDOWATTRIBUTE.DWMWA_CLOAKED, &cloaked, sizeof(uint)).Succeeded && cloaked != 0;
+    }
+
+    /// <summary>
+    /// Whether a window hides what is behind it in a capture. A layered window may be see-through, a click-through one
+    /// usually is, and one left out of captures (as the recorder's own) shows what is behind it; when in doubt, it does not.
+    /// </summary>
+    private static bool IsOpaque(HWND window)
+    {
+        var style = (WINDOW_EX_STYLE)PInvoke.GetWindowLong(window, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE);
+        if ((style & (WINDOW_EX_STYLE.WS_EX_LAYERED | WINDOW_EX_STYLE.WS_EX_TRANSPARENT)) != 0)
+        {
+            return false;
+        }
+
+        return PInvoke.GetWindowDisplayAffinity(window, out var affinity) && affinity == (uint)WINDOW_DISPLAY_AFFINITY.WDA_NONE;
+    }
 
     /// <summary>The program's path, and whether it runs as administrator while the recorder does not.</summary>
     private static (string? Path, bool Elevated) Process(int processId)

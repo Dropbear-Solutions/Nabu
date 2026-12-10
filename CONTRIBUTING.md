@@ -150,6 +150,11 @@ NABU_UPDATE_RESOURCES=1 dotnet test --project tests/Nabu.UnitTests --filter Reso
 dotnet test --project tests/Nabu.UnitTests --filter "FullyQualifiedName~Localization"
 ```
 
+The Windows desktop recorder keeps its text in `desktop/src/Nabu.Recorder.Core/Properties/Strings.resx`, by name:
+`Strings.StatusSignedIn` in code, `{x:Static p:Strings.Settings}` in XAML, and `Texts.Format(Strings.StatusRecording,
+hotkey)` for a text with placeholders. `StringsTests` fails on text written in a window's XAML or the app's code, and
+on a name nothing uses.
+
 `PseudoLocaleTests` (integration) loads every page in a test-only pseudo-language and lists any text that did not
 go through the localiser. To add a language, add `Resources/SharedResource.{culture}.resx` and
 `Resources/ClientResource.{culture}.resx` with the same keys; it is offered automatically. Translators, with Crowdin
@@ -186,6 +191,7 @@ The tag starts two workflows. **Release** checks the version numbers, builds the
 (lints Firefox's and prints each package's SHA-256), stops if a dependency has an unchecked advisory, and creates the
 GitHub release with the same notes and CycloneDX SBOMs of the server, the extension and the web libraries. When the
 DevExpress licence and the signing certificate are set (docs/ci-secrets.md), it then attaches the signed desktop
-recorder, `Nabu.Recorder_<version>.0_x64.msix` and `Nabu.Recorder.appinstaller`. **Docker image** publishes `ghcr.io/benringrose/nabu` as `0.2.0`,
+recorder, `Nabu.Recorder_<version>.0_x64.msix` and `Nabu.Recorder.appinstaller`, with its install script
+`Install-NabuRecorder.ps1` and its CycloneDX SBOM. **Docker image** publishes `ghcr.io/benringrose/nabu` as `0.2.0`,
 `0.2` and `latest`, then attaches the image's CycloneDX SBOM to the release (it waits for **Release** to create it).
 
