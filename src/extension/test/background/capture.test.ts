@@ -151,7 +151,7 @@ group('CaptureQueue when Chrome cannot take the screenshot (CAP-02)', () => {
     const t = failing();
     await t.queue.request(tab1);
     t.advance(1000);
-    const skipped = new CaptureSkipped('The recorded tab is not the one showing.');
+    const skipped = new CaptureSkipped('not-showing');
     t.state.failWith = skipped;
     await expect(t.queue.request(tab1)).rejects.toBe(skipped);
   });

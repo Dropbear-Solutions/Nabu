@@ -1,9 +1,9 @@
 import '../shared/browser';
-import { t } from '../shared/i18n';
-import { ALL_SITES } from '../shared/messaging';
+import { msg, t, type Wording } from '../shared/i18n';
+import { ALL_SITES, failure } from '../shared/messaging';
 import type { BridgeResultMessage, CommandMessage, ConcealReply, ContentConfig, FrameHelloReply, ManagedStatus, MeasureMessage, MeasureReply, Message, PersonalStatus, Reply, ServerStatus, Status } from '../shared/protocol';
 import { ApiError, NabuApi, NotSignedInError, type Me } from './api';
-import { Auth, SignInError, type KeyValueStore } from './auth';
+import { Auth, type KeyValueStore } from './auth';
 import { badgeFor } from './badge';
 import { hideSiteBanner, showSiteBanner, type SiteBannerText } from './banner';
 import { CaptureQueue, dataUrlToBlob, guardedCapture } from './capture';
@@ -217,6 +217,7 @@ const captures = new CaptureQueue(guardedCapture({
       new Promise((resolve) => setTimeout(resolve, CONCEAL_TIMEOUT_MS)),
     ]) as ConcealReply | undefined;
     if (reply?.concealed !== true) {
+      // Never shown to a person: the step is kept without a screenshot.
       throw new Error('The page did not answer.');
     }
   },
@@ -466,22 +467,22 @@ function recorder(): Promise<Recorder> {
 }
 
 /** The account on each server, cached briefly so the popup's status polling does not call the server each time. */
-const accounts = new Map<string, { me: Me | undefined; problem?: string; at: number }>();
+const accounts = new Map<string, { me: Me | undefined; problem?: Wording; at: number }>();
 const ACCOUNT_CACHE_MS = 60_000;
 
-async function account(origin: string, refresh = false): Promise<{ me: Me | undefined; problem?: string }> {
+async function account(origin: string, refresh = false): Promise<{ me: Me | undefined; problem?: Wording }> {
   const cached = accounts.get(origin);
   if (!refresh && cached && Date.now() - cached.at < ACCOUNT_CACHE_MS) {
     return cached;
   }
 
-  let entry: { me: Me | undefined; problem?: string; at: number };
+  let entry: { me: Me | undefined; problem?: Wording; at: number };
   try {
     entry = { me: await api.me(origin), at: Date.now() };
   } catch (error) {
     entry = error instanceof NotSignedInError
       ? { me: undefined, at: Date.now() }
-      : { me: undefined, problem: error instanceof ApiError ? error.message : 'The server could not be reached.', at: Date.now() - ACCOUNT_CACHE_MS + 5_000 };
+      : { me: undefined, problem: error instanceof ApiError ? error.wording : msg('errorServerNotReached'), at: Date.now() - ACCOUNT_CACHE_MS + 5_000 };
   }
 
   accounts.set(origin, entry);
@@ -594,7 +595,7 @@ async function guideApi(): Promise<GuideApi> {
   const origin = await requireServer();
   const workspaceId = await settings.workspace(origin);
   if (!workspaceId) {
-    throw new RecorderError('Choose a workspace in the extension options first.');
+    throw new RecorderError(msg('errorChooseWorkspace'));
   }
 
   return { listGuides: (query) => api.listGuides(origin, workspaceId, query) };
@@ -606,7 +607,7 @@ async function command(message: CommandMessage): Promise<unknown> {
       return status();
     case 'nabu/start':
       if (message.tabId === undefined) {
-        throw new RecorderError('Open the page you want to record first.');
+        throw new RecorderError(msg('errorOpenPage'));
       }
 
       return (await recorder()).start(message.tabId, { countdown: message.countdown === true });
@@ -625,7 +626,7 @@ async function command(message: CommandMessage): Promise<unknown> {
     case 'nabu/retry-upload': {
       const id = message.id ?? (await (await recordings()).waiting()).find((r) => r.phase === 'failed')?.id;
       if (!id) {
-        throw new RecorderError('There is no upload to retry.');
+        throw new RecorderError(msg('errorNoUploadToRetry'));
       }
 
       return (await uploads()).retry(id);
@@ -643,16 +644,16 @@ async function command(message: CommandMessage): Promise<unknown> {
       const origin = normaliseServer(message.origin);
       const managed = await managedServer();
       if (managed && origin !== managed) {
-        throw new RecorderError('Your organisation set the Nabu server this extension uses.');
+        throw new RecorderError(msg('errorManagedServer'));
       }
 
       if (!(await chrome.permissions.contains({ origins: [`${origin}/*`] }))) {
-        throw new RecorderError('Allow the extension to reach this server, then try again.');
+        throw new RecorderError(msg('errorServerPermission'));
       }
 
       const info = await api.serverInfo(origin);
       if (info.product !== 'Nabu') {
-        throw new RecorderError('This address is not a Nabu server.');
+        throw new RecorderError(msg('errorNotNabuServer'));
       }
 
       await settings.addServer(origin);
@@ -661,7 +662,7 @@ async function command(message: CommandMessage): Promise<unknown> {
     }
     case 'nabu/remove-server':
       if (await managedServer()) {
-        throw new RecorderError('Your organisation set the Nabu server this extension uses.');
+        throw new RecorderError(msg('errorManagedServer'));
       }
 
       await auth.signOut(message.origin);
@@ -672,7 +673,7 @@ async function command(message: CommandMessage): Promise<unknown> {
     case 'nabu/use-server': {
       const managed = await managedServer();
       if (managed && message.origin !== managed) {
-        throw new RecorderError('Your organisation set the Nabu server this extension uses.');
+        throw new RecorderError(msg('errorManagedServer'));
       }
 
       return settings.useServer(message.origin);
@@ -682,7 +683,7 @@ async function command(message: CommandMessage): Promise<unknown> {
       await auth.signIn(origin);
       const { me, problem } = await account(origin, true);
       if (!me) {
-        throw new RecorderError(problem ?? 'Signed in, but your account could not be loaded.');
+        throw new RecorderError(problem ?? msg('errorAccountNotLoaded'));
       }
 
       await ensureWorkspace(origin, me);
@@ -706,7 +707,7 @@ async function command(message: CommandMessage): Promise<unknown> {
       const origin = await requireServer();
       const { me } = await account(origin);
       if (!me?.workspaces.some((w) => w.id === message.workspaceId)) {
-        throw new RecorderError('You are not a member of that workspace.');
+        throw new RecorderError(msg('errorNotMember'));
       }
 
       await settings.setWorkspace(origin, message.workspaceId);
@@ -756,7 +757,7 @@ async function openPopup(): Promise<void> {
 async function requireServer(): Promise<string> {
   const origin = await settings.activeServer();
   if (!origin) {
-    throw new RecorderError('Add your Nabu server first.');
+    throw new RecorderError(msg('errorAddServer'));
   }
 
   return origin;
@@ -778,14 +779,6 @@ function isExtensionPage(sender: chrome.runtime.MessageSender): boolean {
   return sender.id === chrome.runtime.id && (sender.url ?? '').startsWith(chrome.runtime.getURL(''));
 }
 
-function errorMessage(error: unknown): string {
-  if (error instanceof RecorderError || error instanceof SignInError || error instanceof ApiError) {
-    return error.message;
-  }
-
-  return error instanceof Error && error.message ? error.message : 'Something went wrong.';
-}
-
 chrome.runtime.onMessage.addListener((message: Message, sender, sendResponse) => {
   if (message.kind === 'nabu/bridge-hello' || message.kind === 'nabu/bridge-capture') {
     // EDT-10 (ADR 0076): only from the bridge, in the top page of a tab; StepCapture checks the page is a server's.
@@ -800,7 +793,7 @@ chrome.runtime.onMessage.addListener((message: Message, sender, sendResponse) =>
       : stepCapture.request({ tabId: tab.id, windowId: tab.windowId, frameId: 0, url, incognito: tab.incognito }, message);
     work.then(
       (value) => sendResponse({ ok: true, value } satisfies Reply<unknown>),
-      (error: unknown) => sendResponse({ ok: false, error: errorMessage(error) } satisfies Reply<unknown>),
+      (error: unknown) => sendResponse(failure(error)),
     );
     return true;
   }
@@ -848,7 +841,7 @@ chrome.runtime.onMessage.addListener((message: Message, sender, sendResponse) =>
 
   command(message).then(
     (value) => sendResponse({ ok: true, value } satisfies Reply<unknown>),
-    (error: unknown) => sendResponse({ ok: false, error: errorMessage(error) } satisfies Reply<unknown>),
+    (error: unknown) => sendResponse(failure(error)),
   );
   return true;
 });

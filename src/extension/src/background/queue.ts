@@ -1,3 +1,4 @@
+import { LocalisedError, msg, type Wording } from '../shared/i18n';
 import type { UploadStatus } from '../shared/protocol';
 import { ApiError, NotSignedInError, UploadAborted, type NabuApi } from './api';
 import type { LocalRecording, RecordingStore } from './db';
@@ -63,7 +64,7 @@ export class UploadQueue {
   async retry(id: string): Promise<void> {
     const recording = await this.store.get(id);
     if (!recording || recording.phase === 'countdown' || recording.phase === 'recording' || recording.phase === 'paused') {
-      throw new Error('There is no upload to retry.');
+      throw new LocalisedError(msg('errorNoUploadToRetry'));
     }
 
     if (this.current?.id !== id) {
@@ -216,11 +217,11 @@ export class UploadQueue {
       }
 
       if (error instanceof NotSignedInError) {
-        await this.fail(recording, 'Sign in to your Nabu server again. The upload continues by itself afterwards.', { needsSignIn: true });
+        await this.fail(recording, msg('errorSignInToUpload'), { needsSignIn: true });
       } else if (error instanceof ApiError && !error.transient) {
-        await this.fail(recording, error.message, { restart: error.status === 409 });
+        await this.fail(recording, error.wording, { restart: error.status === 409 });
       } else {
-        await this.wait(recording, error instanceof ApiError ? error.message : 'The upload failed. Nabu will try again.', error instanceof ApiError ? error.retryAfterMs : undefined);
+        await this.wait(recording, error instanceof ApiError ? error.wording : msg('errorUploadWillRetry'), error instanceof ApiError ? error.retryAfterMs : undefined);
       }
     } finally {
       this.current = undefined;
@@ -230,7 +231,7 @@ export class UploadQueue {
   }
 
   /** A transient failure: try again by itself later, a little later each time. */
-  private async wait(recording: LocalRecording, message: string, retryAfterMs: number | undefined): Promise<void> {
+  private async wait(recording: LocalRecording, message: Wording, retryAfterMs: number | undefined): Promise<void> {
     const attempts = (recording.attempts ?? 0) + 1;
     recording.phase = 'queued';
     recording.attempts = attempts;
@@ -240,7 +241,7 @@ export class UploadQueue {
   }
 
   /** The person has to act: Retry now or Discard (or sign in again, after which it continues by itself). */
-  private async fail(recording: LocalRecording, message: string, how: { restart?: boolean; needsSignIn?: boolean }): Promise<void> {
+  private async fail(recording: LocalRecording, message: Wording, how: { restart?: boolean; needsSignIn?: boolean }): Promise<void> {
     recording.phase = 'failed';
     recording.error = message;
     delete recording.nextAttemptAt;

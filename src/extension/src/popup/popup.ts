@@ -1,5 +1,5 @@
 import '../shared/browser';
-import { t, localise } from '../shared/i18n';
+import { t, localise, words } from '../shared/i18n';
 import { ALL_SITES, element, getStatus, send, show } from '../shared/messaging';
 import type { CommandMessage, Status, UploadStatus } from '../shared/protocol';
 import { applyColourMode } from '../shared/theme';
@@ -57,7 +57,7 @@ function render(status: Status): void {
     state.className = `badge me-2 ${paused ? 'text-bg-secondary' : 'text-bg-danger'}`;
     element('steps').textContent = String(recording.steps);
     element('steps-word').textContent = recording.steps === 1 ? t('stepWord') : t('stepsWord');
-    element('last').textContent = onSite ? t('pausedOnSiteHelp') : recording.lastAction ?? ' ';
+    element('last').textContent = onSite ? t('pausedOnSiteHelp') : recording.lastAction === undefined ? ' ' : words(recording.lastAction);
     element('last').classList.toggle('text-truncate', !onSite);
     show('pause', !paused);
     show('resume', paused && !onSite);
@@ -80,7 +80,7 @@ function render(status: Status): void {
   showOnly('idle');
   const workspace = server.workspaces.find((w) => w.id === server.workspaceId);
   element('account').textContent = server.problem
-    ? server.problem
+    ? words(server.problem)
     : t('accountLine', server.user?.name ?? '', workspace?.name ?? '', new URL(server.origin).host);
   show('strict-note', server.strict !== undefined);
   element('strict-text').textContent = server.strict === 'organisation'
@@ -165,10 +165,10 @@ function describe(upload: UploadStatus): string {
     case 'generating':
       return t('creatingGuide');
     case 'failed':
-      return t('notUploaded', upload.error ?? t('serverRefused'));
+      return t('notUploaded', upload.error === undefined ? t('serverRefused') : words(upload.error));
     case 'queued':
       if (upload.nextAttemptAt !== undefined) {
-        return t('tryingAgainAt', upload.error ?? t('uploadFailed'), time(upload.nextAttemptAt));
+        return t('tryingAgainAt', upload.error === undefined ? t('uploadFailed') : words(upload.error), time(upload.nextAttemptAt));
       }
 
       return navigator.onLine ? t('waitingToUpload') : t('waitingForNetwork');

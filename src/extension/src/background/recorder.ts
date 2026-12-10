@@ -1,3 +1,4 @@
+import { LocalisedError, msg } from '../shared/i18n';
 import type { CapturedEvent, CapturedMessage, IndicatorMessage, OverlayActionMessage, RecordingStatus } from '../shared/protocol';
 import type { Auth } from './auth';
 import { CaptureSkipped, type CaptureQueue, type CaptureTarget } from './capture';
@@ -86,7 +87,8 @@ export interface RecorderOptions {
   rules?: (origin: string, workspaceId: string, options: { refresh: boolean }) => Promise<RecordingRules>;
 }
 
-export class RecorderError extends Error {}
+/** Why the recorder cannot do what was asked, for the person (L10N-01: the popup puts it into words). */
+export class RecorderError extends LocalisedError {}
 
 /** A navigation this soon after a click or a key press was caused by it: the server merges them, so it needs no screenshot. */
 const CLICK_NAVIGATION_MS = 10_000;
@@ -151,32 +153,32 @@ export class Recorder {
   start(tabId: number, options: { countdown?: boolean } = {}): Promise<void> {
     return this.exclusive(async () => {
       if (await this.store.active()) {
-        throw new RecorderError('A recording is already in progress.');
+        throw new RecorderError(msg('errorAlreadyRecording'));
       }
 
       const origin = await this.settings.activeServer();
       if (!origin) {
-        throw new RecorderError('Choose your Nabu server in the extension options first.');
+        throw new RecorderError(msg('errorChooseServer'));
       }
 
       if (!(await this.auth.isSignedIn(origin))) {
-        throw new RecorderError('Sign in to your Nabu server first.');
+        throw new RecorderError(msg('errorSignInFirst'));
       }
 
       const workspaceId = await this.settings.workspace(origin);
       if (!workspaceId) {
-        throw new RecorderError('Choose a workspace in the extension options first.');
+        throw new RecorderError(msg('errorChooseWorkspace'));
       }
 
       const tab = await this.browser.getTab(tabId);
       if (!tab || !isRecordable(tab.url)) {
-        throw new RecorderError('Open the web page you want to record (http or https) and start again.');
+        throw new RecorderError(msg('errorNotWebPage'));
       }
 
       // ADR 0047: the rules as they are now, the workspace's fetched again when the server can be reached.
       const rules = await this.rulesFor(origin, workspaceId, true);
       if (!isRecordable(tab.url, rules.sites)) {
-        throw new RecorderError('Nabu does not record on this site: it is on a list of sites never recorded, or not on a list of the only sites recorded.');
+        throw new RecorderError(msg('errorSiteNotRecorded'));
       }
 
       const recording: LocalRecording = {
@@ -197,7 +199,7 @@ export class Recorder {
       try {
         await this.browser.inject(tabId, rules);
       } catch {
-        throw new RecorderError('This page cannot be recorded. Browser pages and extension stores are protected.');
+        throw new RecorderError(msg('errorProtectedPage'));
       }
 
       await this.store.save(recording);
@@ -311,18 +313,18 @@ export class Recorder {
       const recording = await this.store.active();
       if (recording?.phase !== 'recording') {
         throw new RecorderError(recording?.pausedOnSite
-          ? 'Nabu does not record on this site.'
-          : recording?.phase === 'paused' ? 'Resume recording to take a screenshot.' : 'Nothing is being recorded.');
+          ? msg('errorPausedOnSite')
+          : recording?.phase === 'paused' ? msg('errorResumeToScreenshot') : msg('errorNotRecording'));
       }
 
       const tab = await this.browser.getTab(recording.activeTabId ?? recording.tabIds.at(-1)!);
       if (!tab || !isRecordable(tab.url, rulesOf(recording).sites)) {
-        throw new RecorderError('Go back to the page you are recording to take a screenshot of it.');
+        throw new RecorderError(msg('errorScreenshotOtherPage'));
       }
 
       const event: CapturedEvent = { type: 'screenshot', timestamp: new Date(this.now).toISOString(), url: tab.url!, ...(tab.title ? { title: tab.title } : {}), devicePixelRatio: 1 };
       if (!(await this.record(recording, event, this.captures.request(target(tab, recording), { fresh: true }), { requireImage: true }))) {
-        throw new RecorderError('The page could not be captured. Keep the recorded tab in front and try again.');
+        throw new RecorderError(msg('errorCaptureFailed'));
       }
     });
   }
@@ -332,7 +334,7 @@ export class Recorder {
     return this.exclusive(async () => {
       const recording = await this.store.active();
       if (!recording) {
-        throw new RecorderError('Nothing is being recorded.');
+        throw new RecorderError(msg('errorNotRecording'));
       }
 
       if (recording.phase === 'countdown' || recording.steps === 0) {
@@ -702,12 +704,12 @@ export class Recorder {
   private screenshotFor(tabId: number, windowId: number): Promise<string> {
     const rules = this.rulesCache;
     if (rules && this.capturing !== undefined) {
-      return this.capturing ? this.captures.request({ tabId, windowId, rules }) : Promise.reject(new CaptureSkipped('Not recording.'));
+      return this.capturing ? this.captures.request({ tabId, windowId, rules }) : Promise.reject(new CaptureSkipped('not-recording'));
     }
 
     return this.store.active().then((r) => r?.phase === 'recording'
       ? this.captures.request({ tabId, windowId, rules: rulesOf(r) })
-      : Promise.reject(new CaptureSkipped('Not recording.')));
+      : Promise.reject(new CaptureSkipped('not-recording')));
   }
 
   private async begin(recording: LocalRecording, tab: TabInfo): Promise<void> {
@@ -808,7 +810,7 @@ export class Recorder {
   private async active(): Promise<LocalRecording> {
     const recording = await this.store.active();
     if (!recording || (recording.phase !== 'recording' && recording.phase !== 'paused')) {
-      throw new RecorderError('Nothing is being recorded.');
+      throw new RecorderError(msg('errorNotRecording'));
     }
 
     return recording;

@@ -3,6 +3,7 @@
  * exchanged between the content script, the service worker and the extension's pages.
  */
 import type { DetectionOptions } from './detectors';
+import type { Wording } from './i18n';
 
 /** Event format version 1: what v0.1 servers take, numbered 1..n at upload. */
 export const EVENT_VERSION = 1;
@@ -293,7 +294,7 @@ export interface ServerStatus {
   workspaces: WorkspaceInfo[];
   workspaceId?: string;
   /** Why the account could not be loaded, if it could not. */
-  problem?: string;
+  problem?: Wording;
   /** PRV-04: recordings into this workspace are in strict mode, and why (see RecordingRules.strictBy). */
   strict?: 'organisation' | 'workspace' | 'person' | 'unconfirmed';
   /** BRD-06 (ADR 0049): the person's colour mode in the web app (System, Light or Dark). */
@@ -355,7 +356,8 @@ export interface GuideList {
 export interface RecordingStatus {
   phase: 'countdown' | 'recording' | 'paused';
   steps: number;
-  lastAction?: string;
+  /** What the newest step did, such as "Click “Save”" (L10N-01: put into words by the popup). */
+  lastAction?: Wording;
   /** CAP-16 (ADR 0076): paused by itself on a site Nabu never records; it resumes when the person leaves the site. */
   pausedOnSite?: boolean;
 }
@@ -372,7 +374,7 @@ export interface UploadStatus {
   uploaded: number;
   imageProgress?: number;
   /** Why the last attempt failed. */
-  error?: string;
+  error?: Wording;
   /** Queued: when the next automatic attempt is (milliseconds since 1970). */
   nextAttemptAt?: number;
   /** The first page of the recording, to tell recordings apart. */
@@ -391,4 +393,8 @@ export interface Status {
   managedServerUnlocked?: true;
 }
 
-export type Reply<T = undefined> = { ok: true; value: T } | { ok: false; error: string };
+/**
+ * The background's answer to a command. A failure has the words the background put it in and, for an error of the
+ * extension's own, its wording, which the page puts into words itself (L10N-01).
+ */
+export type Reply<T = undefined> = { ok: true; value: T } | { ok: false; error: string; wording?: Wording };
