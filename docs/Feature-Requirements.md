@@ -73,7 +73,7 @@ Each feature has an ID (e.g. `CAP-03`) so issues, PRs and commits can reference 
 - [x] **CAP-06** Record page navigation (URL changes, new tabs, SPA route changes) — `MVP`
 - [x] **CAP-07** Draw a highlight (circle/box) around the click target on the screenshot — `MVP`
 - [x] **CAP-08** Upload the recording to the server when it stops, then open it in the editor — `MVP`
-- [x] **CAP-09** Offline buffer: keep the recording locally if the server is unreachable and retry later — `v1` (ADR 0045)
+- [x] **CAP-09** Offline buffer: keep the recording locally if the server is unreachable and retry later — `v1` (ADR 0045; the popup's "Pending uploads" with Retry now and Discard tested end to end)
 - [x] **CAP-10** Record dropdown/select changes and checkbox/radio toggles — `MVP`
 - [x] **CAP-11** Capture across multiple tabs and windows in one recording — `v1` (ADR 0045)
 - [x] **CAP-12** Hotkey to start/stop recording and to take a manual screenshot step — `v1` (ADR 0045)
@@ -160,13 +160,13 @@ Each feature has an ID (e.g. `CAP-03`) so issues, PRs and commits can reference 
 - [x] **EDT-04** Edit the guide title and description — `MVP`
 - [x] **EDT-05** Autosave with an "unsaved changes" indicator — `MVP`
 - [x] **EDT-06** Undo / redo — `v1` (ADR 0056)
-- [x] **EDT-07** Callout blocks: Tip, Note, Warning, Danger — `v1` (ADR 0033)
+- [x] **EDT-07** Callout blocks: Tip, Note, Warning, Danger — `v1` (ADR 0033; callouts inside a step's text tested end to end)
 - [x] **EDT-08** Section headers / step groups — `v1` (added, renamed, moved alone or with their steps, and removed; ADR 0033)
 - [x] **EDT-09** Merge two steps, or split one into two — `v1`
 - [x] **EDT-10** Replace a step's screenshot (re-capture, upload or paste) — `v1` (re-capture through the browser's screen sharing; a screenshot can also be removed)
 - [x] **EDT-11** Insert another guide's steps into this guide — `v1` (copies, with what was blurred drawn in; ADR 0043)
 - [x] **EDT-12** Version history with diff and restore — `v1` (ADR 0057)
-- [x] **EDT-13** Keyboard shortcuts throughout the editor — `v1` (ADR 0056; v1.0: a key for each image editor tool)
+- [x] **EDT-13** Keyboard shortcuts throughout the editor — `v1` (ADR 0056; v1.0: a key for each image editor tool; every key of the shortcuts list pressed by an end-to-end test)
 - [ ] **EDT-14** `+` "Re-record from step N" to update part of a guide after a UI change — `v2`
 - [ ] **EDT-15** `+` Variables / placeholders (e.g. `{{CustomerName}}`) filled in when viewing or exporting — `v2`
 - [ ] **EDT-16** `+` Conditional branches ("If you see X, go to step 7") — `v2`
@@ -377,7 +377,7 @@ Each feature has an ID (e.g. `CAP-03`) so issues, PRs and commits can reference 
 
 ## 23. Localisation
 
-- [ ] **L10N-01** UI fully translatable (resource files, community translations via Weblate/Crowdin) — `v1` (v1 ships English only: a second language is deferred by the maintainer, ADR 0019. v0.5: every string is in `.resx` resources and a pseudo-language test proves it, ADR 0029)
+- [ ] **L10N-01** UI fully translatable (resource files, community translations via Weblate/Crowdin) — `v1` (v1 ships English only: a second language is deferred by the maintainer, ADR 0019. v0.5: every string is in `.resx` resources and a pseudo-language test proves it, ADR 0029; v1.0: the extension's and the desktop recorder's text too, all in `crowdin.yml`, and tests fail on text written into the code; ticked when a translation project is opened)
 - [ ] **L10N-02** Right-to-left language support — `v2`
 - [x] **L10N-03** Step text generated in the user's chosen language (template + AI) — `v1` (templates in the language of the person who recorded, M21, ADR 0029; AI text in the guide's stored language, M18, ADR 0062)
 - [ ] **L10N-04** Translate a guide into other languages, keeping linked language versions — `v2`
@@ -396,7 +396,7 @@ Each feature has an ID (e.g. `CAP-03`) so issues, PRs and commits can reference 
 ## 25. Self-hosting & deployment
 
 - [x] **DEP-01** Docker image and `docker-compose.yml` (app + SQL Server, no ports published to the host — see DEP-15) — `MVP`
-- [ ] **DEP-02** Single-command install on Windows Server (IIS) with documentation — `v1`
+- [ ] **DEP-02** Single-command install on Windows Server (IIS) with documentation — `v1` (built: `deploy/windows/Install-Nabu.ps1` and docs/install-windows.md, ADR 0052; ticked when the Windows CI job has passed)
 - [x] **DEP-03** Linux install guide (Docker host, exposed through DEP-16 or DEP-17) — `v1` (`docs/install.md`)
 - [ ] **DEP-04** Kubernetes Helm chart — `v2`
 - [x] **DEP-05** Database migrations run automatically on startup (with an option to run them manually) — `MVP`
@@ -428,7 +428,7 @@ Each feature has an ID (e.g. `CAP-03`) so issues, PRs and commits can reference 
 
 - [x] **NFR-06** No recording is lost on network failure (local queue + retry) — `v1` (ADR 0045)
 - [x] **NFR-07** Uploads are resumable / chunked for large recordings — `v1` (ADR 0045)
-- [x] **NFR-08** Background jobs (thumbnails, OCR, AI, exports) are retried and survive restarts — `v1` (delivered in v0.1: the build brief requires a durable job queue)
+- [x] **NFR-08** Background jobs (thumbnails, OCR, AI, exports) are retried and survive restarts — `v1` (delivered in v0.1: the build brief requires a durable job queue; v1.0: failed jobs listed and retried by the operator (`jobs list`, `jobs retry`) and by Owners and Admins on the dashboard; events whose delivery failed are delivered again, ADR 0022)
 
 ### Security & privacy
 
