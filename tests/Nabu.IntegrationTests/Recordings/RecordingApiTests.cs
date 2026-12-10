@@ -412,10 +412,15 @@ public sealed class RecordingApiTests(GuideFixture app) : IClassFixture<GuideFix
         (await GetAsync(ed, recent)).Status.Should().Be("Uploading");
         (await EventCountAsync(app.Factory, recent)).Should().Be(1);
 
-        // A generation whose job died is marked failed and its screenshots are removed.
+        // A generation whose job died is marked failed; its screenshots are kept a week, to try it again (NFR-08).
         var failed = await GetAsync(ed, stuck);
         failed.Status.Should().Be("Failed");
         failed.FailureReason.Should().Be(GenerateGuideJobHandler.GenericFailure);
+        (await EventCountAsync(app.Factory, stuck)).Should().Be(1);
+
+        await GuideData.ExecuteAsync(app.Factory, async db => await db.Recordings.Where(r => r.Id == stuck)
+            .ExecuteUpdateAsync(set => set.SetProperty(r => r.CompletedUtc, DateTime.UtcNow - RecordingCleanupTask.KeepFailedFor - TimeSpan.FromHours(1)), TestContext.Current.CancellationToken));
+        await RunCleanupAsync();
         (await EventCountAsync(app.Factory, stuck)).Should().Be(0);
     }
 

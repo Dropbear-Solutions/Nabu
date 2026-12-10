@@ -102,7 +102,7 @@ public sealed class AuditLogService(AuditDbContext audit, NabuDbContext db, IOpt
         [AuditCategory.Comments] = ["comment."],
         [AuditCategory.Exports] = ["export.", "import.", "audit.exported"],
         [AuditCategory.Privacy] = ["image.original_viewed", "redaction.", "redaction_rule.", "workspace.redaction_settings_changed"],
-        [AuditCategory.Settings] = ["workspace.", "api_key.", "webhook."],
+        [AuditCategory.Settings] = ["workspace.", "api_key.", "webhook.", "job."],
     };
 
     /// <summary>
@@ -248,6 +248,7 @@ public sealed class AuditLogService(AuditDbContext audit, NabuDbContext db, IOpt
         "page_template.saved" => l["Page template saved"],
         "invitation.revoked" => l["Invitation withdrawn"],
         "item.ownership_transferred" => l["Guide given to someone else"],
+        "job.retried" => l["Failed background work tried again"],
         "link.changed" => l["Share link changed"],
         "link.revoked" => l["Share link turned off"],
         "link.protection_changed" => l["Share link password or expiry changed"],

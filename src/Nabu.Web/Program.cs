@@ -69,6 +69,18 @@ if (args.Length >= 1 && args[0] == "restore")
     return await Nabu.Web.Configuration.BackupCommands.RestoreAsync(app.Services, args, Console.Out);
 }
 
+// NFR-08: "jobs list [--all]" shows background work that failed for good; "jobs retry <id>" and "jobs retry --failed
+// --yes" put it back in the queue, for the running server's workers to take.
+if (args.Length >= 2 && args[0] == "jobs" && args[1] == "list")
+{
+    return await Nabu.Web.Configuration.JobCommands.ListAsync(app.Services, args[2..], Console.Out);
+}
+
+if (args.Length >= 2 && args[0] == "jobs" && args[1] == "retry")
+{
+    return await Nabu.Web.Configuration.JobCommands.RetryAsync(app.Services, args[2..], Console.Out);
+}
+
 // DEP-06 (ADR 0050): "storage migrate --to AzureBlob" (or LocalDisk) copies every stored file to the other store.
 if (args.Length >= 2 && args[0] == "storage" && args[1] == "migrate")
 {

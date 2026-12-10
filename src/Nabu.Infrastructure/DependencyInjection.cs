@@ -355,6 +355,11 @@ public static class DependencyInjection
         services.AddScoped<IJobQueue, JobQueue>();
         services.AddSingleton<JobProcessor>();
         services.AddHostedService<JobWorker>();
+
+        // NFR-08: failed jobs, for the operator's commands and the workspace dashboard, and what trying some again needs.
+        services.AddScoped<FailedJobService>();
+        services.AddScoped<IJobRetryPreparation, GenerateGuideRetry>();
+        services.AddScoped<IJobRetryPreparation, ExportGuideRetry>();
     }
 
     /// <summary>ADM-10: email through Microsoft Graph or SMTP, always delivered by the job queue.</summary>
