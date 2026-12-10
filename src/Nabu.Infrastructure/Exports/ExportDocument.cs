@@ -31,6 +31,16 @@ public sealed record ExportDocument(
     /// <summary>GEN-06 and EDT-07: whether the guide has rows that are not steps (headings or callouts).</summary>
     public bool HasOtherRows => Steps.Any(s => s.Kind != StepKind.Step);
 
+    /// <summary>
+    /// PAG-04 (ADR 0074): a page's table of contents, as its viewer has it: its headings and the title of each guide on
+    /// it that the requester reads, in order (the rows with an <see cref="ExportStep.Anchor"/>). The formats show it at
+    /// the start when it has two entries or more, as the viewer does. Empty for a guide.
+    /// </summary>
+    public IReadOnlyList<ExportStep> Contents => [.. Steps.Where(s => s.Kind == StepKind.Section && s.Anchor is not null)];
+
+    /// <summary>PAG-04: whether the formats show <see cref="Contents"/>: as in the viewer, from two entries.</summary>
+    public bool HasContents => Contents.Count > 1;
+
     /// <summary>ADR 0074: whether this is a guide or a page.</summary>
     public Nabu.Core.Permissions.ItemType Type { get; init; } = Nabu.Core.Permissions.ItemType.Guide;
 
@@ -115,6 +125,12 @@ public sealed record ExportStep(
 
     /// <summary>ADR 0074: which guide of a page a numbered step belongs to (from 1); 0 in a guide's own export.</summary>
     public int Group { get; init; }
+
+    /// <summary>
+    /// PAG-04 (ADR 0074): for a heading of a page or the title of a guide on it, the id its table of contents links to,
+    /// the viewer's (<c>h-{blockId}</c>, <c>g1-guide-title</c>); null for every other row.
+    /// </summary>
+    public string? Anchor { get; init; }
 
     /// <summary>Whether this is a block of a page shown as it is: rich text or an image, without a number (ADR 0074).</summary>
     public bool IsContent => Kind == StepKind.Step && Number is null;

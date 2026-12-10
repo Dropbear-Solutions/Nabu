@@ -2,7 +2,14 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Nabu.Core.Notifications;
+using Nabu.Core.Workspaces;
+using Nabu.Infrastructure.Data;
+using Nabu.Infrastructure.Guides;
+using Nabu.Infrastructure.Pages;
 using Nabu.IntegrationTests.Guides;
 using Nabu.IntegrationTests.Infrastructure;
 using Nabu.IntegrationTests.Library;
@@ -81,6 +88,9 @@ public sealed class PageReviewTests(PageVersionFixture app) : IClassFixture<Page
         // Sent again to two people: one asking for changes closes the review; readers keep the published version.
         app.Clock.Advance(TimeSpan.FromMinutes(1));
         var again = await JsonAsync(Ed.SendJsonAsync(HttpMethod.Post, url, new { reviewerIds = new[] { eve, app.OliveId } }), HttpStatusCode.Created);
+        // COL-04: pages share the reviews' code, so asking for changes needs a comment there too; approving does not.
+        (await Olive.SendJsonAsync(HttpMethod.Post, $"{url}/{again.GetProperty("reviewId").GetGuid()}/request-changes", new { comment = " " }).RefusedAsync())
+            .Should().Contain("Say what should change before you ask for changes.").And.Contain("\"comment\"");
         var changes = await JsonAsync(Olive.SendJsonAsync(HttpMethod.Post, $"{url}/{again.GetProperty("reviewId").GetGuid()}/request-changes", new { comment = "Too strong." }));
         changes.GetProperty("status").GetString().Should().Be("Published", "the page keeps its published version");
         state = await JsonAsync(Ed.SendJsonAsync(HttpMethod.Get, $"{url}/current", null, antiforgery: false));
@@ -115,6 +125,79 @@ public sealed class PageReviewTests(PageVersionFixture app) : IClassFixture<Page
         (await Ed.SendJsonAsync(HttpMethod.Post, $"/api/v1/pages/{id}/reviews", new { reviewerIds = new[] { eve } }).RefusedAsync())
             .Should().Contain("This page's folder does not require approvals: set its status to Published instead.");
         (await Ed.OpenAsync($"/pages/{id}/edit")).QuerySelector("#review-panel").Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Readers_find_a_page_by_the_words_of_its_published_version_and_its_editors_by_its_draft_COL_04()
+    {
+        var folder = await app.Factory.CreateFolderAsync(app.WorkspaceId, app.OliveId, "Searched reviews");
+        (await Olive.SendJsonAsync(HttpMethod.Put, $"/api/v1/folders/{folder.Id}/approvals", new { requiredApprovals = 1 })).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        var id = (await Ed.CreatePageAsync("Tamarind rules", folder.Id)).Id();
+        var eve = await app.Factory.UserIdAsync(PageVersionFixture.Eve);
+        (await Ed.SendJsonAsync(HttpMethod.Put, $"/api/v1/pages/{id}/access/users/{eve}", new { level = "Edit" })).StatusCode.Should().Be(HttpStatusCode.OK);
+        var text = await Ed.AddBlockAsync(id, "Text", new { html = "<p>Feed the marmoset.</p>" });
+        var url = $"/api/v1/pages/{id}/reviews";
+        await JsonAsync(Ed.SendJsonAsync(HttpMethod.Post, url, new { reviewerIds = new[] { eve } }), HttpStatusCode.Created);
+        var open = (await JsonAsync(Ed.SendJsonAsync(HttpMethod.Get, $"{url}/current", null, antiforgery: false))).GetProperty("open");
+        (await JsonAsync(Eve.SendJsonAsync(HttpMethod.Post, $"{url}/{open.GetProperty("id").GetGuid()}/approve", new { }))).GetProperty("published").GetBoolean().Should().BeTrue();
+
+        // Ed changes the page after it was published: readers search the version they read, its editors the page as it is.
+        await Ed.UpdatedBlockAsync(id, text, new { html = "<p>Feed the capuchin.</p>" });
+        (await ListUntilAsync(Ed, "q=capuchin", found => found.Contains(id))).Should().Contain(id, "its editors search its draft");
+        (await ListUntilAsync(Vic, "q=marmoset", found => found.Contains(id))).Should().Contain(id, "readers search its published version");
+        (await ListAsync(Vic, "q=capuchin")).Should().NotContain(id, "a word only in the draft does not find it for its readers");
+        (await ListUntilAsync(Ed, "q=marmoset", found => !found.Contains(id))).Should().NotContain(id, "a word gone from the draft does not find it for its editors");
+        (await ListAsync(Eve, "q=capuchin")).Should().Contain(id, "Eve can edit it");
+        (await ListAsync(Olive, "q=capuchin")).Should().Contain(id, "the owner of the workspace edits every page");
+        (await ListAsync(Vic, "q=tamarind marmoset")).Should().Contain(id, "a word in both versions finds it for everyone");
+        (await ListAsync(Ed, "q=tamarind capuchin")).Should().Contain(id);
+
+        // Without Full-Text Search, simple matching follows the same rule (ADR 0014).
+        await using (var scope = app.Factory.Services.CreateAsyncScope())
+        {
+            var off = new FullTextSearch(Options.Create(new DatabaseOptions { FullTextSearch = false }), TimeProvider.System, NullLogger<FullTextSearch>.Instance);
+            var pages = ActivatorUtilities.CreateInstance<PageService>(scope.ServiceProvider, off);
+            var vic = await app.Factory.UserIdAsync(PageVersionFixture.Vic);
+            var ed = await app.Factory.UserIdAsync(PageVersionFixture.Ed);
+            async Task<IEnumerable<Guid>> FindAsync(Guid userId, WorkspaceRole role, string q) =>
+                (await pages.ListAsync(app.WorkspaceId, userId, role, new LibraryQuery(q), Ct)).Items.Select(p => p.Id);
+            (await FindAsync(vic, WorkspaceRole.Viewer, "marmoset")).Should().Contain(id);
+            (await FindAsync(vic, WorkspaceRole.Viewer, "capuchin")).Should().NotContain(id);
+            (await FindAsync(ed, WorkspaceRole.Editor, "capuchin")).Should().Contain(id);
+            (await FindAsync(ed, WorkspaceRole.Editor, "marmoset")).Should().NotContain(id);
+        }
+
+        // A version published before its words were kept (an upgrade) gets them in the background; until then readers do
+        // not find the page by search, and never by its draft's words.
+        await GuideData.ExecuteAsync(app.Factory, db => db.Database.ExecuteSqlAsync($"DELETE FROM [PagePublishedSearchTexts] WHERE [PageId] = {id}", Ct));
+        (await ListUntilAsync(Vic, "q=marmoset", found => !found.Contains(id))).Should().NotContain(id);
+        (await ListAsync(Vic, "q=capuchin")).Should().NotContain(id);
+        await using (var scope = app.Factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<PublishedSearchTextScheduler>().RunAsync(Ct);
+        }
+
+        await app.Factory.RunJobsAsync();
+        (await ListUntilAsync(Vic, "q=marmoset", found => found.Contains(id))).Should().Contain(id);
+    }
+
+    private static async Task<List<Guid>> ListAsync(TestBrowser browser, string query) =>
+        [.. (await JsonAsync(browser.SendJsonAsync(HttpMethod.Get, "/api/v1/pages?" + query, null, antiforgery: false))).EnumerateArray().Select(p => p.GetProperty("id").GetGuid())];
+
+    /// <summary>Lists until <paramref name="done"/> holds (Full-Text Search indexes in the background) or 45 seconds pass.</summary>
+    private static async Task<List<Guid>> ListUntilAsync(TestBrowser browser, string query, Func<List<Guid>, bool> done)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(45);
+        while (true)
+        {
+            var found = await ListAsync(browser, query);
+            if (done(found) || DateTime.UtcNow > deadline)
+            {
+                return found;
+            }
+
+            await Task.Delay(250, Ct);
+        }
     }
 
     private static async Task<List<JsonElement>> NotificationsAsync(TestBrowser browser) =>

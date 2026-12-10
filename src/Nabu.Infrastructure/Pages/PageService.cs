@@ -244,7 +244,8 @@ public sealed class PageService(
     /// owner, last updated in the date range, the person's favourites, in the view's order, a page of them at a time.
     /// Pages have no app, so a view filtered by one lists none; the status filter applies to them as to guides (ADR 0074),
     /// and a page in a folder that requires approvals of which no version was approved yet is listed only for the people
-    /// who can edit it (COL-04).
+    /// who can edit it (COL-04). A search matches the words of the version the person reads (ADR 0058, amended
+    /// 2026-12-10): the published one for a reader of a page in such a folder, the page as it is for its editors.
     /// </summary>
     public async Task<PageListPage> ListAsync(Guid workspaceId, Guid userId, WorkspaceRole role, LibraryQuery query, CancellationToken cancellationToken)
     {
@@ -256,7 +257,7 @@ public sealed class PageService(
             return new PageListPage([], 0, number, pageSize);
         }
 
-        var pages = await WithoutUnpublishedAsync(permissions.VisiblePages(workspaceId, userId, role), workspaceId, userId, role, cancellationToken);
+        var (pages, reading) = await WithoutUnpublishedAsync(permissions.VisiblePages(workspaceId, userId, role), workspaceId, userId, role, cancellationToken);
         pages = query.Status switch
         {
             StatusFilter.Draft => pages.Where(p => p.Status == GuideStatus.Draft),
@@ -280,7 +281,7 @@ public sealed class PageService(
         }
 
         // LIB-02 and NFR-03 (ADR 0080): a page matches when every word starts a word of its title or of its blocks' text.
-        pages = await MatchAsync(pages, SearchTerms.Parse(query.Search), cancellationToken);
+        pages = await MatchAsync(pages, SearchTerms.Parse(query.Search), reading, cancellationToken);
 
         if (query.OwnerId is { } ownerId)
         {
@@ -407,12 +408,28 @@ public sealed class PageService(
             $"SELECT [Id] AS [Value] FROM {table}");
     })];
 
+    /// <summary>COL-04 (ADR 0058, amended 2026-12-10): as <see cref="TermTables"/>, from the published versions' words.</summary>
+    private static readonly (string Create, string Fill, string Read)[] PublishedTermTables = [.. Enumerable.Range(0, SearchTerms.MaxTerms).Select(i =>
+    {
+        var table = "#nabu_page_search_published_" + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return (
+            $"DROP TABLE IF EXISTS {table}; CREATE TABLE {table} ([Id] uniqueidentifier NOT NULL PRIMARY KEY);",
+            $"""
+            INSERT INTO {table} ([Id])
+            SELECT [KEY] FROM CONTAINSTABLE([{SearchTextTriggers.PagePublishedTable}], [SearchText], @condition)
+            OPTION (RECOMPILE);
+            """,
+            $"SELECT [Id] AS [Value] FROM {table}");
+    })];
+
     /// <summary>
     /// LIB-02 (ADR 0080): the pages with every term at the start of a word of their title or of a block's text (headings,
     /// rich text, callouts, captions, alternative text, file names), from the full-text index of <c>PageSearchTexts</c>
     /// when there is one, each term looked up once into a temporary table; with <c>LIKE</c> otherwise (ADR 0014).
+    /// COL-04: where some pages are read in their published version (<paramref name="pinned"/>), those are matched
+    /// against its words (<c>PagePublishedSearchTexts</c>), in SQL, as guides are.
     /// </summary>
-    private async Task<IQueryable<Page>> MatchAsync(IQueryable<Page> pages, IReadOnlyList<string> terms, CancellationToken cancellationToken)
+    private async Task<IQueryable<Page>> MatchAsync(IQueryable<Page> pages, IReadOnlyList<string> terms, PinnedReading? pinned, CancellationToken cancellationToken)
     {
         if (terms.Count == 0)
         {
@@ -428,11 +445,24 @@ public sealed class PageService(
                 var matched = pages;
                 for (var i = 0; i < terms.Count; i++)
                 {
+                    var condition = SearchTerms.ToPrefixCondition(terms[i]);
                     var (create, fill, read) = TermTables[i];
                     await db.Database.ExecuteSqlRawAsync(create, cancellationToken);
-                    await db.Database.ExecuteSqlRawAsync(fill, [new Microsoft.Data.SqlClient.SqlParameter("@condition", SearchTerms.ToPrefixCondition(terms[i]))], cancellationToken);
+                    await db.Database.ExecuteSqlRawAsync(fill, [new Microsoft.Data.SqlClient.SqlParameter("@condition", condition)], cancellationToken);
                     var matching = db.Database.SqlQueryRaw<Guid>(read);
-                    matched = matched.Where(p => matching.Contains(p.Id));
+                    if (pinned is null)
+                    {
+                        matched = matched.Where(p => matching.Contains(p.Id));
+                        continue;
+                    }
+
+                    var (createPublished, fillPublished, readPublished) = PublishedTermTables[i];
+                    await db.Database.ExecuteSqlRawAsync(createPublished, cancellationToken);
+                    await db.Database.ExecuteSqlRawAsync(fillPublished, [new Microsoft.Data.SqlClient.SqlParameter("@condition", condition)], cancellationToken);
+                    var published = db.Database.SqlQueryRaw<Guid>(readPublished);
+                    var (held, editable) = (pinned.Folders, pinned.Editable);
+                    matched = matched.Where(p => (matching.Contains(p.Id) && (!held.Contains(p.FolderId) || editable.Contains(p.Id)))
+                        || (published.Contains(p.Id) && held.Contains(p.FolderId) && !editable.Contains(p.Id)));
                 }
 
                 return matched;
@@ -446,8 +476,21 @@ public sealed class PageService(
         foreach (var term in terms)
         {
             var pattern = SearchTerms.ToLikePattern(term);
-            pages = pages.Where(p => EF.Functions.Like(p.Title, pattern, "\\")
-                || db.PageBlocks.Any(b => b.PageId == p.Id && (EF.Functions.Like(b.Text, pattern, "\\") || EF.Functions.Like(b.FileName!, pattern, "\\"))));
+            if (pinned is null)
+            {
+                pages = pages.Where(p => EF.Functions.Like(p.Title, pattern, "\\")
+                    || db.PageBlocks.Any(b => b.PageId == p.Id && (EF.Functions.Like(b.Text, pattern, "\\") || EF.Functions.Like(b.FileName!, pattern, "\\"))));
+                continue;
+            }
+
+            // COL-04: as with Full-Text Search, against the words of the version the person reads.
+            var published = db.Database.SqlQuery<Guid>($"SELECT [PageId] AS [Value] FROM [PagePublishedSearchTexts] WHERE [SearchText] LIKE {pattern} ESCAPE N'\\'");
+            var (held, editable) = (pinned.Folders, pinned.Editable);
+            pages = pages.Where(p =>
+                ((EF.Functions.Like(p.Title, pattern, "\\")
+                        || db.PageBlocks.Any(b => b.PageId == p.Id && (EF.Functions.Like(b.Text, pattern, "\\") || EF.Functions.Like(b.FileName!, pattern, "\\"))))
+                    && (!held.Contains(p.FolderId) || editable.Contains(p.Id)))
+                || (published.Contains(p.Id) && held.Contains(p.FolderId) && !editable.Contains(p.Id)));
         }
 
         return pages;
@@ -456,23 +499,23 @@ public sealed class PageService(
     /// <summary>
     /// COL-04 (ADR 0074, as for guides): leaves out the pages in folders that require approvals of which no version was
     /// approved yet, unless the person can edit them. Such folders and pages are few: they are found first, and each
-    /// such page's level is checked, so nothing is held back in SQL when there are none.
+    /// such page's level is checked, so nothing is held back in SQL when there are none. Also answers who reads which
+    /// version, for search (<see cref="PinnedReading"/>): null when the person reads every page as it is.
     /// </summary>
-    private async Task<IQueryable<Page>> WithoutUnpublishedAsync(IQueryable<Page> pages, Guid workspaceId, Guid userId, WorkspaceRole role, CancellationToken cancellationToken)
+    private async Task<(IQueryable<Page> Pages, PinnedReading? Pinned)> WithoutUnpublishedAsync(IQueryable<Page> pages, Guid workspaceId, Guid userId, WorkspaceRole role, CancellationToken cancellationToken)
     {
         if (role >= WorkspaceRole.Admin)
         {
-            return pages;
+            return (pages, null);
         }
 
-        var held = await db.Folders.AsNoTracking()
-            .Where(f => f.WorkspaceId == workspaceId && db.Folders.Any(p => p.WorkspaceId == workspaceId && p.RequiredApprovals > 0 && f.Path.StartsWith(p.Path)))
-            .Select(f => f.Id)
-            .ToListAsync(cancellationToken);
+        var held = await PinnedReading.FoldersAsync(db, workspaceId, cancellationToken);
         if (held.Count == 0)
         {
-            return pages;
+            return (pages, null);
         }
+
+        var pinned = new PinnedReading(held, permissions.EditablePageIds(workspaceId, userId, role));
 
         var waiting = await pages.Where(p => p.PublishedVersionNumber == null && held.Contains(p.FolderId)).Select(p => p.Id).ToListAsync(cancellationToken);
         var hidden = new List<Guid>();
@@ -484,7 +527,7 @@ public sealed class PageService(
             }
         }
 
-        return hidden.Count == 0 ? pages : pages.Where(p => !hidden.Contains(p.Id));
+        return (hidden.Count == 0 ? pages : pages.Where(p => !hidden.Contains(p.Id)), pinned);
     }
 
     /// <summary>LIB-04 and LIB-07 (ADR 0074): the page's tags, by name, and whether it is one of the person's favourites.</summary>

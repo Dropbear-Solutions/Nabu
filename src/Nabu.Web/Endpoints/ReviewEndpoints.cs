@@ -47,12 +47,12 @@ internal static class ReviewEndpoints
                 DecideAsync(reviewId, ReviewDecision.Approved, request, context, service, l, cancellationToken))
             .RequireApiScope(write)
             .WithName($"Approve{kind}Review")
-            .WithSummary($"A named reviewer approves the version under review. The approval that brings the count to what the review requires publishes that version for the {noun}'s readers.");
+            .WithSummary($"A named reviewer approves the version under review, with an optional comment. The approval that brings the count to what the review requires publishes that version for the {noun}'s readers.");
         reviews.MapPost("/{reviewId:guid}/request-changes", (Guid reviewId, DecisionRequest request, HttpContext context, ReviewService service, IStringLocalizer<SharedResource> l, CancellationToken cancellationToken) =>
                 DecideAsync(reviewId, ReviewDecision.ChangesRequested, request, context, service, l, cancellationToken))
             .RequireApiScope(write)
             .WithName($"Request{kind}Changes")
-            .WithSummary("A named reviewer asks for changes, with an optional comment; this closes the review.");
+            .WithSummary("A named reviewer asks for changes, with a comment saying what should change (required: 400 without one); this closes the review.");
         reviews.MapPost("/{reviewId:guid}/withdraw", WithdrawAsync)
             .RequireApiScope(write)
             .WithName($"Withdraw{kind}Review")
@@ -132,7 +132,7 @@ internal static class ReviewEndpoints
             StepOutcome.Saved => TypedResults.Ok(ToResponse(result)),
             StepOutcome.NotFound => TypedResults.NotFound(),
             StepOutcome.Conflict => TypedResults.Conflict(Conflict(result.Error!, l)),
-            _ => Invalid(result.Error!),
+            _ => Invalid(result.Error!, result.Field ?? string.Empty),
         };
 
     private static ReviewChangeResponse ToResponse(ReviewResult result) => new(
@@ -155,7 +155,7 @@ internal static class ReviewEndpoints
 /// <summary>COL-04: who should review the guide (people who can edit it), and a note for them.</summary>
 internal sealed record RequestReviewRequest(IReadOnlyList<Guid>? ReviewerIds, string? Message);
 
-/// <summary>COL-04: what a reviewer writes with their decision.</summary>
+/// <summary>COL-04: what a reviewer writes with their decision: optional with an approval, required to ask for changes.</summary>
 internal sealed record DecisionRequest(string? Comment);
 
 /// <summary>

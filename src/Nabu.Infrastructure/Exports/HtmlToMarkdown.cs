@@ -19,7 +19,7 @@ public static partial class HtmlToMarkdown
 
     private static readonly HashSet<string> BlockElements = new(StringComparer.OrdinalIgnoreCase)
     {
-        "p", "div", "pre", "blockquote", "ul", "ol", "li", "h1", "h2", "h3", "h4", "h5", "h6", "table", "tr",
+        "p", "div", "pre", "blockquote", "ul", "ol", "li", "h1", "h2", "h3", "h4", "h5", "h6", "table", "tr", "hr",
     };
 
     /// <summary>Converts sanitised HTML to Markdown blocks separated by blank lines; empty for empty HTML.</summary>
@@ -182,6 +182,10 @@ public static partial class HtmlToMarkdown
                     blocks.Add(string.Join('\n', string.Join("\n\n", quoted).Split('\n').Select(l => l.Length == 0 ? ">" : "> " + l)));
                 }
 
+                break;
+            case "hr":
+                // ADR 0074: a page's divider.
+                blocks.Add("---");
                 break;
             case "ul" or "ol":
                 var list = RenderList(element);

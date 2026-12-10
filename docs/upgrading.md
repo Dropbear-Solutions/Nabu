@@ -545,8 +545,8 @@ published version (404 while none is), and the library leaves out guides with no
 `PUT /api/v1/folders/{id}/approvals` with `{requiredApprovals}` (0 to 10; Manage, and the `sharing` scope for tokens)
 sets what a folder requires; folders in `GET /api/v1/folders` gain `requiredApprovals`. Reviews are at
 `/api/v1/guides/{id}/reviews` for people who can edit the guide: `GET /current` (where it stands), `GET /candidates?q=`,
-`POST` with `{reviewerIds, message}` (201), and `POST /{reviewId}/approve`, `/request-changes` (with `{comment}`) and
-`/withdraw`. Setting `status` to `Published` or `InReview` is refused for a guide whose folder requires approvals; a
+`POST` with `{reviewerIds, message}` (201), and `POST /{reviewId}/approve` (with an optional `{comment}`),
+`/request-changes` (with `{comment}`, required: 400 without one) and `/withdraw`. Setting `status` to `Published` or `InReview` is refused for a guide whose folder requires approvals; a
 `status` left out of `PATCH /api/v1/guides/{id}` is left as it is. Pages are at `/api/v1/pages` (`guides:read` to read,
 `guides:write` to change): `GET` lists those the caller can see (`folder` and `q` narrow it; at most 100),
 `GET /templates` lists the templates, `POST` with `{title, folderId, template}` makes one (201), `GET /{id}` gives a
@@ -711,7 +711,8 @@ share link open a page: `ShareLinks.GuideId` may now be empty for a page's link,
 links keep their guide and keep working, and "turn off every link" now covers pages' links too. The migration
 `PageExports` lets an export be of a page: `ExportFiles.GuideId` may now be empty for a page's export, which has
 `PageId` instead; existing exports keep their guide. API clients: an export's answer (and the progress hub's message)
-has `pageId` beside `guideId`, one of them empty, and a bulk export in PDF, Word or HTML now holds the pages it names.
+has `pageId` beside `guideId`, one of them empty, and a bulk export in PDF, Word, HTML or Markdown now holds the
+pages it names.
 Webhooks gain the events `page.created`, `page.updated`, `page.published` and `page.deleted`; a webhook receives them
 only once someone ticks them on its page (or names them through the API). A webhook that receives `comment.added` now
 receives comments on pages too: their message has `data.page` where a guide's has `data.guide`.
@@ -749,6 +750,14 @@ Other changes you may notice:
 - API clients: `apiMinorVersion` is 5. A guide's analytics answer `viewerModes`. `GET /api/v1/guides` answers
   `nextCursor` and `GET /api/v1/pages` the `X-Next-Cursor` header, for the `cursor` parameter ([api.md](api.md)).
   Paging by `page` works as before.
+
+**Readers search the published version (COL-04, ADR 0058).** The migration `PublishedSearchTextCol04` adds the tables
+`GuidePublishedSearchTexts` and `PagePublishedSearchTexts`, two triggers and two small filtered indexes; it changes
+no existing row. Readers of guides and pages in folders that require approvals now find them by the words of the
+version they read, not the draft's; editors still search the draft. At the next start full-text indexes are made on
+the new tables, and a background job writes the words of the versions published before the upgrade, 100 guides and
+100 pages at a time: until it has, those readers do not find such guides and pages by search (seconds, or minutes
+with many published versions), and never by words that are only in the draft.
 
 ## How upgrades are tested
 

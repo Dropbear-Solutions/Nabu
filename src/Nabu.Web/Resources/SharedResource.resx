@@ -123,8 +123,8 @@
   <data name="A comment can be at most {0} characters long." xml:space="preserve">
     <value>A comment can be at most {0} characters long.</value>
   </data>
-  <data name="A comment for the person who sent it (optional)" xml:space="preserve">
-    <value>A comment for the person who sent it (optional)</value>
+  <data name="A comment for the person who sent it: optional when you approve, required when you ask for changes." xml:space="preserve">
+    <value>A comment for the person who sent it: optional when you approve, required when you ask for changes.</value>
   </data>
   <data name="A document that brings these guides together." xml:space="preserve">
     <value>A document that brings these guides together.</value>
@@ -921,8 +921,8 @@
   <data name="Choose Immediately, Daily digest or Never." xml:space="preserve">
     <value>Choose Immediately, Daily digest or Never.</value>
   </data>
-  <data name="Choose PDF, Word or HTML." xml:space="preserve">
-    <value>Choose PDF, Word or HTML.</value>
+  <data name="Choose PDF, Word, HTML or Markdown." xml:space="preserve">
+    <value>Choose PDF, Word, HTML or Markdown.</value>
   </data>
   <data name="Choose PDF, Word, HTML, Markdown or Nabu guide file." xml:space="preserve">
     <value>Choose PDF, Word, HTML, Markdown or Nabu guide file.</value>
@@ -3267,9 +3267,6 @@
   <data name="PDF export is not available on this server. Ask your administrator to install Chromium for Nabu, or export to Word, HTML or Markdown instead." xml:space="preserve">
     <value>PDF export is not available on this server. Ask your administrator to install Chromium for Nabu, or export to Word, HTML or Markdown instead.</value>
   </data>
-  <data name="PDF export is turned off on this server. Export to Word or HTML instead." xml:space="preserve">
-    <value>PDF export is turned off on this server. Export to Word or HTML instead.</value>
-  </data>
   <data name="PDF export is turned off on this server. Export to Word, HTML or Markdown instead." xml:space="preserve">
     <value>PDF export is turned off on this server. Export to Word, HTML or Markdown instead.</value>
   </data>
@@ -3336,8 +3333,8 @@
   <data name="Pages" xml:space="preserve">
     <value>Pages</value>
   </data>
-  <data name="Pages are exported as PDF, Word or HTML: this export leaves them out." xml:space="preserve">
-    <value>Pages are exported as PDF, Word or HTML: this export leaves them out.</value>
+  <data name="Pages are not exported as Nabu guide files: this export leaves them out." xml:space="preserve">
+    <value>Pages are not exported as Nabu guide files: this export leaves them out.</value>
   </data>
   <data name="Pages of guides" xml:space="preserve">
     <value>Pages of guides</value>
@@ -3920,6 +3917,9 @@
   </data>
   <data name="Saved. Leave empty to keep it." xml:space="preserve">
     <value>Saved. Leave empty to keep it.</value>
+  </data>
+  <data name="Say what should change before you ask for changes." xml:space="preserve">
+    <value>Say what should change before you ask for changes.</value>
   </data>
   <data name="Say “Made with Nabu” on shared guides and pages, and in exports" xml:space="preserve">
     <value>Say “Made with Nabu” on shared guides and pages, and in exports</value>

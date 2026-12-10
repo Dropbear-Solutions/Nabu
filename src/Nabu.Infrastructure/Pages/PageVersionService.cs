@@ -207,6 +207,9 @@ public sealed class PageVersionService(NabuDbContext db, IDomainEvents events, T
             var now = Now;
             await db.Pages.Where(p => p.Id == pageId && p.PublishedVersionNumber == null)
                 .ExecuteUpdateAsync(set => set.SetProperty(p => p.PublishedVersionNumber, version.Number).SetProperty(p => p.PublishedUtc, now), cancellationToken);
+
+            // ADR 0074 (as ADR 0058, amended 2026-12-10): its readers search its published words.
+            await PublishedSearchTexts.WritePageAsync(db, pageId, version.Number, PublishedSearchTexts.Of(Read(version.Snapshot)), cancellationToken);
         }
 
         return version;

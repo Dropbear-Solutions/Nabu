@@ -119,7 +119,9 @@ public sealed record LibraryFilterOptions(
 /// LIB-01 and LIB-02: lists and searches the guides a person can see (the same rule as everywhere else,
 /// <see cref="IPermissionService.VisibleGuides"/>). A guide matches a search when every word appears, as the start of a
 /// word, in its title, its description or the text of any of its steps. SQL Server Full-Text Search answers when it
-/// is available; otherwise the same rule is applied with <c>LIKE</c> (ADR 0014).
+/// is available; otherwise the same rule is applied with <c>LIKE</c> (ADR 0014). COL-04 (ADR 0058, amended
+/// 2026-12-10): the words are those of the version the person reads: a reader of a guide in a folder that requires
+/// approvals reads its published version, so is matched against its words; people who can edit it, against the draft's.
 /// </summary>
 public sealed class GuideLibrary(NabuDbContext db, IPermissionService permissions, FullTextSearch fullText, Library.TagService tags, ApprovalPolicy approvals)
 {
@@ -136,12 +138,12 @@ public sealed class GuideLibrary(NabuDbContext db, IPermissionService permission
         var number = Math.Max(query.Page, 1);
         var terms = SearchTerms.Parse(query.Search);
         var readable = await permissions.VisibleGuidesAsync(workspaceId, userId, role, cancellationToken);
-        var visible = await WithoutUnpublishedAsync(await FilterAsync(readable, userId, query, cancellationToken), workspaceId, userId, role, cancellationToken);
+        var (visible, pinned) = await WithoutUnpublishedAsync(await FilterAsync(readable, userId, query, cancellationToken), workspaceId, userId, role, cancellationToken);
         if (terms.Count > 0 && await fullText.IsAvailableAsync(db, cancellationToken))
         {
             try
             {
-                return await PageAsync(await MatchFullTextAsync(visible, terms, cancellationToken), query.Sort, number, size, query.After, terms, query.Site?.Page, userId, role, cancellationToken);
+                return await PageAsync(await MatchFullTextAsync(visible, terms, pinned, cancellationToken), query.Sort, number, size, query.After, terms, query.Site?.Page, userId, role, cancellationToken);
             }
             catch (SqlException ex) when (FullTextSearch.IsUnavailableError(ex))
             {
@@ -149,7 +151,7 @@ public sealed class GuideLibrary(NabuDbContext db, IPermissionService permission
             }
         }
 
-        var matching = terms.Count > 0 ? MatchLike(visible, terms) : visible;
+        var matching = terms.Count > 0 ? MatchLike(visible, terms, pinned) : visible;
         return await PageAsync(matching, query.Sort, number, size, query.After, terms, query.Site?.Page, userId, role, cancellationToken);
     }
 
@@ -187,26 +189,24 @@ public sealed class GuideLibrary(NabuDbContext db, IPermissionService permission
     /// <summary>
     /// COL-04 (ADR 0058): a guide in a folder that requires approvals, of which no version has been approved yet, is
     /// listed only for the people who can edit it: its readers have nothing to read. The folders under one that
-    /// requires approvals are few and found first; without any, nothing is held back (NFR-03, ADR 0070).
+    /// requires approvals are few and found first; without any, nothing is held back (NFR-03, ADR 0070). Also answers
+    /// who reads which version, for search: null when the person reads every guide as it is.
     /// </summary>
-    private async Task<IQueryable<Guide>> WithoutUnpublishedAsync(IQueryable<Guide> guides, Guid workspaceId, Guid userId, WorkspaceRole role, CancellationToken cancellationToken)
+    private async Task<(IQueryable<Guide> Guides, PinnedReading? Pinned)> WithoutUnpublishedAsync(IQueryable<Guide> guides, Guid workspaceId, Guid userId, WorkspaceRole role, CancellationToken cancellationToken)
     {
         if (role >= WorkspaceRole.Admin)
         {
-            return guides;
+            return (guides, null);
         }
 
-        var held = await db.Folders.AsNoTracking()
-            .Where(f => f.WorkspaceId == workspaceId && db.Folders.Any(p => p.WorkspaceId == workspaceId && p.RequiredApprovals > 0 && f.Path.StartsWith(p.Path)))
-            .Select(f => f.Id)
-            .ToListAsync(cancellationToken);
+        var held = await PinnedReading.FoldersAsync(db, workspaceId, cancellationToken);
         if (held.Count == 0)
         {
-            return guides;
+            return (guides, null);
         }
 
         var editable = permissions.EditableGuideIds(workspaceId, userId, role);
-        return guides.Where(g => g.PublishedVersionNumber != null || !held.Contains(g.FolderId) || editable.Contains(g.Id));
+        return (guides.Where(g => g.PublishedVersionNumber != null || !held.Contains(g.FolderId) || editable.Contains(g.Id)), new PinnedReading(held, editable));
     }
 
     /// <summary>The folder, view and LIB-05 filters, in SQL.</summary>
@@ -305,38 +305,84 @@ public sealed class GuideLibrary(NabuDbContext db, IPermissionService permission
     })];
 
     /// <summary>
+    /// COL-04 (ADR 0058, amended 2026-12-10): as <see cref="TermTables"/>, the guides whose published version matches
+    /// each term, from the full-text index of <c>GuidePublishedSearchTexts</c>.
+    /// </summary>
+    private static readonly (string Create, string Fill, string Read)[] PublishedTermTables = [.. Enumerable.Range(0, SearchTerms.MaxTerms).Select(i =>
+    {
+        var table = "#nabu_search_published_" + i.ToString(CultureInfo.InvariantCulture);
+        return (
+            $"DROP TABLE IF EXISTS {table}; CREATE TABLE {table} ([Id] uniqueidentifier NOT NULL PRIMARY KEY);",
+            $"""
+            INSERT INTO {table} ([Id])
+            SELECT [KEY] FROM CONTAINSTABLE([{SearchTextTriggers.GuidePublishedTable}], [SearchText], @condition)
+            OPTION (RECOMPILE);
+            """,
+            $"SELECT [Id] AS [Value] FROM {table}");
+    })];
+
+    /// <summary>
     /// The guides with every term in their title, description or a step's text (NFR-03, ADR 0070). Each term's guides
     /// are taken from the full-text index of <c>Guides.SearchText</c> (every word of a guide, steps in the trash left
     /// out) with <c>CONTAINSTABLE</c>, once, into a temporary table of this request's connection, with a plan made for
     /// that term (a rare word and a word in every guide need different plans); the count and the page then join the
     /// table, whose statistics tell SQL Server how many guides it holds. Asking <c>CONTAINS</c> of each guide and each
-    /// step in turn took seconds at 100,000 guides.
+    /// step in turn took seconds at 100,000 guides. COL-04: where some guides are read in their published version
+    /// (<paramref name="pinned"/>), each term also fills a table from the published words, and each guide is matched
+    /// against the words of the version the person reads, in SQL.
     /// </summary>
-    private async Task<IQueryable<Guide>> MatchFullTextAsync(IQueryable<Guide> guides, IReadOnlyList<string> terms, CancellationToken cancellationToken)
+    private async Task<IQueryable<Guide>> MatchFullTextAsync(IQueryable<Guide> guides, IReadOnlyList<string> terms, PinnedReading? pinned, CancellationToken cancellationToken)
     {
         // Temporary tables last as long as the connection: it stays open until the request's context is disposed.
         await db.Database.OpenConnectionAsync(cancellationToken);
         for (var i = 0; i < terms.Count; i++)
         {
+            var condition = SearchTerms.ToPrefixCondition(terms[i]);
             var (create, fill, read) = TermTables[i];
             await db.Database.ExecuteSqlRawAsync(create, cancellationToken);
-            await db.Database.ExecuteSqlRawAsync(fill, [new SqlParameter("@condition", SearchTerms.ToPrefixCondition(terms[i]))], cancellationToken);
+            await db.Database.ExecuteSqlRawAsync(fill, [new SqlParameter("@condition", condition)], cancellationToken);
             var matching = db.Database.SqlQueryRaw<Guid>(read);
-            guides = guides.Where(g => matching.Contains(g.Id));
+            if (pinned is null)
+            {
+                guides = guides.Where(g => matching.Contains(g.Id));
+                continue;
+            }
+
+            var (createPublished, fillPublished, readPublished) = PublishedTermTables[i];
+            await db.Database.ExecuteSqlRawAsync(createPublished, cancellationToken);
+            await db.Database.ExecuteSqlRawAsync(fillPublished, [new SqlParameter("@condition", condition)], cancellationToken);
+            var published = db.Database.SqlQueryRaw<Guid>(readPublished);
+            var (held, editable) = (pinned.Folders, pinned.Editable);
+            guides = guides.Where(g => (matching.Contains(g.Id) && (!held.Contains(g.FolderId) || editable.Contains(g.Id)))
+                || (published.Contains(g.Id) && held.Contains(g.FolderId) && !editable.Contains(g.Id)));
         }
 
         return guides;
     }
 
-    private IQueryable<Guide> MatchLike(IQueryable<Guide> guides, IReadOnlyList<string> terms)
+    private IQueryable<Guide> MatchLike(IQueryable<Guide> guides, IReadOnlyList<string> terms, PinnedReading? pinned)
     {
         foreach (var term in terms)
         {
             var pattern = SearchTerms.ToLikePattern(term);
+            if (pinned is null)
+            {
+                guides = guides.Where(g =>
+                    EF.Functions.Like(g.Title, pattern, "\\")
+                    || EF.Functions.Like(g.DescriptionText, pattern, "\\")
+                    || db.Steps.Any(s => s.GuideId == g.Id && EF.Functions.Like(s.InstructionText, pattern, "\\")));
+                continue;
+            }
+
+            // COL-04: as with Full-Text Search, against the words of the version the person reads.
+            var published = db.Database.SqlQuery<Guid>($"SELECT [GuideId] AS [Value] FROM [GuidePublishedSearchTexts] WHERE [SearchText] LIKE {pattern} ESCAPE N'\\'");
+            var (held, editable) = (pinned.Folders, pinned.Editable);
             guides = guides.Where(g =>
-                EF.Functions.Like(g.Title, pattern, "\\")
-                || EF.Functions.Like(g.DescriptionText, pattern, "\\")
-                || db.Steps.Any(s => s.GuideId == g.Id && EF.Functions.Like(s.InstructionText, pattern, "\\")));
+                ((EF.Functions.Like(g.Title, pattern, "\\")
+                        || EF.Functions.Like(g.DescriptionText, pattern, "\\")
+                        || db.Steps.Any(s => s.GuideId == g.Id && EF.Functions.Like(s.InstructionText, pattern, "\\")))
+                    && (!held.Contains(g.FolderId) || editable.Contains(g.Id)))
+                || (published.Contains(g.Id) && held.Contains(g.FolderId) && !editable.Contains(g.Id)));
         }
 
         return guides;

@@ -33,6 +33,7 @@
                         }
                         <li><button type="button" class="dropdown-item" data-export-format="Word"><i class="bi bi-file-earmark-word me-2" aria-hidden="true"></i>@L["Word (.docx)"]</button></li>
                         <li><button type="button" class="dropdown-item" data-export-format="Html"><i class="bi bi-filetype-html me-2" aria-hidden="true"></i>@L["Web page (.html)"]</button></li>
+                        <li><button type="button" class="dropdown-item" data-export-format="Markdown"><i class="bi bi-markdown me-2" aria-hidden="true"></i>@L["Markdown (.zip)"]</button></li>
                     </ul>
                 </div>
             }
@@ -72,21 +73,8 @@
     <div id="export-list" class="vstack gap-2 mb-3 d-print-none" hidden></div>
     <div id="export-announcer" class="visually-hidden" role="status" aria-live="polite"></div>
     <div class="row g-4">
-        @if (Model.Document.Contents.Count > 1)
-        {
-            @* PAG-04: the table of contents, from the page's headings and the guides on it. *@
-            <nav class="col-lg-3 order-lg-last page-contents d-print-none" aria-labelledby="page-contents-title">
-                <div class="sticky-lg-top pt-lg-2">
-                    <h2 class="h6 text-uppercase text-body-secondary" id="page-contents-title">@L["Contents"]</h2>
-                    <ol class="list-unstyled small mb-0">
-                        @foreach (var entry in Model.Document.Contents)
-                        {
-                            <li class="@(entry.Level == 3 ? "ps-3" : null) mb-1"><a href="#@entry.Anchor" class="link-body-emphasis text-decoration-none">@entry.Text</a></li>
-                        }
-                    </ol>
-                </div>
-            </nav>
-        }
+        @* PAG-04: the table of contents, from the page's headings and the guides on it. *@
+        <partial name="/Pages/Pages/_PageContents.cshtml" model="Model.Document" />
         <article class="col page-content" aria-labelledby="page-title">
             <header class="mb-4">
                 <h1 id="page-title" class="text-break">@Model.Document.Title</h1>

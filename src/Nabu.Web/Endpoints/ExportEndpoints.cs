@@ -16,7 +16,8 @@ namespace Nabu.Web.Endpoints;
 /// guide file. An export belongs to the person who asked for it: its status and file answer 404 to everyone else, and
 /// to the requester too once they can no longer view the guide (SEC-15). Progress is also pushed over SignalR
 /// (ExportHub). Files are downloads, never pages: an HTML export is sent with a sandboxing policy that runs nothing.
-/// ADR 0074: the same routes for pages, which anyone who can view a page uses to export it as PDF, Word or HTML.
+/// ADR 0074: the same routes for pages, which anyone who can view a page uses to export it as PDF, Word, HTML or
+/// Markdown.
 /// </summary>
 internal static class ExportEndpoints
 {
@@ -38,7 +39,7 @@ internal static class ExportEndpoints
         pages.MapPost("", RequestAsync)
             .RequireRateLimiting(RateLimits.Export)
             .WithName("ExportPage")
-            .WithSummary("Starts an export of the page as Pdf, Word (docx) or Html (one file with its images), with the guides on it that you can read. Answers 202 with its status.");
+            .WithSummary("Starts an export of the page as Pdf, Word (docx), Html (one file with its images) or Markdown (zip), with the guides on it that you can read. Answers 202 with its status.");
         pages.MapGet("/{exportId:guid}", GetAsync)
             .WithName("GetPageExport")
             .WithSummary("The status and progress of an export of the page you asked for.");

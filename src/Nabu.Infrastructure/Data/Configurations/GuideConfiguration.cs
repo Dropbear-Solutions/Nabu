@@ -16,10 +16,12 @@ internal sealed class GuideConfiguration : IEntityTypeConfiguration<Guide>
         // nothing can be hidden without being restorable and, once its retention ends, purged.
         // NFR-03 (ADR 0070): a trigger keeps the guide's words for search (SearchText, a column EF does not map) in step
         // with its title, description and steps; EF must know, to save without an OUTPUT clause the trigger would refuse.
+        // COL-04 (ADR 0058): another drops the words of a published version that is published no more.
         builder.ToTable("Guides", t =>
         {
             t.HasCheckConstraint("CK_Guides_TrashEntry", TrashConstraint.Sql);
             t.HasTrigger(SearchTextTriggers.Guides);
+            t.HasTrigger(SearchTextTriggers.GuidesPublished);
         });
         builder.Property(g => g.Title).HasMaxLength(Guide.TitleMaxLength).IsRequired();
         builder.Property(g => g.Language).HasMaxLength(GuideLanguages.MaxLength).IsUnicode(false).IsRequired();
@@ -40,6 +42,9 @@ internal sealed class GuideConfiguration : IEntityTypeConfiguration<Guide>
         builder.HasIndex(g => g.TrashEntryId).HasFilter("[TrashEntryId] IS NOT NULL");
         builder.HasIndex(g => g.OwnerId);
         builder.HasIndex(g => g.FolderId);
+
+        // COL-04 (ADR 0058): the few guides with a published version, for filling their published words (search).
+        builder.HasIndex(g => g.PublishedVersionNumber).HasFilter("[PublishedVersionNumber] IS NOT NULL");
         builder.HasOne<Core.Permissions.Folder>().WithMany().HasForeignKey(g => g.FolderId).OnDelete(DeleteBehavior.NoAction);
         builder.HasOne<Workspace>().WithMany().HasForeignKey(g => g.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
 
