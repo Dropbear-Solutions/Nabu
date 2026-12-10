@@ -11,12 +11,11 @@ using static Nabu.IntegrationTests.Recordings.Recorder;
 namespace Nabu.IntegrationTests.Recordings;
 
 /// <summary>
-/// DSK-01 to DSK-07 (ADR 0068) with <c>Features:DesktopUpload</c> on: the Windows desktop recorder signs in through a
+/// DSK-01 to DSK-07 (ADR 0068): the Windows desktop recorder signs in through a
 /// loopback address (RFC 8252), records through recording API v1.1 with <c>source: desktop</c>, and its steps become a
 /// guide that names apps and controls. PRV-01 holds whatever it sends; an excluded app never has a screenshot; desktop
-/// fields are refused in a browser recording and the other way round. With the flag off (the default), see
-/// <see cref="RecordingApiV11Tests.The_desktop_source_is_reserved_and_other_sources_are_refused"/> and
-/// <see cref="DesktopRecorderOffTests"/>.
+/// fields are refused in a browser recording and the other way round. Other sources: see
+/// <see cref="RecordingApiV11Tests.Browser_and_desktop_are_the_only_sources"/>.
 /// </summary>
 public sealed class DesktopRecordingTests(DesktopRecorderFixture app) : IClassFixture<DesktopRecorderFixture>
 {
@@ -269,28 +268,5 @@ public sealed class DesktopRecordingTests(DesktopRecorderFixture app) : IClassFi
         return Directory.Exists(app.Factory.BlobRoot)
             ? [.. Directory.EnumerateFiles(app.Factory.BlobRoot, "*", SearchOption.AllDirectories).Where(f => File.ReadAllBytes(f).AsSpan().IndexOf(bytes) >= 0)]
             : [];
-    }
-}
-
-/// <summary>
-/// DSK-06 with <c>Features:DesktopUpload</c> off (the default): the desktop recorder cannot sign in, and the server says
-/// it takes no desktop recordings, exactly as before the recorder existed.
-/// </summary>
-public sealed class DesktopRecorderOffTests(GuideFixture app) : IClassFixture<GuideFixture>
-{
-    private static CancellationToken Token => TestContext.Current.CancellationToken;
-
-    [Fact]
-    public async Task The_desktop_recorder_cannot_sign_in_and_the_server_says_it_takes_no_desktop_recordings()
-    {
-        var browser = app.Browser(GuideFixture.Ed);
-
-        var authorize = await browser.GetAsync(DesktopRecorderFixture.Authorize("http://127.0.0.1:50123/", "verifier-verifier-verifier-verifier-verifier"));
-
-        authorize.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        authorize.Headers.Location.Should().BeNull();
-        using var anonymous = new TestBrowser(app.Factory);
-        var info = await anonymous.Client.GetFromJsonAsync<JsonElement>(new Uri("/api/v1/server-info", UriKind.Relative), Token);
-        info.GetProperty("desktopRecorder").GetBoolean().Should().BeFalse();
     }
 }

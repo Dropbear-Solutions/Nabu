@@ -92,16 +92,18 @@ public sealed class RecordingApiV11Tests(GuideFixture app) : IClassFixture<Guide
     }
 
     [Fact]
-    public async Task The_desktop_source_is_reserved_and_other_sources_are_refused()
+    public async Task Browser_and_desktop_are_the_only_sources()
     {
         using var ed = await app.BearerAsync(GuideFixture.Ed);
 
+        // DSK-06: the desktop recorder's source is taken on every server since v1.0 (no Features:DesktopUpload).
         var desktop = await SendStartV11Async(ed, new { source = "desktop", clientId = Guid.NewGuid() });
-        var other = await SendStartV11Async(ed, new { source = "phone" });
+        var other = await SendStartV11Async(ed, new { source = "phone", clientId = Guid.NewGuid() });
 
-        await AssertInvalidAsync(desktop, "source");
+        desktop.StatusCode.Should().Be(HttpStatusCode.Created);
         await AssertInvalidAsync(other, "source");
-        (await GuideData.QueryAsync(app.Factory, db => db.Recordings.AnyAsync(r => r.Source != RecordingSource.Browser, Token))).Should().BeFalse();
+        var sources = await GuideData.QueryAsync(app.Factory, db => db.Recordings.Select(r => r.Source).Distinct().ToListAsync(Token));
+        sources.Should().BeSubsetOf([RecordingSource.Browser, RecordingSource.Desktop]);
     }
 
     [Fact]

@@ -430,8 +430,7 @@ from environment variables, Docker secrets or user secrets; CI rejects them in c
 The Windows desktop recorder (DSK-01 to DSK-14, ADRs 0068, 0069 and 0082) is a native client of the server above. It
 signs in with the server's OpenID Connect server as the public client `nabu-desktop`, in the person's browser, and
 uploads recordings through the recording API, so the server's rows for sign-in, sessions, tokens, authorization and
-uploads apply to it as they do to the extension; its client exists only while `Features:DesktopUpload` is on
-(`OpenIdServer.IsClientEnabled`). The rows below are the requirements that apply on the computer, or apply to the
+uploads apply to it as they do to the extension. The rows below are the requirements that apply on the computer, or apply to the
 recorder differently. Paths are under `desktop/src/Nabu.Recorder.Core` or `desktop/src/Nabu.Recorder.Windows`; tests
 under `desktop/tests`, or `tests` for the server's. Of the 51 rows counted, 43 are met, 5 partly met and 3 are N/A.
 

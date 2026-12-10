@@ -351,8 +351,8 @@ internal static class RecordingEndpoints
 
 /// <summary>Optional body of <c>POST /recordings</c> (recording API v1.1).</summary>
 /// <param name="Source">
-/// <c>browser</c> (the default), or <c>desktop</c> for the Windows desktop recorder, which the server takes while its
-/// <c>Features:DesktopUpload</c> is on (DSK-06, ADR 0068) and refuses (400) otherwise.
+/// <c>browser</c> (the default), or <c>desktop</c> for the Windows desktop recorder (DSK-06, ADR 0068); anything
+/// else is refused (400).
 /// </param>
 /// <param name="ClientId">The client's id for the recording: starting again with it returns the same recording.</param>
 public sealed record StartRecordingBody(string? Source, Guid? ClientId);

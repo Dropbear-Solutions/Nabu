@@ -143,7 +143,7 @@ The full policy is in [api-versioning.md](api-versioning.md). In short:
 **What a server can do.** `GET /api/v1/server-info` (no token needed) answers `apiVersion` (1) and `apiMinorVersion`,
 which counts what version 1 has gained ([the list](api-versioning.md#what-your-client-should-do)); check it before you
 call something newer than the servers you talk to. It also answers `desktopRecorder`: whether this server takes
-recordings from the Windows desktop recorder (`Features:DesktopUpload`, see [desktop-recorder.md](desktop-recorder.md)).
+recordings from the Windows desktop recorder (always true from v1.0; see [desktop-recorder.md](desktop-recorder.md)).
 
 ## AI suggestions (ADR 0062)
 

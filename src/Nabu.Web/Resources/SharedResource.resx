@@ -5310,9 +5310,6 @@
   <data name="This server does not let workspaces use a provider of their own." xml:space="preserve">
     <value>This server does not let workspaces use a provider of their own.</value>
   </data>
-  <data name="This server does not take recordings from the desktop recorder yet." xml:space="preserve">
-    <value>This server does not take recordings from the desktop recorder yet.</value>
-  </data>
   <data name="This server requires two-factor sign-in of everyone who signs in with a password." xml:space="preserve">
     <value>This server requires two-factor sign-in of everyone who signs in with a password.</value>
   </data>

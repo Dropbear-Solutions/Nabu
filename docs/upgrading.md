@@ -53,8 +53,9 @@ further down, which give the details.
    install still runs SQL Server 2022 (`docker image ls nabu-sqlserver-fts`), the new `sqlserver` image is SQL Server
    2025: it upgrades both databases to its own format the first time it starts, which cannot be undone (see
    **SQL Server 2025 in the Docker install** below).
-3. **Remove `Features__Approvals`, `Features__Pages` and `Features__Ai`** from `.env`, `web.env` or your settings if you
-   set them. They are gone: approvals and pages are always there, and AI is `AI__Enabled`.
+3. **Remove `Features__Approvals`, `Features__Pages`, `Features__Ai` and `Features__DesktopUpload`** from `.env`,
+   `web.env` or your settings if you set them. They are gone: approvals, pages and the Windows desktop recorder's
+   uploads are always there, and AI is `AI__Enabled`.
 4. **Behind your own Nginx or Nginx Proxy Manager**, raise `client_max_body_size` to `100m`: pages take videos of up
    to 90 MB. A proxy or firewall that lets only known paths or file types through must also let through `.woff2`
    (the Inter font, which Nabu now serves itself) and `/brand/{colour}.css` (the workspace's colour sheets).

@@ -82,7 +82,7 @@ redacted image is written to disk.
 **Sign-in (DSK-06).** OpenID Connect authorization code with PKCE in the person's default browser, as RFC 8252 asks of
 native apps, with `Duende.IdentityModel.OidcClient` (Apache-2.0). The answer comes back to `http://127.0.0.1:{port}/`,
 a port the system picks; the server's public client `nabu-desktop` is registered as a native application so OpenIddict
-accepts any loopback port, and only while `Features:DesktopUpload` is on. The refresh token is encrypted with DPAPI for
+accepts any loopback port (until v1.0 only while `Features:DesktopUpload` was on; the flag is gone, ADR 0020). The refresh token is encrypted with DPAPI for
 the Windows account; access tokens stay in memory. Refreshes run one at a time because the server rotates refresh
 tokens. A refused refresh (`invalid_grant`) means signing in again; a network failure does not.
 

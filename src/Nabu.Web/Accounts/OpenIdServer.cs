@@ -2,7 +2,6 @@ using System.Net;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
-using Nabu.Core.Features;
 using Nabu.Infrastructure.Configuration;
 using Nabu.Web.Security;
 using OpenIddict.Abstractions;
@@ -31,7 +30,7 @@ public sealed class ExtensionClientOptions
 /// sees a password. API requests with <c>Authorization: Bearer</c> are validated by OpenIddict; everything else uses
 /// the Identity cookie.
 /// <para>
-/// DSK-06 (ADR 0068): while <c>Features:DesktopUpload</c> is on, the Windows desktop recorder is a second public client,
+/// DSK-06 (ADR 0068): the Windows desktop recorder is a second public client,
 /// <see cref="DesktopClientId"/>, with the same flow, scopes and session limits. It is a native app (RFC 8252): it opens
 /// the sign-in in the system browser and receives the code on a loopback address, <c>http://127.0.0.1:{port}/</c>, on a
 /// port it chooses each time; the registration has no port, which OpenIddict reads as "any port" for loopback addresses.
@@ -41,7 +40,7 @@ internal static class OpenIdServer
 {
     public const string ExtensionClientId = "nabu-extension";
 
-    /// <summary>DSK-06: the Windows desktop recorder's client, registered only while <c>Features:DesktopUpload</c> is on.</summary>
+    /// <summary>DSK-06: the Windows desktop recorder's client.</summary>
     public const string DesktopClientId = "nabu-desktop";
 
     /// <summary>
@@ -88,13 +87,7 @@ internal static class OpenIdServer
                 csp.FormAction.Add(origin);
             }
         });
-        services.AddOptions<ContentSecurityPolicyOptions>().Configure<IFeatureFlags>((csp, features) =>
-        {
-            if (features.IsEnabled(Feature.DesktopUpload))
-            {
-                csp.FormAction.Add(DesktopFormAction);
-            }
-        });
+        services.AddOptions<ContentSecurityPolicyOptions>().Configure(csp => csp.FormAction.Add(DesktopFormAction));
 
         services.AddOpenIddict()
             .AddServer(options =>
@@ -134,9 +127,7 @@ internal static class OpenIdServer
     }
 
     /// <summary>
-    /// Creates or updates the extension's client registration from configuration, and the desktop recorder's while
-    /// <c>Features:DesktopUpload</c> is on (DSK-06). With the feature off, a desktop registration left from before is
-    /// deleted, with its authorizations and tokens, so no recorder stays signed in.
+    /// Creates or updates the extension's client registration from configuration, and the desktop recorder's (DSK-06).
     /// </summary>
     public static async Task InitializeAsync(IServiceProvider services, ILogger logger, CancellationToken cancellationToken)
     {
@@ -154,20 +145,11 @@ internal static class OpenIdServer
 
         await SaveAsync(applications, descriptor, cancellationToken);
 
-        var desktop = await applications.FindByClientIdAsync(DesktopClientId, cancellationToken);
-        if (services.GetRequiredService<IFeatureFlags>().IsEnabled(Feature.DesktopUpload))
-        {
-            // RFC 8252 section 7.3: for a native application, OpenIddict matches a loopback redirect URI on any port.
-            var recorder = NativeClient(DesktopClientId, "Nabu desktop recorder");
-            recorder.ApplicationType = ApplicationTypes.Native;
-            recorder.RedirectUris.Add(new Uri(DesktopRedirectUri, UriKind.Absolute));
-            await SaveAsync(applications, recorder, cancellationToken);
-        }
-        else if (desktop is not null)
-        {
-            await applications.DeleteAsync(desktop, cancellationToken);
-            logger.LogInformation("Features:DesktopUpload is off: the desktop recorder's sign-in client was removed.");
-        }
+        // RFC 8252 section 7.3: for a native application, OpenIddict matches a loopback redirect URI on any port.
+        var recorder = NativeClient(DesktopClientId, "Nabu desktop recorder");
+        recorder.ApplicationType = ApplicationTypes.Native;
+        recorder.RedirectUris.Add(new Uri(DesktopRedirectUri, UriKind.Absolute));
+        await SaveAsync(applications, recorder, cancellationToken);
 
         if (settings.RedirectUris.Count == 0)
         {
@@ -213,16 +195,6 @@ internal static class OpenIdServer
         {
             await applications.UpdateAsync(existing, descriptor, cancellationToken);
         }
-    }
-
-    /// <summary>
-    /// DSK-06: whether a request comes from a client the server takes now: the desktop recorder only while
-    /// <c>Features:DesktopUpload</c> is on, also for its refresh tokens.
-    /// </summary>
-    public static bool IsClientEnabled(string? clientId, IFeatureFlags features)
-    {
-        ArgumentNullException.ThrowIfNull(features);
-        return !string.Equals(clientId, DesktopClientId, StringComparison.Ordinal) || features.IsEnabled(Feature.DesktopUpload);
     }
 
     /// <summary>True for an API request authenticated (or attempting to be) with a bearer token instead of the cookie.</summary>

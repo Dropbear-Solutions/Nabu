@@ -12,7 +12,7 @@ using Nabu.IntegrationTests.Infrastructure;
 namespace Nabu.IntegrationTests.Recordings;
 
 /// <summary>
-/// DSK-06 (ADR 0068): a server with <c>Features:DesktopUpload</c> on. Workspace "Acme": Olive (Owner), Ada (Admin) and
+/// DSK-06 (ADR 0068): a server for the desktop recorder's tests. Workspace "Acme": Olive (Owner), Ada (Admin) and
 /// Ed (Editor), who records with the desktop recorder; Vic (Viewer). The recorder signs in as a native app does (RFC
 /// 8252): the authorization code flow with PKCE, the code sent to a loopback address on a port of its choosing.
 /// </summary>
@@ -100,7 +100,6 @@ public sealed class DesktopRecorderFixture(SqlServerFixture sql) : IAsyncLifetim
 
     public async ValueTask InitializeAsync()
     {
-        Factory.Settings["Features:DesktopUpload"] = "true";
         var owner = new TestBrowser(Factory);
         await owner.SetupOwnerAsync(Factory, Olive, Acme);
         _browsers[Olive] = owner;

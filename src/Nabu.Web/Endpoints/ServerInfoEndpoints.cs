@@ -1,5 +1,4 @@
 using System.Reflection;
-using Nabu.Core.Features;
 
 namespace Nabu.Web.Endpoints;
 
@@ -20,7 +19,7 @@ internal static class ServerInfoEndpoints
     /// sources. 2: the recording policy, <c>GET /recordings/policy</c> (ADR 0047), and the person's colour mode in
     /// <c>GET /me</c> (ADR 0049). 3: v1.0's additions: pages, versions, reviews, analytics, Word and HTML exports, link
     /// passwords, expiry and embeds, the members, invitations and teams of a workspace, and webhooks. 4: the Windows
-    /// desktop recorder (ADR 0068): <c>source: desktop</c> while <c>Features:DesktopUpload</c> is on, the desktop fields
+    /// desktop recorder (ADR 0068): <c>source: desktop</c>, the desktop fields
     /// and events of event format 2, a step's <c>usedApp</c> action, <c>controlNames</c> in the recording policy and the
     /// <c>ControlName</c> rule kind; and pages as guides (ADR 0074): the page scopes, and tags, favourites, moving,
     /// access, bulk actions and paging for pages. 5: versions saved without a name and the comparison of page versions
@@ -32,9 +31,9 @@ internal static class ServerInfoEndpoints
 
     public static RouteGroupBuilder MapServerInfoEndpoints(this RouteGroupBuilder api)
     {
-        api.MapGet("/server-info", (IFeatureFlags features) => TypedResults.Ok(new ServerInfo("Nabu", AppVersion.Current, ApiVersion, ApiMinorVersion)
+        api.MapGet("/server-info", () => TypedResults.Ok(new ServerInfo("Nabu", AppVersion.Current, ApiVersion, ApiMinorVersion)
             {
-                DesktopRecorder = features.IsEnabled(Feature.DesktopUpload),
+                DesktopRecorder = true,
             }))
             .WithTags("Server")
             .AllowAnonymous()
@@ -47,7 +46,10 @@ internal static class ServerInfoEndpoints
 
 internal sealed record ServerInfo(string Product, string Version, int ApiVersion, int ApiMinorVersion)
 {
-    /// <summary>DSK-06 (ADR 0068): the server takes recordings from the Windows desktop recorder (<c>Features:DesktopUpload</c>).</summary>
+    /// <summary>
+    /// DSK-06 (ADR 0068): the server takes recordings from the Windows desktop recorder. Always true from v1.0; a v1.0
+    /// pre-release could answer false (while <c>Features:DesktopUpload</c> was off), so the recorder still reads it.
+    /// </summary>
     public bool DesktopRecorder { get; init; }
 }
 

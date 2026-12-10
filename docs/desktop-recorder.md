@@ -88,9 +88,8 @@ administrator is not supported.
 
 ### Turn it on in Nabu
 
-The server takes desktop recordings only while `Features:DesktopUpload` is `true` (environment variable
-`Features__DesktopUpload=true`). While it is off, the recorder's sign-in client does not exist and the recorder says
-the server does not take desktop recordings. Recordings land in the person's default workspace, with the workspace's
+Nothing to turn on: from v1.0 every Nabu server takes desktop recordings (the `Features:DesktopUpload` setting of the
+pre-releases is gone). A server older than v1.0 answers that it does not, and the recorder says so. Recordings land in the person's default workspace, with the workspace's
 recording policy and redaction rules (control-name rules are made for the desktop recorder; see
 [redaction.md](redaction.md)).
 
