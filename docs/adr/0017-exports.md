@@ -107,3 +107,8 @@ fall back to polling.
 - Scaling out to several web servers would need a SignalR backplane for live progress; polling keeps it working
   without one.
 - The time limit for a 50-step PDF (NFR-05, v1) is not enforced in v0.1. ADR 0061 meets it, and a test measures it.
+
+*Amended 2026-12-10:* (NFR-08) An export whose job failed for good can be tried again by an Owner or Admin of the
+workspace (Try again on the dashboard) or by the operator (`jobs retry`) while its record is kept (a day): it goes back
+to `Queued`, and the clean-up does not fail it as stuck while its job waits or runs. The person who asked for it
+downloads it as usual.

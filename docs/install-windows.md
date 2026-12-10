@@ -245,8 +245,10 @@ again:
 
 The other commands work the same way, for example `.\Invoke-NabuCommand.ps1 workspace export acme
 C:\Nabu\data\backups\acme.nabu-workspace.zip` ([workspace-export.md](workspace-export.md)),
-`.\Invoke-NabuCommand.ps1 storage migrate --from LocalDisk --to AzureBlob` ([storage.md](storage.md)) or
-`.\Invoke-NabuCommand.ps1 user reset-2fa someone@example.com` ([sign-in.md](sign-in.md)).
+`.\Invoke-NabuCommand.ps1 storage migrate --from LocalDisk --to AzureBlob` ([storage.md](storage.md)),
+`.\Invoke-NabuCommand.ps1 user reset-2fa someone@example.com` ([sign-in.md](sign-in.md)), or
+`.\Invoke-NabuCommand.ps1 jobs list` and `.\Invoke-NabuCommand.ps1 jobs retry --failed --yes` for background work that
+failed ([install.md](install.md#background-work-that-failed-nfr-08)).
 
 ## 7. When it does not start
 

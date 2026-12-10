@@ -49,3 +49,17 @@ because they hold client addresses.
 - An event published after an Identity operation (a password change) could be lost if the server stopped between the
   two writes. Content changes never have that gap.
 - Autosave raises a `step.edited` event per save. That is cheap for the outbox; webhooks will coalesce them.
+
+*Amended 2026-12-10:* (NFR-08) A delivery that fails for good is no longer left for an administrator to find. With
+the hourly maintenance, `OutboxRedeliveryTask` delivers again every event still undelivered `Outbox:RedeliverAfter`
+(6 hours) after it happened and after its delivery last failed, when no delivery of it waits or runs: the failed job
+is put back in the queue with its attempts reset, and an event with no delivery job gets one. One server does this at a
+time, under an application lock, so an event never has two deliveries at once; an event that keeps failing is tried
+ten times about every ten hours, and its failure stays visible until it gets through. Every subscriber records a
+delivery once, so delivering again after a partial delivery reaches each of them once: the audit log and its personal
+data by the message ID under a unique index (ADR 0023), notifications by a unique index on event, person and type
+(their email is queued with them), webhook deliveries by a unique index on webhook and event, and automatic versions by
+their schedule (a late edit makes no version when nothing changed). Analytics does not read the outbox. New
+subscribers must keep this. Delivery jobs carry the event's workspace (`Jobs.WorkspaceId`), so the operator's
+`jobs list` and `jobs retry` and a workspace's dashboard show them too (Try again), and trying one again is audited
+(`job.retried`).

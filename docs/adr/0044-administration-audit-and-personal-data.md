@@ -179,3 +179,11 @@ against it changed four things.
 - An erased person still appears in old audit entries by ID, which is what makes an audit log worth having.
 - "Deleted user" is stored in English while Nabu ships English only (Q6). A second language shows it as stored until
   names of erased people are displayed through the interface's resources.
+
+*Amended 2026-12-10:* (NFR-08) The dashboard also lists the workspace's background work that failed for good in the
+last 30 days (the newest 10): the kind of work in plain words, the guide, folder or recording it was for when the
+person looking may see it, when it failed and how often it was tried, with Try again. Only jobs that carry the
+workspace (`Jobs.WorkspaceId`: generation, screenshots, exports, automatic versions, publishing a folder's guides,
+redaction reviews, event delivery and webhooks) are listed, never another workspace's; the server's own work is the
+operator's (`jobs list`). Trying again checks that the person is an Owner or Admin of the workspace and is audited
+(`job.retried`).
