@@ -2,10 +2,10 @@
 
 - Status: Accepted
 - Date: 2026-12-10
-- Requirement: DSK-01, DSK-02, DSK-07, PRV-01
-- Builds on: ADR 0068 (desktop recorder architecture)
+- Requirement: DSK-01, DSK-02, DSK-07, PRV-01, L10N-01
+- Builds on: ADR 0068 (desktop recorder architecture), ADR 0029 (localisation)
 - Amends: ADR 0068 (when a typed value is read; what a password control's step is; which program a window
-  belongs to; excluded apps in screenshots of the screen)
+  belongs to; excluded apps in screenshots of the screen), ADR 0029 (the desktop recorder's texts)
 
 ## The keyboard focus and Tab, Shift+Tab and Enter (DSK-02)
 
@@ -93,7 +93,26 @@ Windows.Graphics.Capture, has nothing of other windows in it and is left as it i
 **Not looked into.** The windows of excluded apps are left out of the UI Automation search that redaction makes of
 the screen, so their controls and values are never read.
 
-## Consequences
+## Translatable texts (L10N-01)
+
+### Context
+
+Every text of the recorder (its windows, tray menu, messages, the region picker, the page the browser shows after
+signing in and the line for each recorded step) was written in English in XAML and code. The server's and the
+extension's texts are in resource files that Crowdin and Weblate read; the recorder's were not.
+
+### Decision
+
+The texts are in `desktop/src/Nabu.Recorder.Core/Properties/Strings.resx`, in the core so the Windows layer and the
+app share them and the tests read them on any system. MSBuild generates the public `Strings` class from it at build
+time (`StronglyTyped*` metadata; nothing generated is committed). XAML refers to a text with `{x:Static
+p:Strings.Name}`, which needs a name, so unlike the server's files the keys are names, each with a comment for
+translators. Texts with placeholders are filled in with `Texts.Format`, in the current culture; capture modes are
+shown by name (`CaptureModeNames`), not as the enum's values. Translations are satellite assemblies beside it, picked
+by Windows' display language, and are listed in `crowdin.yml`. The sign-in page the browser shows carries the
+language in `lang` and encodes every text. `StringsTests` fails on text written in a window's XAML or the app's code,
+on a text nothing uses, and on a translation that loses a placeholder.
+
 
 - A form filled in with the keyboard gives the same steps as one filled in with the mouse.
 - The recorder still never sees a typed character: Tab, Shift+Tab and Enter are the only keys it acts on, and they
@@ -102,6 +121,8 @@ the screen, so their controls and values are never read.
 - Steps in Settings and other packaged apps name the app, and excluding a packaged app works by its own name.
 - A monitor or region screenshot never shows an excluded app's window; where one covers part of the step, that part
   is black.
+- The recorder can be translated like the server, with Crowdin, Weblate or by hand. Its name and description in
+  Windows' list of apps come from the MSIX manifest and stay English.
 
 ## Alternatives considered
 

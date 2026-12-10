@@ -22,6 +22,15 @@ files:
         pt-BR: pt-BR
         zh-CN: zh-Hans
         zh-TW: zh-Hant
+  # The Windows desktop recorder: its windows, tray menu, messages and the line for each step (L10N-01, ADR 0085).
+  # Each text has a name rather than its English wording as key; the comment beside it says where it shows.
+  - source: /desktop/src/Nabu.Recorder.Core/Properties/Strings.resx
+    translation: /desktop/src/Nabu.Recorder.Core/Properties/Strings.%two_letters_code%.resx
+    languages_mapping:
+      two_letters_code:
+        pt-BR: pt-BR
+        zh-CN: zh-Hans
+        zh-TW: zh-Hant
   # The browser extension; browsers name languages de, fr, pt_BR, zh_CN.
   - source: /src/extension/public/_locales/en/messages.json
     translation: /src/extension/public/_locales/%two_letters_code%/messages.json

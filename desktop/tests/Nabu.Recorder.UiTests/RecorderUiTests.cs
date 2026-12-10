@@ -5,6 +5,7 @@ using Microsoft.Win32;
 using Nabu.Recorder.Core.Geometry;
 using Nabu.Recorder.Core.Model;
 using Nabu.Recorder.Core.Privacy;
+using Nabu.Recorder.Core.Properties;
 using Nabu.Recorder.Core.Queue;
 using Nabu.Recorder.Core.Recording;
 using Nabu.Recorder.Core.Settings;
@@ -193,7 +194,7 @@ public sealed class RecorderUiTests : IAsyncLifetime
         region.Bounds.Width.Should().BeCloseTo(frame.Width - 20, 1, "both corner pixels are in the region");
         region.Bounds.Height.Should().BeCloseTo(frame.Height - 20, 1);
         region.Scale.Should().BeApproximately(window.Scale, 0.01, "the region keeps its monitor's scale");
-        NativeWindows.TitledWindows().Should().NotContain(w => w.Title.StartsWith("Nabu: choose", StringComparison.Ordinal), "the picker has closed");
+        NativeWindows.TitledWindows().Should().NotContain(w => w.Title == Strings.RegionPickerTitle, "the picker has closed");
         TestDesktop.Foreground().Should().Be(app.Window, "the window that was at the front is given the front back");
     }
 

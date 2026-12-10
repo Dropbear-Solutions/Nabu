@@ -1,0 +1,319 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  L10N-01 (ADR 0029, ADR 0085): the Windows desktop recorder's texts in English: its windows, tray menu, messages, the
+  region picker, the page the browser shows after signing in, and the line for each step in its list. Each text has a
+  name, used in the code and in XAML ({x:Static p:Strings.Name}); the comment says where it shows. Translations go in
+  Strings.{culture}.resx beside this file (docs/translating.md).
+-->
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AppName" xml:space="preserve">
+    <value>Nabu recorder</value>
+    <comment>The app's name: the main window's title and the tray icon's tooltip.</comment>
+  </data>
+  <data name="StartRecording" xml:space="preserve">
+    <value>Start recording</value>
+    <comment>Button and tray menu item.</comment>
+  </data>
+  <data name="StopRecording" xml:space="preserve">
+    <value>Stop recording</value>
+    <comment>Button and tray menu item, while a recording runs.</comment>
+  </data>
+  <data name="Pause" xml:space="preserve">
+    <value>Pause</value>
+    <comment>Button and tray menu item: pause the recording.</comment>
+  </data>
+  <data name="Resume" xml:space="preserve">
+    <value>Resume</value>
+    <comment>Button and tray menu item: resume a paused recording.</comment>
+  </data>
+  <data name="TakeScreenshot" xml:space="preserve">
+    <value>Take a screenshot</value>
+    <comment>Tray menu item: add a screenshot step without clicking.</comment>
+  </data>
+  <data name="Screenshot" xml:space="preserve">
+    <value>Screenshot</value>
+    <comment>Button in the main window: add a screenshot step without clicking.</comment>
+  </data>
+  <data name="ShowRecorder" xml:space="preserve">
+    <value>Show the recorder</value>
+    <comment>Tray menu item: open the main window.</comment>
+  </data>
+  <data name="Settings" xml:space="preserve">
+    <value>Settings</value>
+    <comment>Button and tray menu item.</comment>
+  </data>
+  <data name="Exit" xml:space="preserve">
+    <value>Exit</value>
+    <comment>Tray menu item: close the recorder.</comment>
+  </data>
+  <data name="SignIn" xml:space="preserve">
+    <value>Sign in</value>
+    <comment>Button.</comment>
+  </data>
+  <data name="SignOut" xml:space="preserve">
+    <value>Sign out</value>
+    <comment>Button.</comment>
+  </data>
+  <data name="Delete" xml:space="preserve">
+    <value>Delete</value>
+    <comment>Button beside each recorded step: removes it before it is uploaded.</comment>
+  </data>
+  <data name="Save" xml:space="preserve">
+    <value>Save</value>
+    <comment>Button in the settings.</comment>
+  </data>
+  <data name="Cancel" xml:space="preserve">
+    <value>Cancel</value>
+    <comment>Button in the settings.</comment>
+  </data>
+  <data name="NoServer" xml:space="preserve">
+    <value>No Nabu server set</value>
+    <comment>Main window, in place of the server's address.</comment>
+  </data>
+  <data name="RecordedSteps" xml:space="preserve">
+    <value>Recorded steps</value>
+    <comment>Name of the list of steps, read by screen readers.</comment>
+  </data>
+  <data name="StatusRecording" xml:space="preserve">
+    <value>Recording. Press {0} to stop.</value>
+    <comment>{0} is a hotkey, such as Ctrl+Shift+F9.</comment>
+  </data>
+  <data name="StatusStopped" xml:space="preserve">
+    <value>Recording stopped. It is uploaded now, or as soon as Nabu can be reached.</value>
+  </data>
+  <data name="StatusNoServer" xml:space="preserve">
+    <value>Set your Nabu server in the recorder's settings first.</value>
+  </data>
+  <data name="StatusSignInFirst" xml:space="preserve">
+    <value>Sign in to Nabu before recording.</value>
+  </data>
+  <data name="StatusServerRefuses" xml:space="preserve">
+    <value>This Nabu server does not take desktop recordings. Ask your administrator.</value>
+  </data>
+  <data name="StatusNoRegion" xml:space="preserve">
+    <value>Recording did not start: no region was chosen.</value>
+    <comment>Region: the part of the screen to record.</comment>
+  </data>
+  <data name="StatusSigningIn" xml:space="preserve">
+    <value>Sign in in your browser…</value>
+    <comment>Shown while the browser shows Nabu's sign-in page.</comment>
+  </data>
+  <data name="StatusSignedIn" xml:space="preserve">
+    <value>Signed in.</value>
+  </data>
+  <data name="StatusSignInCancelled" xml:space="preserve">
+    <value>Sign-in was cancelled.</value>
+  </data>
+  <data name="StatusSignInFailed" xml:space="preserve">
+    <value>Sign-in failed. Check the server address and try again.</value>
+  </data>
+  <data name="StatusSignedOut" xml:space="preserve">
+    <value>Signed out.</value>
+  </data>
+  <data name="StatusSignedOutHere" xml:space="preserve">
+    <value>Signed out on this computer. Nabu could not be reached to end the session: it ends on its own, or on your Sessions page.</value>
+    <comment>"Sessions" is the name of a page of Nabu's website.</comment>
+  </data>
+  <data name="StatusSignInAgain" xml:space="preserve">
+    <value>Sign in to Nabu again to upload your recordings.</value>
+  </data>
+  <data name="StatusGuideReady" xml:space="preserve">
+    <value>Your guide is ready in Nabu.</value>
+  </data>
+  <data name="ProblemHotkeyTaken" xml:space="preserve">
+    <value>Another program uses the hotkey to {0}. Choose another in the settings.</value>
+    <comment>{0} is one of the texts HotkeyStartStop, HotkeyPause or HotkeyScreenshot.</comment>
+  </data>
+  <data name="HotkeyStartStop" xml:space="preserve">
+    <value>start or stop recording</value>
+    <comment>Completes "Another program uses the hotkey to {0}."</comment>
+  </data>
+  <data name="HotkeyPause" xml:space="preserve">
+    <value>pause or resume</value>
+    <comment>Completes "Another program uses the hotkey to {0}."</comment>
+  </data>
+  <data name="HotkeyScreenshot" xml:space="preserve">
+    <value>take a screenshot</value>
+    <comment>Completes "Another program uses the hotkey to {0}."</comment>
+  </data>
+  <data name="ProblemDisk" xml:space="preserve">
+    <value>The recorder could not save to this computer's disk.</value>
+  </data>
+  <data name="IndicatorTitle" xml:space="preserve">
+    <value>Nabu is recording</value>
+    <comment>Title of the small sign shown at the top of the screen while recording.</comment>
+  </data>
+  <data name="IndicatorText" xml:space="preserve">
+    <value>Nabu is recording. Stop it from the tray icon or with your hotkey.</value>
+  </data>
+  <data name="SettingsTitle" xml:space="preserve">
+    <value>Nabu recorder settings</value>
+    <comment>Title of the settings window.</comment>
+  </data>
+  <data name="SettingsServer" xml:space="preserve">
+    <value>Nabu server</value>
+    <comment>Label of the server address.</comment>
+  </data>
+  <data name="SettingsServerExample" xml:space="preserve">
+    <value>https://nabu.example.com</value>
+    <comment>An example of a server address, shown in the empty box. Keep https://.</comment>
+  </data>
+  <data name="SettingsSetByOrganisation" xml:space="preserve">
+    <value>Set by your organisation.</value>
+    <comment>Shown under a setting the organisation's policy set.</comment>
+  </data>
+  <data name="SettingsCapture" xml:space="preserve">
+    <value>Capture</value>
+    <comment>Label: what each screenshot shows.</comment>
+  </data>
+  <data name="CaptureModeWindow" xml:space="preserve">
+    <value>Window</value>
+    <comment>What each screenshot shows: the window clicked in.</comment>
+  </data>
+  <data name="CaptureModeMonitor" xml:space="preserve">
+    <value>Monitor</value>
+    <comment>What each screenshot shows: the whole screen.</comment>
+  </data>
+  <data name="CaptureModeRegion" xml:space="preserve">
+    <value>Region</value>
+    <comment>What each screenshot shows: a part of the screen the person drags.</comment>
+  </data>
+  <data name="SettingsCaptureHelp" xml:space="preserve">
+    <value>Window: the window you click in. Monitor: the whole screen. Region: you drag the part of the screen to record each time you start; a click outside it is a step without a screenshot.</value>
+    <comment>Use the same words as CaptureModeWindow, CaptureModeMonitor and CaptureModeRegion.</comment>
+  </data>
+  <data name="SettingsStrictMode" xml:space="preserve">
+    <value>Strict mode: blur everything that might be sensitive</value>
+  </data>
+  <data name="SettingsOpenGuide" xml:space="preserve">
+    <value>Open each guide in Nabu when it is ready</value>
+  </data>
+  <data name="SettingsHotkeys" xml:space="preserve">
+    <value>Hotkeys: start or stop, pause, screenshot</value>
+    <comment>Label of three boxes, in this order.</comment>
+  </data>
+  <data name="SettingsExcludedApps" xml:space="preserve">
+    <value>Apps never recorded (one process name per line)</value>
+  </data>
+  <data name="SettingsAlwaysExcluded" xml:space="preserve">
+    <value>Always excluded: {0}</value>
+    <comment>{0} is a list of program names, such as KeePass, 1Password.</comment>
+  </data>
+  <data name="ErrorServerNotHttps" xml:space="preserve">
+    <value>The server address must start with https://.</value>
+  </data>
+  <data name="ErrorHotkey" xml:space="preserve">
+    <value>"{0}" is not a hotkey: use Ctrl, Alt or Win with a letter, a digit or F1 to F24.</value>
+    <comment>{0} is what the person typed.</comment>
+  </data>
+  <data name="RegionPickerTitle" xml:space="preserve">
+    <value>Nabu: choose the part of the screen to record</value>
+    <comment>Title of the dimmed window over the screen.</comment>
+  </data>
+  <data name="RegionPickerInstructions" xml:space="preserve">
+    <value>Drag to choose the part of the screen to record. Enter keeps the region shown; Esc cancels.</value>
+    <comment>Enter and Esc are keys.</comment>
+  </data>
+  <data name="SignInPageTitle" xml:space="preserve">
+    <value>Nabu</value>
+    <comment>Title of the browser tab that opens after signing in.</comment>
+  </data>
+  <data name="SignInPageHeading" xml:space="preserve">
+    <value>Nabu desktop recorder</value>
+    <comment>Heading of the browser page that opens after signing in.</comment>
+  </data>
+  <data name="SignInPageText" xml:space="preserve">
+    <value>You can close this tab and go back to the recorder.</value>
+  </data>
+  <data name="StepClick" xml:space="preserve">
+    <value>Click {0}</value>
+    <comment>A step in the recorder's list. {0} is what was clicked, such as "Save (Button) in Notepad".</comment>
+  </data>
+  <data name="StepDoubleClick" xml:space="preserve">
+    <value>Double-click {0}</value>
+    <comment>{0} is what was clicked.</comment>
+  </data>
+  <data name="StepPassword" xml:space="preserve">
+    <value>Enter password in {0}</value>
+    <comment>{0} is the password box. The password itself is never recorded.</comment>
+  </data>
+  <data name="StepHiddenValue" xml:space="preserve">
+    <value>Type a hidden value in {0}</value>
+    <comment>{0} is the box.</comment>
+  </data>
+  <data name="StepType" xml:space="preserve">
+    <value>Type "{0}" in {1}</value>
+    <comment>{0} is what was typed; {1} is the box.</comment>
+  </data>
+  <data name="StepSelect" xml:space="preserve">
+    <value>Select "{0}" in {1}</value>
+    <comment>{0} is the option chosen; {1} is the list.</comment>
+  </data>
+  <data name="StepTick" xml:space="preserve">
+    <value>Tick {0}</value>
+    <comment>{0} is a check box.</comment>
+  </data>
+  <data name="StepClear" xml:space="preserve">
+    <value>Clear {0}</value>
+    <comment>{0} is a check box.</comment>
+  </data>
+  <data name="StepPress" xml:space="preserve">
+    <value>Press {0}</value>
+    <comment>{0} is a key or a shortcut, such as Ctrl+S.</comment>
+  </data>
+  <data name="StepPressKey" xml:space="preserve">
+    <value>Press a key</value>
+  </data>
+  <data name="StepSwitch" xml:space="preserve">
+    <value>Switch to {0}</value>
+    <comment>{0} is a program's name.</comment>
+  </data>
+  <data name="StepScreenshot" xml:space="preserve">
+    <value>Screenshot of {0}</value>
+    <comment>{0} is a program's name.</comment>
+  </data>
+  <data name="StepUsedApp" xml:space="preserve">
+    <value>Used {0}</value>
+    <comment>{0} is the name of a program that is never recorded, such as KeePass.</comment>
+  </data>
+  <data name="TargetNameTypeApp" xml:space="preserve">
+    <value>{0} ({1}) in {2}</value>
+    <comment>{0} is a control's name, {1} its kind (Button, Edit), {2} the program.</comment>
+  </data>
+  <data name="TargetNameApp" xml:space="preserve">
+    <value>{0} in {1}</value>
+    <comment>{0} is a control's name, {1} the program.</comment>
+  </data>
+  <data name="TargetTypeApp" xml:space="preserve">
+    <value>a {0} in {1}</value>
+    <comment>{0} is a kind of control (Button, Edit), {1} the program.</comment>
+  </data>
+  <data name="KeyCtrl" xml:space="preserve">
+    <value>Ctrl</value>
+    <comment>The key, as written on keyboards in your language.</comment>
+  </data>
+  <data name="KeyAlt" xml:space="preserve">
+    <value>Alt</value>
+    <comment>The key, as written on keyboards in your language.</comment>
+  </data>
+  <data name="KeyShift" xml:space="preserve">
+    <value>Shift</value>
+    <comment>The key, as written on keyboards in your language.</comment>
+  </data>
+  <data name="KeyWin" xml:space="preserve">
+    <value>Win</value>
+    <comment>The Windows key.</comment>
+  </data>
+</root>

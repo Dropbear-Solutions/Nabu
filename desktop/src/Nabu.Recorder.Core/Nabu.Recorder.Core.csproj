@@ -6,6 +6,8 @@
   -->
   <PropertyGroup>
     <RootNamespace>Nabu.Recorder.Core</RootNamespace>
+    <!-- L10N-01: the texts in Properties/Strings.resx are English; other languages are satellite assemblies. -->
+    <NeutralLanguage>en</NeutralLanguage>
   </PropertyGroup>
 
   <ItemGroup>
@@ -21,6 +23,21 @@
   <ItemGroup Label="Linked from the server">
     <Compile Include="..\..\..\src\Nabu.Core\Privacy\SensitiveText.cs" Link="Privacy\Server\SensitiveText.cs" />
     <Compile Include="..\..\..\src\Nabu.Core\Privacy\Checksums.cs" Link="Privacy\Server\Checksums.cs" />
+  </ItemGroup>
+
+  <!--
+    L10N-01 (ADR 0029, ADR 0085): every text the recorder shows, in one resource file. MSBuild generates the public
+    Nabu.Recorder.Core.Properties.Strings class from it at build time (nothing generated is committed), for the code
+    and for XAML ({x:Static p:Strings.Name}). Translations beside it become satellite assemblies.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Update="Properties\Strings.resx">
+      <StronglyTypedLanguage>C#</StronglyTypedLanguage>
+      <StronglyTypedNamespace>Nabu.Recorder.Core.Properties</StronglyTypedNamespace>
+      <StronglyTypedClassName>Strings</StronglyTypedClassName>
+      <StronglyTypedFileName>$(IntermediateOutputPath)Strings.Designer.cs</StronglyTypedFileName>
+      <PublicClass>true</PublicClass>
+    </EmbeddedResource>
   </ItemGroup>
 
   <ItemGroup>

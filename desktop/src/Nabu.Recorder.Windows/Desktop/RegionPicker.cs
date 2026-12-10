@@ -6,6 +6,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using Nabu.Recorder.Core.Geometry;
+using Nabu.Recorder.Core.Properties;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.WindowsAndMessaging;
@@ -25,9 +26,6 @@ public static class RegionPicker
 {
     /// <summary>How long to wait after the picker closes, so the screen is drawn again without it before the first capture.</summary>
     public static readonly TimeSpan SettleTime = TimeSpan.FromMilliseconds(150);
-
-    /// <summary>What the picker says, at the top of each monitor.</summary>
-    public const string Instructions = "Drag to choose the part of the screen to record. Enter keeps the region shown; Esc cancels.";
 
     /// <summary>
     /// Shows the picker and returns the region chosen, in physical pixels with its monitor's scale; null when the person
@@ -196,7 +194,7 @@ public static class RegionPicker
         {
             Monitor = monitor;
             _picking = picking;
-            Title = "Nabu: choose the part of the screen to record";
+            Title = Strings.RegionPickerTitle;
             WindowStyle = WindowStyle.None;
             AllowsTransparency = true;
             Background = Dim;
@@ -218,7 +216,7 @@ public static class RegionPicker
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Top,
                 IsHitTestVisible = false,
-                Child = new TextBlock { Text = Instructions, Foreground = Brushes.White, FontSize = 14, TextWrapping = TextWrapping.Wrap },
+                Child = new TextBlock { Text = Strings.RegionPickerInstructions, Foreground = Brushes.White, FontSize = 14, TextWrapping = TextWrapping.Wrap },
             };
             Content = new Grid { Children = { _canvas, hint } };
 

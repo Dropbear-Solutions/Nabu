@@ -25,6 +25,8 @@ feed).
 4. Select **Sign in**. Your browser opens Nabu's sign-in page; sign in as usual (Microsoft sign-in and two-factor
    codes work). The browser then says you can close the tab.
 
+The recorder speaks the language Windows is set to, where it has a translation, and English otherwise.
+
 The recorder stays signed in until you select **Sign out**, or you end its session on your Nabu account's
 **Sessions** page. **Sign out** ends the session on the server too; if Nabu cannot be reached then, the recorder says
 so, and the session ends on its own (by default after 14 days unused) or on the **Sessions** page.
@@ -208,6 +210,10 @@ others at a Windows computer (not over Remote Desktop, which sets its own scale)
    rather than skips, if the monitor is at another scale.
 4. With a second monitor at another scale (such as a laptop at 150 % and a monitor at 100 %), the tests marked
    `Category=MultiMonitor` run too; without one they skip.
+
+Every text the recorder shows is in `src/Nabu.Recorder.Core/Properties/Strings.resx` (L10N-01, ADR 0085): use
+`Strings.Name` in code and `{x:Static p:Strings.Name}` in XAML, never a text of your own; `StringsTests` checks it.
+Translators start at [translating.md](translating.md).
 
 `Nabu.Recorder.App` uses DevExpress WPF v26.1 (commercial, DSK-14). Its packages are on nuget.org; building it needs
 your DevExpress licence key in `DevExpress_License.txt` in `%AppData%\DevExpress` (DevExpress's installer puts it there).

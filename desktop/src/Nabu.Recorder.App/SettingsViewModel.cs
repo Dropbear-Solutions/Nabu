@@ -1,5 +1,6 @@
 using DevExpress.Mvvm;
 using Nabu.Recorder.Core.Geometry;
+using Nabu.Recorder.Core.Properties;
 using Nabu.Recorder.Core.Settings;
 using Nabu.Recorder.Windows;
 
@@ -29,12 +30,13 @@ public sealed class SettingsViewModel : ViewModelBase
         ScreenshotHotkey = settings.ScreenshotHotkey.ToString();
         HotkeysLocked = settings.HotkeysLocked;
         MyExcludedApps = string.Join(Environment.NewLine, settings.UserExcludedApps);
-        OtherExcludedApps = string.Join(", ", settings.ExcludedApps.Entries.Except(settings.UserExcludedApps, StringComparer.OrdinalIgnoreCase));
+        OtherExcludedApps = Texts.Format(Strings.SettingsAlwaysExcluded, string.Join(", ", settings.ExcludedApps.Entries.Except(settings.UserExcludedApps, StringComparer.OrdinalIgnoreCase)));
         OpenGuide = host.OpenGuideWhenReady;
         SaveCommand = new DelegateCommand<System.Windows.Window>(Save);
     }
 
-    public static IReadOnlyList<CaptureMode> CaptureModes { get; } = Enum.GetValues<CaptureMode>();
+    /// <summary>L10N-01: each mode with its name in the person's language; the list shows the name and keeps the mode.</summary>
+    public static IReadOnlyList<CaptureModeOption> CaptureModes { get; } = CaptureModeNames.All();
 
     public string ServerUrl { get => GetValue<string>(); set => SetValue(value); }
 
@@ -59,7 +61,7 @@ public sealed class SettingsViewModel : ViewModelBase
     /// <summary>The apps the person excluded, one per line.</summary>
     public string MyExcludedApps { get => GetValue<string>(); set => SetValue(value); }
 
-    /// <summary>The defaults and the organisation's entries, which the person cannot remove.</summary>
+    /// <summary>The defaults and the organisation's entries, which the person cannot remove, as a line to show.</summary>
     public string OtherExcludedApps { get; }
 
     public bool OpenGuide { get => GetValue<bool>(); set => SetValue(value); }
@@ -72,7 +74,7 @@ public sealed class SettingsViewModel : ViewModelBase
     {
         if (!ServerUrlLocked && !string.IsNullOrWhiteSpace(ServerUrl) && SettingsMerge.ServerUri(ServerUrl) is null)
         {
-            Error = "The server address must start with https://.";
+            Error = Strings.ErrorServerNotHttps;
             return;
         }
 
@@ -80,7 +82,7 @@ public sealed class SettingsViewModel : ViewModelBase
         {
             if (!HotkeysLocked && !Hotkey.TryParse(hotkey, out _))
             {
-                Error = $"\"{hotkey}\" is not a hotkey: use Ctrl, Alt or Win with a letter, a digit or F1 to F24.";
+                Error = Texts.Format(Strings.ErrorHotkey, hotkey);
                 return;
             }
         }

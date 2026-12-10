@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Net;
+using Nabu.Recorder.Core.Properties;
 using Nabu.Recorder.Core.Upload;
 
 namespace Nabu.Recorder.Core.Tests;
@@ -22,6 +24,25 @@ public sealed class LoopbackReceiverTests
         (await answer.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Contain("close this tab");
         answer.Headers.CacheControl!.NoStore.Should().BeTrue();
         (await received).Should().Be(new Uri($"http://127.0.0.1:{receiver.Port}/?code=abc&state=xyz"));
+    }
+
+    [Fact]
+    public void L10N_01_the_page_is_in_the_language_windows_shows_and_falls_back_to_english()
+    {
+        var culture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("fr-FR");
+
+            var page = LoopbackReceiver.Page();
+
+            page.Should().Contain("<html lang=\"fr-FR\">", "the browser is told the language the page asked for")
+                .And.Contain(WebUtility.HtmlEncode(Strings.SignInPageText), "French has no translation yet, so the text is English");
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = culture;
+        }
     }
 
     [Fact]
