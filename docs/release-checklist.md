@@ -36,7 +36,7 @@ criterion is not met as the brief words it, the row says so and why.
   IIS now answers only on 127.0.0.1 or `-BindingAddress`; settings now in `appsettings.Production.json`; Playwright's
   Chromium when there is no Edge), "Desktop recorder", the "Performance" workflow, and the CI jobs new on 9 December
   2026, none of which has run on GitHub yet: "End-to-end tests with no route to the internet" and "End-to-end tests of
-  the extension in Microsoft Edge". After the tag, check that the "Docker image" workflow attached the image's SBOM
+  the extension in Microsoft Edge", and the one new on 10 December 2026, "AI with a real Ollama server". After the tag, check that the "Docker image" workflow attached the image's SBOM
   to the release.
 - At a Windows computer: run the desktop UI tests at 150 % and 200 % and on two monitors ("Every scale" in
   [desktop-recorder.md](desktop-recorder.md#every-scale)); record a few steps in Windows' Settings app and check their
