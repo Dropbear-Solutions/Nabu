@@ -24,7 +24,7 @@ from its package).
 
 ## Rules for each text
 
-- **Keep the placeholders.** `{0}`, `{1}` (in the extension, `$COUNT$`) stand for a value Nabu fills in: a name, a
+- **Keep the placeholders.** `{0}`, `{1}` (in the extension, `$P1$`, `$P2$`) stand for a value Nabu fills in: a name, a
   number, a date. Every placeholder of the English text must be in the translation, once or more; their order may change
   (`Step {0} of {1}` can become `{1} 中的第 {0} 步`).
 - **Keep markup.** `<strong>{0}</strong>` stays as it is; translate only the words around it.

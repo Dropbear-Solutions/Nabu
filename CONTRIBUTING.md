@@ -160,6 +160,12 @@ go through the localiser. To add a language, add `Resources/SharedResource.{cult
 `Resources/ClientResource.{culture}.resx` with the same keys; it is offered automatically. Translators, with Crowdin
 (`crowdin.yml`), Weblate or by hand, start at [docs/translating.md](docs/translating.md).
 
+The browser extension has its own text, in `src/extension/public/_locales/en/messages.json` (the WebExtension i18n,
+[ADR 0049](docs/adr/0049-the-side-panel.md)): each message has a key and a description for translators. Pages name
+it with `data-i18n` attributes; scripts and the content script call `t('key', …)`; text the service worker hands to a
+page (errors, the last step, why an upload failed) is `msg('key', …)`, put into words where it is shown. `npm test`
+fails on a key without a message, a message nobody uses, and English written into the code where a person sees it.
+
 Pages work in light and dark mode (BRD-06, [ADR 0030](docs/adr/0030-colour-modes.md)): use Bootstrap's colour
 variables and classes (`bg-body-tertiary`, `text-body`, `var(--bs-border-color)`), not fixed colours.
 
