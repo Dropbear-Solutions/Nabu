@@ -355,8 +355,8 @@ Version-specific steps are in [upgrading.md](upgrading.md).
 
 ## Nabu's commands
 
-Nabu has a few commands for the server's operator: backups, moving files to Azure, workspace files, and help for people
-who are locked out. In the Docker image they are run by `nabu`, with the container's own settings:
+Nabu has a few commands for the server's operator: backups, moving files to Azure, workspace files, help for people
+who are locked out, and background work that failed. In the Docker image they are run by `nabu`, with the container's own settings:
 
 ```bash
 docker compose exec web nabu storage migrate --from LocalDisk --to AzureBlob
@@ -368,10 +368,41 @@ docker compose exec web nabu storage migrate --from LocalDisk --to AzureBlob
 | `storage migrate [--from <store>] --to <store>` | Copies the stored files to Azure Blob storage, or back ([storage.md](storage.md)) | `docker compose exec web nabu ...` |
 | `workspace export`, `workspace import` | Workspace files ([workspace-export.md](workspace-export.md)) | `docker compose exec web nabu ...` |
 | `user export`, `user erase`, `user reset-2fa`, `user sign-out` | People's data and sign-ins ([upgrading.md](upgrading.md), [sign-in.md](sign-in.md)) | `docker compose exec web nabu ...` |
+| `jobs list [--all]`, `jobs retry <ID>`, `jobs retry --failed --yes` | Background work that failed, and trying it again ([below](#background-work-that-failed-nfr-08)) | `docker compose exec web nabu ...` |
 
 `nabu <command>` is the same as `dotnet Nabu.Web.dll <command>`, the image's entry point, so
 `docker compose run --rm web <command>` runs a command in a new container when the server is stopped. On Windows
 Server, `Invoke-NabuCommand.ps1` runs them ([install-windows.md](install-windows.md)).
+
+## Background work that failed (NFR-08)
+
+Nabu does slow work in the background: making guides from recordings, preparing screenshots, exports, email, webhooks,
+and passing events on to the audit log, notifications and webhooks. Each job is tried several times, waiting longer
+each time, and survives restarts. A job that fails every time is kept, not lost. To see those:
+
+```bash
+docker compose exec web nabu jobs list
+```
+
+Each failed job is listed with its ID, type, attempts, when it failed, its workspace and its last error, newest first;
+`jobs list --all` first counts the jobs waiting, running and failed, by type. Once what stopped them is fixed (a full
+disk, a mail server that turned Nabu away), put one or all of them back in the queue with their attempts reset. The
+running server takes them within seconds:
+
+```bash
+docker compose exec web nabu jobs retry 01a25ea2-74a7-73a1-badb-e68417fb55cc
+docker compose exec web nabu jobs retry --failed --yes
+```
+
+The commands end with 0 when done, 1 when the ID is not a failed job, 2 when the command is mistyped, and 3 when some
+jobs cannot be tried again because what they were for is gone (the output says which and why). Each job put back is
+recorded in the audit log.
+
+The Owners and Admins of a workspace see its work that failed in the last 30 days on its **Dashboard**, with **Try
+again**. A recording whose guide could not be made keeps its screenshots for 7 days, so it can be tried again until
+then. An event that could not be passed on to the audit log, notifications and webhooks (after about four hours of
+tries) is passed on again by itself 6 hours later (`Outbox__RedeliverAfter`), and again after each failure, for up to
+30 days after it happened (later, `jobs retry` still can); each of them records it once.
 
 ## Servers without internet access (DEP-12)
 
@@ -454,6 +485,7 @@ example:
 | `Webhooks__AllowHttp` | `false` | Allow `http://` webhook addresses (messages and signatures would cross the network readable) |
 | `Webhooks__DeliveryRetentionDays` | `30` | Days the webhooks' logs are kept |
 | `Webhooks__Workers` | `2` | Workers per server that send webhooks and nothing else, so a slow receiver holds up no other work |
+| `Outbox__RedeliverAfter` | `06:00:00` | An event not yet passed on to the audit log, notifications and webhooks this long after it happened, and after its delivery last failed, is passed on again ([above](#background-work-that-failed-nfr-08)) |
 | `Pages__AllowExternalVideos` | `true` | Let pages show YouTube and Vimeo videos; `false` on servers with no route out, where only uploaded MP4 videos are offered (PAG-02) |
 | `Pages__MaxVideoMegabytes` | `90` | The largest video that can be uploaded to a page |
 | `Export__PdfEnabled` | `true` | Offer PDF export (needs the Chromium that the image includes; it starts with Nabu and stays running). Word, HTML and Markdown exports need nothing else. |

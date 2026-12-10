@@ -10,7 +10,7 @@ internal sealed class JobQueue(NabuDbContext db, TimeProvider clock, IDataProtec
 {
     internal const string ProtectionPurpose = "Nabu.Jobs.Payload.v1";
 
-    public Job Enqueue<TPayload>(TPayload payload, DateTime? runAfterUtc = null)
+    public Job Enqueue<TPayload>(TPayload payload, DateTime? runAfterUtc = null, Guid? workspaceId = null)
         where TPayload : IJobPayload
     {
         ArgumentNullException.ThrowIfNull(payload);
@@ -24,6 +24,7 @@ internal sealed class JobQueue(NabuDbContext db, TimeProvider clock, IDataProtec
             MaxAttempts = TPayload.MaxAttempts,
             RunAfterUtc = runAfterUtc ?? now,
             CreatedUtc = now,
+            WorkspaceId = workspaceId,
         };
         db.Add(job);
         return job;

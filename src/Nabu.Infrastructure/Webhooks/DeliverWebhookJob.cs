@@ -63,7 +63,7 @@ internal sealed partial class DeliverWebhookJobHandler(
         else if (delivery.Event != WebhookEvents.Ping && WebhookRetries.NextAttemptUtc(delivery.CreatedUtc, delivery.Attempts, now) is { } next)
         {
             delivery.NextAttemptUtc = next;
-            jobs.Enqueue(new DeliverWebhookJob(delivery.Id), next);
+            jobs.Enqueue(new DeliverWebhookJob(delivery.Id), next, delivery.WorkspaceId);
             LogRetrying(logger, delivery.Event, webhook.Id, host, attempt.Error, attempt.Status, delivery.Attempts, next);
         }
         else

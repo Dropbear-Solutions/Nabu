@@ -357,7 +357,7 @@ public sealed partial class RecordingService(
                 return false;
             }
 
-            var job = jobs.Enqueue(new GenerateGuideJob(recording.Id));
+            var job = jobs.Enqueue(new GenerateGuideJob(recording.Id), workspaceId: recording.WorkspaceId);
             try
             {
                 await db.SaveChangesAsync(ct);

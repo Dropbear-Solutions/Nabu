@@ -81,7 +81,7 @@ public sealed class ExportService(NabuDbContext db, IPermissionService permissio
             CreatedUtc = time.GetUtcNow().UtcDateTime,
         };
         db.ExportFiles.Add(export);
-        jobs.Enqueue(new ExportGuideJob(export.Id));
+        jobs.Enqueue(new ExportGuideJob(export.Id), workspaceId: access.WorkspaceId);
         events.Raise(new ExportRequested(page ? null : id, access.Title, export.Id, chosen.ToString(), page ? id : null) { WorkspaceId = access.WorkspaceId, ActorUserId = access.UserId });
         await db.SaveChangesAsync(cancellationToken);
         return new ExportRequestResult(export, null);

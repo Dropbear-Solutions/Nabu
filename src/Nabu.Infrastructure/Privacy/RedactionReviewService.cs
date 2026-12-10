@@ -239,7 +239,7 @@ public sealed partial class RedactionReviewService(
         var deleted = await db.Steps.IgnoreQueryFilters()
             .Where(s => s.OriginalBlobKey != null && db.Guides.IgnoreQueryFilters().Any(g => g.Id == s.GuideId && g.WorkspaceId == workspaceId))
             .ExecuteUpdateAsync(set => set.SetProperty(s => s.OriginalBlobKey, (string?)null), cancellationToken);
-        jobs.Enqueue(new ScheduleRedactionReviewJob(workspaceId, Guid.Empty));
+        jobs.Enqueue(new ScheduleRedactionReviewJob(workspaceId, Guid.Empty), workspaceId: workspaceId);
         return deleted;
     }
 
@@ -461,7 +461,7 @@ internal sealed class ScheduleRedactionReviewJobHandler(NabuDbContext db, IJobQu
 
         if (batch.Count == ScheduleRedactionReviewJob.BatchSize)
         {
-            jobs.Enqueue(payload with { After = batch[^1].Id });
+            jobs.Enqueue(payload with { After = batch[^1].Id }, workspaceId: payload.WorkspaceId);
             await db.SaveChangesAsync(cancellationToken);
         }
     }

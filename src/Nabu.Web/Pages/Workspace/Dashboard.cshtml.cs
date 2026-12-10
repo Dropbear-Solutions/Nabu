@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Localization;
 using Nabu.Infrastructure.Audit;
+using Nabu.Infrastructure.Jobs;
 using Nabu.Infrastructure.Workspaces;
 using Nabu.Web.Localization;
 using Nabu.Web.Workspaces;
@@ -11,9 +12,15 @@ namespace Nabu.Web.Pages.Workspace;
 
 /// <summary>
 /// ADM-01 (ADR 0044): the workspace at a glance for its Owners and Admins (the /Workspace folder policy), at
-/// <c>/w/{slug}/dashboard</c>: members, guides, storage and the latest entries of the audit log.
+/// <c>/w/{slug}/dashboard</c>: members, guides, storage and the latest entries of the audit log. NFR-08: the work of the
+/// workspace that failed for good in the last 30 days, with Try again.
 /// </summary>
-public sealed class DashboardModel(CurrentWorkspace current, WorkspaceDashboardService dashboards, AuditLogService auditLog, IStringLocalizer<SharedResource> l) : PageModel
+public sealed class DashboardModel(
+    CurrentWorkspace current,
+    WorkspaceDashboardService dashboards,
+    AuditLogService auditLog,
+    FailedJobService failedJobs,
+    IStringLocalizer<SharedResource> l) : PageModel
 {
     public const int RecentActivity = 8;
 
@@ -29,6 +36,9 @@ public sealed class DashboardModel(CurrentWorkspace current, WorkspaceDashboardS
     /// <summary>ADM-01 (ADR 0075): the recordings chart in words, for screen readers.</summary>
     public string RecordingsSummary { get; private set; } = string.Empty;
 
+    /// <summary>NFR-08: the workspace's background work that failed for good.</summary>
+    public FailedWorkList FailedWork { get; private set; } = new([], 0);
+
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
     {
         if (await current.GetAsync(cancellationToken) is not { IsAdmin: true } session)
@@ -41,7 +51,28 @@ public sealed class DashboardModel(CurrentWorkspace current, WorkspaceDashboardS
         Recent = (await auditLog.ListAsync(new AuditFilter(session.WorkspaceId), null, RecentActivity, cancellationToken)).Entries;
         RecordingDays = [.. (Dashboard.RecordingsByDay ?? []).Select(d => new RecordingsChartDay(d.Day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), Dates.DayMonth(d.Day), d.Count))];
         RecordingsSummary = Summary(RecordingDays);
+        FailedWork = await failedJobs.ListForWorkspaceAsync(session.WorkspaceId, session.UserId, cancellationToken);
         return Page();
+    }
+
+    /// <summary>NFR-08: Try again: puts a failed job of this workspace back in the queue (audited).</summary>
+    public async Task<IActionResult> OnPostRetryJobAsync(Guid id, CancellationToken cancellationToken)
+    {
+        if (await current.GetAsync(cancellationToken) is not { IsAdmin: true } session)
+        {
+            return Forbid();
+        }
+
+        var result = await failedJobs.RetryInWorkspaceAsync(session.WorkspaceId, session.UserId, id, cancellationToken);
+        if (result.Outcome == JobRetryOutcome.Forbidden)
+        {
+            return Forbid();
+        }
+
+        TempData[result.Succeeded ? "StatusMessage" : "ErrorMessage"] = result.Succeeded
+            ? l["The work is being tried again. If it fails again, it comes back to this list."].Value
+            : result.Reason;
+        return RedirectToPage();
     }
 
     private string Summary(IReadOnlyList<RecordingsChartDay> days)

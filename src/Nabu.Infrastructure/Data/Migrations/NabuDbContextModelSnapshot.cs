@@ -1347,9 +1347,15 @@ namespace Nabu.Infrastructure.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<Guid?>("WorkspaceId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Status", "RunAfterUtc");
+
+                    b.HasIndex(new[] { "WorkspaceId", "CompletedUtc" }, "IX_Jobs_Failed")
+                        .HasFilter("[Status] = 3");
 
                     b.ToTable("Jobs", (string)null);
                 });
@@ -2710,6 +2716,9 @@ namespace Nabu.Infrastructure.Data.Migrations
                         .HasFilter("[DispatchedUtc] IS NOT NULL");
 
                     b.HasIndex("OccurredUtc");
+
+                    b.HasIndex(new[] { "OccurredUtc" }, "IX_OutboxMessages_Undelivered")
+                        .HasFilter("[DispatchedUtc] IS NULL");
 
                     b.ToTable("OutboxMessages", (string)null);
                 });

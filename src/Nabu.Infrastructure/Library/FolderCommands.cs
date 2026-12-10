@@ -418,7 +418,7 @@ public sealed class FolderCommands(
                 events.Raise(new FolderApprovalsChanged(folderId, folder.Name, folder.RequiredApprovals, required) { WorkspaceId = folder.WorkspaceId, ActorUserId = userId });
                 if (before == 0 && required > 0)
                 {
-                    jobs.Enqueue(new Guides.PublishExistingGuidesJob(folderId));
+                    jobs.Enqueue(new Guides.PublishExistingGuidesJob(folderId), workspaceId: folder.WorkspaceId);
                 }
 
                 return true;

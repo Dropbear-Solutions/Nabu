@@ -7,10 +7,11 @@
 
 .DESCRIPTION
     Nabu's operator commands (backup, restore, workspace export and import, user export and erase, storage migrate,
-    user reset-2fa) read the same settings as the site. On Windows those are appsettings.Production.json in the
-    application folder, where the command runs, and the environment variables of the site's application pool (the
-    secrets), which this script reads and passes on. Commands that need a SQL Server administrator (backup,
-    restore) sign in as you, with Windows authentication. A restore stops the site first and starts it again after.
+    user reset-2fa, user sign-out, jobs list and retry) read the same settings as the site. On Windows those are
+    appsettings.Production.json in the application folder, where the command runs, and the environment variables of
+    the site's application pool (the secrets), which this script reads and passes on. Commands that need a SQL Server
+    administrator (backup, restore) sign in as you, with Windows authentication. A restore stops the site first and
+    starts it again after.
 
 .EXAMPLE
     .\Invoke-NabuCommand.ps1 backup
@@ -20,6 +21,9 @@
 
 .EXAMPLE
     .\Invoke-NabuCommand.ps1 workspace export acme C:\Nabu\data\backups\acme.nabu-workspace.zip
+
+.EXAMPLE
+    .\Invoke-NabuCommand.ps1 jobs retry --failed --yes
 #>
 [CmdletBinding()]
 param(

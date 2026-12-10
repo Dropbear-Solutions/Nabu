@@ -717,6 +717,9 @@
   <data name="Attached file: {0}. Download it from the page in Nabu." xml:space="preserve">
     <value>Attached file: {0}. Download it from the page in Nabu.</value>
   </data>
+  <data name="Attempts: {0}" xml:space="preserve">
+    <value>Attempts: {0}</value>
+  </data>
   <data name="Audit log" xml:space="preserve">
     <value>Audit log</value>
   </data>
@@ -1581,6 +1584,9 @@
   <data name="Each sign-in is listed with the browser and address it came from. Signing one out signs out only that one." xml:space="preserve">
     <value>Each sign-in is listed with the browser and address it came from. Signing one out signs out only that one.</value>
   </data>
+  <data name="Earlier failures not listed: {0}" xml:space="preserve">
+    <value>Earlier failures not listed: {0}</value>
+  </data>
   <data name="Edit" xml:space="preserve">
     <value>Edit</value>
   </data>
@@ -1830,11 +1836,20 @@
   <data name="Export" xml:space="preserve">
     <value>Export</value>
   </data>
+  <data name="Exporting a guide or page" xml:space="preserve">
+    <value>Exporting a guide or page</value>
+  </data>
   <data name="Exports and downloads" xml:space="preserve">
     <value>Exports and downloads</value>
   </data>
   <data name="Failed" xml:space="preserve">
     <value>Failed</value>
+  </data>
+  <data name="Failed background work" xml:space="preserve">
+    <value>Failed background work</value>
+  </data>
+  <data name="Failed background work tried again" xml:space="preserve">
+    <value>Failed background work tried again</value>
   </data>
   <data name="Favourite" xml:space="preserve">
     <value>Favourite</value>
@@ -1910,6 +1925,9 @@
   </data>
   <data name="Folder restriction changed" xml:space="preserve">
     <value>Folder restriction changed</value>
+  </data>
+  <data name="Folder {0}" xml:space="preserve">
+    <value>Folder {0}</value>
   </data>
   <data name="Folder:" xml:space="preserve">
     <value>Folder:</value>
@@ -2334,6 +2352,9 @@
   <data name="Keep the original screenshot, for owners and admins only" xml:space="preserve">
     <value>Keep the original screenshot, for owners and admins only</value>
   </data>
+  <data name="Keeping a version of a guide or page" xml:space="preserve">
+    <value>Keeping a version of a guide or page</value>
+  </data>
   <data name="Keeping no original deletes the original kept now, and that cannot be undone. Confirm it to go on." xml:space="preserve">
     <value>Keeping no original deletes the original kept now, and that cannot be undone. Confirm it to go on.</value>
   </data>
@@ -2531,6 +2552,9 @@
   </data>
   <data name="Make the document" xml:space="preserve">
     <value>Make the document</value>
+  </data>
+  <data name="Making a guide from a recording" xml:space="preserve">
+    <value>Making a guide from a recording</value>
   </data>
   <data name="Manage notifications" xml:space="preserve">
     <value>Manage notifications</value>
@@ -3180,6 +3204,9 @@
   <data name="Only the person who wrote a comment, or someone who manages the page, can delete it." xml:space="preserve">
     <value>Only the person who wrote a comment, or someone who manages the page, can delete it.</value>
   </data>
+  <data name="Only the workspace's Owners and Admins can try failed work again." xml:space="preserve">
+    <value>Only the workspace's Owners and Admins can try failed work again.</value>
+  </data>
   <data name="Only two steps next to each other can be merged." xml:space="preserve">
     <value>Only two steps next to each other can be merged.</value>
   </data>
@@ -3263,6 +3290,9 @@
   </data>
   <data name="Original screenshots" xml:space="preserve">
     <value>Original screenshots</value>
+  </data>
+  <data name="Other background work" xml:space="preserve">
+    <value>Other background work</value>
   </data>
   <data name="Other sites that may show this guide" xml:space="preserve">
     <value>Other sites that may show this guide</value>
@@ -3368,6 +3398,9 @@
   </data>
   <data name="Parts of a web page the browser extension blurs in every screenshot on the person's own computer, before anything is uploaded, and whose text it leaves out of steps, for example &lt;code&gt;{0}&lt;/code&gt;." xml:space="preserve">
     <value>Parts of a web page the browser extension blurs in every screenshot on the person's own computer, before anything is uploaded, and whose text it leaves out of steps, for example &lt;code&gt;{0}&lt;/code&gt;.</value>
+  </data>
+  <data name="Passing an event on to the audit log, notifications and webhooks" xml:space="preserve">
+    <value>Passing an event on to the audit log, notifications and webhooks</value>
   </data>
   <data name="Password" xml:space="preserve">
     <value>Password</value>
@@ -3492,6 +3525,12 @@
   <data name="Play the video from YouTube" xml:space="preserve">
     <value>Play the video from YouTube</value>
   </data>
+  <data name="Preparing the images of a page" xml:space="preserve">
+    <value>Preparing the images of a page</value>
+  </data>
+  <data name="Preparing the screenshots of a guide" xml:space="preserve">
+    <value>Preparing the screenshots of a guide</value>
+  </data>
   <data name="Press a key" xml:space="preserve">
     <value>Press a key</value>
   </data>
@@ -3536,6 +3575,9 @@
   </data>
   <data name="Published" xml:space="preserve">
     <value>Published</value>
+  </data>
+  <data name="Publishing the guides of a folder that now needs approval" xml:space="preserve">
+    <value>Publishing the guides of a folder that now needs approval</value>
   </data>
   <data name="Purple" xml:space="preserve">
     <value>Purple</value>
@@ -3587,6 +3629,9 @@
   </data>
   <data name="Record nothing" xml:space="preserve">
     <value>Record nothing</value>
+  </data>
+  <data name="Recorded by {0}" xml:space="preserve">
+    <value>Recorded by {0}</value>
   </data>
   <data name="Recording in the browser" xml:space="preserve">
     <value>Recording in the browser</value>
@@ -4104,6 +4149,9 @@
   <data name="Sending" xml:space="preserve">
     <value>Sending</value>
   </data>
+  <data name="Sending a webhook" xml:space="preserve">
+    <value>Sending a webhook</value>
+  </data>
   <data name="Sends one short question with nothing from this workspace in it." xml:space="preserve">
     <value>Sends one short question with nothing from this workspace in it.</value>
   </data>
@@ -4491,6 +4539,9 @@
   <data name="Start from nothing." xml:space="preserve">
     <value>Start from nothing.</value>
   </data>
+  <data name="Starting the review of blurred screenshots" xml:space="preserve">
+    <value>Starting the review of blurred screenshots</value>
+  </data>
   <data name="Status" xml:space="preserve">
     <value>Status</value>
   </data>
@@ -4737,6 +4788,9 @@
   <data name="That team no longer exists." xml:space="preserve">
     <value>That team no longer exists.</value>
   </data>
+  <data name="That work is not waiting to be tried again: it was tried again already, or is no longer kept." xml:space="preserve">
+    <value>That work is not waiting to be tried again: it was tried again already, or is no longer kept.</value>
+  </data>
   <data name="The AI could not tell what was clicked in {0} of the screenshots." xml:space="preserve">
     <value>The AI could not tell what was clicked in {0} of the screenshots.</value>
   </data>
@@ -4850,6 +4904,9 @@
   </data>
   <data name="The export could not be created. Try again." xml:space="preserve">
     <value>The export could not be created. Try again.</value>
+  </data>
+  <data name="The export is no longer kept; export it again." xml:space="preserve">
+    <value>The export is no longer kept; export it again.</value>
   </data>
   <data name="The extension is installed but not signed in to this server. In its settings, add {0} if it is not there, sign in, and try again." xml:space="preserve">
     <value>The extension is installed but not signed in to this server. In its settings, add {0} if it is not there, sign in, and try again.</value>
@@ -5013,6 +5070,9 @@
   <data name="The receiver's host name could not be found." xml:space="preserve">
     <value>The receiver's host name could not be found.</value>
   </data>
+  <data name="The recording is no longer kept, so its guide cannot be made. Record it again." xml:space="preserve">
+    <value>The recording is no longer kept, so its guide cannot be made. Record it again.</value>
+  </data>
   <data name="The recording is not accepting this change." xml:space="preserve">
     <value>The recording is not accepting this change.</value>
   </data>
@@ -5039,6 +5099,9 @@
   </data>
   <data name="The screenshot continues from byte {0}." xml:space="preserve">
     <value>The screenshot continues from byte {0}.</value>
+  </data>
+  <data name="The screenshots of this recording are no longer kept, so its guide cannot be made. Record it again." xml:space="preserve">
+    <value>The screenshots of this recording are no longer kept, so its guide cannot be made. Record it again.</value>
   </data>
   <data name="The section title is too long." xml:space="preserve">
     <value>The section title is too long.</value>
@@ -5123,6 +5186,9 @@
   </data>
   <data name="The webhook was turned off before the message was sent." xml:space="preserve">
     <value>The webhook was turned off before the message was sent.</value>
+  </data>
+  <data name="The work is being tried again. If it fails again, it comes back to this list." xml:space="preserve">
+    <value>The work is being tried again. If it fails again, it comes back to this list.</value>
   </data>
   <data name="The workspace is linked to your Microsoft organisation, so colleagues can join it without an invitation if this server allows that. You can change this in the workspace settings." xml:space="preserve">
     <value>The workspace is linked to your Microsoft organisation, so colleagues can join it without an invitation if this server allows that. You can change this in the workspace settings.</value>
@@ -5373,6 +5439,9 @@
   <data name="This video is on a site this server does not show." xml:space="preserve">
     <value>This video is on a site this server does not show.</value>
   </data>
+  <data name="This work for the workspace failed every time it was tried, in the last 30 days. Try it again once what stopped it is fixed; if it keeps failing, tell whoever runs the server." xml:space="preserve">
+    <value>This work for the workspace failed every time it was tried, in the last 30 days. Try it again once what stopped it is fixed; if it keeps failing, tell whoever runs the server.</value>
+  </data>
   <data name="This workspace already has {0} templates. Delete one first." xml:space="preserve">
     <value>This workspace already has {0} templates. Delete one first.</value>
   </data>
@@ -5529,8 +5598,14 @@
   <data name="Tries" xml:space="preserve">
     <value>Tries</value>
   </data>
+  <data name="Try again" xml:space="preserve">
+    <value>Try again</value>
+  </data>
   <data name="Try again in a moment." xml:space="preserve">
     <value>Try again in a moment.</value>
+  </data>
+  <data name="Try again: {0}" xml:space="preserve">
+    <value>Try again: {0}</value>
   </data>
   <data name="Try fewer or shorter words; a word matches the start of words in titles, descriptions and steps." xml:space="preserve">
     <value>Try fewer or shorter words; a word matches the start of words in titles, descriptions and steps.</value>

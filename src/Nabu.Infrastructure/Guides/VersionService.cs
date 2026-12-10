@@ -442,7 +442,7 @@ public sealed class VersionService(
         guide.DescriptionHtml = description.Html;
         guide.DescriptionText = description.Text;
         guide.UpdatedUtc = now;
-        jobs.Enqueue(new RenderStepImagesJob(guide.Id));
+        jobs.Enqueue(new RenderStepImagesJob(guide.Id), workspaceId: guide.WorkspaceId);
         events.Raise(new GuideVersionRestored(guide.Id, guide.Title, number, before?.Number) { WorkspaceId = guide.WorkspaceId, ActorUserId = access.UserId });
         try
         {

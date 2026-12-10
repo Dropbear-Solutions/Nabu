@@ -936,7 +936,7 @@ internal sealed class PublishExistingGuidesJobHandler(NabuDbContext db, ReviewSe
 
         if (batch.Count == PublishExistingGuidesJob.BatchSize || pages.Count == PublishExistingGuidesJob.BatchSize)
         {
-            jobs.Enqueue(payload);
+            jobs.Enqueue(payload, workspaceId: context.WorkspaceId);
             await db.SaveChangesAsync(cancellationToken);
         }
 

@@ -87,3 +87,10 @@ recordings, and removes finished recording records after 30 days.
 
 L10N-06: "Guide for {domain} — {date}" ends with the recorder's day, in their time zone and culture, written as the
 app writes dates ("6 Dec 2026" in English), not `yyyy-MM-dd`.
+
+*Amended 2026-12-10:* (NFR-08) A generation that fails for good (every attempt failed, as opposed to one that is
+refused) keeps the recording's uploaded events and screenshots for 7 days, so that it can be tried again: by an Owner
+or Admin of the workspace (Try again on the dashboard) or by the operator (`jobs retry`). Trying again puts the
+recording back to `Generating` and its job back in the queue; once the screenshots are gone it is refused, with a
+message to record again. `RecordingCleanupTask` deletes them after the 7 days, and leaves alone a recording whose
+generation job waits or runs.
