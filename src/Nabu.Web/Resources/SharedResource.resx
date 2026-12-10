@@ -5727,6 +5727,9 @@
   <data name="Use the nextCursor of an earlier answer with the same sort, or leave cursor out." xml:space="preserve">
     <value>Use the nextCursor of an earlier answer with the same sort, or leave cursor out.</value>
   </data>
+  <data name="Use the nextCursor of an earlier answer, or leave cursor out." xml:space="preserve">
+    <value>Use the nextCursor of an earlier answer, or leave cursor out.</value>
+  </data>
   <data name="Use this video" xml:space="preserve">
     <value>Use this video</value>
   </data>

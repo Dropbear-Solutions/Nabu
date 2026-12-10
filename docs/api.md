@@ -42,8 +42,9 @@ A token is shown once; Nabu keeps only its hash. Revoke it on the same page as s
 | `admin` | The workspace's members, invitations and teams, its webhooks, and its redaction settings, for its Owners and Admins. |
 
 Each scope reaches only its own calls (ADR 0084): the guide scopes reach no pages, and the page scopes no guides. Who
-can open a page (`/pages/{id}/access`) needs `sharing`, as for guides; exporting pages in bulk needs `pages:read`. The
-OpenAPI document names the scope of each call.
+can open a page (`/pages/{id}/access`) needs `sharing`, as for guides; exporting pages in bulk needs `pages:read`, and
+pages in the trash the page scopes ([the trash](#the-trash-lib-08-adr-0084)). The OpenAPI document names the scope of
+each call.
 
 `admin` used to be called `workspace:admin`. A token can still be made with that name, and it counts as `admin`.
 Tokens made before pages had scopes of their own reached pages with `guides:read` and `guides:write`; the upgrade gave
@@ -57,8 +58,8 @@ header, by its address (`acme`) or its ID; a token limited to one workspace, and
 request (400) names the field in `errors`, for example `{"errors": {"email": ["Enter a valid email address."]}}`. A call
 without a valid token answers 401, one the token's scopes or its person's role do not allow 403, and something the token
 cannot see 404, whether it exists or not. For a Guest's token, what their role does not allow answers 404 too (USR-07):
-they have no guide, page or folder list (`GET /api/v1/guides`, `/api/v1/pages`, `/api/v1/folders`), no search and no
-member list, only the guides and pages shared with them, by their ID.
+they have no guide, page or folder list (`GET /api/v1/guides`, `/api/v1/pages`, `/api/v1/folders`), no search, no
+trash and no member list, only the guides and pages shared with them, by their ID.
 
 **Limits.** Each token may make 600 requests a minute (`RateLimiting:ApiTokenPermitLimit` and `ApiTokenWindow`);
 beyond that the API answers 429 with a `Retry-After` header in seconds. Some calls have their own limits as well (exports,
@@ -98,6 +99,24 @@ pages, with the same rules and audit log:
 | `POST /api/v1/workspace/teams` with `{"name": "Support"}` | Makes a team (201). |
 | `PATCH /api/v1/workspace/teams/{teamId}` with `{"name": "..."}`, `DELETE /api/v1/workspace/teams/{teamId}` | Renames or deletes a team. |
 | `PUT` and `DELETE /api/v1/workspace/teams/{teamId}/members/{userId}` | Adds someone to a team, or takes them out. |
+
+## The trash (LIB-08, ADR 0084)
+
+Deleting a guide, page or folder moves it to the trash, where it stays for the workspace's retention (30 days unless an
+admin changed it). The API does what the **Trash** page does, with its rules: you see, restore and delete forever what
+you could manage if it were not deleted (Owners and Admins: everything). Anything else answers 404, as an entry that
+does not exist; Guests have no trash at all (404).
+
+| Call | What it does |
+|---|---|
+| `DELETE /api/v1/pages/{id}`, `DELETE /api/v1/folders/{id}` | Moves the item to the trash. Answers `{"trashEntryId": "..."}`. |
+| `DELETE /api/v1/guides/{id}` | The same for a guide. It answers 204 with no body, as it always has; send `Prefer: return=representation` to get `{"trashEntryId": "..."}` (with `Preference-Applied`). |
+| `GET /api/v1/trash` | The entries, newest deletion first, 50 at a time: `items`, `nextCursor` (send it back as `cursor`; null on the last page) and `retentionDays`. Each item has its `id`, `itemType` (`Guide`, `Page` or `Folder`), `itemId`, `name`, `deletedUtc`, `purgeUtc` (when it leaves for good), `deletedBy`, and `location`, where it was (null when you may not see that folder). |
+| `POST /api/v1/trash/{entryId}/restore` | Brings back everything deleted with the entry, where it was; if that folder is in the trash or gone, into your personal space (`movedToPersonalSpace`). Answers `itemType`, `itemId`, `name` and `folderId`. |
+| `DELETE /api/v1/trash/{entryId}` | Deletes everything in the entry forever (204). 409 when a folder still holds items deleted on their own earlier: delete those first. |
+
+The trash needs `guides:read` to list it and `guides:write` to restore or delete. Entries of pages need the page
+scopes as well: without `pages:read` they are not listed, and without `pages:write` restoring or deleting one answers 403.
 
 ## Versions of guides and pages (ADR 0057, ADR 0074)
 

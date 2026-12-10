@@ -219,6 +219,7 @@ internal static class NabuWebSetup
         api.MapMeEndpoints();
         api.MapGuideEndpoints();
         api.MapFolderEndpoints();
+        api.MapTrashEndpoints(); // LIB-08 (ADR 0084)
         api.MapTagEndpoints();
         api.MapStepEndpoints();
         api.MapVersionEndpoints();

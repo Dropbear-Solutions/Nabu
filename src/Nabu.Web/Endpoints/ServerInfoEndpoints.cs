@@ -26,9 +26,10 @@ internal static class ServerInfoEndpoints
     /// access, bulk actions and paging for pages. 5: versions saved without a name and the comparison of page versions
     /// (EDT-12, ADR 0057 and ADR 0074 amended), the undo of a step's screenshot (<c>imageUndo</c> and
     /// <c>image/restore</c>, ADR 0056 amended), <c>suggestedCrop</c> in a step's view (GEN-05, ADR 0033 amended),
-    /// <c>viewerModes</c> in a guide's analytics and cursors for the library (ADR 0080).
+    /// <c>viewerModes</c> in a guide's analytics and cursors for the library (ADR 0080). 6: the trash
+    /// (<c>/trash</c>) and a deleted guide's trash entry with <c>Prefer: return=representation</c> (LIB-08, ADR 0084).
     /// </summary>
-    public const int ApiMinorVersion = 5;
+    public const int ApiMinorVersion = 6;
 
     public static RouteGroupBuilder MapServerInfoEndpoints(this RouteGroupBuilder api)
     {

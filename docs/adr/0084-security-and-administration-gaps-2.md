@@ -1,9 +1,9 @@
-# 84. Security and administration gaps (2): scopes as the brief names them
+# 84. Security and administration gaps (2): scopes as the brief names them, the trash in the API
 
 - Status: Accepted
 - Date: 2026-12-10
-- Requirement: SEC-08
-- Amends: ADR 0037 (the scopes), ADR 0074 (the guide scopes no longer reach pages)
+- Requirement: SEC-08, LIB-08
+- Amends: ADR 0037 (the scopes), ADR 0074 (the guide scopes no longer reach pages), ADR 0031 (the trash in the API)
 
 ## Context
 
@@ -15,6 +15,10 @@ Nabu called the last one `workspace:admin`. And when pages got scopes of their o
 reaching pages (`ApiScopes.Satisfies`), so that tokens made before then kept working. A person who made a token with
 only `guides:read` for a script that reads guides could therefore read every page they can open as well, which is not
 what the checkbox says.
+
+**The trash in the API (LIB-08).** Restoring and deleting forever were only handlers of the Trash page; the library's
+"Undo" posts to them. Deleting a page or folder through the API answered with a trash entry "which restores it", but no
+call took one. Deleting a guide answered 204 with no entry at all.
 
 ## Decision
 
@@ -45,6 +49,29 @@ This tightens what a scope allows, which ADR 0064's versioning policy keeps for 
 fix, which the policy allows within version 1, and no existing token loses anything: only tokens made after the
 upgrade with the guide scopes alone reach less than they would have.
 
+### The trash in the API (LIB-08)
+
+- **`/api/v1/trash`** lists the entries (`GET`, 50 at a time with a cursor, as the page), restores one
+  (`POST /{entryId}/restore`) and deletes one forever (`DELETE /{entryId}`). It calls the same `TrashService` methods as
+  the page, so the rule is the same: the caller manages the item as if it were not deleted (Owners and Admins: every
+  entry). Anything else is 404, as an entry that does not exist. The group needs `LibraryReader`, so Guests get 404
+  (USR-07), and the page's restore and "delete forever" handlers now refuse Guests too.
+- **Entries of the request's workspace only.** The service's check looked at the item's permission alone, which was
+  enough for the page; the API acts in one workspace (`X-Nabu-Workspace`, or the token's own), so a token limited to one
+  workspace must not restore an entry of another. Restore and delete now take the workspace and answer 404 for an entry
+  of another; the page passes its own.
+- **Scopes.** Listing needs `guides:read`, restoring and deleting `guides:write`, as deleting guides and folders does.
+  Entries of pages need the page scopes as well: without `pages:read` they are left out of the list, and without
+  `pages:write` restoring or deleting one answers 403 with `insufficient_scope`. An endpoint declares one scope, so the
+  page scope is checked in the handler, as bulk actions do.
+- **Deleting a guide keeps answering 204.** Pages and folders answer `{"trashEntryId"}` with 200; changing a guide's
+  204 to 200 with a body changes an answer clients may test for, which ADR 0064 keeps for version 2. A client that wants
+  the entry sends `Prefer: return=representation` (RFC 7240) and gets the same body as for pages and folders, with
+  `Preference-Applied`. Version 2 can make it the default.
+- **"Undo" in the library stays a form post to the page's handler.** It already works without JavaScript and keeps its
+  status message and return address; the API would add nothing for it.
+- `apiMinorVersion` is 6.
+
 ## Consequences
 
 - A token made with only the guide scopes reaches no pages. Scripts that make tokens through the form and then read
@@ -52,3 +79,4 @@ upgrade with the guide scopes alone reach less than they would have.
 - Every token made before the upgrade has the page scopes if it had the guide scopes. The upgrade test
   (`UpgradeFromV05Tests`) holds a v0.5 token and checks it still reads and makes pages and reaches the members API.
 - `docs/api.md` and `docs/upgrading.md` describe the scopes; the token pages list `admin`.
+- Scripts can empty or restore the trash. A trash entry ID from a deletion is now useful to every client.

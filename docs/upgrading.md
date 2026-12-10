@@ -104,11 +104,13 @@ Some settings take new names: `Storage:LocalDisk:RootPath`, `Storage:AzureBlob:A
 names still work, with a warning in the log), and other sign-in providers can be listed in
 `Authentication__OidcProviders__0__...`. See **Settings with new names** and **Security and administration** below.
 
-**For API clients.** Version 1 of the API only grows; `apiMinorVersion` goes from 2 to 4. The v0.1 sharing calls
+**For API clients.** Version 1 of the API only grows; `apiMinorVersion` goes from 2 to 6. The v0.1 sharing calls
 (`/api/v1/guides/{id}/shares`) are deprecated in favour of `/access` and say so in their headers; they keep working.
 Steps can be callouts, exports can be `Word` and `Html`, and there are new calls for versions, reviews, pages,
-analytics, webhooks and the workspace's members ([api.md](api.md), [api-versioning.md](api-versioning.md)). API calls
-over plain HTTP now get `400` instead of a redirect.
+analytics, webhooks, the workspace's members and the trash ([api.md](api.md), [api-versioning.md](api-versioning.md)).
+API calls over plain HTTP now get `400` instead of a redirect. The token scope `workspace:admin` is now `admin`, and
+the guide scopes no longer reach pages: existing tokens are given the page scopes, so they keep working (see **Token
+scopes** in the v0.1 notes).
 
 **For people.** Everyone may have to sign in again once (cookies now carry the `__Host-` prefix, and sign-ins older
 than 30 days end). The browser extension needs no update for this server, but the updated one records in frames that
@@ -763,6 +765,12 @@ with personal access tokens and API keys, and removes none:
 
 The OpenAPI document now names the scope of each call. A call refused for a missing scope names `admin` in its
 `WWW-Authenticate` header where it named `workspace:admin`.
+
+**The trash in the API (LIB-08, ADR 0084).** Nothing to do. `apiMinorVersion` is 6: `/api/v1/trash` lists, restores
+and deletes forever what the Trash page does, with its rules ([api.md](api.md#the-trash-lib-08-adr-0084)), so the
+trash entry that deleting a page or folder answers with can now be restored through the API. Deleting a guide still
+answers 204; with `Prefer: return=representation` it answers its trash entry as well. A Guest's restore or "delete
+forever" on the Trash page now answers 404, as the page itself always did for them.
 
 ## How upgrades are tested
 

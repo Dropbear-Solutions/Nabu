@@ -45,7 +45,7 @@ public static class FolderEndpoints
             .RequireAuthorization(Policies.WorkspaceMember)
             .RequireApiScope(ApiScopes.GuidesWrite)
             .WithName("DeleteFolder")
-            .WithSummary("Moves a folder with everything in it to the trash (Manage). Answers with the trash entry, which restores it.");
+            .WithSummary("Moves a folder with everything in it to the trash (Manage). Answers with the trash entry (trashEntryId), which POST /api/v1/trash/{entryId}/restore restores.");
         return api;
     }
 
