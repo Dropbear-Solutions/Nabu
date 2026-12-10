@@ -1,4 +1,5 @@
 @import 'bootstrap/dist/css/bootstrap.min.css';
+@import '../shared/dark.css';
 
 .nabu-popup {
   width: 320px;

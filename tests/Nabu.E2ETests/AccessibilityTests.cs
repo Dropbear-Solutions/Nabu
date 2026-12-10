@@ -360,7 +360,7 @@ public sealed class AccessibilityTests(AccessibilityServerFixture fixture, SqlSe
         await RecordAsync(page, url, problems, scheme);
     }
 
-    private static async Task RecordAsync(IPage page, string what, StringBuilder problems, ColorScheme scheme)
+    internal static async Task RecordAsync(IPage page, string what, StringBuilder problems, ColorScheme scheme)
     {
         // A button just clicked is still hovered and changing colour; axe measures what is on the screen, so the pointer
         // moves away and the transitions finish first (loading spinners turn for ever and are not waited for).

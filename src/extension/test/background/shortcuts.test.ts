@@ -79,7 +79,7 @@ group('runShortcut', () => {
 
   it('handles every hotkey the manifest declares', async () => {
     const build = readFileSync(new URL('../../scripts/build.mjs', import.meta.url), 'utf8');
-    const declared = [...build.slice(build.indexOf('commands: {')).matchAll(/'([a-z-]+)': \{ suggested_key/g)].map((m) => m[1]);
+    const declared = [...build.slice(build.indexOf('commands: {')).matchAll(/'([a-z-]+)': \{ suggested_key/g)].map((m) => m[1] ?? '');
     expect(declared).toEqual(['toggle-recording', 'take-screenshot', 'delete-last-step']);
     for (const name of declared) {
       calls = [];

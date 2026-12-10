@@ -1,0 +1,43 @@
+/* A11Y-01 (ADR 0067), as in the web app's site.css: in dark mode Bootstrap keeps its outline buttons and coloured links
+   and text in their light-mode colours, several of which fall below 4.5:1 on the dark page (#6c757d is 3.3:1, #dc3545
+   3.4:1 on #212529). Dark mode uses the colours' text-emphasis shades instead, which Bootstrap made for dark backgrounds. */
+[data-bs-theme=dark] .btn-outline-primary {
+  --bs-btn-color: var(--bs-primary-text-emphasis);
+  --bs-btn-border-color: var(--bs-primary-text-emphasis);
+  --bs-btn-disabled-color: var(--bs-primary-text-emphasis);
+  --bs-btn-disabled-border-color: var(--bs-primary-text-emphasis);
+}
+
+[data-bs-theme=dark] .btn-outline-secondary {
+  --bs-btn-color: var(--bs-secondary-text-emphasis);
+  --bs-btn-border-color: var(--bs-secondary-text-emphasis);
+  --bs-btn-disabled-color: var(--bs-secondary-text-emphasis);
+  --bs-btn-disabled-border-color: var(--bs-secondary-text-emphasis);
+}
+
+[data-bs-theme=dark] .btn-outline-danger {
+  --bs-btn-color: var(--bs-danger-text-emphasis);
+  --bs-btn-border-color: var(--bs-danger-text-emphasis);
+  --bs-btn-disabled-color: var(--bs-danger-text-emphasis);
+  --bs-btn-disabled-border-color: var(--bs-danger-text-emphasis);
+}
+
+[data-bs-theme=dark] .link-primary,
+[data-bs-theme=dark] .text-primary {
+  color: var(--bs-primary-text-emphasis) !important;
+}
+
+[data-bs-theme=dark] .link-secondary,
+[data-bs-theme=dark] .text-secondary {
+  color: var(--bs-secondary-text-emphasis) !important;
+}
+
+[data-bs-theme=dark] .link-danger,
+[data-bs-theme=dark] .text-danger {
+  color: var(--bs-danger-text-emphasis) !important;
+}
+
+[data-bs-theme=dark] .link-success,
+[data-bs-theme=dark] .text-success {
+  color: var(--bs-success-text-emphasis) !important;
+}
