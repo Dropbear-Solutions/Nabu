@@ -38,8 +38,10 @@ moved a password out of `.env` into a secret got a server that did not start, or
 - Docker secrets work as the docs always said, for every setting, with no change for installs that do not use them.
 - A secret can now come from four places. The order is documented, and a file is the most specific of them, so it
   wins; `docs/install.md` says which settings are secrets.
-- The committed-secrets check (`eng/check-config-secrets.py`) is unchanged: it covers `appsettings*.json`, and files in
-  `deploy/secrets/` are never committed.
+- The committed-secrets check (`eng/check-config-secrets.py`) covers `appsettings*.json`, and files in
+  `deploy/secrets/` are never committed. *Amended 2026-12-10:* it also reads the Docker Compose files and the
+  PowerShell scripts (the IIS install script writes `appsettings.Production.json`), which set the same settings: a
+  secret there must come from a variable.
 
 ## Alternatives considered
 

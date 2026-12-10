@@ -15,7 +15,8 @@ not set. Forks never receive the repository's secrets, so pull requests from for
 3. Paste the value exactly, with no quotes or trailing newline.
 
 Never put these values in a file in the repository: `eng/check-config-secrets.py` fails the build if a secret value
-appears in a configuration file, and a value committed once stays in the history.
+appears in a configuration file (`appsettings*.json`, `.env` files, Docker Compose files and PowerShell scripts), and a
+value committed once stays in the history.
 
 ## Windows desktop recorder (DSK-14, milestone M22)
 
