@@ -22,7 +22,15 @@ public sealed class PageRulesTests
     [InlineData("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ", VideoProvider.YouTube, "dQw4w9WgXcQ")]
     [InlineData("https://www.youtube.com/shorts/dQw4w9WgXcQ/", VideoProvider.YouTube, "dQw4w9WgXcQ")]
     [InlineData("  https://vimeo.com/76979871  ", VideoProvider.Vimeo, "76979871")]
-    [InlineData("https://player.vimeo.com/video/76979871?h=abc", VideoProvider.Vimeo, "76979871")]
+    [InlineData("https://player.vimeo.com/video/76979871", VideoProvider.Vimeo, "76979871")]
+    [InlineData("https://player.vimeo.com/video/76979871?h=", VideoProvider.Vimeo, "76979871")]
+
+    // PAG-02: an unlisted Vimeo video keeps its hash, from either address form.
+    [InlineData("https://vimeo.com/123456/abcdef1234", VideoProvider.Vimeo, "123456/abcdef1234")]
+    [InlineData("https://www.vimeo.com/123456/abcdef1234/?share=copy", VideoProvider.Vimeo, "123456/abcdef1234")]
+    [InlineData("https://player.vimeo.com/video/123456?h=abcdef1234", VideoProvider.Vimeo, "123456/abcdef1234")]
+    [InlineData("https://player.vimeo.com/video/123456?badge=0&h=ABCDEF1234&autopause=0", VideoProvider.Vimeo, "123456/ABCDEF1234")]
+    [InlineData("https://player.vimeo.com/video/123456789012?h=0123456789abcdef012", VideoProvider.Vimeo, "123456789012/0123456789abcdef012")]
     public void YouTube_and_Vimeo_addresses_give_the_provider_and_the_id(string address, VideoProvider provider, string id)
     {
         VideoLinks.TryParse(address, out var parsedProvider, out var parsedId).Should().BeTrue();
@@ -44,6 +52,17 @@ public sealed class PageRulesTests
     [InlineData("https://vimeo.com/channels/staffpicks")]
     [InlineData("https://vimeo.com/76979871/extra")]
     [InlineData("https://player.vimeo.com/76979871")]
+
+    // PAG-02: an unlisted video's hash is hexadecimal, 6 to 19 characters, and comes in one of the two forms only.
+    [InlineData("https://player.vimeo.com/video/76979871?h=abc")]
+    [InlineData("https://player.vimeo.com/video/76979871?h=abcdef12345678901234")]
+    [InlineData("https://player.vimeo.com/video/76979871?h=abcdef%2F1234")]
+    [InlineData("https://player.vimeo.com/video/76979871?h=abcdef1234%26autoplay%3D1")]
+    [InlineData("https://player.vimeo.com/video/76979871?h=ghijkl1234")]
+    [InlineData("https://player.vimeo.com/video/76979871/abcdef1234")]
+    [InlineData("https://vimeo.com/76979871/abcdef1234/more")]
+    [InlineData("https://vimeo.com/76979871/abc-def1234")]
+    [InlineData("https://vimeo.com/abcdef1234/76979871")]
     [InlineData("https://example.com/video.mp4")]
     public void Anything_else_is_not_a_video(string? address)
     {
@@ -57,6 +76,13 @@ public sealed class PageRulesTests
         VideoLinks.PlayerUrl(VideoProvider.YouTube, "dQw4w9WgXcQ").Should().Be("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ");
         VideoLinks.PlayerUrl(VideoProvider.Vimeo, "76979871").Should().Be("https://player.vimeo.com/video/76979871?dnt=1");
         VideoLinks.WatchUrl(VideoProvider.Vimeo, "76979871").Should().Be("https://vimeo.com/76979871");
+
+        // PAG-02: an unlisted Vimeo video's player gets its hash as h, still without tracking.
+        VideoLinks.PlayerUrl(VideoProvider.Vimeo, "123456/abcdef1234").Should().Be("https://player.vimeo.com/video/123456?h=abcdef1234&dnt=1");
+        VideoLinks.WatchUrl(VideoProvider.Vimeo, "123456/abcdef1234").Should().Be("https://vimeo.com/123456/abcdef1234");
+        VideoLinks.TryParse(VideoLinks.WatchUrl(VideoProvider.Vimeo, "123456/abcdef1234"), out _, out var again).Should().BeTrue("a workspace file brings it back through its address");
+        again.Should().Be("123456/abcdef1234");
+        ("123456789012/0123456789abcdef012".Length <= PageBlock.VideoIdMaxLength).Should().BeTrue();
         FluentActions.Invoking(() => VideoLinks.PlayerUrl(VideoProvider.Upload, "x")).Should().Throw<ArgumentOutOfRangeException>();
     }
 
