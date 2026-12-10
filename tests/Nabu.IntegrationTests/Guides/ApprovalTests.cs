@@ -226,6 +226,32 @@ public sealed class ApprovalTests(GuideFixture app) : IClassFixture<GuideFixture
     }
 
     [Fact]
+    public async Task SHR06_an_embed_shows_the_published_version_and_nothing_before_the_first_approval_COL_04()
+    {
+        var (_, guide) = await HandbookGuideAsync("Embedded once approved", required: 1);
+        var link = await (await Ed.SendJsonAsync(HttpMethod.Put, $"/api/v1/guides/{guide.Id}/link", new { access = "Anyone" })).Content.ReadFromJsonAsync<JsonElement>(Token);
+        var token = link.GetProperty("url").GetString()!.Split('/')[^1];
+        new Uri(link.GetProperty("embedUrl").GetString()!).AbsolutePath.Should().Be($"/embed/{token}");
+        using var site = new TestBrowser(app.Factory);
+
+        // Never approved: for the embed, as for the link's own page, the guide does not exist (ADR 0058).
+        (await site.GetAsync($"/embed/{token}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await site.GetAsync($"/s/{token}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // Approved, then changed: the embed shows the version approved, never the draft.
+        await RequestAsync(guide.Id, null, await app.Factory.UserIdAsync(GuideFixture.Eve));
+        (await DecideAsync(Eve, guide.Id, (await StateAsync(Ed, guide.Id)).GetProperty("open"), "approve")).GetProperty("published").GetBoolean().Should().BeTrue();
+        await EditAsync(Ed, guide.Id, guide.ImageStepId, "<p>Click <strong>New claim</strong></p>");
+        await RenameAsync(Ed, guide.Id, "Embedded, draft title");
+        (await ReaderTextAsync(Ed, guide.Id)).Should().Be("Click New claim", "the draft has changed");
+
+        var embed = await site.OpenAsync($"/embed/{token}");
+        embed.QuerySelector("#embed-unavailable").Should().BeNull();
+        embed.Title.Should().StartWith("Embedded once approved");
+        embed.DocumentElement.OuterHtml.Should().Contain("New expense").And.NotContain("New claim").And.NotContain("draft title");
+    }
+
+    [Fact]
     public async Task A_folder_requires_approvals_for_everything_below_it_and_guides_readers_could_see_stay_as_they_were()
     {
         var acme = await app.Factory.WorkspaceIdAsync(GuideFixture.Acme);
