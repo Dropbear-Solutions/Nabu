@@ -49,7 +49,9 @@ request (Name, ControlType, AutomationId, ClassName, IsPassword, BoundingRectang
 recorded as they are typed: when focus leaves a text control, the session reads its value once with `ValuePattern`,
 unless it is a password control (checked again just before reading) or in an excluded app. A password control's step
 says only that a value was entered (`masked`). Check boxes are read with `TogglePattern` or `SelectionItemPattern`
-after 150 ms.
+after 150 ms. *Amended 2026-12-10 (ADR 0085): a text control is also followed when the keyboard focus reaches it
+(`EVENT_OBJECT_FOCUS`), and Tab, Shift+Tab, Enter or the focus moving end it, as a click does. Leaving a password
+control is a masked `input` step with no value; the session had made none.*
 
 **Elevated windows.** Windows' User Interface Privilege Isolation stops a program running without administrator rights
 from hooking or automating one that runs with them. A window of an elevated program is reported with `isElevated`;

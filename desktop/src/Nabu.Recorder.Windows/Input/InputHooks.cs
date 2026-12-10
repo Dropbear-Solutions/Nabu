@@ -19,12 +19,14 @@ public enum HotkeyAction
 }
 
 /// <summary>
-/// DSK-01, DSK-05 (ADR 0068): the low-level mouse and keyboard hooks, the foreground-window event and the global
-/// hotkeys, on a thread of their own with a message loop. Windows waits for a low-level hook before the input reaches
-/// any program, so the callbacks only put a signal on the recorder's queue (<see cref="RecorderSession.Post"/>, which
-/// never waits) and return. The keyboard hook reports only chords with Ctrl, Alt or Windows, and Enter, Escape and Tab:
-/// it never sees text, because a key without a modifier is not reported and no character is ever translated. The hooks
-/// are installed only while a recording runs; the hotkeys are registered all the time.
+/// DSK-01, DSK-02, DSK-05 (ADR 0068, ADR 0085): the low-level mouse and keyboard hooks, the foreground-window and
+/// keyboard-focus events and the global hotkeys, on a thread of their own with a message loop. Windows waits for a
+/// low-level hook before the input reaches any program, so the callbacks only put a signal on the recorder's queue
+/// (<see cref="RecorderSession.Post"/>, which never waits) and return. The keyboard hook reports only chords with Ctrl,
+/// Alt or Windows, and Enter, Escape and Tab (with or without Shift): it never sees text, because a key without a
+/// modifier is not reported and no character is ever translated. The focus event says only that the focus moved, so
+/// the recorder can read a text control the keyboard left. The hooks are installed only while a recording runs; the
+/// hotkeys are registered all the time.
 /// </summary>
 public sealed unsafe class InputHooks : IDisposable
 {
@@ -37,6 +39,7 @@ public sealed unsafe class InputHooks : IDisposable
     private readonly HOOKPROC _mouseProc;
     private readonly HOOKPROC _keyboardProc;
     private readonly WINEVENTPROC _foregroundProc;
+    private readonly WINEVENTPROC _focusProc;
     private Func<InputSignal, bool>? _sink;
     private Func<InputSignal, bool>? _wantedSink;
     private IReadOnlyDictionary<HotkeyAction, Hotkey> _wantedHotkeys = new Dictionary<HotkeyAction, Hotkey>();
@@ -44,6 +47,7 @@ public sealed unsafe class InputHooks : IDisposable
     private HHOOK _mouseHook;
     private HHOOK _keyboardHook;
     private HWINEVENTHOOK _foregroundHook;
+    private HWINEVENTHOOK _focusHook;
     private bool _ctrl;
     private bool _alt;
     private bool _shift;
@@ -55,6 +59,7 @@ public sealed unsafe class InputHooks : IDisposable
         _mouseProc = MouseHook;
         _keyboardProc = KeyboardHook;
         _foregroundProc = ForegroundChanged;
+        _focusProc = FocusChanged;
         _thread = new Thread(Run) { IsBackground = true, Name = "Nabu input hooks" };
         _thread.Start();
         _ready.Task.Wait();
@@ -166,6 +171,9 @@ public sealed unsafe class InputHooks : IDisposable
             _foregroundHook = PInvoke.SetWinEventHook(
                 PInvoke.EVENT_SYSTEM_FOREGROUND, PInvoke.EVENT_SYSTEM_FOREGROUND, default, _foregroundProc, 0, 0,
                 PInvoke.WINEVENT_OUTOFCONTEXT | PInvoke.WINEVENT_SKIPOWNPROCESS);
+            _focusHook = PInvoke.SetWinEventHook(
+                PInvoke.EVENT_OBJECT_FOCUS, PInvoke.EVENT_OBJECT_FOCUS, default, _focusProc, 0, 0,
+                PInvoke.WINEVENT_OUTOFCONTEXT | PInvoke.WINEVENT_SKIPOWNPROCESS);
         }
     }
 
@@ -187,6 +195,12 @@ public sealed unsafe class InputHooks : IDisposable
         {
             PInvoke.UnhookWinEvent(_foregroundHook);
             _foregroundHook = default;
+        }
+
+        if (!_focusHook.IsNull)
+        {
+            PInvoke.UnhookWinEvent(_focusHook);
+            _focusHook = default;
         }
     }
 
@@ -322,6 +336,19 @@ public sealed unsafe class InputHooks : IDisposable
         if (Volatile.Read(ref _sink) is { } sink && !window.IsNull)
         {
             sink(new ForegroundSignal(DateTimeOffset.UtcNow));
+        }
+    }
+
+    /// <summary>
+    /// DSK-02: the keyboard focus moved, in any program but the recorder. Out of context, so Windows calls this on this
+    /// thread's message loop; the session asks UI Automation where the focus is, and folds signals that come faster
+    /// than it reads them.
+    /// </summary>
+    private void FocusChanged(HWINEVENTHOOK hook, uint @event, HWND window, int idObject, int idChild, uint eventThread, uint eventTime)
+    {
+        if (Volatile.Read(ref _sink) is { } sink && !window.IsNull)
+        {
+            sink(new FocusSignal(DateTimeOffset.UtcNow));
         }
     }
 }

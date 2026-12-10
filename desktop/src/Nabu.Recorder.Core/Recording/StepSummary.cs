@@ -18,6 +18,7 @@ public static class StepSummary
         {
             EventTypes.Click => $"Click {target}",
             EventTypes.DoubleClick => $"Double-click {target}",
+            EventTypes.Input when step.Control?.IsPassword == true => $"Enter password in {target}",
             EventTypes.Input when step.Masked || step.Value is null => $"Type a hidden value in {target}",
             EventTypes.Input => $"Type \"{step.Value}\" in {target}",
             EventTypes.Select => $"Select \"{step.Option ?? step.Value}\" in {target}",

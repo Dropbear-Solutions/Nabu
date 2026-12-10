@@ -87,11 +87,20 @@ public enum MouseButton
 /// <summary>A mouse button went down at <see cref="Point"/> (physical pixels on the virtual screen).</summary>
 public sealed record MouseSignal(DateTimeOffset At, PixelPoint Point, MouseButton Button) : InputSignal(At);
 
-/// <summary>A shortcut was pressed. The hook sends only chords with Ctrl, Alt or Windows, and Enter, Escape and Tab.</summary>
+/// <summary>
+/// A shortcut was pressed. The hook sends only chords with Ctrl, Alt or Windows, and Enter, Escape and Tab (with or
+/// without Shift); never a key that types a character.
+/// </summary>
 public sealed record ShortcutSignal(DateTimeOffset At, KeyChord Keys) : InputSignal(At);
 
 /// <summary>Another window came to the front (EVENT_SYSTEM_FOREGROUND).</summary>
 public sealed record ForegroundSignal(DateTimeOffset At) : InputSignal(At);
+
+/// <summary>
+/// DSK-02: the keyboard focus moved to another control (EVENT_OBJECT_FOCUS), by Tab, a shortcut, a dialog opening or a
+/// click. It says nothing of where: the worker asks UI Automation when it gets to it.
+/// </summary>
+public sealed record FocusSignal(DateTimeOffset At) : InputSignal(At);
 
 /// <summary>The person pressed the screenshot hotkey.</summary>
 public sealed record ScreenshotSignal(DateTimeOffset At) : InputSignal(At);

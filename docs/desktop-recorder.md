@@ -55,9 +55,12 @@ screen is never in a screenshot.
 ### What is recorded, and what is not
 
 - **Clicks** with the control you clicked: its name, its kind (button, text box, …) and where it is.
-- **Values you enter** in a text box or choose in a list, read once when you leave the field. The recorder never
-  records keys as you type them.
-- **Passwords are never recorded.** A password box's step says only that you entered a value.
+- **Values you enter** in a text box or choose in a list, read once when you leave the field: with a click, Tab,
+  Shift+Tab or Enter, or when the focus moves on by itself. A field you reach with the keyboard counts as one you
+  clicked. The recorder never records keys as you type them.
+- **Passwords are never recorded.** A password box is never read: when you leave one, the step says only "Enter
+  password in *field*", as the browser extension's does. If you only passed through it, delete that step in the
+  recorder window.
 - **Shortcuts** with Ctrl, Alt or Windows (such as Ctrl+S), and Enter, Escape and Tab outside text fields. Ctrl+C,
   Ctrl+V and other editing keys in text fields are not steps.
 - **Switching to another window.**

@@ -57,10 +57,172 @@ public sealed class RecorderSessionTests : IAsyncDisposable
             (EventTypes.Click, "User name", null),
             (EventTypes.Input, "User name", "ada.lovelace"),
             (EventTypes.Click, "Password", null),
+            (EventTypes.Input, "Password", null),
             (EventTypes.Click, "Sign in", null));
         steps.Where(s => s.Event.Type == EventTypes.Click).Should().AllSatisfy(s => s.ImageBytes.Should().BeGreaterThan(0));
+
+        // PRV-01, as the extension's: "Enter password in Password", with the control's name and no value.
+        var password = steps.Single(s => s.Event.Type == EventTypes.Input && s.Event.Control!.Name == "Password").Event;
+        (password.Masked, password.Value, password.Control!.IsPassword).Should().Be((true, (string?)null, true));
         _desktop.ValueReads.Should().NotContain(Password, "a password control's value is never read");
         Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories).Should().NotContain(f => File.ReadAllText(f).Contains(Secret, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task DSK_02_Tab_out_of_a_field_reached_with_the_keyboard_records_its_value_and_is_not_a_step()
+    {
+        var session = await StartAsync();
+        _desktop.Values[UserName] = string.Empty;
+
+        // The focus reaches the user name box with the keyboard: no click.
+        _desktop.Focused = UserName;
+        await session.HandleAsync(new FocusSignal(At(1)), Ct);
+        _desktop.Values[UserName] = "grace";
+        _desktop.Focused = Password;
+        await session.HandleAsync(new ShortcutSignal(At(2), new KeyChord { Key = "Tab" }), Ct);
+
+        (await StepsAsync(session)).Select(s => (s.Event.Type, s.Event.Control?.Name, s.Event.Value)).Should().Equal(
+            (EventTypes.Input, "User name", "grace"));
+    }
+
+    [Fact]
+    public async Task DSK_02_Shift_Tab_out_of_a_password_field_is_a_masked_step_and_the_field_reached_is_followed()
+    {
+        var session = await StartAsync();
+        _desktop.Values[UserName] = "ada";
+        _desktop.Values[Password] = Secret;
+
+        _desktop.Focused = Password;
+        await session.HandleAsync(new FocusSignal(At(1)), Ct);
+        _desktop.Focused = UserName;
+        await session.HandleAsync(new ShortcutSignal(At(2), new KeyChord { Key = "Tab", Shift = true }), Ct);
+        _desktop.Values[UserName] = "ada.lovelace";
+        await ClickAsync(session, SignIn, at: 3);
+
+        var steps = await StepsAsync(session);
+        steps.Select(s => (s.Event.Type, s.Event.Control?.Name, s.Event.Value, s.Event.Masked)).Should().Equal(
+            (EventTypes.Input, "Password", null, true),
+            (EventTypes.Input, "User name", "ada.lovelace", false),
+            (EventTypes.Click, "Sign in", null, false));
+        _desktop.ValueReads.Should().NotContain(Password, "a password control's value is never read, however focus reaches it");
+        Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories).Should().NotContain(f => File.ReadAllText(f).Contains(Secret, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("Tab")]
+    [InlineData("Enter")]
+    public async Task DSK_02_leaving_a_password_field_before_the_program_moves_the_focus_is_one_masked_step(string key)
+    {
+        var session = await StartAsync();
+        _desktop.Values[Password] = Secret;
+
+        _desktop.Focused = Password;
+        await session.HandleAsync(new FocusSignal(At(1)), Ct);
+
+        // The key is handled while the password box still has the focus; the focus signal comes after.
+        await session.HandleAsync(new ShortcutSignal(At(2), new KeyChord { Key = key }), Ct);
+        _desktop.Focused = SignIn;
+        await session.HandleAsync(new FocusSignal(At(3)), Ct);
+
+        (await StepsAsync(session)).Select(s => (s.Event.Type, s.Event.Control?.Name, s.Event.Masked)).Should().Equal(
+            (EventTypes.Input, "Password", true));
+        _desktop.ValueReads.Should().NotContain(Password);
+    }
+
+    [Fact]
+    public async Task DSK_02_Enter_in_a_field_records_its_value_and_is_not_a_step()
+    {
+        var session = await StartAsync();
+        _desktop.Values[UserName] = string.Empty;
+
+        await ClickAsync(session, UserName, at: 1);
+        _desktop.Values[UserName] = "grace";
+        await session.HandleAsync(new ShortcutSignal(At(2), new KeyChord { Key = "Enter" }), Ct);
+
+        (await StepsAsync(session)).Select(s => (s.Event.Type, s.Event.Control?.Name, s.Event.Value)).Should().Equal(
+            (EventTypes.Click, "User name", null),
+            (EventTypes.Input, "User name", "grace"));
+    }
+
+    [Fact]
+    public async Task DSK_02_a_field_reached_with_the_keyboard_and_left_with_a_click_records_its_value_first()
+    {
+        var session = await StartAsync();
+        _desktop.Values[UserName] = string.Empty;
+
+        _desktop.Focused = UserName;
+        await session.HandleAsync(new FocusSignal(At(1)), Ct);
+        _desktop.Values[UserName] = "kbd";
+        await ClickAsync(session, SignIn, at: 2);
+
+        (await StepsAsync(session)).Select(s => (s.Event.Type, s.Event.Control?.Name, s.Event.Value)).Should().Equal(
+            (EventTypes.Input, "User name", "kbd"),
+            (EventTypes.Click, "Sign in", null));
+    }
+
+    [Fact]
+    public async Task DSK_02_the_focus_moving_on_reads_the_field_left_and_a_field_of_a_window_switched_to_stays_followed()
+    {
+        var session = await StartAsync();
+        var editor = new ElementSnapshot("Text editor", "Document", "15", "Edit", false, new PixelRect(110, 160, 980, 700)) { ProcessId = Notepad.ProcessId };
+        _desktop.Values[UserName] = string.Empty;
+        _desktop.Values[editor] = string.Empty;
+
+        await ClickAsync(session, UserName, at: 1);
+        _desktop.Values[UserName] = "grace";
+
+        // Alt+Tab to Notepad: the focus event may come before the window's.
+        _desktop.Foreground = Notepad;
+        _desktop.Windows[Notepad.Handle] = Notepad;
+        _desktop.Focused = editor;
+        await session.HandleAsync(new FocusSignal(At(2)), Ct);
+        await session.HandleAsync(new ForegroundSignal(At(2.1)), Ct);
+        _desktop.Values[editor] = "notes";
+        _desktop.Focused = null;
+        await session.HandleAsync(new FocusSignal(At(3)), Ct);
+
+        (await StepsAsync(session)).Select(s => (s.Event.Type, s.Event.App.Name, s.Event.Value)).Should().Equal(
+            (EventTypes.Click, "Nabu test app", null),
+            (EventTypes.Input, "Nabu test app", "grace"),
+            (EventTypes.SwitchWindow, "Notepad", null),
+            (EventTypes.Input, "Notepad", "notes"));
+    }
+
+    [Fact]
+    public async Task DSK_07_the_focus_in_an_excluded_app_is_never_looked_into()
+    {
+        var session = await StartAsync();
+        _desktop.Foreground = KeePass;
+        _desktop.Windows[KeePass.Handle] = KeePass;
+        _desktop.Focused = Password;
+
+        await session.HandleAsync(new FocusSignal(At(1)), Ct);
+        await session.HandleAsync(new ShortcutSignal(At(2), new KeyChord { Key = "Tab" }), Ct);
+
+        _desktop.Log.Should().NotContain("focused");
+        _desktop.ValueReads.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task DSK_02_focus_signals_are_not_queued_while_one_waits()
+    {
+        var session = await StartAsync();
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _desktop.FocusGate = gate.Task;
+        session.Start();
+        await WaitForAsync(() => _desktop.FocusReads == 1);
+
+        // The worker is reading the focus of the first signal; one more waits, the rest are folded into it.
+        for (var i = 0; i < 20; i++)
+        {
+            session.Post(new FocusSignal(At(1 + i))).Should().BeTrue();
+        }
+
+        gate.SetResult();
+        await session.StopAsync(Ct);
+
+        _desktop.FocusReads.Should().Be(2);
+        session.Dropped.Should().Be(0);
     }
 
     [Fact]
@@ -268,6 +430,16 @@ public sealed class RecorderSessionTests : IAsyncDisposable
         await task;
     }
 
+    private static async Task WaitForAsync(Func<bool> condition)
+    {
+        for (var i = 0; i < 500 && !condition(); i++)
+        {
+            await Task.Delay(10, Ct);
+        }
+
+        condition().Should().BeTrue("the worker got there in time");
+    }
+
     /// <summary>Waits until the worker has read the value a control had when it was clicked.</summary>
     private async Task WaitForValueReadAsync()
     {
@@ -282,6 +454,8 @@ public sealed class RecorderSessionTests : IAsyncDisposable
     {
         public static readonly SkiaSharp.SKColor Background = new(0xF0, 0xF0, 0xF0, 0xFF);
         public static readonly SkiaSharp.SKColor Text = new(0x10, 0x10, 0x10, 0xFF);
+
+        private int _focusReads;
 
         public WindowSnapshot? Foreground { get; set; }
 
@@ -315,10 +489,21 @@ public sealed class RecorderSessionTests : IAsyncDisposable
             return Task.FromResult(element);
         }
 
-        public Task<ElementSnapshot?> FocusedElementAsync(CancellationToken cancellationToken)
+        /// <summary>When set, a request for the focus waits for it (to hold the worker in place).</summary>
+        public Task? FocusGate { get; set; }
+
+        public int FocusReads => Volatile.Read(ref _focusReads);
+
+        public async Task<ElementSnapshot?> FocusedElementAsync(CancellationToken cancellationToken)
         {
             Log.Add("focused");
-            return Task.FromResult(Focused);
+            Interlocked.Increment(ref _focusReads);
+            if (FocusGate is { } gate)
+            {
+                await gate.WaitAsync(cancellationToken);
+            }
+
+            return Focused;
         }
 
         public Task<string?> ReadValueAsync(ElementSnapshot element, CancellationToken cancellationToken)
