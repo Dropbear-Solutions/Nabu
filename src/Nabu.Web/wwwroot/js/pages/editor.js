@@ -556,10 +556,15 @@
       flushStep(step);
     });
     step.quill.on('selection-change', function (range) {
-      if (range) {
-        step.lastIndex = range.index; // EDT-09: where "Split at the cursor" splits
-      } else {
+      if (!range) {
         flushStep(step);
+      }
+    });
+    // EDT-09: where "Split at the cursor" splits. Quill moves the cursor silently as the person types, and only
+    // editor-change reports that, so a split after typing happens where the cursor is, not where it was put.
+    step.quill.on('editor-change', function (type, range) {
+      if (type === 'selection-change' && range) {
+        step.lastIndex = range.index;
       }
     });
     step.quill.root.setAttribute('aria-label', t('Instruction'));
