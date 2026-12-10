@@ -1,6 +1,6 @@
 # 22. Domain events and the transactional outbox
 
-- Status: Accepted
+- Status: Accepted; amended 2026-12-10 (ADR 0084: the address a refused provider identity gave)
 - Date: 2026-12-07
 - Requirement: ADM-04, COL-06, EXT-03, INT-08, ANL-01
 
@@ -32,6 +32,8 @@ all covered; refreshing the cookie after a profile change is not a sign-in.
 Each message records who caused it (the signed-in person unless the event names someone), the workspace, and the
 request's client address and User-Agent (after trusted forwarded headers, DEP-18). A failed sign-in never records the
 address that was typed: it may not be the person's.
+*Amended 2026-12-10 (ADR 0084):* an identity a sign-in provider vouched for but Nabu refused records the address the
+provider gave (`providerEmail`), which nobody typed; it is the entry's personal data, which erasure clears.
 
 **Delivery.** The job `outbox.dispatch` delivers one message to every `IOutboxSubscriber` (the audit log in this
 release; notifications, webhooks and analytics later) and then marks it delivered. It uses the job queue's leases and

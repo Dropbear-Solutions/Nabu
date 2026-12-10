@@ -775,6 +775,14 @@ trash entry that deleting a page or folder answers with can now be restored thro
 answers 204; with `Prefer: return=representation` it answers its trash entry as well. A Guest's restore or "delete
 forever" on the Trash page now answers 404, as the page itself always did for them.
 
+**Failed sign-ins that match no account (ADM-04, ADR 0084).** A password tried with an address no account has, and
+someone Microsoft or another provider vouched for but Nabu turned away, are now in the audit log of the Owners of the
+server's workspace: on the page, in the CSV and through the API, with the client address and browser, and for a
+provider's identity the address the provider gave. On a server with one workspace, that is its Owners, and there is
+nothing to do. On a server with several, nobody sees them until you name the workspace in `Audit__ServerWorkspace`
+(its slug, as in `/w/{slug}`). Entries recorded before the upgrade show too, without a provider's address. The address
+typed at the sign-in page is still never recorded.
+
 ## How upgrades are tested
 
 Each release's own code made a test install with representative data (people, invitations, recorded and edited

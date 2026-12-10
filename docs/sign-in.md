@@ -267,6 +267,10 @@ With `AllowedEmailDomains`, an address outside those domains is turned away befo
 already has an account and a linked provider ("Your ... account's email address isn't in a domain this server
 accepts").
 
+Each refusal is in the audit log as "Sign-in failed", with the address the provider gave. When it matches no account,
+the Owners of the server's workspace read it (`Audit__ServerWorkspace`, or the only workspace; see
+[install.md](install.md#settings-you-may-want-to-change), ADR 0084), so they can see whom to invite.
+
 **Upgrading from v0.5.** Links made before v1.0 hold the provider's ID without the issuer. Nothing needs doing: the
 first time each person signs in with the provider (or links it again), Nabu finds the old link, gives it the new key
 in place and signs them in. Nobody is signed out or locked out.

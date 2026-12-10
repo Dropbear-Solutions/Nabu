@@ -38,7 +38,7 @@ A token is shown once; Nabu keeps only its hash. Revoke it on the same page as s
 | `pages:write` | Creating and changing pages and their blocks, tags and favourites, moving them between folders and to the trash. |
 | `sharing` | Who can open guides, pages and folders, who owns guides and pages, share links, and folder approvals. |
 | `recordings:write` | Uploading recordings to be made into guides, as the browser extension does. |
-| `audit:read` | The workspace's audit log, for its Owners and Admins. |
+| `audit:read` | The workspace's audit log, for its Owners and Admins. The Owners of the server's workspace also get the failed sign-ins that match no account (ADR 0084). |
 | `admin` | The workspace's members, invitations and teams, its webhooks, and its redaction settings, for its Owners and Admins. |
 
 Each scope reaches only its own calls (ADR 0084): the guide scopes reach no pages, and the page scopes no guides. Who

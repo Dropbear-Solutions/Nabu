@@ -303,9 +303,13 @@ public sealed partial class ExternalAccountService(
         }
     }
 
-    /// <summary>ADM-04: an identity that may not sign in. <paramref name="userId"/> is the account whose address it matched, if any.</summary>
+    /// <summary>
+    /// ADM-04: an identity that may not sign in. <paramref name="userId"/> is the account whose address it matched, if
+    /// any. The address the provider gave is recorded (ADR 0084), so that the people who run the server see whom it
+    /// turned away even when it matches no account.
+    /// </summary>
     private Task RefusedAsync(ExternalIdentity identity, Guid? userId, CancellationToken cancellationToken) =>
-        events.PublishAsync(new UserSignInFailed(userId, identity.Scheme, UserSignInFailed.Refused), cancellationToken);
+        events.PublishAsync(new UserSignInFailed(userId, identity.Scheme, UserSignInFailed.Refused, identity.Email), cancellationToken);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Sign-in with provider {Provider} refused: no email address, or one the provider has not verified")]
     private partial void LogUnverified(string provider);

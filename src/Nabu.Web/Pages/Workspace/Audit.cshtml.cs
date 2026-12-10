@@ -13,7 +13,8 @@ namespace Nabu.Web.Pages.Workspace;
 /// <summary>
 /// ADM-04 (ADR 0044): the workspace's audit log, for its Owners and Admins (the /Workspace folder policy), at
 /// <c>/w/{slug}/audit</c>: newest first, filtered by dates (in the reader's time zone), person, kind of event and one
-/// action, and downloaded as CSV with the same filter. Each download is audited.
+/// action, and downloaded as CSV with the same filter. Each download is audited. The Owners of the server's workspace
+/// also read the failed sign-ins that match no account (ADR 0084).
 /// </summary>
 public sealed class AuditModel(CurrentWorkspace current, AuditLogService auditLog, IDomainEvents events, IStringLocalizer<SharedResource> l) : PageModel
 {
@@ -45,6 +46,9 @@ public sealed class AuditModel(CurrentWorkspace current, AuditLogService auditLo
 
     public IReadOnlyList<AuditPerson> People { get; private set; } = [];
 
+    /// <summary>ADM-04 (ADR 0084): the reader also sees the failed sign-ins on the server that match no account.</summary>
+    public bool ShowsUnmatchedSignIns { get; private set; }
+
     /// <summary>A date range that ends before it starts, which shows nothing.</summary>
     public bool RangeIsBackwards => From is { } from && To is { } to && to < from;
 
@@ -58,6 +62,7 @@ public sealed class AuditModel(CurrentWorkspace current, AuditLogService auditLo
         Session = session;
         People = await auditLog.PeopleAsync(session.WorkspaceId, cancellationToken);
         Actions = auditLog.ActionChoices();
+        ShowsUnmatchedSignIns = await auditLog.SeesUnmatchedSignInsAsync(session.WorkspaceId, session.Role, cancellationToken);
         if (!RangeIsBackwards)
         {
             Log = await auditLog.ListAsync(Filter(session.WorkspaceId), Before, AuditLogService.DefaultPageSize, cancellationToken);
@@ -81,6 +86,7 @@ public sealed class AuditModel(CurrentWorkspace current, AuditLogService auditLo
         Response.ContentType = AuditCsv.ContentType;
         Response.Headers.ContentDisposition = $"attachment; filename=\"{name}\"";
         Response.Headers.CacheControl = "no-store";
+        ShowsUnmatchedSignIns = await auditLog.SeesUnmatchedSignInsAsync(session.WorkspaceId, session.Role, cancellationToken);
         await using var writer = new StreamWriter(Response.Body, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
         var entries = RangeIsBackwards ? Empty() : auditLog.AllAsync(Filter(session.WorkspaceId), cancellationToken);
         await AuditCsv.WriteAsync(writer, entries, l, cancellationToken);
@@ -94,7 +100,8 @@ public sealed class AuditModel(CurrentWorkspace current, AuditLogService auditLo
         To is { } to ? User.StartOfUserDayUtc(to.AddDays(1)) : null,
         Person,
         Category,
-        Action: ChosenAction);
+        Action: ChosenAction,
+        UnmatchedSignIns: ShowsUnmatchedSignIns);
 
     /// <summary>The action filter, trimmed; none when empty.</summary>
     private string? ChosenAction => string.IsNullOrWhiteSpace(Action) ? null : Action.Trim();

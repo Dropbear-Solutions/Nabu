@@ -1,6 +1,7 @@
 # 44. Administration: the audit log, the dashboard, sharing policies, and people's data
 
-- Status: Accepted; amended 2026-12-10 (ADR 0084: entries about the person in their data)
+- Status: Accepted; amended 2026-12-10 (ADR 0084: entries about the person in their data; failed sign-ins that match
+  no account)
 - Date: 2026-12-07
 - Requirement: ADM-01, ADM-03, ADM-04, ADM-09
 - Builds on: ADR 0022 (domain events), ADR 0023 (the audit database), ADR 0025 (permission model), ADR 0035
@@ -27,6 +28,11 @@ M10 adds:
   password and two-factor changes, tokens. These have no workspace of their own; a workspace's admins need them to
   investigate.
 - A person in two workspaces appears in both logs. Another workspace's events never appear.
+- *Amended 2026-12-10 (ADR 0084):* failed sign-ins that match no account (an address no account has, an identity a
+  sign-in provider vouched for but Nabu refused) have no workspace and no person, so no log showed them. The Owners of
+  the server's workspace now read them on the page, in the CSV and through the API: the workspace `Audit:ServerWorkspace`
+  names, or else the server's only workspace. With several workspaces and none named, nobody does. A refused provider
+  identity now records the address the provider gave, as the entry's personal data.
 
 **What an entry shows.**
 

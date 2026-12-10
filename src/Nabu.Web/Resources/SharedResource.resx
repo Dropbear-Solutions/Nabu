@@ -675,6 +675,9 @@
   <data name="Arrow" xml:space="preserve">
     <value>Arrow</value>
   </data>
+  <data name="As an Owner of the server's workspace, you also see the failed sign-ins that match no account: an address no account has, or someone a sign-in provider vouched for whom Nabu turned away. Owners of other workspaces never see them." xml:space="preserve">
+    <value>As an Owner of the server's workspace, you also see the failed sign-ins that match no account: an address no account has, or someone a sign-in provider vouched for whom Nabu turned away. Owners of other workspaces never see them.</value>
+  </data>
   <data name="Ask an owner or admin of your workspace if you need access." xml:space="preserve">
     <value>Ask an owner or admin of your workspace if you need access.</value>
   </data>
@@ -2871,6 +2874,9 @@
   <data name="No access to your phone?" xml:space="preserve">
     <value>No access to your phone?</value>
   </data>
+  <data name="No account" xml:space="preserve">
+    <value>No account</value>
+  </data>
   <data name="No approval needed" xml:space="preserve">
     <value>No approval needed</value>
   </data>
@@ -4406,6 +4412,9 @@
   </data>
   <data name="Someone no longer here" xml:space="preserve">
     <value>Someone no longer here</value>
+  </data>
+  <data name="Someone not signed in" xml:space="preserve">
+    <value>Someone not signed in</value>
   </data>
   <data name="Someone replies in a thread you started or replied in." xml:space="preserve">
     <value>Someone replies in a thread you started or replied in.</value>

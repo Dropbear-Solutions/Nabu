@@ -1,10 +1,11 @@
-# 84. Security and administration gaps (2): scopes as the brief names them, the trash in the API, live messages checked again, what others did to a person in their data
+# 84. Security and administration gaps (2): scopes as the brief names them, the trash in the API, live messages checked again, what others did to a person in their data, failed sign-ins that match no account
 
 - Status: Accepted
 - Date: 2026-12-10
-- Requirement: SEC-08, LIB-08, WP-1 (permissions through one service), ADM-09
+- Requirement: SEC-08, LIB-08, WP-1 (permissions through one service), ADM-09, ADM-04
 - Amends: ADR 0037 (the scopes), ADR 0074 (the guide scopes no longer reach pages), ADR 0031 (the trash in the API),
-  ADR 0044 (entries about the person in their data)
+  ADR 0044 (entries about the person in their data; who reads failed sign-ins that match no account), ADR 0022 (the
+  address a sign-in provider gave is recorded)
 
 ## Context
 
@@ -30,6 +31,14 @@ team, the guide deleted) still pushed its file name, which is the guide's title,
 about them that someone else made (an admin changed their role, removed, deactivated or signed them out, the operator
 reset their two-factor sign-in, a sign-in on their account was refused) were left out, though erasing them already
 covers both kinds.
+
+**Failed sign-ins that match no account (ADM-04).** A password tried with an address no account has, and an identity
+that Microsoft or another provider vouched for but Nabu refused (no invitation, an organisation or domain not allowed, an
+unverified address), are recorded with no workspace and no person. A workspace's log shows an entry without a workspace
+only when its actor or target is one of the workspace's members (ADR 0044), so nobody ever read these: not on the page,
+in the CSV or through the API. Yet they are what a password-guessing run against unknown addresses, or a stream of
+refused people from one organisation, looks like. And the refused identity was recorded without the address the
+provider gave, so even a reader would not have known whom to invite.
 
 ## Decision
 
@@ -109,6 +118,37 @@ upgrade with the guide scopes alone reach less than they would have.
 - A failed password on their own account stays in `auditEntries`, where it has always been: it is recorded with them as
   the actor.
 
+### Failed sign-ins that match no account (ADM-04)
+
+- **The Owners of the server's workspace read them.** Such an attempt belongs to no organisation, so it goes to the
+  people who run the server. The new setting `Audit:ServerWorkspace` (`Audit__ServerWorkspace`) names their workspace
+  by its slug. Left empty, it is the server's only workspace; on a server with several workspaces and none named, nobody
+  reads them. This is how a provider's `Workspace` setting already picks the workspace people join (SEC-04).
+- **Owners only, not Admins.** These entries hold the client addresses and browsers of people outside the workspace.
+  Owners already decide who may run the server's workspace; Admins manage members, not the server.
+- **On the page, in the CSV and through the API alike.** `AuditLogService.SeesUnmatchedSignInsAsync` decides, from the
+  reader's role in the workspace, and the filter (`AuditFilter.UnmatchedSignIns`) adds the entries with action
+  `user.sign_in_failed`, no workspace, no actor and no target. The action, category, date and person filters apply as to
+  any entry: the action filter's "Sign-in failed" (`user.sign_in_failed`) shows them with the members' failed sign-ins.
+  The page says why they are there; "Who" reads "Someone not signed in" and "About" reads "No account". The dashboard's
+  latest entries are unchanged.
+- **The address a provider gave is recorded; the address typed still is not.** `UserSignInFailed` gains
+  `ProviderEmail`, set when a provider's identity is refused. Nobody typed it, it cannot be a password typed in the
+  wrong box, and it tells the Owners whom to invite. It is stored as the entry's target name, which is personal data
+  kept in the main database (ADR 0023), never in the audit database. A password tried with an unknown address keeps
+  recording only the client address and browser, as ADR 0022 decided: recording the address would help account
+  enumeration and could store a password.
+- **The provider's address is the person's data.** When someone with that address later has an account, the refused
+  attempts under it are in the download of their data (`auditEntriesAboutThem`, `by` `nabu`), and erasing them clears
+  the address, client address and browser of those entries, as it does for their other entries.
+- **Append-only stays.** Nothing is written to the audit database that was not before, and nothing in it changes; only
+  which entries a reader is shown changes.
+
+Showing the attempts to every workspace's Owners was the other choice; on a server that several organisations share,
+each would learn of the others' visitors and their addresses. Recording a workspace on each attempt (the provider's
+workspace, the tenant's) was also considered: it suits a provider bound to one workspace but not an unknown address
+typed at the shared sign-in page, so one rule for all of them is simpler to explain.
+
 ## Consequences
 
 - A token made with only the guide scopes reaches no pages. Scripts that make tokens through the form and then read
@@ -120,3 +160,7 @@ upgrade with the guide scopes alone reach less than they would have.
 - Each export message costs one permission lookup. Exports send about twenty, so this is small beside the export.
 - A person learns from their data that an admin acted on them and when, not which admin. The audit log, for its Owners
   and Admins, still says who.
+- On a server with one workspace, its Owners now see attempts to sign in from anywhere. A server with several
+  workspaces must set `Audit__ServerWorkspace` for anyone to see them; `docs/install.md` says so.
+- Erasing a person, or downloading their data, now looks for their address among the target names of the audit
+  entries' personal data, which has no index on it. Both are rare, so one scan of that table is acceptable.

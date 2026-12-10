@@ -11,7 +11,8 @@ namespace Nabu.Web.Endpoints;
 
 /// <summary>
 /// ADM-04 (ADR 0044): the current workspace's audit log for its Owners and Admins, as JSON a page at a time or as CSV,
-/// for a security tool to collect: a token needs the <c>audit:read</c> scope. Times are UTC.
+/// for a security tool to collect: a token needs the <c>audit:read</c> scope. Times are UTC. The Owners of the server's
+/// workspace also get the failed sign-ins that match no account (ADR 0084), as on the page.
 /// </summary>
 internal static class AuditEndpoints
 {
@@ -22,7 +23,7 @@ internal static class AuditEndpoints
             .RequireApiScope(ApiScopes.AuditRead);
         audit.MapGet("", ListAsync)
             .WithName("ListAuditEntries")
-            .WithSummary("The workspace's audit log, newest first, a page at a time (pageSize up to 200, 50 by default); before continues from the last ID of a page. Filters: from and to (UTC; to is exclusive), person (a user ID), category (Account, Members, Sharing, Content, Comments, Exports, Privacy or Settings) and action (one event name, such as guide.deleted).");
+            .WithSummary("The workspace's audit log, newest first, a page at a time (pageSize up to 200, 50 by default); before continues from the last ID of a page. Filters: from and to (UTC; to is exclusive), person (a user ID), category (Account, Members, Sharing, Content, Comments, Exports, Privacy or Settings) and action (one event name, such as guide.deleted). An Owner of the server's workspace also gets the failed sign-ins that match no account.");
         audit.MapGet("/csv", CsvAsync)
             .WithName("DownloadAuditLog")
             .WithSummary("The workspace's audit log as CSV, with the same filters, newest first. Each download is itself in the log (audit.exported).");
@@ -46,7 +47,8 @@ internal static class AuditEndpoints
             return TypedResults.Forbid();
         }
 
-        var page = await auditLog.ListAsync(Filter(session.WorkspaceId, from, to, person, category, action), before, pageSize ?? AuditLogService.DefaultPageSize, cancellationToken);
+        var unmatched = await auditLog.SeesUnmatchedSignInsAsync(session.WorkspaceId, session.Role, cancellationToken);
+        var page = await auditLog.ListAsync(Filter(session.WorkspaceId, from, to, person, category, action, unmatched), before, pageSize ?? AuditLogService.DefaultPageSize, cancellationToken);
         return TypedResults.Ok(new AuditPageResponse([.. page.Entries.Select(AuditEntryResponse.From)], page.Older));
     }
 
@@ -71,17 +73,18 @@ internal static class AuditEndpoints
         await events.PublishAsync(
             new AuditLogExported((category ?? AuditCategory.All).ToString(), Iso(from), Iso(to), Action(action)) { WorkspaceId = session.WorkspaceId, ActorUserId = session.UserId },
             cancellationToken);
+        var unmatched = await auditLog.SeesUnmatchedSignInsAsync(session.WorkspaceId, session.Role, cancellationToken);
         var response = context.Response;
         response.ContentType = AuditCsv.ContentType;
         response.Headers.ContentDisposition = $"attachment; filename=\"nabu-audit-{session.Current.Slug}-{DateTime.UtcNow:yyyyMMdd}.csv\"";
         response.Headers.CacheControl = "no-store";
         await using var writer = new StreamWriter(response.Body, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-        await AuditCsv.WriteAsync(writer, auditLog.AllAsync(Filter(session.WorkspaceId, from, to, person, category, action), cancellationToken), l, cancellationToken);
+        await AuditCsv.WriteAsync(writer, auditLog.AllAsync(Filter(session.WorkspaceId, from, to, person, category, action, unmatched), cancellationToken), l, cancellationToken);
         return TypedResults.Empty;
     }
 
-    private static AuditFilter Filter(Guid workspaceId, DateTime? from, DateTime? to, Guid? person, AuditCategory? category, string? action) =>
-        new(workspaceId, Utc(from), Utc(to), person, category ?? AuditCategory.All, Action: Action(action));
+    private static AuditFilter Filter(Guid workspaceId, DateTime? from, DateTime? to, Guid? person, AuditCategory? category, string? action, bool unmatched) =>
+        new(workspaceId, Utc(from), Utc(to), person, category ?? AuditCategory.All, Action: Action(action), UnmatchedSignIns: unmatched);
 
     /// <summary>ADM-04: the action filter, trimmed; none when empty.</summary>
     private static string? Action(string? action) => string.IsNullOrWhiteSpace(action) ? null : action.Trim();
