@@ -80,6 +80,10 @@
                                 <div><i class="bi bi-puzzle me-2 text-body-secondary" aria-hidden="true"></i>@L["Nabu browser extension"]</div>
                             }
                             <div class="small text-body-secondary">
+                                <span class="extension-device">@L.Describe(extension.UserAgent)</span>
+                                <span class="ms-2 extension-address">@(extension.Address ?? L["Unknown"].Value)</span>
+                            </div>
+                            <div class="small text-body-secondary">
                                 @if (extension.SignedInUtc is { } signedIn)
                                 {
                                     <span>@L["Signed in {0}", Dates.MediumWithTime(User.ToUserTime(signedIn))]</span>
@@ -91,12 +95,12 @@
                             </div>
                         </div>
                         <form method="post" asp-page-handler="SignOutExtension" asp-route-id="@extension.Id">
-                            <button type="submit" class="btn btn-sm btn-outline-secondary" aria-label="@(extension.Desktop ? L["Sign out the desktop recorder"] : L["Sign out the browser extension"])">@L["Sign out"]</button>
+                            <button type="submit" class="btn btn-sm btn-outline-secondary" aria-label="@(extension.Desktop ? L["Sign out the desktop recorder on {0}", L.Describe(extension.UserAgent)] : L["Sign out the browser extension on {0}", L.Describe(extension.UserAgent)])">@L["Sign out"]</button>
                         </form>
                     </li>
                 }
             </ul>
-            <p class="form-text">@L["Extensions signed in with the same account share one sign-in, so signing out here signs out each of them."]</p>
+            <p class="form-text">@L["Each sign-in is listed with the browser and address it came from. Signing one out signs out only that one."]</p>
         }
     </section>
 </div>

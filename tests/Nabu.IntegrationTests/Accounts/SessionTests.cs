@@ -314,6 +314,41 @@ public sealed class SessionTests(SessionFixture app) : IClassFixture<SessionFixt
     }
 
     [Fact]
+    public async Task Each_extension_sign_in_shows_its_browser_and_address_and_signs_out_alone()
+    {
+        // SEC-12: two laptops' extensions are two sign-ins, each with the device it came from; signing one out leaves the other.
+        var userId = await app.Factory.AddMemberAsync(app.AcmeId, "ezra@example.com", WorkspaceRole.Editor);
+        using var windows = await SignInAsync("ezra@example.com", Chrome, "203.0.113.40");
+        using var linux = await SignInAsync("ezra@example.com", Firefox, "203.0.113.41");
+        var (windowsAccess, _) = await app.Factory.ExtensionSignInAsync(windows);
+        var (linuxAccess, linuxRefresh) = await app.Factory.ExtensionSignInAsync(linux);
+
+        var page = await linux.OpenAsync("/Account/Sessions");
+        var items = page.QuerySelectorAll("#extension-list li");
+        items.Should().HaveCount(2);
+        var onWindows = items.Single(i => i.QuerySelector(".extension-device")!.TextContent == "Chrome on Windows");
+        onWindows.QuerySelector(".extension-address")!.TextContent.Should().Be("203.0.113.40");
+        items.Single(i => i.QuerySelector(".extension-device")!.TextContent == "Firefox on Linux")
+            .QuerySelector(".extension-address")!.TextContent.Should().Be("203.0.113.41");
+        onWindows.QuerySelector("button")!.GetAttribute("aria-label").Should().Be("Sign out the browser extension on Chrome on Windows");
+
+        await linux.SubmitAndFollowAsync($"li[data-extension-id='{onWindows.GetAttribute("data-extension-id")}'] form");
+
+        linux.Messages().Should().Contain("The browser extension is signed out.");
+        linux.Page!.QuerySelectorAll("#extension-list li").Should().ContainSingle()
+            .Which.QuerySelector(".extension-device")!.TextContent.Should().Be("Firefox on Linux");
+        (await app.Factory.BearerGetAsync(windowsAccess, "/api/v1/me")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await app.Factory.BearerGetAsync(linuxAccess, "/api/v1/me")).StatusCode.Should().Be(HttpStatusCode.OK, "the other sign-in is not touched");
+        (await app.Factory.RefreshAsync(linuxRefresh)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // A sign-in whose tokens have all expired is over, and is no longer listed.
+        var subject = userId.ToString();
+        await GuideData.ExecuteAsync(app.Factory, db => db.Database.ExecuteSqlAsync(
+            $"UPDATE [OpenIddictTokens] SET [ExpirationDate] = DATEADD(minute, -1, SYSUTCDATETIME()) WHERE [Subject] = {subject}", Ct));
+        (await linux.OpenAsync("/Account/Sessions")).QuerySelector("#no-extensions").Should().NotBeNull();
+    }
+
+    [Fact]
     public async Task Expired_sessions_are_deleted_by_the_hourly_clean_up()
     {
         var userId = await app.Factory.AddMemberAsync(app.AcmeId, "eve@example.com", WorkspaceRole.Viewer);

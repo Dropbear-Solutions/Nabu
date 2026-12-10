@@ -1575,6 +1575,9 @@
   <data name="Each screenshot of a newly recorded guide starts cropped to the area around what was clicked. The whole screenshot is kept, and editors can change or remove the crop. When this is off, editors can apply the same crop with one button." xml:space="preserve">
     <value>Each screenshot of a newly recorded guide starts cropped to the area around what was clicked. The whole screenshot is kept, and editors can change or remove the crop. When this is off, editors can apply the same crop with one button.</value>
   </data>
+  <data name="Each sign-in is listed with the browser and address it came from. Signing one out signs out only that one." xml:space="preserve">
+    <value>Each sign-in is listed with the browser and address it came from. Signing one out signs out only that one.</value>
+  </data>
   <data name="Edit" xml:space="preserve">
     <value>Edit</value>
   </data>
@@ -1826,9 +1829,6 @@
   </data>
   <data name="Exports and downloads" xml:space="preserve">
     <value>Exports and downloads</value>
-  </data>
-  <data name="Extensions signed in with the same account share one sign-in, so signing out here signs out each of them." xml:space="preserve">
-    <value>Extensions signed in with the same account share one sign-in, so signing out here signs out each of them.</value>
   </data>
   <data name="Failed" xml:space="preserve">
     <value>Failed</value>
@@ -4284,11 +4284,11 @@
   <data name="Sign out of {0}, last active {1}" xml:space="preserve">
     <value>Sign out of {0}, last active {1}</value>
   </data>
-  <data name="Sign out the browser extension" xml:space="preserve">
-    <value>Sign out the browser extension</value>
+  <data name="Sign out the browser extension on {0}" xml:space="preserve">
+    <value>Sign out the browser extension on {0}</value>
   </data>
-  <data name="Sign out the desktop recorder" xml:space="preserve">
-    <value>Sign out the desktop recorder</value>
+  <data name="Sign out the desktop recorder on {0}" xml:space="preserve">
+    <value>Sign out the desktop recorder on {0}</value>
   </data>
   <data name="Sign out, then open the link again." xml:space="preserve">
     <value>Sign out, then open the link again.</value>

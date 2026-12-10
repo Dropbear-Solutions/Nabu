@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Nabu.Infrastructure.Identity;
+using Nabu.Infrastructure.OpenId;
 using Nabu.Web.Accounts;
 using OpenIddict.Abstractions;
 using OpenIddict.Server.AspNetCore;
@@ -85,12 +86,26 @@ internal static class ConnectEndpoints
             identity.SetAudiences(OpenIdServer.ApiAudience);
         }
 
-        // The extension is a first-party client with fixed redirect URIs, so consent is implicit. One permanent
-        // authorization per person and scope set lets tokens be revoked together.
-        var existing = await authorizations.FindAsync(userId, applicationId, Statuses.Valid, AuthorizationTypes.Permanent, scopes, cancellationToken)
-            .FirstOrDefaultAsync(cancellationToken);
-        var authorization = existing ?? await authorizations.CreateAsync(
-            new ClaimsPrincipal(identity), userId, applicationId!, AuthorizationTypes.Permanent, scopes, cancellationToken);
+        // The extension is a first-party client with fixed redirect URIs, so consent is implicit. SEC-12 (ADR 0038):
+        // each sign-in is its own authorization, which records the browser and address it came from, so the person's
+        // list of signed-in devices shows each one and can sign it out alone; its tokens are revoked together. Ad hoc,
+        // so it is deleted once its tokens have expired (the maintenance task prunes it).
+        var descriptor = new OpenIddictAuthorizationDescriptor
+        {
+            ApplicationId = applicationId,
+            CreationDate = time.GetUtcNow(),
+            Principal = new ClaimsPrincipal(identity),
+            Status = Statuses.Valid,
+            Subject = userId,
+            Type = AuthorizationTypes.AdHoc,
+        };
+        descriptor.Scopes.UnionWith(scopes);
+        foreach (var (name, value) in SignInDevice.Properties(UserSessionStore.UserAgentOf(context), UserSessionStore.AddressOf(context)))
+        {
+            descriptor.Properties[name] = value;
+        }
+
+        var authorization = await authorizations.CreateAsync(descriptor, cancellationToken);
         identity.SetAuthorizationId(await authorizations.GetIdAsync(authorization, cancellationToken));
         identity.SetDestinations(GetDestinations);
 

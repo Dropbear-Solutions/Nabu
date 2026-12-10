@@ -13,6 +13,7 @@ using Nabu.Core.Storage;
 using Nabu.Core.Workspaces;
 using Nabu.Infrastructure.Audit;
 using Nabu.Infrastructure.Data;
+using Nabu.Infrastructure.OpenId;
 using OpenIddict.Abstractions;
 
 namespace Nabu.Infrastructure.Identity;
@@ -343,6 +344,21 @@ public sealed partial class PersonalDataService(
             w.WriteString("browser", x.UserAgent);
             w.WriteString("address", x.IpAddress);
         });
+
+        // SEC-12 (ADR 0038): the browser extensions' and desktop recorder's sign-ins, with the browser and address each came from.
+        json.WriteStartArray("signedInExtensions");
+        await foreach (var authorization in authorizations.FindBySubjectAsync(userId.ToString(), cancellationToken))
+        {
+            var properties = await authorizations.GetPropertiesAsync(authorization, cancellationToken);
+            json.WriteStartObject();
+            WriteDate(json, "createdUtc", (await authorizations.GetCreationDateAsync(authorization, cancellationToken))?.UtcDateTime);
+            json.WriteString("status", await authorizations.GetStatusAsync(authorization, cancellationToken));
+            json.WriteString("browser", SignInDevice.Read(properties, SignInDevice.UserAgentProperty));
+            json.WriteString("address", SignInDevice.Read(properties, SignInDevice.AddressProperty));
+            json.WriteEndObject();
+        }
+
+        json.WriteEndArray();
 
         var apiTokens = await db.ApiTokens.AsNoTracking().Where(t => t.UserId == userId).OrderBy(t => t.CreatedUtc)
             .Select(t => new { t.Name, t.Kind, t.Prefix, t.Scopes, t.CreatedUtc, t.ExpiresUtc, t.LastUsedUtc, t.RevokedUtc }).ToListAsync(cancellationToken);

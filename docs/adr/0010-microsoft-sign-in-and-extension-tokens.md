@@ -62,8 +62,8 @@ audience `nabu-api` that the API accepts.
 extension needs no Microsoft-specific code, and Microsoft-only users can use it.
 
 **Lifetimes and revocation.** Access tokens live 15 minutes and are encrypted (JWE), so the extension cannot read or
-alter them. Refresh tokens live 14 days and roll on use. Each sign-in is tied to one permanent authorization per
-person, and the API checks that the authorization is still valid on every request, so revoking it takes effect at
+alter them. Refresh tokens live 14 days and roll on use. Each sign-in is tied to an authorization (one permanent authorization
+per person until v1.0; one per sign-in from v1.0, ADR 0038), and the API checks that the authorization is still valid on every request, so revoking it takes effect at
 once. Codes and refresh tokens carry the account's security stamp (never placed in an
 access or identity token): a password change, an unlinked login, lockout or an account that can no longer sign in
 makes the next refresh fail. An access token already issued stays usable for at most 15 minutes after such a change.

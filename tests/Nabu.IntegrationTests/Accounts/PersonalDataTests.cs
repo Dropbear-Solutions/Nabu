@@ -122,6 +122,7 @@ public sealed class PersonalDataTests(SqlServerFixture sql) : IAsyncLifetime
         page.GetProperty("text").EnumerateArray().Select(t => t.GetString()).Should().Contain(["Purpose", "Why this procedure exists and what it achieves."], "what they wrote on it, from the template");
         data.GetProperty("comments").EnumerateArray().Select(c => c.GetProperty("text").GetString()).Should().Equal("Remember the paper size.");
         data.GetProperty("signedInDevices").GetArrayLength().Should().BePositive();
+        data.GetProperty("signedInExtensions").ValueKind.Should().Be(JsonValueKind.Array, "SEC-12: the extensions' sign-ins, with their browser and address");
         data.GetProperty("auditEntries").EnumerateArray().Should().Contain(e => e.GetProperty("action").GetString() == "user.signed_in");
 
         data.GetProperty("recordings").EnumerateArray().Select(r => r.GetProperty("id").GetGuid()).Should().Equal(recording);
