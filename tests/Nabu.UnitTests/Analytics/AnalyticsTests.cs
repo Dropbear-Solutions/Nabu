@@ -6,6 +6,7 @@ using Nabu.Core.Permissions;
 using Nabu.Infrastructure.Analytics;
 using Nabu.Web.Analytics;
 using Nabu.Web.Localization;
+using Nabu.Web.Pages.Guides;
 
 namespace Nabu.UnitTests.Analytics;
 
@@ -67,32 +68,38 @@ public sealed class AnalyticsTests
     {
         var guide = new Guide { WorkspaceId = Workspace, OwnerId = Guid.CreateVersion7() };
 
-        var read = ViewRequests.From(Request("GET"), guide, Reader, ViewSource.Viewer);
+        var read = ViewRequests.From(Request("GET"), guide, Reader, ViewSource.Viewer, GuideMode.Scroll);
         read.Should().NotBeNull();
         read!.Prefetch.Should().BeFalse();
         (read.Item, read.WorkspaceId, read.OwnerId, read.UserId, read.Source, read.Address, read.UserAgent)
             .Should().Be((ItemRef.Guide(guide.Id), Workspace, guide.OwnerId, Reader, ViewSource.Viewer, "203.0.113.7", "Firefox"));
 
+        // ANL-01 (ADR 0080): and how the guide was shown.
+        read.Mode.Should().Be(ViewerMode.List);
+        ViewRequests.From(Request("GET"), guide, Reader, ViewSource.ShareLink, GuideMode.Steps)!.Mode.Should().Be(ViewerMode.Slideshow);
+        ViewRequests.From(Request("GET"), guide, null, ViewSource.Embed, GuideMode.Text)!.Mode.Should().Be(ViewerMode.Text);
+
         // ADR 0074: a page is read as a guide is.
         var page = new Nabu.Core.Pages.Page { WorkspaceId = Workspace, OwnerId = Guid.CreateVersion7() };
         var readPage = ViewRequests.From(Request("GET"), page, Reader, ViewSource.ShareLink);
         (readPage!.Item, readPage.WorkspaceId, readPage.OwnerId, readPage.Source).Should().Be((ItemRef.Page(page.Id), Workspace, page.OwnerId, ViewSource.ShareLink));
+        readPage.Mode.Should().BeNull("a page has no modes");
         ViewRequests.From(Request("GET", ("Sec-Purpose", "prefetch")), page, Reader, ViewSource.Viewer)!.Prefetch.Should().BeTrue();
         ViewRequests.From(Request("HEAD"), page, Reader, ViewSource.Viewer).Should().BeNull();
 
-        ViewRequests.From(Request("HEAD"), guide, Reader, ViewSource.Viewer).Should().BeNull();
-        ViewRequests.From(Request("POST"), guide, Reader, ViewSource.Viewer).Should().BeNull();
-        ViewRequests.From(Request("GET", ("Sec-Purpose", "prefetch;prerender")), guide, Reader, ViewSource.Viewer)!.Prefetch.Should().BeTrue();
-        ViewRequests.From(Request("GET", ("Purpose", "prefetch")), guide, Reader, ViewSource.Viewer)!.Prefetch.Should().BeTrue();
-        ViewRequests.From(Request("GET", ("X-Purpose", "preview")), guide, Reader, ViewSource.Viewer)!.Prefetch.Should().BeTrue();
-        ViewRequests.From(Request("GET", ("X-Moz", "prefetch")), guide, Reader, ViewSource.Viewer)!.Prefetch.Should().BeTrue();
+        ViewRequests.From(Request("HEAD"), guide, Reader, ViewSource.Viewer, GuideMode.Scroll).Should().BeNull();
+        ViewRequests.From(Request("POST"), guide, Reader, ViewSource.Viewer, GuideMode.Scroll).Should().BeNull();
+        ViewRequests.From(Request("GET", ("Sec-Purpose", "prefetch;prerender")), guide, Reader, ViewSource.Viewer, GuideMode.Scroll)!.Prefetch.Should().BeTrue();
+        ViewRequests.From(Request("GET", ("Purpose", "prefetch")), guide, Reader, ViewSource.Viewer, GuideMode.Scroll)!.Prefetch.Should().BeTrue();
+        ViewRequests.From(Request("GET", ("X-Purpose", "preview")), guide, Reader, ViewSource.Viewer, GuideMode.Scroll)!.Prefetch.Should().BeTrue();
+        ViewRequests.From(Request("GET", ("X-Moz", "prefetch")), guide, Reader, ViewSource.Viewer, GuideMode.Scroll)!.Prefetch.Should().BeTrue();
     }
 
     [Fact]
     public async Task Prefetches_robots_and_the_owner_are_turned_away_before_anything_is_read()
     {
         // No database: a reading that is not counted never reaches it.
-        var recorder = new ViewRecorder(null!, null!, Microsoft.Extensions.Options.Options.Create(new AnalyticsOptions()), TimeProvider.System, Microsoft.Extensions.Logging.Abstractions.NullLogger<ViewRecorder>.Instance);
+        var recorder = new ViewRecorder(null!, null!, null!, Microsoft.Extensions.Options.Options.Create(new AnalyticsOptions()), TimeProvider.System, Microsoft.Extensions.Logging.Abstractions.NullLogger<ViewRecorder>.Instance);
         var owner = Guid.CreateVersion7();
         var view = new ViewRequest(ItemRef.Guide(Guid.CreateVersion7()), Workspace, owner, Reader, ViewSource.Viewer, "203.0.113.7", "Firefox/140.0");
 

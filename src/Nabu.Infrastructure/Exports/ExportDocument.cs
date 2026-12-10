@@ -46,6 +46,12 @@ public sealed record ExportDocument(
     /// </summary>
     public IReadOnlyList<Guid> EmbeddedGuides { get; init; } = [];
 
+    /// <summary>
+    /// L10N-06 (ADR 0080): the time zone (an IANA id) of the person the document is for, in which its dates are
+    /// written, in the current culture; UTC when null.
+    /// </summary>
+    public string? TimeZone { get; init; }
+
     /// <summary>The full path of a step's image file.</summary>
     public string ImagePath(ExportImage image)
     {
@@ -57,9 +63,10 @@ public sealed record ExportDocument(
 /// <summary>
 /// BRD-02 (ADR 0061): how a workspace brands the exports people read (PDF, Word and HTML): its logo, a PNG written in
 /// the export's image folder as <see cref="LogoFileName"/>; its colour (<c>#rrggbb</c>); and a line of footer text.
-/// Each may be missing. Markdown and the Nabu guide file carry content to other tools and stay plain.
+/// Each may be missing. Markdown and the Nabu guide file carry content to other tools and stay plain. BRD-04 (ADR 0080):
+/// <see cref="Credit"/> says "Made with Nabu" at their foot, unless the workspace turned it off as for shared guides.
 /// </summary>
-public sealed record ExportBranding(string? WorkspaceName = null, ExportImage? Logo = null, string? Colour = null, string? Footer = null)
+public sealed record ExportBranding(string? WorkspaceName = null, ExportImage? Logo = null, string? Colour = null, string? Footer = null, bool Credit = false)
 {
     public const string LogoFileName = "logo.png";
 

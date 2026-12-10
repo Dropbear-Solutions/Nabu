@@ -34,4 +34,26 @@
     $frame.empty().append($iframe);
     $iframe.trigger('focus');
   });
+
+  // PAG-02 (ADR 0080): an uploaded video plays from a signed address that lasts about 15 minutes. If it has run out
+  // when the reader seeks, ask the page's own address for a new one and carry on where the reader was.
+  $('video[data-page-file]').on('error', function () {
+    const video = this;
+    const now = Date.now();
+    if (now - (Number(video.dataset.retriedAt) || 0) < 60000) {
+      return;
+    }
+
+    video.dataset.retriedAt = String(now);
+    const at = video.currentTime;
+    const playing = !video.paused;
+    $(video).one('loadedmetadata', function () {
+      video.currentTime = at;
+      if (playing) {
+        video.play().catch(function () { });
+      }
+    });
+    video.src = video.dataset.pageFile;
+    video.load();
+  });
 })(jQuery);

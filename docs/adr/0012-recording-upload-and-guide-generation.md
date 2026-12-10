@@ -82,3 +82,8 @@ recordings, and removes finished recording records after 30 days.
 - A guide id equals its recording id. Nothing relies on this outside generation, and manual guides get fresh ids.
 - Template text is English only for now; localisation of generated text can replace `IStepTextGenerator` later
   (GEN-09 and the AI options plug in at the same seam).
+
+## Amendment (ADR 0080, 2026-12-10): the date in a generated title
+
+L10N-06: "Guide for {domain} — {date}" ends with the recorder's day, in their time zone and culture, written as the
+app writes dates ("6 Dec 2026" in English), not `yyyy-MM-dd`.

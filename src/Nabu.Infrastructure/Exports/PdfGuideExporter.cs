@@ -86,7 +86,7 @@ internal sealed class PdfGuideExporter(IOptions<ExportOptions> options, Chromium
                 PrintBackground = true,
                 DisplayHeaderFooter = true,
                 HeaderTemplate = "<span></span>",
-                FooterTemplate = GuidePrintView.Footer(guide.Title, guide.Branding.Footer),
+                FooterTemplate = GuidePrintView.Footer(guide.Title, guide.Branding.Footer, guide.Branding.Credit ? l["Made with Nabu"].Value : null),
                 Margin = new Margin { Top = "14mm", Right = "14mm", Bottom = guide.Branding.Footer is null ? "16mm" : "21mm", Left = "14mm" },
                 Tagged = true,
                 Outline = true,

@@ -18,6 +18,9 @@
   <data name="(not set)" xml:space="preserve">
     <value>(not set)</value>
   </data>
+  <data name="(opens in a new tab)" xml:space="preserve">
+    <value>(opens in a new tab)</value>
+  </data>
   <data name="(restricted)" xml:space="preserve">
     <value>(restricted)</value>
   </data>
@@ -2085,6 +2088,12 @@
   <data name="Home" xml:space="preserve">
     <value>Home</value>
   </data>
+  <data name="How it was shown" xml:space="preserve">
+    <value>How it was shown</value>
+  </data>
+  <data name="How readers had the guide shown when they opened it. Single readings are kept for {0} days, so this counts at most the last {0} days." xml:space="preserve">
+    <value>How readers had the guide shown when they opened it. Single readings are kept for {0} days, so this counts at most the last {0} days.</value>
+  </data>
   <data name="How to create a new {0}" xml:space="preserve">
     <value>How to create a new {0}</value>
   </data>
@@ -3177,6 +3186,9 @@
   <data name="Open the comment" xml:space="preserve">
     <value>Open the comment</value>
   </data>
+  <data name="Open the draft" xml:space="preserve">
+    <value>Open the draft</value>
+  </data>
   <data name="Open the folder" xml:space="preserve">
     <value>Open the folder</value>
   </data>
@@ -3536,6 +3548,9 @@
   </data>
   <data name="Readers see the guide as it is now, as each of them may read it, or the version you pin. Those who cannot see it see a note instead." xml:space="preserve">
     <value>Readers see the guide as it is now, as each of them may read it, or the version you pin. Those who cannot see it see a note instead.</value>
+  </data>
+  <data name="Readers see this note until a version of the guide is approved." xml:space="preserve">
+    <value>Readers see this note until a version of the guide is approved.</value>
   </data>
   <data name="Reading screenshots" xml:space="preserve">
     <value>Reading screenshots</value>
@@ -3900,8 +3915,8 @@
   <data name="Saved. Leave empty to keep it." xml:space="preserve">
     <value>Saved. Leave empty to keep it.</value>
   </data>
-  <data name="Say “Made with Nabu” on shared guides" xml:space="preserve">
-    <value>Say “Made with Nabu” on shared guides</value>
+  <data name="Say “Made with Nabu” on shared guides and pages, and in exports" xml:space="preserve">
+    <value>Say “Made with Nabu” on shared guides and pages, and in exports</value>
   </data>
   <data name="Scope" xml:space="preserve">
     <value>Scope</value>
@@ -4196,6 +4211,9 @@
   </data>
   <data name="Showing guides in other sites" xml:space="preserve">
     <value>Showing guides in other sites</value>
+  </data>
+  <data name="Shown as" xml:space="preserve">
+    <value>Shown as</value>
   </data>
   <data name="Sign in" xml:space="preserve">
     <value>Sign in</value>
@@ -5220,6 +5238,9 @@
   <data name="This is not a .NET regular expression." xml:space="preserve">
     <value>This is not a .NET regular expression.</value>
   </data>
+  <data name="This is the version of the guide approved last, which readers see. Its draft may have changes." xml:space="preserve">
+    <value>This is the version of the guide approved last, which readers see. Its draft may have changes.</value>
+  </data>
   <data name="This link can no longer be shown (the server's keys changed). It still works for people who have it: revoke it and create a new one." xml:space="preserve">
     <value>This link can no longer be shown (the server's keys changed). It still works for people who have it: revoke it and create a new one.</value>
   </data>
@@ -5228,6 +5249,9 @@
   </data>
   <data name="This link has expired or is not valid. Ask for a new one." xml:space="preserve">
     <value>This link has expired or is not valid. Ask for a new one.</value>
+  </data>
+  <data name="This order has no cursor: use page." xml:space="preserve">
+    <value>This order has no cursor: use page.</value>
   </data>
   <data name="This page cannot be shown here." xml:space="preserve">
     <value>This page cannot be shown here.</value>
@@ -5360,9 +5384,6 @@
   </data>
   <data name="This workspace has no webhooks yet." xml:space="preserve">
     <value>This workspace has no webhooks yet.</value>
-  </data>
-  <data name="This workspace has used its AI allowance for this month. AI is off until {0:d}." xml:space="preserve">
-    <value>This workspace has used its AI allowance for this month. AI is off until {0:d}.</value>
   </data>
   <data name="This workspace has used its AI allowance for this month. AI is off until {0}." xml:space="preserve">
     <value>This workspace has used its AI allowance for this month. AI is off until {0}.</value>
@@ -5586,8 +5607,8 @@
   <data name="Uncheck {0}" xml:space="preserve">
     <value>Uncheck {0}</value>
   </data>
-  <data name="Under guides opened through a share link or embedded in another site. The link to Nabu's source code stays either way, as its licence asks." xml:space="preserve">
-    <value>Under guides opened through a share link or embedded in another site. The link to Nabu's source code stays either way, as its licence asks.</value>
+  <data name="Under guides and pages opened through a share link or embedded in another site, and at the foot of PDF, Word and HTML exports. The link to Nabu's source code stays either way, as its licence asks." xml:space="preserve">
+    <value>Under guides and pages opened through a share link or embedded in another site, and at the foot of PDF, Word and HTML exports. The link to Nabu's source code stays either way, as its licence asks.</value>
   </data>
   <data name="Undo" xml:space="preserve">
     <value>Undo</value>
@@ -5702,6 +5723,9 @@
   </data>
   <data name="Use at most {0} characters for the title." xml:space="preserve">
     <value>Use at most {0} characters for the title.</value>
+  </data>
+  <data name="Use the nextCursor of an earlier answer with the same sort, or leave cursor out." xml:space="preserve">
+    <value>Use the nextCursor of an earlier answer with the same sort, or leave cursor out.</value>
   </data>
   <data name="Use this video" xml:space="preserve">
     <value>Use this video</value>

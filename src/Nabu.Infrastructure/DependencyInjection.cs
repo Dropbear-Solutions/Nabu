@@ -166,6 +166,8 @@ public static class DependencyInjection
         services.AddScoped<Pages.PageTemplateService>();
         services.AddScoped<Pages.PageVersionService>();
         services.AddScoped<Pages.PageReaders>();
+        services.AddScoped<Pages.PageMediaAuthorizer>();
+        services.AddJobHandler<Pages.RenderPageImagesJob, Pages.RenderPageImagesJobHandler>();
         services.AddScoped<SharingService>();
         services.AddSingleton<ShareLinkPasswordAttempts>();
 
@@ -214,6 +216,7 @@ public static class DependencyInjection
     {
         services.AddOptions<ExportOptions>().Bind(configuration.GetSection(ExportOptions.SectionName)).ValidateDataAnnotations().ValidateOnStart();
         services.AddScoped<ExportService>();
+        services.AddScoped<GuidePrintDocuments>();
         services.TryAddSingleton<IExportNotifier, NullExportNotifier>();
         services.AddSingleton<ChromiumHost>();
         services.AddSingleton<IGuideExporter, PdfGuideExporter>();
@@ -228,6 +231,9 @@ public static class DependencyInjection
         services.AddOptions<Analytics.AnalyticsOptions>().Bind(configuration.GetSection(Analytics.AnalyticsOptions.SectionName)).ValidateDataAnnotations().ValidateOnStart();
         services.AddSingleton<Analytics.AnalyticsSalts>();
         services.AddScoped<Analytics.ViewRecorder>();
+
+        // ADR 0080: readings come through the outbox; this writes them.
+        services.AddScoped<IOutboxSubscriber, Analytics.AnalyticsSubscriber>();
         services.AddScoped<Analytics.AnalyticsReports>();
         services.AddScoped<IMaintenanceTask, Analytics.AnalyticsCleanupTask>();
 

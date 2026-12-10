@@ -69,8 +69,12 @@ public sealed record PageListItem(Guid Id, string Title, Guid FolderId, Guid Own
     public GuideStatus Status { get; init; }
 }
 
-/// <summary>ADR 0074: one page of the library's pages (LIB-01 paging, as for guides).</summary>
-public sealed record PageListPage(IReadOnlyList<PageListItem> Items, int Total, int Page, int PageSize)
+/// <summary>
+/// ADR 0074: one page of the library's pages (LIB-01 paging, as for guides); <see cref="Next"/> where the next one
+/// starts, when there is one and the order has cursors (NFR-03, ADR 0080). <see cref="Page"/> is 0 for a page found by
+/// a cursor.
+/// </summary>
+public sealed record PageListPage(IReadOnlyList<PageListItem> Items, int Total, int Page, int PageSize, LibraryCursor? Next = null)
 {
     public int PageCount => Total == 0 ? 1 : (Total + PageSize - 1) / PageSize;
 }
@@ -106,7 +110,9 @@ public sealed class PageService(
     ILogger<PageService> logger,
     ApprovalPolicy approvals,
     PageVersionService versions,
-    Microsoft.Extensions.DependencyInjection.IServiceScopeFactory scopes)
+    Microsoft.Extensions.DependencyInjection.IServiceScopeFactory scopes,
+    FullTextSearch fullText,
+    Nabu.Core.Jobs.IJobQueue jobs)
 {
     private DateTime Now => time.GetUtcNow().UtcDateTime;
 
@@ -234,7 +240,7 @@ public sealed class PageService(
 
     /// <summary>
     /// PAG-01 and ADR 0074: the pages the person can see for a view of the library (LIB-03 to LIB-07), as for guides: in
-    /// the folder (and below it when searching or filtering), matching the search in their titles, with the tag, of the
+    /// the folder (and below it when searching or filtering), matching the search in their words (ADR 0080), with the tag, of the
     /// owner, last updated in the date range, the person's favourites, in the view's order, a page of them at a time.
     /// Pages have no app, so a view filtered by one lists none; the status filter applies to them as to guides (ADR 0074),
     /// and a page in a folder that requires approvals of which no version was approved yet is listed only for the people
@@ -273,10 +279,8 @@ public sealed class PageService(
             }
         }
 
-        foreach (var word in (query.Search ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Take(10))
-        {
-            pages = pages.Where(p => p.Title.Contains(word));
-        }
+        // LIB-02 and NFR-03 (ADR 0080): a page matches when every word starts a word of its title or of its blocks' text.
+        pages = await MatchAsync(pages, SearchTerms.Parse(query.Search), cancellationToken);
 
         if (query.OwnerId is { } ownerId)
         {
@@ -304,6 +308,15 @@ public sealed class PageService(
         }
 
         var total = await pages.CountAsync(cancellationToken);
+
+        // NFR-03 (ADR 0080): keyset paging, as for guides.
+        var keyset = LibraryCursor.Supports(query.Sort);
+        var after = keyset && query.After is { } cursor && cursor.Sort == query.Sort ? cursor : null;
+        if (after is not null)
+        {
+            pages = after.Filter(pages);
+        }
+
         var rows = from p in pages
                    join u in db.Users on p.OwnerId equals u.Id
                    select new { Page = p, Owner = u.DisplayName };
@@ -322,9 +335,17 @@ public sealed class PageService(
             _ => rows.OrderByDescending(r => r.Page.UpdatedUtc).ThenBy(r => r.Page.Id),
         };
 
-        var found = await rows.Skip((number - 1) * pageSize).Take(pageSize)
+        var found = await rows.Skip(after is null ? (number - 1) * pageSize : 0).Take(pageSize + 1)
             .Select(r => new PageListItem(r.Page.Id, r.Page.Title, r.Page.FolderId, r.Page.OwnerId, r.Owner, r.Page.CreatedUtc, r.Page.UpdatedUtc) { Status = r.Page.Status })
             .ToListAsync(cancellationToken);
+        LibraryCursor? next = null;
+        if (found.Count > pageSize)
+        {
+            found.RemoveAt(pageSize);
+            var last = found[^1];
+            next = keyset ? LibraryCursor.After(query.Sort, last.Id, last.Title, last.UpdatedUtc, last.CreatedUtc) : null;
+        }
+
         var ids = found.Select(p => p.Id).ToList();
         var tags = await db.ItemTags.AsNoTracking()
             .Where(it => it.ItemType == ItemType.Page && ids.Contains(it.ItemId))
@@ -365,7 +386,71 @@ public sealed class PageService(
             });
         }
 
-        return new PageListPage(items, total, number, pageSize);
+        return new PageListPage(items, total, after is null ? number : 0, pageSize, next);
+    }
+
+    /// <summary>
+    /// For each of the <see cref="SearchTerms.MaxTerms"/> terms a search may have: the SQL that makes a temporary table,
+    /// fills it with the pages matching the term, and reads it, as <see cref="GuideLibrary"/> does for guides (ADR 0070).
+    /// The names are fixed, never from the request, and differ from the guides' so both lists can search in one request.
+    /// </summary>
+    private static readonly (string Create, string Fill, string Read)[] TermTables = [.. Enumerable.Range(0, SearchTerms.MaxTerms).Select(i =>
+    {
+        var table = "#nabu_page_search_" + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return (
+            $"DROP TABLE IF EXISTS {table}; CREATE TABLE {table} ([Id] uniqueidentifier NOT NULL PRIMARY KEY);",
+            $"""
+            INSERT INTO {table} ([Id])
+            SELECT [KEY] FROM CONTAINSTABLE([{SearchTextTriggers.PageTable}], [SearchText], @condition)
+            OPTION (RECOMPILE);
+            """,
+            $"SELECT [Id] AS [Value] FROM {table}");
+    })];
+
+    /// <summary>
+    /// LIB-02 (ADR 0080): the pages with every term at the start of a word of their title or of a block's text (headings,
+    /// rich text, callouts, captions, alternative text, file names), from the full-text index of <c>PageSearchTexts</c>
+    /// when there is one, each term looked up once into a temporary table; with <c>LIKE</c> otherwise (ADR 0014).
+    /// </summary>
+    private async Task<IQueryable<Page>> MatchAsync(IQueryable<Page> pages, IReadOnlyList<string> terms, CancellationToken cancellationToken)
+    {
+        if (terms.Count == 0)
+        {
+            return pages;
+        }
+
+        if (await fullText.IsAvailableAsync(db, cancellationToken))
+        {
+            try
+            {
+                // Temporary tables last as long as the connection: it stays open until the request's context is disposed.
+                await db.Database.OpenConnectionAsync(cancellationToken);
+                var matched = pages;
+                for (var i = 0; i < terms.Count; i++)
+                {
+                    var (create, fill, read) = TermTables[i];
+                    await db.Database.ExecuteSqlRawAsync(create, cancellationToken);
+                    await db.Database.ExecuteSqlRawAsync(fill, [new Microsoft.Data.SqlClient.SqlParameter("@condition", SearchTerms.ToPrefixCondition(terms[i]))], cancellationToken);
+                    var matching = db.Database.SqlQueryRaw<Guid>(read);
+                    matched = matched.Where(p => matching.Contains(p.Id));
+                }
+
+                return matched;
+            }
+            catch (Microsoft.Data.SqlClient.SqlException ex) when (FullTextSearch.IsUnavailableError(ex))
+            {
+                fullText.MarkUnavailable(ex);
+            }
+        }
+
+        foreach (var term in terms)
+        {
+            var pattern = SearchTerms.ToLikePattern(term);
+            pages = pages.Where(p => EF.Functions.Like(p.Title, pattern, "\\")
+                || db.PageBlocks.Any(b => b.PageId == p.Id && (EF.Functions.Like(b.Text, pattern, "\\") || EF.Functions.Like(b.FileName!, pattern, "\\"))));
+        }
+
+        return pages;
     }
 
     /// <summary>
@@ -678,6 +763,9 @@ public sealed class PageService(
                 block.ContentType = "image/webp";
                 block.FileSize = image.Data.Length;
                 (block.Width, block.Height) = (image.Width, image.Height);
+
+                // GEN-07 and PAG-02 (ADR 0080): its smaller copies are made in the background, saved with the block.
+                jobs.Enqueue(new RenderPageImagesJob(access.Page.Id));
                 break;
             }
 

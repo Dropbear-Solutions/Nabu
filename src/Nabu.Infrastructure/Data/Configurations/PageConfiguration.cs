@@ -13,7 +13,13 @@ internal sealed class PageConfiguration : IEntityTypeConfiguration<Page>
     public void Configure(EntityTypeBuilder<Page> builder)
     {
         // LIB-08 (ADR 0031): in the trash exactly when it carries the trash entry it was deleted with.
-        builder.ToTable("Pages", t => t.HasCheckConstraint("CK_Pages_TrashEntry", TrashConstraint.Sql));
+        // LIB-02 (ADR 0080): a trigger keeps the page's words for search in PageSearchTexts; EF must know, to save without
+        // an OUTPUT clause the trigger would refuse.
+        builder.ToTable("Pages", t =>
+        {
+            t.HasCheckConstraint("CK_Pages_TrashEntry", TrashConstraint.Sql);
+            t.HasTrigger(SearchTextTriggers.Pages);
+        });
         builder.Property(p => p.Title).HasMaxLength(Page.TitleMaxLength).IsRequired();
         builder.Property(p => p.Language).HasMaxLength(Nabu.Core.Guides.GuideLanguages.MaxLength).IsUnicode(false).IsRequired();
         builder.Property(p => p.RowVersion).IsRowVersion();
@@ -44,6 +50,9 @@ internal sealed class PageBlockConfiguration : IEntityTypeConfiguration<PageBloc
 
             // PAG-03 (ADR 0074): only a guide block is pinned to a version of its guide.
             t.HasCheckConstraint("CK_PageBlocks_GuideVersion", "[GuideVersionNumber] IS NULL OR ([Kind] = 2 AND [GuideVersionNumber] > 0)");
+
+            // LIB-02 (ADR 0080): the page's words for search follow its blocks.
+            t.HasTrigger(SearchTextTriggers.PageBlocks);
         });
         builder.Property(b => b.Html).HasMaxLength(PageBlock.TextMaxLength * 2).IsRequired();
         builder.Property(b => b.Text).HasMaxLength(PageBlock.TextMaxLength).IsRequired();

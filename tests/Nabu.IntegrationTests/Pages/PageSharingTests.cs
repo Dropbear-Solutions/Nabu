@@ -49,9 +49,9 @@ public sealed class PageSharingTests(PageFixture app) : IClassFixture<PageFixtur
         shared.QuerySelector(".page-text")!.TextContent.Should().Be("Welcome, visitor.");
         var src = shared.QuerySelector($"figure[data-block-id='{image}'] img")!.GetAttribute("src")!;
         src.Should().StartWith($"/s/{token}/blocks/{image}/image?v=");
-        var served = await visitor.GetAsync(src);
+        var served = await visitor.FileAsync(src);
         (served.StatusCode, served.Content.Headers.ContentType!.MediaType).Should().Be((HttpStatusCode.OK, "image/webp"));
-        (await visitor.GetAsync(shared.QuerySelector($"p[data-block-id='{file}'] a")!.GetAttribute("href")!)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await visitor.FileAsync(shared.QuerySelector($"p[data-block-id='{file}'] a")!.GetAttribute("href")!)).StatusCode.Should().Be(HttpStatusCode.OK);
         shared.QuerySelectorAll(".page-guide-unavailable").Should().HaveCount(2);
         shared.DocumentElement.OuterHtml.Should().NotContain("How to file an expense").And.NotContain("Run the payroll");
         shared.QuerySelector("#open-in-nabu").Should().BeNull();

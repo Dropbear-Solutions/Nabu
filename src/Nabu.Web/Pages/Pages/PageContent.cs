@@ -38,11 +38,17 @@ public sealed record PageCallout(Guid Id, Nabu.Core.Guides.CalloutStyle Style, s
 public sealed record PageDivider(Guid Id) : PageContentBlock(Id);
 
 /// <summary>
-/// PAG-03: a guide, as this reader reads it now (<see cref="GuideReaders"/>); or why they cannot: <see cref="Unavailable"/>
+/// PAG-03: a guide, as its readers read it now (<see cref="GuideReaders"/>); or why they cannot: <see cref="Unavailable"/>
 /// says so without naming the guide. PAG-03 (ADR 0074): <see cref="PinnedVersion"/> is the version a block is pinned to,
-/// which does not change with the guide.
+/// which does not change with the guide. ADR 0080: <see cref="EditorNote"/> tells someone who can edit the guide that
+/// the page shows what its readers get, not the draft, which <see cref="DraftUrl"/> opens.
 /// </summary>
-public sealed record PageGuide(Guid Id, string Anchor, GuideContent? Guide, string? Unavailable, int? PinnedVersion = null) : PageContentBlock(Id);
+public sealed record PageGuide(Guid Id, string Anchor, GuideContent? Guide, string? Unavailable, int? PinnedVersion = null) : PageContentBlock(Id)
+{
+    public string? EditorNote { get; init; }
+
+    public string? DraftUrl { get; init; }
+}
 
 /// <summary>
 /// PAG-02: a video. YouTube and Vimeo are shown behind a button: nothing loads from them until the reader asks.
@@ -94,7 +100,7 @@ public sealed class PageContentBuilder(
     public Task<PageContent> BuildAsync(PageAccess access, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(access);
-        return BuildAsync(access.Page, access.UserId, access.CanEdit, PageAddresses.OfPage(access.Page.Id), cancellationToken);
+        return BuildAsync(access.Page, access.UserId, access.CanEdit, PageAddresses.OfPage(access.Page.Id), cancellationToken, editorNotes: true);
     }
 
     /// <summary>
@@ -105,7 +111,7 @@ public sealed class PageContentBuilder(
     public Task<PageContent> BuildForLinkAsync(Page page, string token, Guid? userId, CancellationToken cancellationToken) =>
         BuildAsync(page, userId, seesDraft: false, PageAddresses.OfLink(token), cancellationToken);
 
-    private async Task<PageContent> BuildAsync(Page page, Guid? userId, bool seesDraft, PageAddresses addresses, CancellationToken cancellationToken)
+    private async Task<PageContent> BuildAsync(Page page, Guid? userId, bool seesDraft, PageAddresses addresses, CancellationToken cancellationToken, bool editorNotes = false)
     {
         var ownerName = await db.Users.Where(u => u.Id == page.OwnerId).Select(u => u.DisplayName).SingleAsync(cancellationToken);
 
@@ -146,8 +152,12 @@ public sealed class PageContentBuilder(
                 case PageBlockKind.Guide when block.GuideId is { } guideId:
                 {
                     var anchor = $"g{++guideNumber}-";
-                    var (guide, unavailable) = await GuideAsync(userId, addresses, block, guideId, cancellationToken);
-                    content.Add(new PageGuide(block.Id, anchor, guide, unavailable, block.GuideVersionNumber));
+                    var (guide, unavailable, note) = await GuideAsync(userId, addresses, block, guideId, cancellationToken);
+                    content.Add(new PageGuide(block.Id, anchor, guide, unavailable, block.GuideVersionNumber)
+                    {
+                        EditorNote = editorNotes ? note : null,
+                        DraftUrl = editorNotes && note is not null ? $"/guides/{guideId}" : null,
+                    });
                     if (guide is not null)
                     {
                         contents.Add(new TocEntry(anchor + "guide-title", guide.Title, 2));
@@ -200,31 +210,41 @@ public sealed class PageContentBuilder(
     }
 
     /// <summary>
-    /// PAG-03 and COL-04: the guide as this reader reads it now: the draft for people who can edit it, the published
-    /// version for its readers in a folder that requires approvals; nothing (and no title) for someone who cannot see it.
-    /// A block pinned to a version shows that version, to readers who may read it (ADR 0074).
+    /// PAG-03 and COL-04: the guide as its readers read it now: the version published last in a folder that requires
+    /// approvals, nothing before the first (ADR 0080: for people who can edit the guide too, with a note for them, since
+    /// a page always shows the guide's published version); the guide itself elsewhere; nothing (and no title) for someone
+    /// who cannot see it. A block pinned to a version shows that version, to readers who may read it (ADR 0074).
     /// </summary>
-    private async Task<(GuideContent? Guide, string? Unavailable)> GuideAsync(Guid? userId, PageAddresses addresses, PageBlock block, Guid guideId, CancellationToken cancellationToken)
+    private async Task<(GuideContent? Guide, string? Unavailable, string? EditorNote)> GuideAsync(Guid? userId, PageAddresses addresses, PageBlock block, Guid guideId, CancellationToken cancellationToken)
     {
         var level = userId is { } reader ? await permissions.GetLevelAsync(reader, ItemRef.Guide(guideId), cancellationToken) : AccessLevel.None;
         var guide = level >= AccessLevel.View ? await db.Guides.AsNoTracking().SingleOrDefaultAsync(g => g.Id == guideId && g.DeletedUtc == null, cancellationToken) : null;
         if (guide is null)
         {
             // One answer for a guide the reader may not see and one that is gone: nothing about it shows.
-            return (null, l["The guide shown here is not available to you."]);
+            return (null, l["The guide shown here is not available to you."], null);
         }
 
         if (block.GuideVersionNumber is { } number)
         {
             var version = await readers.VersionAsync(guide, number, level >= AccessLevel.Edit, cancellationToken);
             return version is null
-                ? (null, l["The version of the guide shown here is not available to you."])
-                : (await GuideContent.LoadAsync(db, guide, version, (step, size) => addresses.PinnedImage(block.Id, step.Id, size), cancellationToken), null);
+                ? (null, l["The version of the guide shown here is not available to you."], null)
+                : (await GuideContent.LoadAsync(db, guide, version, (step, size) => addresses.PinnedImage(block.Id, step.Id, size), cancellationToken), null, null);
         }
 
-        var readable = await readers.ReadAsync(guide, level >= AccessLevel.Edit, cancellationToken);
-        return readable is null
-            ? (null, l["The guide shown here is waiting for approval."])
-            : (await GuideContent.LoadAsync(db, guide, readable, (step, size) => GuideImageEndpoints.StepImagePath(guide.Id, step.Id, size), cancellationToken), null);
+        // PAG-03 (ADR 0080): what the guide's readers get, whoever reads the page; its screenshots as that version showed
+        // them, from the page's address for the block (the guide's own would give its editors the draft's).
+        var readable = await readers.ReadAsync(guide, seesDraft: false, cancellationToken);
+        var canEdit = level >= AccessLevel.Edit;
+        if (readable is null)
+        {
+            return (null, l["The guide shown here is waiting for approval."], canEdit ? l["Readers see this note until a version of the guide is approved."].Value : null);
+        }
+
+        return readable.PublishedNumber is null
+            ? (await GuideContent.LoadAsync(db, guide, readable, (step, size) => GuideImageEndpoints.StepImagePath(guide.Id, step.Id, size), cancellationToken), null, null)
+            : (await GuideContent.LoadAsync(db, guide, readable, (step, size) => addresses.PinnedImage(block.Id, step.Id, size), cancellationToken), null,
+                canEdit ? l["This is the version of the guide approved last, which readers see. Its draft may have changes."].Value : null);
     }
 }

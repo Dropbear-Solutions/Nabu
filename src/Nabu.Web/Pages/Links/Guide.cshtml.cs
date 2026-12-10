@@ -130,14 +130,17 @@ public sealed class GuideModel(
             return NotFound();
         }
 
-        Guide = await GuideContent.LoadAsync(db, guide, readable, (step, size) => SharedGuideEndpoints.StepImagePath(token, step.Id, size), cancellationToken);
+        Guide = await GuideContent.LoadAsync(db, guide, readable, (step, size) => SharedGuideEndpoints.StepImagePath(token, step.Id, size), cancellationToken) with
+        {
+            PrintUrl = GuidePrintEndpoints.SharedPrintPath(token),
+        };
         if (userId is { } id && await permissions.GetLevelAsync(id, ItemRef.Guide(guide.Id), cancellationToken) >= AccessLevel.View)
         {
             OpenInNabuUrl = Url.Page("/Guides/Viewer", new { guideId = guide.Id });
         }
 
         // ANL-01 (ADR 0063): read through its link.
-        await views.RecordAsync(Analytics.ViewRequests.From(HttpContext, guide, userId, Core.Analytics.ViewSource.ShareLink), cancellationToken);
+        await views.RecordAsync(Analytics.ViewRequests.From(HttpContext, guide, userId, Core.Analytics.ViewSource.ShareLink, Mode), cancellationToken);
         return Page();
     }
 

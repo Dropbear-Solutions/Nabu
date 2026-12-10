@@ -23,13 +23,14 @@ public sealed class ExportRenderingTests : IDisposable
     [Fact]
     public void Markdown_has_a_heading_details_and_a_section_per_step_with_its_image()
     {
+        using var culture = Nabu.Infrastructure.Localization.CultureScope.For("en-GB");
         var markdown = MarkdownGuideExporter.Render(Guide("Order a *laptop* #2 <today>"), English);
 
         markdown.Should().Be(
             """
             # Order a \*laptop\* \#2 \<today>
 
-            *2 steps · by Ada \_Admin\_ · updated 2026-12-05 · recorded on shop.example.com*
+            *2 steps · by Ada \_Admin\_ · updated 5 Dec 2026 · recorded on shop.example.com*
 
             Before you start: **ask** your manager.
 
@@ -47,9 +48,27 @@ public sealed class ExportRenderingTests : IDisposable
     }
 
     [Fact]
-    public void Markdown_of_an_empty_guide_is_just_its_heading_and_details() =>
+    public void Markdown_of_an_empty_guide_is_just_its_heading_and_details()
+    {
+        using var culture = Nabu.Infrastructure.Localization.CultureScope.For("en-GB");
         MarkdownGuideExporter.Render(Guide("Empty") with { Steps = [], DescriptionHtml = string.Empty, SourceDomain = null }, English)
-            .Should().Be("# Empty\n\n*0 steps · by Ada \\_Admin\\_ · updated 2026-12-05*\n");
+            .Should().Be("# Empty\n\n*0 steps · by Ada \\_Admin\\_ · updated 5 Dec 2026*\n");
+    }
+
+    [Theory]
+    [InlineData("en-GB", null, "updated 5 Dec 2026")]
+    [InlineData("en-US", null, "updated Dec 5, 2026")]
+    [InlineData("en-GB", "Pacific/Auckland", "updated 6 Dec 2026")]
+    [InlineData("de-DE", "Pacific/Auckland", "updated 6. Dez. 2026")]
+    [InlineData("en-US", "America/Los_Angeles", "updated Dec 5, 2026")]
+    public void L10N06_the_details_give_the_day_in_the_requesters_time_zone_and_culture_ADR_0080(string culture, string? timeZone, string expected)
+    {
+        using var scope = Nabu.Infrastructure.Localization.CultureScope.For(culture);
+        var guide = Guide("Dated") with { TimeZone = timeZone };
+
+        MarkdownGuideExporter.Render(guide, English).Should().Contain(expected + " · recorded on shop.example.com");
+        GuidePrintView.Render(guide, "https://export.nabu.invalid", English).Should().Contain(expected + " · recorded on shop.example.com");
+    }
 
     [Fact]
     public void The_guide_file_is_versioned_json_with_utc_times_and_no_nulls()
@@ -78,13 +97,14 @@ public sealed class ExportRenderingTests : IDisposable
     [Fact]
     public void Markdown_puts_steps_under_their_section_headings_numbered_straight_through()
     {
+        using var culture = Nabu.Infrastructure.Localization.CultureScope.For("en-GB");
         var markdown = MarkdownGuideExporter.Render(Sectioned(), English);
 
         markdown.Should().Be(
             """
             # Order a laptop
 
-            *3 steps · by Ada \_Admin\_ · updated 2026-12-05 · recorded on shop.example.com*
+            *3 steps · by Ada \_Admin\_ · updated 5 Dec 2026 · recorded on shop.example.com*
 
             Before you start: **ask** your manager.
 
@@ -223,17 +243,33 @@ public sealed class ExportRenderingTests : IDisposable
     [Fact]
     public void The_print_view_encodes_names_allows_nothing_from_elsewhere_and_has_no_script()
     {
+        using var culture = Nabu.Infrastructure.Localization.CultureScope.For("en-GB");
         var html = GuidePrintView.Render(Guide("Order <script>alert(1)</script>"), "https://export.nabu.invalid", English);
 
         html.Should().Contain("<title>Order &lt;script&gt;alert(1)&lt;/script&gt;</title>")
             .And.Contain("<h1>Order &lt;script&gt;alert(1)&lt;/script&gt;</h1>")
-            .And.Contain("2 steps · by Ada _Admin_ · updated 2026-12-05 · recorded on shop.example.com")
+            .And.Contain("2 steps · by Ada _Admin_ · updated 5 Dec 2026 · recorded on shop.example.com")
             .And.Contain("content=\"default-src 'none'; img-src https://export.nabu.invalid; style-src 'unsafe-inline'\"")
             .And.Contain("<img src=\"images/step-001.png\" width=\"640\" height=\"400\" alt=\"Screenshot of step 1: Click Order\">")
             .And.Contain("<div class=\"text\"><p>Click <strong>Order</strong></p></div>")
             .And.NotContain("<script")
             .And.NotContain("loading=");
         GuidePrintView.Footer("A & B <c>").Should().Contain("A &amp; B &lt;c&gt;").And.Contain("class=\"pageNumber\"").And.Contain("class=\"totalPages\"");
+    }
+
+    [Fact]
+    public void SHR10_the_print_view_in_the_browser_is_the_pdfs_with_its_nonce_the_readers_images_and_only_the_print_script_ADR_0080()
+    {
+        var html = GuidePrintView.RenderForBrowser(Guide("Order <script>alert(1)</script>"), English, image => "/guides/g/steps/" + image.FileName + "/image", "n0nce", "/js/print-view.js");
+
+        html.Should().Contain("<h1>Order &lt;script&gt;alert(1)&lt;/script&gt;</h1>")
+            .And.Contain("<style nonce=\"n0nce\">")
+            .And.Contain("content=\"default-src 'none'; img-src &#39;self&#39;; script-src &#39;self&#39;; style-src 'unsafe-inline'\"")
+            .And.Contain("<script src=\"/js/print-view.js\" defer></script>")
+            .And.Contain("<img src=\"/guides/g/steps/step-001.png/image\" width=\"640\" height=\"400\" alt=\"Screenshot of step 1: Click Order\">")
+            .And.Contain("<div class=\"text\"><p>Click <strong>Order</strong></p></div>")
+            .And.Contain("<meta name=\"viewport\"", "it is read on screen before it is printed");
+        System.Text.RegularExpressions.Regex.Matches(html, "<script").Should().ContainSingle("the guide's own text never becomes a script");
     }
 
     [Fact]

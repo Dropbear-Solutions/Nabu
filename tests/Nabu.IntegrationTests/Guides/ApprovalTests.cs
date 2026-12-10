@@ -259,6 +259,24 @@ public sealed class ApprovalTests(GuideFixture app) : IClassFixture<GuideFixture
             "This guide's folder does not require approvals: set its status to Published instead.");
     }
 
+    [Fact]
+    public async Task SHR10_print_gives_readers_the_published_version_and_nothing_before_one_is_published_ADR_0080()
+    {
+        var (_, guide) = await HandbookGuideAsync("Printed once approved", required: 1);
+        var print = $"/guides/{guide.Id}/print";
+
+        // Never published: readers have nothing to print; people who can edit it print the guide as it is.
+        (await Vic.GetAsync(print)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await PageAsync(Ed, print)).Should().Contain("New expense");
+
+        // Approved, then changed: readers print the published version, editors the guide as it is.
+        await RequestAsync(guide.Id, null, await app.Factory.UserIdAsync(GuideFixture.Eve));
+        (await DecideAsync(Eve, guide.Id, (await StateAsync(Ed, guide.Id)).GetProperty("open"), "approve")).GetProperty("published").GetBoolean().Should().BeTrue();
+        await EditAsync(Ed, guide.Id, guide.ImageStepId, "<p>Click <strong>New claim</strong></p>");
+        (await PageAsync(Vic, print)).Should().Contain("New expense").And.NotContain("New claim");
+        (await PageAsync(Ed, print)).Should().Contain("New claim");
+    }
+
     /// <summary>A guide of Ed's in a new folder requiring <paramref name="required"/> approvals, editable by Eve, readable by Vic.</summary>
     private async Task<(Guid Folder, SeededGuideWithOwner Guide)> HandbookGuideAsync(string title, int required)
     {

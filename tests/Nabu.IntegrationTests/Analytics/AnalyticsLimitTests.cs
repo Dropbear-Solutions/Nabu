@@ -2,6 +2,7 @@ using System.Net;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Nabu.Core.Analytics;
+using Nabu.Core.Events;
 using Nabu.Core.Guides;
 using Nabu.Core.Jobs;
 using Nabu.Core.Workspaces;
@@ -63,6 +64,9 @@ public sealed class AnalyticsLimitTests(SqlServerFixture sql) : IAsyncLifetime
         });
 
         (await _vic.GetAsync($"/guides/{guide.Id}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await GuideData.QueryAsync(_factory, db => db.OutboxMessages.Where(m => m.Type == ItemViewed.Name).Select(m => m.PayloadJson).SingleAsync(Ct)))
+            .Should().NotContain(vic.ToString(), "ADR 0080: the name is left out before the reading reaches the outbox");
+        await _factory.RunJobsAsync();
         var recorded = await GuideData.QueryAsync(_factory, db => db.GuideViews.Where(v => v.GuideId == guide.Id).OrderByDescending(v => v.ViewedUtc).FirstAsync(Ct));
         recorded.UserId.Should().BeNull("the server allows anonymous counts at most");
 

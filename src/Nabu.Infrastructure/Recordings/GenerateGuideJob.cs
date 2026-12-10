@@ -101,12 +101,12 @@ internal sealed class GenerateGuideJobHandler(
             .ToList();
 
         // L10N-03: the steps and the title are written in the language of the person who recorded, whoever's request
-        // started the job.
-        var culture = await db.Users.Where(u => u.Id == recording.UserId).Select(u => u.Culture).SingleOrDefaultAsync(cancellationToken);
+        // started the job; L10N-06 (ADR 0080): a date in the title is the day in their time zone, in their culture.
+        var recorder = await db.Users.Where(u => u.Id == recording.UserId).Select(u => new { u.Culture, u.TimeZone }).SingleOrDefaultAsync(cancellationToken);
         GuidePlan plan;
-        using (CultureScope.For(culture))
+        using (CultureScope.For(recorder?.Culture))
         {
-            plan = planner.Plan(events, recording.CompletedUtc ?? time.GetUtcNow().UtcDateTime);
+            plan = planner.Plan(events, recording.CompletedUtc ?? time.GetUtcNow().UtcDateTime, recorder?.TimeZone);
         }
 
         if (plan.Steps.Count == 0)
@@ -132,7 +132,7 @@ internal sealed class GenerateGuideJobHandler(
             // PRV-06: the title is made from what was clicked (GEN-04), so it is masked like the steps' text, before it
             // reaches the GuideCreated event, the audit log and webhooks.
             Title = MaskTitle(plan.Title, redaction),
-            Language = GuideLanguages.For(culture),
+            Language = GuideLanguages.For(recorder?.Culture),
             DescriptionHtml = string.Empty,
             DescriptionText = string.Empty,
             SourceDomain = plan.SourceDomain is { Length: <= Guide.SourceDomainMaxLength } domain ? domain : null,

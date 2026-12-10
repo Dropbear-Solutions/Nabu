@@ -21,6 +21,30 @@ internal static class PageApi
         return await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
     }
 
+    /// <summary>
+    /// PAG-02 and SEC-15 (ADR 0080): GETs the stable address of a page's file (or a screenshot on a page), which must
+    /// redirect, never cached, to a signed <c>/media</c> URL, and returns that URL's answer to the same browser.
+    /// </summary>
+    public static async Task<HttpResponseMessage> FileAsync(this TestBrowser browser, string url, Action<HttpRequestMessage>? configure = null)
+    {
+        var redirect = await browser.GetAsync(url);
+        redirect.StatusCode.Should().Be(HttpStatusCode.Redirect, url);
+        redirect.Headers.CacheControl!.NoStore.Should().BeTrue("access is checked again next time");
+        var signed = TestBrowser.Location(redirect);
+        signed.Should().StartWith("/media/");
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(signed, UriKind.Relative));
+        configure?.Invoke(request);
+        return await browser.Client.SendAsync(request, Ct);
+    }
+
+    /// <summary>The signed <c>/media</c> URL the stable address of a page's file redirects to (see <see cref="FileAsync"/>).</summary>
+    public static async Task<string> SignedUrlAsync(this TestBrowser browser, string url)
+    {
+        var redirect = await browser.GetAsync(url);
+        redirect.StatusCode.Should().Be(HttpStatusCode.Redirect, url);
+        return TestBrowser.Location(redirect);
+    }
+
     public static async Task<JsonElement> GetPageAsync(this TestBrowser browser, Guid pageId)
     {
         var response = await browser.SendJsonAsync(HttpMethod.Get, $"/api/v1/pages/{pageId}", antiforgery: false);

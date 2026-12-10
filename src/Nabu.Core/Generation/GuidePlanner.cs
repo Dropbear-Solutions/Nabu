@@ -1,7 +1,7 @@
-using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Nabu.Core.Common;
 using Nabu.Core.Guides;
 
 namespace Nabu.Core.Generation;
@@ -131,7 +131,11 @@ public sealed class GuidePlanner(IStepTextGenerator text, ITextTemplates l)
         Open,
     }
 
-    public GuidePlan Plan(IReadOnlyList<PlannerEvent> events, DateTime recordedUtc)
+    /// <summary>
+    /// The guide <paramref name="events"/> make, recorded at <paramref name="recordedUtc"/> by a person in
+    /// <paramref name="timeZone"/> (an IANA id; UTC when null), in the current culture (theirs, L10N-03).
+    /// </summary>
+    public GuidePlan Plan(IReadOnlyList<PlannerEvent> events, DateTime recordedUtc, string? timeZone = null)
     {
         ArgumentNullException.ThrowIfNull(events);
         var drafts = MergeNoise(events.OrderBy(e => e.Event.Sequence));
@@ -140,7 +144,7 @@ public sealed class GuidePlanner(IStepTextGenerator text, ITextTemplates l)
 
         // DSK-01: a desktop recording has no site; its title names the first app instead ("How to … in Notepad").
         var app = domain is null ? steps.FirstOrDefault(s => s.ActionType != StepActionType.UsedApp && s.AppName is not null)?.AppName : null;
-        return new GuidePlan(Title(steps, drafts, domain, app, recordedUtc), domain, steps) { Sections = Sections(steps) };
+        return new GuidePlan(Title(steps, drafts, domain, app, recordedUtc, timeZone), domain, steps) { Sections = Sections(steps) };
     }
 
     /// <summary>
@@ -545,9 +549,10 @@ public sealed class GuidePlanner(IStepTextGenerator text, ITextTemplates l)
 
     /// <summary>
     /// GEN-04: "How to submit expense in Example", from the last click that says what the guide does; else "Guide for
-    /// example.com — 2026-12-06". L10N-03: each form is one template; the words from the page stay as recorded.
+    /// example.com — 6 Dec 2026". L10N-03: each form is one template; the words from the page stay as recorded.
+    /// L10N-06 (ADR 0080): the date is the day the recorder's clock showed, written in their culture.
     /// </summary>
-    private string Title(List<PlannedStep> steps, List<Draft> drafts, string? domain, string? app, DateTime recordedUtc)
+    private string Title(List<PlannedStep> steps, List<Draft> drafts, string? domain, string? app, DateTime recordedUtc, string? timeZone)
     {
         var site = SiteName(domain) ?? CleanTitle(app);
         for (var i = Math.Min(steps.Count, drafts.Count) - 1; i >= 0; i--)
@@ -567,7 +572,7 @@ public sealed class GuidePlanner(IStepTextGenerator text, ITextTemplates l)
             }
         }
 
-        var date = recordedUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var date = LocalDates.Medium(recordedUtc, timeZone);
         return Fit(domain is null ? l["Guide — {0}"].Format(date) : l["Guide for {0} — {1}"].Format(domain, date));
     }
 

@@ -73,7 +73,7 @@ public sealed class PageTemplateTests(PageFixture app) : IClassFixture<PageFixtu
         blocks[2].GetProperty("guideId").GetGuid().Should().Be(app.Guide.Id);
         var copyKey = await GuideData.QueryAsync(app.Factory, db => db.PageBlocks.Where(b => b.Id == blocks[3].Id()).Select(b => b.FileKey!).SingleAsync(Ct));
         copyKey.Should().Be(imageKey, "templates share stored files rather than copying them");
-        (await Nia.GetAsync($"/pages/{made.Id()}/blocks/{blocks[3].Id()}/image")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Nia.FileAsync($"/pages/{made.Id()}/blocks/{blocks[3].Id()}/image")).StatusCode.Should().Be(HttpStatusCode.OK);
 
         // Ed, who can see the payroll guide, gets it too. Viewers make no pages, from templates or not.
         (await Ed.CreatePageAsync("Ed's onboarding", app.Handbook.Id, key)).Kinds().Should().Equal("Heading", "Callout", "Guide", "Guide", "Image");

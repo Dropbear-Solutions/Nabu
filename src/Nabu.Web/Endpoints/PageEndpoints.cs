@@ -10,6 +10,7 @@ using Nabu.Infrastructure.Data;
 using Nabu.Infrastructure.Guides;
 using Nabu.Infrastructure.Identity;
 using Nabu.Infrastructure.Library;
+using Nabu.Infrastructure.Media;
 using Nabu.Infrastructure.Pages;
 using Nabu.Infrastructure.Permissions;
 using Nabu.Web.Guides;
@@ -19,8 +20,8 @@ namespace Nabu.Web.Endpoints;
 
 /// <summary>
 /// PAG-01 to PAG-05 (ADR 0059): pages and their blocks. Every route with a <c>{pageId}</c> checks the caller's level on
-/// the page (404 for a page they cannot see, 403 for one they can only read). Files of a page are served from the
-/// page's own addresses, which check access on every request.
+/// the page (404 for a page they cannot see, 403 for one they can only read). Files of a page are linked to at the
+/// page's own addresses, which check access on every request and (ADR 0080) redirect to signed <c>/media</c> URLs.
 /// </summary>
 internal static class PageEndpoints
 {
@@ -37,7 +38,7 @@ internal static class PageEndpoints
             .RequireAuthorization(Policies.LibraryReader)
             .RequireApiScope(ApiScopes.PagesRead)
             .WithName("ListPages")
-            .WithSummary("The pages of the current workspace the caller can see, a page of pageSize (at most 100, default 100) at a time: page 1 first. Only those in folder when given; those whose titles hold every word of q (then anywhere below folder); owner, tag, favourites=true, status (active, draft, inreview, published, archived or all; active leaves out archived pages), from and to (when last updated) filter, and sort orders, as for guides (LIB-03 to LIB-07, EDT-12). The X-Total-Count header says how many there are in all. Guests get 404 (USR-07).");
+            .WithSummary("The pages of the current workspace the caller can see, a page of pageSize (at most 100, default 100) at a time: page 1 first. Only those in folder when given; those with every word of q at the start of a word of their title or of a block's text, captions and file names (then anywhere below folder); owner, tag, favourites=true, status (active, draft, inreview, published, archived or all; active leaves out archived pages), from and to (when last updated) filter, and sort orders, as for guides (LIB-03 to LIB-07, EDT-12). The X-Total-Count header says how many there are in all. cursor (NFR-03) asks for the pages after an earlier answer's X-Next-Cursor header, in the same order; the header is left out on the last page and for sort=mostviewed, which pages through by number only. Guests get 404 (USR-07).");
         pages.MapGet("/templates", Templates)
             .RequireAuthorization(Policies.WorkspaceMember)
             .RequireApiScope(ApiScopes.PagesRead)
@@ -154,16 +155,19 @@ internal static class PageEndpoints
         return api;
     }
 
-    /// <summary>PAG-02: the page's own addresses of its files, for the browser (each checks the page permission).</summary>
+    /// <summary>
+    /// PAG-02: the page's own addresses of its files, for the browser. Each checks the page permission and (SEC-15,
+    /// ADR 0080) redirects to a signed <c>/media</c> URL for the person, which checks it again on every request.
+    /// </summary>
     public static IEndpointRouteBuilder MapPageFileEndpoints(this IEndpointRouteBuilder app)
     {
         var page = app.MapGroup("/pages/{pageId:guid}/blocks/{blockId:guid}").ExcludeFromDescription().RequireAuthorization(Policies.PageView);
-        page.MapGet("/image", (Guid blockId, int? w, HttpContext context, PageReaders readers, IBlobStore blobs, GuideMediaService media, CancellationToken cancellationToken) =>
-            ServeAsync(blockId, PageBlockKind.Image, context, readers, blobs, cancellationToken, w, media));
-        page.MapGet("/video", (Guid blockId, HttpContext context, PageReaders readers, IBlobStore blobs, CancellationToken cancellationToken) =>
-            ServeAsync(blockId, PageBlockKind.Video, context, readers, blobs, cancellationToken));
-        page.MapGet("/file", (Guid blockId, HttpContext context, PageReaders readers, IBlobStore blobs, CancellationToken cancellationToken) =>
-            ServeAsync(blockId, PageBlockKind.File, context, readers, blobs, cancellationToken));
+        page.MapGet("/image", (Guid blockId, int? w, HttpContext context, PageReaders readers, GuideMediaService media, MediaUrlSigner signer, CancellationToken cancellationToken) =>
+            ServeAsync(blockId, PageBlockKind.Image, context, readers, media, signer, cancellationToken, w));
+        page.MapGet("/video", (Guid blockId, HttpContext context, PageReaders readers, GuideMediaService media, MediaUrlSigner signer, CancellationToken cancellationToken) =>
+            ServeAsync(blockId, PageBlockKind.Video, context, readers, media, signer, cancellationToken));
+        page.MapGet("/file", (Guid blockId, HttpContext context, PageReaders readers, GuideMediaService media, MediaUrlSigner signer, CancellationToken cancellationToken) =>
+            ServeAsync(blockId, PageBlockKind.File, context, readers, media, signer, cancellationToken));
         page.MapGet("/rows/{rowId:guid}/image", PinnedImageAsync);
 
         // EDT-12 (ADR 0074, amended): the image of a block as a version keeps it, for comparisons; for editors, as versions are.
@@ -189,7 +193,48 @@ internal static class PageEndpoints
         CancellationToken cancellationToken)
     {
         var block = await versions.BlockAsync(context.GetPageAccess().Page.Id, number, blockId, cancellationToken);
-        return await ServeBlockAsync(block, PageBlockKind.Image, context, blobs, cancellationToken, w, media);
+        return await StreamVersionImageAsync(block, w, context, blobs, media, cancellationToken);
+    }
+
+    /// <summary>
+    /// EDT-12 (ADR 0074, amended): streams the image of a block as a page version keeps it, to an editor of the page, from
+    /// this address, which checks access on every request. Unlike a current block's file (ADR 0080), it is not handed
+    /// to a signed <c>/media</c> URL: that URL only serves files still on the page, and an older version's may not be.
+    /// GEN-07: an image asked for at a width it is wider than is served as a rendition of that size.
+    /// </summary>
+    private static async Task<IResult> StreamVersionImageAsync(
+        PageBlock? block,
+        int? width,
+        HttpContext context,
+        IBlobStore blobs,
+        GuideMediaService media,
+        CancellationToken cancellationToken)
+    {
+        if (block is null || block.Kind != PageBlockKind.Image || block.FileKey is not { } key)
+        {
+            return Results.NotFound();
+        }
+
+        var size = Core.Imaging.RenditionSizes.Effective(Core.Imaging.RenditionSizes.Parse(width), block.Width ?? 0);
+        if (size != Core.Imaging.RenditionSizes.Full)
+        {
+            if (await media.EnsureRenditionAsync(block, size, cancellationToken) is not { } rendition)
+            {
+                return Results.NotFound();
+            }
+
+            key = rendition.BlobKey;
+        }
+
+        if (await blobs.OpenReadAsync(key, cancellationToken) is not { } stream)
+        {
+            return Results.NotFound();
+        }
+
+        context.Response.Headers.CacheControl = "private, no-store";
+        context.Response.Headers.XContentTypeOptions = "nosniff";
+        context.Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
+        return Results.Stream(stream, "image/webp");
     }
 
     /// <summary>
@@ -202,7 +247,8 @@ internal static class PageEndpoints
     /// <summary>
     /// PAG-03 (ADR 0074): a screenshot of the guide version a block is pinned to, flattened (PRV-02), for a reader of the
     /// page who may read that version (<see cref="GuideReaders.VersionAsync"/>); 404 otherwise, and for a screenshot
-    /// that blurs were flattened into since (PRV-07). Streamed from the page's address, which checks access every time.
+    /// that blurs were flattened into since (PRV-07). The page's address checks access every time and (ADR 0080)
+    /// redirects to a signed <c>/media</c> URL for the person and the guide, which checks the guide permission again.
     /// </summary>
     private static Task<IResult> PinnedImageAsync(
         Guid blockId,
@@ -215,11 +261,10 @@ internal static class PageEndpoints
         PageReaders pageReaders,
         VersionService versions,
         GuideMediaService media,
-        IBlobStore blobs,
         CancellationToken cancellationToken)
     {
         var access = context.GetPageAccess();
-        return ServePinnedImageAsync(new PinnedImageReader(access.Page, access.CanEdit, access.UserId), blockId, rowId, w, context, db, permissions, readers, pageReaders, versions, media, blobs, cancellationToken);
+        return ServePinnedImageAsync(new PinnedImageReader(access.Page, access.CanEdit, access.UserId), blockId, rowId, w, context, db, permissions, readers, pageReaders, versions, media, cancellationToken);
     }
 
     /// <summary>
@@ -239,37 +284,38 @@ internal static class PageEndpoints
         PageReaders pageReaders,
         VersionService versions,
         GuideMediaService media,
-        IBlobStore blobs,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(context);
+
+        // The redirect itself is never cached: access is checked again next time.
+        context.Response.Headers.CacheControl = "no-store";
         var block = await pageReaders.BlockAsync(reader.Page, blockId, reader.SeesDraft, cancellationToken);
-        if (block is not { Kind: PageBlockKind.Guide, GuideId: { } guideId, GuideVersionNumber: { } number } || reader.UserId is not { } userId)
+        if (block is not { Kind: PageBlockKind.Guide, GuideId: { } guideId } || reader.UserId is not { } userId)
         {
             return Results.NotFound();
         }
 
         var level = await permissions.GetLevelAsync(userId, ItemRef.Guide(guideId), cancellationToken);
         var guide = level >= AccessLevel.View ? await db.Guides.AsNoTracking().SingleOrDefaultAsync(g => g.Id == guideId && g.DeletedUtc == null, cancellationToken) : null;
+
+        // PAG-03 (ADR 0080): a live block shows the version its guide's readers get, for everyone: the one published last
+        // in a folder that requires approvals. Elsewhere a live block shows the guide itself, whose images are its own.
+        var number = block.GuideVersionNumber
+            ?? (guide is not null && await readers.PinnedAsync(guide, cancellationToken) ? guide.PublishedVersionNumber : null);
         if (guide is null
-            || await readers.VersionAsync(guide, number, level >= AccessLevel.Edit, cancellationToken) is null
-            || await versions.ImageAsync(guideId, number, rowId, cancellationToken) is not { } shown)
+            || number is not { } shownNumber
+            || await readers.VersionAsync(guide, shownNumber, level >= AccessLevel.Edit, cancellationToken) is null
+            || await versions.ImageAsync(guideId, shownNumber, rowId, cancellationToken) is not { } shown)
         {
             return Results.NotFound();
         }
 
-        // The row as the version had it; never saved.
+        // The row as the version had it; never saved. The guide's own permission decides, so the URL names the guide.
         var step = new Core.Guides.Step { Id = rowId, GuideId = guideId, ImageBlobKey = shown.Key, ImageWidth = shown.Width, ImageHeight = shown.Height, ViewJson = shown.ViewJson };
-        var rendition = await media.EnsureRenditionAsync(step, Core.Imaging.RenditionSizes.Parse(w), cancellationToken);
-        if (rendition is null || await blobs.OpenReadAsync(rendition.BlobKey, cancellationToken) is not { } stream)
-        {
-            return Results.NotFound();
-        }
-
-        context.Response.Headers.CacheControl = "private, no-store";
-        context.Response.Headers.XContentTypeOptions = "nosniff";
-        return Results.Stream(stream, "image/webp");
+        var image = await media.RenditionAsync(step, Core.Imaging.RenditionSizes.Parse(w), MediaAudience.ForUser(userId), cancellationToken);
+        return image is null ? Results.NotFound() : Results.Redirect(image.Url);
     }
 
     /// <summary>The address of a block's file on its page; the row version makes the browser fetch it again after a change.</summary>
@@ -304,51 +350,63 @@ internal static class PageEndpoints
     }
 
     /// <summary>
-    /// Streams a block's file. Images and videos are shown inline; any other file only ever downloads (with its name),
-    /// and nothing is sniffed (PAG-02). Videos answer range requests, so players can seek.
+    /// PAG-02 and SEC-15 (ADR 0080): a block's file for the person reading the page, through a signed <c>/media</c> URL
+    /// (<see cref="RedirectToFileAsync"/>).
     /// </summary>
     private static async Task<IResult> ServeAsync(
         Guid blockId,
         PageBlockKind kind,
         HttpContext context,
         PageReaders readers,
-        IBlobStore blobs,
+        GuideMediaService media,
+        MediaUrlSigner signer,
         CancellationToken cancellationToken,
-        int? width = null,
-        GuideMediaService? media = null)
+        int? width = null)
     {
         // COL-04 (ADR 0074): a reader of a page in a folder that requires approvals gets the published version's files only.
         var access = context.GetPageAccess();
         var block = await readers.BlockAsync(access.Page, blockId, access.CanEdit, cancellationToken);
-        return await ServeBlockAsync(block, kind, context, blobs, cancellationToken, width, media);
+        return await RedirectToFileAsync(block, kind, access.Page.Id, MediaAudience.ForUser(access.UserId), context, media, signer, cancellationToken, width);
     }
 
     /// <summary>
-    /// Streams the file of <paramref name="block"/>, found for its reader (or 404), as <see cref="ServeAsync"/>
-    /// describes. GEN-07 (ADR 0074): an image asked for at a <paramref name="width"/> it is wider than is served as a
-    /// rendition of that size, made first if needed; at its own width or more, as itself.
+    /// PAG-02 and SEC-15 (ADR 0080): redirects to a signed <c>/media</c> URL for the file of <paramref name="block"/>
+    /// (found for its reader, or 404), issued to <paramref name="audience"/> and naming the page, as guide images are
+    /// (ADR 0027). The media endpoint checks on every request that the audience can still read the page and that the
+    /// file is still on it (<see cref="PageMediaAuthorizer"/>); it shows images and videos inline, videos answer range
+    /// requests so players can seek, and any other file only ever downloads, with its name. Nothing is sniffed.
+    /// GEN-07 (ADR 0074): an image asked for at a <paramref name="width"/> it is wider than is served as a rendition of
+    /// that size, made first if it was not made in the background yet; at its own width or more, as itself.
     /// </summary>
-    internal static async Task<IResult> ServeBlockAsync(
+    internal static async Task<IResult> RedirectToFileAsync(
         PageBlock? block,
         PageBlockKind kind,
+        Guid pageId,
+        MediaAudience audience,
         HttpContext context,
-        IBlobStore blobs,
+        GuideMediaService media,
+        MediaUrlSigner signer,
         CancellationToken cancellationToken,
-        int? width = null,
-        GuideMediaService? media = null)
+        int? width = null)
     {
         ArgumentNullException.ThrowIfNull(context);
-        if (block is null || block.Kind != kind || block.FileKey is not { } key)
+        ArgumentNullException.ThrowIfNull(media);
+        ArgumentNullException.ThrowIfNull(signer);
+
+        // The redirect itself is never cached: access is checked again next time.
+        context.Response.Headers.CacheControl = "no-store";
+        if (block is null || block.Kind != kind || block.FileKey is not { } key
+            || (kind == PageBlockKind.Video && block.VideoProvider != VideoProvider.Upload))
         {
             return Results.NotFound();
         }
 
-        var size = kind == PageBlockKind.Image && media is not null
+        var size = kind == PageBlockKind.Image
             ? Core.Imaging.RenditionSizes.Effective(Core.Imaging.RenditionSizes.Parse(width), block.Width ?? 0)
             : Core.Imaging.RenditionSizes.Full;
         if (size != Core.Imaging.RenditionSizes.Full)
         {
-            if (await media!.EnsureRenditionAsync(block, size, cancellationToken) is not { } rendition)
+            if (await media.EnsureRenditionAsync(block, size, cancellationToken) is not { } rendition)
             {
                 return Results.NotFound();
             }
@@ -356,20 +414,7 @@ internal static class PageEndpoints
             key = rendition.BlobKey;
         }
 
-        if (await blobs.OpenReadAsync(key, cancellationToken) is not { } stream)
-        {
-            return Results.NotFound();
-        }
-
-        context.Response.Headers.CacheControl = "private, no-store";
-        context.Response.Headers.XContentTypeOptions = "nosniff";
-        context.Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
-        return kind switch
-        {
-            PageBlockKind.File => Results.Stream(stream, "application/octet-stream", block.FileName ?? "file", enableRangeProcessing: stream.CanSeek),
-            PageBlockKind.Video => Results.Stream(stream, "video/mp4", enableRangeProcessing: stream.CanSeek),
-            _ => Results.Stream(stream, "image/webp"),
-        };
+        return Results.Redirect(signer.CreateUrl(key, audience, MediaContext.ForPage(pageId)));
     }
 
     private static async Task<Results<Ok<IReadOnlyList<PageSummaryResponse>>, ForbidHttpResult, ValidationProblem>> ListAsync(
@@ -384,6 +429,7 @@ internal static class PageEndpoints
         string? sort,
         int? page,
         int? pageSize,
+        string? cursor,
         HttpContext context,
         CurrentWorkspace current,
         PageService pages,
@@ -406,11 +452,23 @@ internal static class PageEndpoints
             return Invalid(l["Status is active, draft, inreview, published, archived or all."], "status");
         }
 
+        if (!GuideEndpoints.TryParseCursor(cursor, order, ordered: true, l, out var after, out var cursorError))
+        {
+            return Invalid(cursorError, "cursor");
+        }
+
         var query = new LibraryQuery(
             q, order, page ?? 1, pageSize ?? PageService.ListLimit, folder, favourites == true, owner, null, tag, statusFilter,
-            from?.ToUniversalTime(), to?.ToUniversalTime());
+            from?.ToUniversalTime(), to?.ToUniversalTime(), After: after);
         var list = await pages.ListAsync(session.WorkspaceId, session.UserId, session.Role, query, cancellationToken);
         context.Response.Headers["X-Total-Count"] = list.Total.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        // NFR-03 (ADR 0080): the answer stays a list; where the next page starts comes in a header.
+        if (list.Next is { } next)
+        {
+            context.Response.Headers["X-Next-Cursor"] = next.Encode();
+        }
+
         return TypedResults.Ok<IReadOnlyList<PageSummaryResponse>>([.. list.Items.Select(row => new PageSummaryResponse(
             row.Id, row.Title, row.FolderId, new PersonResponse(row.OwnerId, row.OwnerName), row.UpdatedUtc, row.Permission)
         {

@@ -208,6 +208,7 @@ internal static class NabuWebSetup
         app.MapGuideImageEndpoints();
         app.MapPageFileEndpoints();
         app.MapSharedGuideEndpoints();
+        app.MapGuidePrintEndpoints(); // SHR-10 (ADR 0080)
         app.MapConnectEndpoints();
         app.MapHub<ExportHub>(ExportHub.Path);
         app.MapHub<BulkActionHub>(BulkActionHub.Path);

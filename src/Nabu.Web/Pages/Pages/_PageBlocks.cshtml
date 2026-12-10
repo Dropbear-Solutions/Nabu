@@ -34,11 +34,23 @@
                     @* PAG-03: a pinned version does not follow the guide's changes; say so. *@
                     <p class="page-guide-pinned small text-body-secondary mb-2"><i class="bi bi-pin-angle me-1" aria-hidden="true"></i>@L["Version {0} of this guide, which does not change when the guide does.", pinned]</p>
                 }
+                @if (embed.EditorNote is { } note)
+                {
+                    @* PAG-03 (ADR 0080): a page shows what the guide's readers get; its editors are told, and can open the draft. *@
+                    <p class="page-guide-draft-note small text-body-secondary mb-2"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>@note <a href="@embed.DraftUrl">@L["Open the draft"]</a></p>
+                }
                 <partial name="/Pages/Guides/_GuideContent.cshtml" model="guide" view-data="@(new ViewDataDictionary(ViewData) { ["GuideEmbedded"] = true, ["GuideIdPrefix"] = embed.Anchor })" />
             </section>
             break;
         case PageGuide embed:
-            <div class="page-guide-unavailable alert alert-secondary my-4" role="note" data-block-id="@embed.Id">@embed.Unavailable</div>
+            <div class="page-guide-unavailable alert alert-secondary my-4" role="note" data-block-id="@embed.Id">
+                @embed.Unavailable
+                @if (embed.EditorNote is { } waitingNote)
+                {
+                    @* PAG-03 (ADR 0080): someone who can edit the guide is told why, and can open the draft. *@
+                    <span class="page-guide-draft-note d-block small mt-1">@waitingNote <a href="@embed.DraftUrl" class="alert-link">@L["Open the draft"]</a></span>
+                }
+            </div>
             break;
         case PageVideo { Blocked: true } video:
             @* PAG-02 (ADR 0074): this server loads nothing from video sites. *@
@@ -61,7 +73,7 @@
             break;
         case PageVideo { FileUrl: { } file } video:
             <figure class="page-video my-4" data-block-id="@video.Id">
-                <video class="w-100 rounded border" controls preload="metadata" src="@file"></video>
+                <video class="w-100 rounded border" controls preload="metadata" src="@file" data-page-file="@file"></video>
                 @if (!string.IsNullOrEmpty(video.Caption))
                 {
                     <figcaption class="figure-caption mt-1">@video.Caption</figcaption>

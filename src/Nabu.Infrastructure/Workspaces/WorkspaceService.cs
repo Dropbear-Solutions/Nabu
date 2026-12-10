@@ -686,6 +686,13 @@ public sealed class WorkspaceService(
                 await db.PageViews.Where(v => v.WorkspaceId == workspaceId).ExecuteDeleteAsync(ct);
             }
 
+            // ADR 0080: readings already counted leave nothing in the outbox; those not yet counted are counted under
+            // the new mode when they are delivered (without names, or not at all).
+            if (mode != Nabu.Core.Analytics.AnalyticsMode.Named)
+            {
+                await db.OutboxMessages.Where(m => m.WorkspaceId == workspaceId && m.Type == ItemViewed.Name && m.DispatchedUtc != null).ExecuteDeleteAsync(ct);
+            }
+
             events.Raise(new WorkspaceSettingsChanged(new Dictionary<string, string> { ["analytics"] = mode.ToString().ToLowerInvariant() })
             {
                 WorkspaceId = workspaceId,

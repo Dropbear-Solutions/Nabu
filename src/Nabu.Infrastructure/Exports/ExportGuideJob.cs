@@ -204,12 +204,13 @@ internal sealed partial class ExportGuideJobHandler(
 
     /// <summary>
     /// BRD-02 (ADR 0061): the workspace's name, colour and footer text, and its logo written as a PNG in
-    /// <paramref name="folder"/>. A logo that cannot be read is left out rather than failing the export.
+    /// <paramref name="folder"/>. A logo that cannot be read is left out rather than failing the export. BRD-04
+    /// (ADR 0080): and whether the export says "Made with Nabu".
     /// </summary>
     private async Task<ExportBranding> LoadBrandingAsync(Guid workspaceId, string folder, CancellationToken cancellationToken)
     {
         var workspace = await db.Workspaces.AsNoTracking().Where(w => w.Id == workspaceId)
-            .Select(w => new { w.Name, w.LogoBlobKey, w.BrandColour, w.ExportFooter }).SingleAsync(cancellationToken);
+            .Select(w => new { w.Name, w.LogoBlobKey, w.BrandColour, w.ExportFooter, w.ShowNabuCredit }).SingleAsync(cancellationToken);
         ExportImage? logo = null;
         if (workspace.LogoBlobKey is { } key)
         {
@@ -229,7 +230,7 @@ internal sealed partial class ExportGuideJobHandler(
             }
         }
 
-        return new ExportBranding(workspace.Name, logo, workspace.BrandColour, workspace.ExportFooter);
+        return new ExportBranding(workspace.Name, logo, workspace.BrandColour, workspace.ExportFooter, workspace.ShowNabuCredit);
     }
 
     /// <summary>
@@ -349,13 +350,21 @@ internal sealed partial class ExportGuideJobHandler(
         var readable = await readers.ReadAsync(guide, seesDraft, cancellationToken)
             ?? throw new ExportUnavailableException(NotPublished);
         var document = await LoadAsync(guide, readable, format, folder, progress.Part(0, 60), cancellationToken);
-        await WriteDocumentAsync(document, format, await CultureOfAsync(requesterId, cancellationToken), file, progress.Part(60, 95), cancellationToken);
+        var requester = await RequesterAsync(requesterId, cancellationToken);
+        document = document with { TimeZone = requester.TimeZone };
+        await WriteDocumentAsync(document, format, requester.Culture, file, progress.Part(60, 95), cancellationToken);
         return document;
     }
 
-    /// <summary>L10N-01: the language of the person who asked for the export.</summary>
-    private Task<string?> CultureOfAsync(Guid requesterId, CancellationToken cancellationToken) =>
-        db.Users.Where(u => u.Id == requesterId).Select(u => u.Culture).SingleOrDefaultAsync(cancellationToken);
+    /// <summary>
+    /// L10N-01 and L10N-06 (ADR 0080): the language, and the culture and time zone of the dates, of the person who
+    /// asked for the export.
+    /// </summary>
+    private async Task<(string? Culture, string? TimeZone)> RequesterAsync(Guid requesterId, CancellationToken cancellationToken)
+    {
+        var requester = await db.Users.Where(u => u.Id == requesterId).Select(u => new { u.Culture, u.TimeZone }).SingleOrDefaultAsync(cancellationToken);
+        return (requester?.Culture, requester?.TimeZone);
+    }
 
     /// <summary>Writes <paramref name="document"/> in <paramref name="format"/> to <paramref name="file"/>.</summary>
     private async Task WriteDocumentAsync(ExportDocument document, ExportFormat format, string? culture, string file, ExportProgress progress, CancellationToken cancellationToken)

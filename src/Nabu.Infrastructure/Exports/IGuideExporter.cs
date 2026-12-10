@@ -74,6 +74,4 @@ internal static class ZipExport
             await progress.ReportAsync((i + 1) * 100 / images.Count, cancellationToken);
         }
     }
-
-    public static string FormatDate(DateTime utc) => utc.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 }

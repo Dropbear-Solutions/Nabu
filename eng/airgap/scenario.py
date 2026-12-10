@@ -207,6 +207,10 @@ def main():
     if status != 200 or not pdf.startswith(b"%PDF"):
         fail(f"the PDF download answered {status}")
 
+    step("Checking that pages offer uploaded videos only (PAG-02)")
+    page, _ = api.json("POST", "/api/v1/pages", {"title": "Air-gapped page"}, expected=(201,))
+    api.json("POST", f"/api/v1/pages/{page['id']}/blocks", {"kind": "Video", "videoUrl": "https://www.youtube.com/watch?v=aqz-KE-bpKQ"}, expected=(400,))
+
     step("Inviting someone (the email reaches the server's own mail server)")
     _, token = owner.page("/w/acme/members")
     status, _, data = owner.submit("/w/acme/members?handler=Invite", token, [("Invite.Email", "new.person@example.com"), ("Invite.Role", "Viewer")])

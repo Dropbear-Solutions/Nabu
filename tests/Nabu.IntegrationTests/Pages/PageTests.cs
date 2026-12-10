@@ -126,18 +126,36 @@ public sealed class PageTests(PageFixture app) : IClassFixture<PageFixture>
         await EditStepAsync(guide.Id, guide.ImageStepId, "<p>Click <strong>New trip</strong></p>");
         (await Vic.HtmlAsync($"/pages/{id}")).Should().Contain("Click <strong>New trip</strong>").And.NotContain("New expense");
 
-        // C11 and COL-04: once the folder requires approvals, readers read the published version; editors the guide as it is.
+        // C11 and COL-04: once the folder requires approvals, readers read the published version. PAG-03 (ADR 0080): so does
+        // everyone on a page, the guide's editors included, who are told so and can open the draft.
         await GuideData.ExecuteAsync(app.Factory, db => db.Guides.Where(g => g.Id == guide.Id).ExecuteUpdateAsync(set => set.SetProperty(g => g.Status, Core.Guides.GuideStatus.Published), Ct));
         (await Olive.SendJsonAsync(HttpMethod.Put, $"/api/v1/folders/{travel.Id}/approvals", new { requiredApprovals = 1 })).StatusCode.Should().Be(HttpStatusCode.NoContent);
         await app.Factory.RunJobsAsync();
         await EditStepAsync(guide.Id, guide.ImageStepId, "<p>Click <strong>New journey</strong></p>");
-        (await Vic.HtmlAsync($"/pages/{id}")).Should().Contain("New trip").And.NotContain("New journey");
-        (await Ed.HtmlAsync($"/pages/{id}")).Should().Contain("New journey");
+        (await Vic.HtmlAsync($"/pages/{id}")).Should().Contain("New trip").And.NotContain("New journey").And.NotContain("page-guide-draft-note");
+        var edsView = Parser.ParseDocument(await Ed.HtmlAsync($"/pages/{id}"));
+        edsView.Body!.InnerHtml.Should().Contain("New trip").And.NotContain("New journey");
+        var published = edsView.QuerySelectorAll(".page-guide").First(g => g.TextContent.Contains("Book a trip", StringComparison.Ordinal));
+        published.QuerySelector(".page-guide-draft-note")!.TextContent.Should().Contain("This is the version of the guide approved last, which readers see.");
+        published.QuerySelector(".page-guide-draft-note a")!.GetAttribute("href").Should().Be($"/guides/{guide.Id}");
+        (await Ed.HtmlAsync($"/guides/{guide.Id}")).Should().Contain("New journey", "the guide's own viewer shows its editors the draft");
 
-        // A guide never published is not shown to readers; nor is one in the trash, to anyone.
+        // Its screenshots are the published version's, from the page's address for the block, for editors and readers alike.
+        var screenshot = published.QuerySelector("img.step-image")!.GetAttribute("src")!;
+        screenshot.Should().StartWith($"/pages/{id}/blocks/").And.Contain($"/rows/{guide.ImageStepId}/image");
+        foreach (var reader in new[] { Vic, Ed })
+        {
+            var shot = await reader.FileAsync(screenshot);
+            (shot.StatusCode, shot.Content.Headers.ContentType?.MediaType).Should().Be((HttpStatusCode.OK, "image/webp"));
+        }
+
+        // A guide never published is not shown to readers, nor to its editors, who are told why; nor is one in the trash, to anyone.
         var draft = await app.Factory.CreateGuideAsync(GuideFixture.Ed, "Claim mileage", travel.Id, uniqueImage: true);
         await Ed.AddBlockAsync(id, "Guide", new { guideId = draft.Id });
         (await Vic.HtmlAsync($"/pages/{id}")).Should().Contain("The guide shown here is waiting for approval.").And.NotContain("Claim mileage");
+        var waiting = Parser.ParseDocument(await Ed.HtmlAsync($"/pages/{id}")).QuerySelectorAll(".page-guide-unavailable").Single();
+        waiting.TextContent.Should().Contain("The guide shown here is waiting for approval.").And.Contain("Readers see this note until a version of the guide is approved.").And.NotContain("Claim mileage");
+        waiting.QuerySelector("a")!.GetAttribute("href").Should().Be($"/guides/{draft.Id}");
         (await Ed.SendJsonAsync(HttpMethod.Delete, $"/api/v1/guides/{guide.Id}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
         foreach (var reader in new[] { Vic, Ed })
         {
@@ -183,7 +201,7 @@ public sealed class PageTests(PageFixture app) : IClassFixture<PageFixture>
         shown[1].QuerySelector(".page-guide-pinned")!.TextContent.Should().Contain($"Version {launch} of this guide");
         var image = shown[1].QuerySelector("img.step-image")!.GetAttribute("src")!;
         image.Should().Be($"/pages/{id}/blocks/{pinned.Id()}/rows/{guide.ImageStepId}/image");
-        var picture = await Vic.GetAsync(image);
+        var picture = await Vic.FileAsync(image);
         (picture.StatusCode, picture.Content.Headers.ContentType?.MediaType).Should().Be((HttpStatusCode.OK, "image/webp"));
         (await Vic.GetAsync($"/pages/{id}/blocks/{live.Id()}/rows/{guide.ImageStepId}/image")).StatusCode.Should().Be(HttpStatusCode.NotFound, "only a pinned block has version images");
         (await Vic.GetAsync($"/pages/{id}/blocks/{pinned.Id()}/rows/{Guid.NewGuid()}/image")).StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -220,6 +238,10 @@ public sealed class PageTests(PageFixture app) : IClassFixture<PageFixture>
         var number = published.GetProperty("number").GetInt32();
         await Ed.UpdatedBlockAsync(id, pinned, new { guideVersion = number });
         (await Vic.HtmlAsync($"/pages/{id}")).Should().Contain("Open the <strong>catalogue</strong>").And.Contain($"Version {number} of this guide");
+
+        // ADR 0080: its screenshots come through a signed URL for Vic and the guide, which checks he may read that version.
+        var screenshot = await Vic.FileAsync(image);
+        (screenshot.StatusCode, screenshot.Content.Headers.ContentType?.MediaType).Should().Be((HttpStatusCode.OK, "image/webp"));
     }
 
     [Fact]
@@ -255,14 +277,12 @@ public sealed class PageTests(PageFixture app) : IClassFixture<PageFixture>
         (await Ed.UploadAsync(id, upload, tooLarge, "long.mp4", "video/mp4").RefusedAsync()).Should().Contain("A video can be at most 1 MB.");
         upload = await Ed.UploadedAsync(id, upload, PageApi.Mp4, "intro.mp4", "video/mp4");
         upload.GetProperty("videoProvider").GetString().Should().Be("Upload");
-        var video = await Vic.GetAsync(upload.GetProperty("fileUrl").GetString()!);
+        var video = await Vic.FileAsync(upload.GetProperty("fileUrl").GetString()!);
         video.StatusCode.Should().Be(HttpStatusCode.OK);
         video.Content.Headers.ContentType!.MediaType.Should().Be("video/mp4");
         Csp(video).Should().Be("default-src 'none'; sandbox");
         (await video.Content.ReadAsByteArrayAsync(Ct)).Should().Equal(PageApi.Mp4);
-        using var range = new HttpRequestMessage(HttpMethod.Get, new Uri(upload.GetProperty("fileUrl").GetString()!, UriKind.Relative));
-        range.Headers.Range = new RangeHeaderValue(4, 7);
-        var part = await Vic.Client.SendAsync(range, Ct);
+        var part = await Vic.FileAsync(upload.GetProperty("fileUrl").GetString()!, range => range.Headers.Range = new RangeHeaderValue(4, 7));
         part.StatusCode.Should().Be(HttpStatusCode.PartialContent);
         (await part.Content.ReadAsStringAsync(Ct)).Should().Be("ftyp");
         (await Vic.HtmlAsync($"/pages/{id}")).Should().Contain($"src=\"{upload.GetProperty("fileUrl").GetString()!.Replace("&", "&amp;", StringComparison.Ordinal)}\"");
@@ -320,10 +340,10 @@ public sealed class PageTests(PageFixture app) : IClassFixture<PageFixture>
             .Should().AllSatisfy(o => o.Should().NotBeNull());
     }
 
-    /// <summary>The width of the WebP image an address answers with.</summary>
+    /// <summary>The width of the WebP image an address answers with (through the signed URL it redirects to).</summary>
     private static async Task<int> WidthOfAsync(TestBrowser browser, string url)
     {
-        var response = await browser.GetAsync(url);
+        var response = await browser.FileAsync(url);
         response.StatusCode.Should().Be(HttpStatusCode.OK, url);
         response.Content.Headers.ContentType!.MediaType.Should().Be("image/webp");
         using var bitmap = SkiaSharp.SKBitmap.Decode(await response.Content.ReadAsByteArrayAsync(Ct));
@@ -339,7 +359,7 @@ public sealed class PageTests(PageFixture app) : IClassFixture<PageFixture>
             .Should().Contain("The file is not an image Nabu can read (PNG, JPEG or WebP).");
         image = await Ed.UploadedAsync(id, image, GuideData.Screenshot(), "form.png", "image/png");
         (image.GetProperty("width").GetInt32(), image.GetProperty("height").GetInt32()).Should().Be((GuideData.ImageWidth, GuideData.ImageHeight));
-        var picture = await Vic.GetAsync(image.GetProperty("fileUrl").GetString()!);
+        var picture = await Vic.FileAsync(image.GetProperty("fileUrl").GetString()!);
         picture.Content.Headers.ContentType!.MediaType.Should().Be("image/webp");
         System.Text.Encoding.ASCII.GetString((await picture.Content.ReadAsByteArrayAsync(Ct))[8..12]).Should().Be("WEBP");
         Parser.ParseDocument(await Vic.HtmlAsync($"/pages/{id}")).QuerySelector(".page-image img")!.GetAttribute("alt").Should().Be("The expenses form");
@@ -348,7 +368,7 @@ public sealed class PageTests(PageFixture app) : IClassFixture<PageFixture>
         (await Ed.UploadAsync(id, file, new byte[(1024 * 1024) + 1], "big.bin", "application/octet-stream").RefusedAsync()).Should().Contain("A file can be at most 1 MB.");
         file = await Ed.UploadedAsync(id, file, "<html><script>alert(1)</script></html>"u8.ToArray(), "../../notes<1>.html", "text/html");
         file.GetProperty("fileName").GetString().Should().Be("notes1.html");
-        var download = await Vic.GetAsync(file.GetProperty("fileUrl").GetString()!);
+        var download = await Vic.FileAsync(file.GetProperty("fileUrl").GetString()!);
         download.StatusCode.Should().Be(HttpStatusCode.OK);
         download.Content.Headers.ContentType!.MediaType.Should().Be("application/octet-stream");
         download.Content.Headers.ContentDisposition!.DispositionType.Should().Be("attachment");
@@ -364,6 +384,78 @@ public sealed class PageTests(PageFixture app) : IClassFixture<PageFixture>
         (await Vic.GetAsync($"/pages/{other}/blocks/{image.Id()}/image")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await Vic.GetAsync($"/pages/{id}/blocks/{image.Id()}/file")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await Vic.GetAsync($"/pages/{id}/blocks/{file.Id()}/image")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Page_files_come_through_signed_urls_that_check_the_reader_on_every_request_PAG_02_SEC_15_ADR_0080()
+    {
+        // Olive's page in the payroll folder, which Vic reads only because she shows it to him.
+        var id = (await Olive.CreatePageAsync("Payslips", app.Payroll.Id)).Id();
+        var image = await Olive.UploadedAsync(id, await Olive.AddBlockAsync(id, "Image", new { text = "A payslip" }), TestImages.UniquePng(1500, 900), "payslip.png", "image/png");
+        var file = await Olive.UploadedAsync(id, await Olive.AddBlockAsync(id, "File"), "Pay day is the 25th."u8.ToArray(), "dates.txt", "text/plain");
+        var video = await Olive.UploadedAsync(id, await Olive.AddBlockAsync(id, "Video"), PageApi.Mp4, "intro.mp4", "video/mp4");
+        var vic = await app.Factory.UserIdAsync(GuideFixture.Vic);
+        (await Olive.SendJsonAsync(HttpMethod.Put, $"/api/v1/pages/{id}/access/users/{vic}", new { level = "View" })).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Each address of the page redirects to a short-lived URL issued to Vic that names the page.
+        var signed = new List<string>();
+        foreach (var block in new[] { image, file, video })
+        {
+            var url = await Vic.SignedUrlAsync(block.GetProperty("fileUrl").GetString()!);
+            var query = System.Web.HttpUtility.ParseQueryString(new Uri(TestBrowser.BaseAddress, url).Query);
+            (query["aud"], query["ctx"]).Should().Be(("u" + vic.ToString("N"), "p" + id.ToString("N")), url);
+            (await Vic.GetAsync(url)).StatusCode.Should().Be(HttpStatusCode.OK, url);
+            signed.Add(url);
+        }
+
+        // GEN-07: the smaller copies of the image were made in the background when it was uploaded, so none waits for a reader.
+        await app.Factory.RunJobsAsync();
+        var hash = ImageSource.Hash(await GuideData.QueryAsync(app.Factory, db => db.PageBlocks.Where(b => b.Id == image.Id()).Select(b => b.FileKey!).SingleAsync(Ct)), null);
+        (await GuideData.QueryAsync(app.Factory, db => db.ImageRenditions.AsNoTracking().Where(r => r.SourceHash == hash).Select(r => r.Size).ToListAsync(Ct)))
+            .Should().BeEquivalentTo([400, 800, 1280]);
+        var small = await Vic.SignedUrlAsync(image.GetProperty("fileUrl").GetString()! + "&w=800");
+        small.Should().StartWith("/media/renditions/");
+        (await Vic.GetAsync(small)).StatusCode.Should().Be(HttpStatusCode.OK);
+        signed.Add(small);
+
+        // Nobody else can use Vic's URLs: not Ed, who can read the page himself, not a member of another workspace, not a
+        // visitor, and not with the page swapped for another (the signature covers it).
+        var other = (await Ed.CreatePageAsync("Other", app.Handbook.Id)).Id();
+        using (var visitor = new TestBrowser(app.Factory))
+        {
+            foreach (var url in signed)
+            {
+                (await Ed.GetAsync(url)).StatusCode.Should().Be(HttpStatusCode.NotFound, url);
+                (await app.Browser(GuideFixture.Mallory).GetAsync(url)).StatusCode.Should().Be(HttpStatusCode.NotFound, url);
+                (await visitor.GetAsync(url)).StatusCode.Should().Be(HttpStatusCode.NotFound, url);
+                (await Vic.GetAsync(url.Replace(id.ToString("N"), other.ToString("N"), StringComparison.Ordinal))).StatusCode.Should().Be(HttpStatusCode.NotFound, url);
+            }
+        }
+
+        // A file replaced on the page is no longer served from the old file's URL.
+        file = await Olive.UploadedAsync(id, file, "Pay day is the 28th."u8.ToArray(), "dates.txt", "text/plain");
+        (await Vic.GetAsync(signed[1])).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await (await Vic.FileAsync(file.GetProperty("fileUrl").GetString()!)).Content.ReadAsStringAsync(Ct)).Should().Be("Pay day is the 28th.");
+
+        // Once Vic loses access, the URLs he was given stop at once, long before they expire.
+        (await Olive.SendJsonAsync(HttpMethod.Delete, $"/api/v1/pages/{id}/access/users/{vic}", null)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        foreach (var url in new[] { signed[0], signed[2], small })
+        {
+            (await Vic.GetAsync(url)).StatusCode.Should().Be(HttpStatusCode.NotFound, url);
+        }
+
+        // A share link's addresses redirect to URLs issued to the link, never a person, which stop when it is turned off.
+        var made = await Olive.SendJsonAsync(HttpMethod.Put, $"/api/v1/pages/{id}/link", new { access = "Anyone" });
+        made.IsSuccessStatusCode.Should().BeTrue(await made.Content.ReadAsStringAsync(Ct));
+        var token = new Uri((await made.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("url").GetString()!).AbsolutePath.Split('/')[^1];
+        using var anonymous = new TestBrowser(app.Factory);
+        var shared = await anonymous.SignedUrlAsync($"/s/{token}/blocks/{video.Id()}/video");
+        var audience = System.Web.HttpUtility.ParseQueryString(new Uri(TestBrowser.BaseAddress, shared).Query);
+        (audience["aud"]![0], audience["ctx"]).Should().Be(('l', "p" + id.ToString("N")));
+        var played = await anonymous.GetAsync(shared);
+        (played.StatusCode, played.Content.Headers.ContentType!.MediaType).Should().Be((HttpStatusCode.OK, "video/mp4"));
+        (await Olive.SendJsonAsync(HttpMethod.Delete, $"/api/v1/pages/{id}/link")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await anonymous.GetAsync(shared)).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]
@@ -503,7 +595,7 @@ public sealed class PageTests(PageFixture app) : IClassFixture<PageFixture>
         trash.QuerySelectorAll("tr[data-trash-entry] th").Select(th => th.TextContent.Trim()).Should().Contain("Page: Old policy");
         await Ed.SubmitAsync(Ed.FormNear("form[action*='handler=Restore']", "Old policy"));
         (await Ed.GetPageAsync(id)).Kinds().Should().Equal("Heading", "Image");
-        (await Vic.GetAsync(imageUrl)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Vic.FileAsync(imageUrl)).StatusCode.Should().Be(HttpStatusCode.OK);
         (await PageIdsAsync(Vic, app.Handbook.Id)).Should().Contain(id);
 
         // Deleted forever, its blocks go with it, and the storage clean-up then removes its files.
@@ -547,8 +639,9 @@ public sealed class PageTests(PageFixture app) : IClassFixture<PageFixture>
         library.QuerySelectorAll("#page-list a").Select(a => (a.TextContent.Trim(), a.GetAttribute("href"))).Should().Contain(("Expense policy overview", $"/pages/{id}"));
         library.QuerySelector("#new-page").Should().BeNull("Viewers make no pages");
 
-        // Search finds pages by the words of their titles; filters that pages do not have leave them out.
-        (await Vic.OpenAsync("/w/acme?q=policy+overview")).QuerySelectorAll("#page-list a").Select(a => a.TextContent.Trim()).Should().Equal("Expense policy overview");
+        // Search finds pages by the words of their titles; filters that pages do not have leave them out. LIB-02 (ADR 0080):
+        // Full-Text Search indexes a new page in the background, so the first search waits for it.
+        (await PageTitlesUntilFoundAsync(Vic, "/w/acme?q=policy+overview", "Expense policy overview")).Should().Equal("Expense policy overview");
         (await Vic.OpenAsync("/w/acme?q=zzzz")).QuerySelector("#page-list").Should().BeNull();
         (await Vic.OpenAsync("/w/acme?domain=example.com")).QuerySelector("#page-list").Should().BeNull();
 
@@ -572,6 +665,22 @@ public sealed class PageTests(PageFixture app) : IClassFixture<PageFixture>
     }
 
     private static string Csp(HttpResponseMessage response) => string.Join(' ', response.Headers.GetValues("Content-Security-Policy"));
+
+    /// <summary>The titles in the library's list of pages at <paramref name="url"/>, once <paramref name="title"/> is among them or 45 seconds passed.</summary>
+    private static async Task<List<string>> PageTitlesUntilFoundAsync(TestBrowser browser, string url, string title)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(45);
+        while (true)
+        {
+            var titles = (await browser.OpenAsync(url)).QuerySelectorAll("#page-list a").Select(a => a.TextContent.Trim()).ToList();
+            if (titles.Contains(title) || DateTime.UtcNow > deadline)
+            {
+                return titles;
+            }
+
+            await Task.Delay(250, Ct);
+        }
+    }
 
     private static async Task<List<Guid>> PageIdsAsync(TestBrowser browser, Guid? folderId)
     {

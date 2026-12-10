@@ -46,15 +46,27 @@ counted:
 Days run from midnight to midnight UTC. Someone who reads a guide on two days counts as a viewer on each day: Nabu
 cannot tell that it is the same person, by design.
 
+A reading is counted by the background worker, a moment after the guide or page opens (ADR 0080). Opening it only
+writes one small row to the server's outbox. That row never holds the reader's address or browser, and holds their
+name only where the workspace names its readers. If the setting changes before the reading is counted, the new
+setting applies to it. Counted readings leave the outbox at the next hourly clean-up. A server that runs
+`Jobs__WorkerEnabled=false` on every instance counts nothing until a worker runs again; the readings wait in the
+outbox.
+
 ## Where to see it
 
 - **A guide's or a page's views**: the **Views** button on the guide or page, for people who can edit it. Views and
   unique viewers over the last 7, 30 or 90 days, a chart of views per day (and the same figures as a table), and, when
-  members are named, who read it (for the people who manage the guide).
+  members are named, who read it (for the people who manage the guide). For a guide, also how it was shown when it
+  was opened: all steps, step by step, or text only (ADR 0080). That count comes from the single readings, so it goes
+  back as far as they are kept (below); a reader who switches to another way of showing it within half an hour is not
+  counted again.
 - **The workspace**: **Administration** › **Analytics**, for owners and admins: views, unique viewers, the guides and
   the pages read, and the most and least read guides and pages, in one list (pages are marked **Page**).
 - **The library**: order by **Most viewed**.
-- **The API**: `GET /api/v1/guides/{id}/analytics?days=30`, and `GET /api/v1/pages/{id}/analytics?days=30`.
+- **The API**: `GET /api/v1/guides/{id}/analytics?days=30`, and `GET /api/v1/pages/{id}/analytics?days=30`. A
+  guide's answer has `viewerModes`: the views of each way of showing it (`List`, `Slideshow`, `Text`); a page's has
+  none.
 
 ## How long it is kept
 

@@ -724,6 +724,31 @@ beside `guidesRead`.
 Server computes it for existing image blocks as the migration runs. Page images then get smaller renditions in
 `srcset`, made the first time each size is asked for.
 
+**Pages, exports, analytics and search (ADR 0080).** Three migrations, all additive:
+
+- `PageSearchText` adds the table `PageSearchTexts`, with every word of each page, and two triggers that keep it up to
+  date. The migration fills it for the pages there are. At the next start a full-text index is made on it and filled
+  in the background: until it has caught up (minutes for many pages), a search may miss pages.
+- `GuideViewMode` adds the nullable column `GuideViews.Mode`: how a guide was shown when it was read. Readings from
+  before the upgrade have none, and the report's count of each way leaves them out.
+- `ViewEventId` adds the nullable column `EventId`, with a unique index, to `GuideViews` and `PageViews`.
+
+Readings are now counted by the job worker, a moment after a guide or page is read, through the outbox (ADR 0063's
+amendment). If every instance runs with `Jobs__WorkerEnabled=false`, nothing is counted until a worker runs.
+
+Other changes you may notice:
+
+- Page images, videos and files come from short-lived signed `/media` addresses; the old page addresses redirect.
+  Smaller copies of page images are made in the background when they are uploaded.
+- A guide on a page shows the version its readers read, editors included, with a link to the draft for editors.
+- The air-gapped overlay sets `Pages__AllowExternalVideos=false`.
+- PDF, Word and HTML exports carry "Made with Nabu" unless a workspace admin turned the setting off.
+- Print in the viewer opens the PDF's print view in a new tab.
+- Exports, the AI allowance message and generated guide titles write dates in the person's language and time zone.
+- API clients: `apiMinorVersion` is 5. A guide's analytics answer `viewerModes`. `GET /api/v1/guides` answers
+  `nextCursor` and `GET /api/v1/pages` the `X-Next-Cursor` header, for the `cursor` parameter ([api.md](api.md)).
+  Paging by `page` works as before.
+
 ## How upgrades are tested
 
 Each release's own code made a test install with representative data (people, invitations, recorded and edited

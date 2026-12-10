@@ -339,8 +339,14 @@ namespace Nabu.Infrastructure.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
 
+                    b.Property<Guid?>("EventId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("GuideId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte?>("Mode")
+                        .HasColumnType("tinyint");
 
                     b.Property<byte>("Source")
                         .HasColumnType("tinyint");
@@ -361,6 +367,10 @@ namespace Nabu.Infrastructure.Data.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("EventId")
+                        .IsUnique()
+                        .HasFilter("[EventId] IS NOT NULL");
 
                     b.HasIndex("UserId")
                         .HasFilter("[UserId] IS NOT NULL");
@@ -429,6 +439,9 @@ namespace Nabu.Infrastructure.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
 
+                    b.Property<Guid?>("EventId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("PageId")
                         .HasColumnType("uniqueidentifier");
 
@@ -451,6 +464,10 @@ namespace Nabu.Infrastructure.Data.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("EventId")
+                        .IsUnique()
+                        .HasFilter("[EventId] IS NOT NULL");
 
                     b.HasIndex("UserId")
                         .HasFilter("[UserId] IS NOT NULL");
@@ -1718,8 +1735,12 @@ namespace Nabu.Infrastructure.Data.Migrations
 
                     b.ToTable("Pages", null, t =>
                         {
+                            t.HasTrigger("TR_Pages_SearchText");
+
                             t.HasCheckConstraint("CK_Pages_TrashEntry", "([DeletedUtc] IS NULL AND [TrashEntryId] IS NULL) OR ([DeletedUtc] IS NOT NULL AND [TrashEntryId] IS NOT NULL)");
                         });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
             modelBuilder.Entity("Nabu.Core.Pages.PageBlock", b =>
@@ -1820,6 +1841,8 @@ namespace Nabu.Infrastructure.Data.Migrations
 
                     b.ToTable("PageBlocks", null, t =>
                         {
+                            t.HasTrigger("TR_PageBlocks_SearchText");
+
                             t.HasCheckConstraint("CK_PageBlocks_Callout", "([Kind] = 6 AND [CalloutStyle] IS NOT NULL) OR ([Kind] <> 6 AND [CalloutStyle] IS NULL)");
 
                             t.HasCheckConstraint("CK_PageBlocks_Guide", "([Kind] = 2 AND [GuideId] IS NOT NULL) OR ([Kind] <> 2 AND [GuideId] IS NULL)");
@@ -1828,6 +1851,8 @@ namespace Nabu.Infrastructure.Data.Migrations
 
                             t.HasCheckConstraint("CK_PageBlocks_Level", "[Level] IS NULL OR [Level] IN (2, 3)");
                         });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
             modelBuilder.Entity("Nabu.Core.Pages.PageReview", b =>

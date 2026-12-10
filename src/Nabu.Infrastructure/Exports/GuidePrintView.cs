@@ -18,7 +18,8 @@ namespace Nabu.Infrastructure.Exports;
 /// (ADR 0061): the workspace's logo heads the page, its colour draws the rule under the title and the step numbers'
 /// badges (their digits white or black, whichever reads better), and its footer text ends every page. ADR 0074: a
 /// page is printed the same way: its blocks as they are (a heading is an <c>h2</c> or <c>h3</c>), and each guide on
-/// it under its own heading, its steps numbered from 1.
+/// it under its own heading, its steps numbered from 1. SHR-10 (ADR 0080): the viewer's Print button prints the same
+/// view in the browser (<see cref="RenderForBrowser"/>).
 /// </summary>
 public static class GuidePrintView
 {
@@ -64,6 +65,7 @@ public static class GuidePrintView
     private const string PageStyles = """
         body { max-width: 52rem; margin: 2rem auto; padding: 0 1.25rem 2rem; }
         .brand-footer { margin: 16pt 0 0; padding-top: 6pt; border-top: 1px solid #dee2e6; color: #6c757d; font-size: 9pt; overflow-wrap: anywhere; }
+        .brand-footer p { margin: 0 0 2pt; }
         @media print { body { max-width: none; margin: 0; padding: 0; } }
         """;
 
@@ -75,12 +77,21 @@ public static class GuidePrintView
     }
 
     /// <summary>
+    /// SHR-10 (ADR 0080): the print view in the reader's browser, laid out as an HTML export is (for screens, and for
+    /// paper with <c>@media print</c>), so it ends with the footer text and the credit. Images come from
+    /// <paramref name="source"/>, on this server. The style carries <paramref name="nonce"/>, which the response's
+    /// Content Security Policy names, and <paramref name="script"/> (on this server) prints the page when asked to.
+    /// </summary>
+    public static string RenderForBrowser(ExportDocument guide, IStringLocalizer l, Func<ExportImage, string> source, string nonce, string script) =>
+        Render(guide, l, "img-src 'self'; script-src 'self'", source, page: true, nonce, script);
+
+    /// <summary>
     /// The page of <paramref name="guide"/>: images (the logo too) take their address from <paramref name="source"/>,
     /// and <paramref name="imagePolicy"/> is the Content Security Policy that allows them. A <paramref name="page"/> (an
     /// HTML export) is laid out for screens too and ends with the workspace's footer text; for printing, the footer
     /// text goes in every page's footer instead (<see cref="Footer"/>).
     /// </summary>
-    internal static string Render(ExportDocument guide, IStringLocalizer l, string imagePolicy, Func<ExportImage, string> source, bool page)
+    internal static string Render(ExportDocument guide, IStringLocalizer l, string imagePolicy, Func<ExportImage, string> source, bool page, string? nonce = null, string? script = null)
     {
         ArgumentNullException.ThrowIfNull(guide);
         ArgumentNullException.ThrowIfNull(source);
@@ -94,7 +105,7 @@ public static class GuidePrintView
         }
 
         html.Append("<title>").Append(Encode(guide.Title)).Append("</title>\n")
-            .Append("<style>\n")
+            .Append(nonce is null ? "<style>\n" : "<style nonce=\"" + Encode(nonce) + "\">\n")
             .Append(CultureInfo.InvariantCulture, $":root {{ --accent: {brand.Accent}; --on-accent: {brand.OnAccent}; }}\n")
             .Append(Styles).Append('\n');
         if (page)
@@ -102,7 +113,13 @@ public static class GuidePrintView
             html.Append(PageStyles).Append('\n');
         }
 
-        html.Append("</style>\n</head>\n<body>\n<header>\n");
+        html.Append("</style>\n");
+        if (script is not null)
+        {
+            html.Append("<script src=\"").Append(Encode(script)).Append("\" defer></script>\n");
+        }
+
+        html.Append("</head>\n<body>\n<header>\n");
         if (brand.Logo is { } logo)
         {
             html.Append(CultureInfo.InvariantCulture, $"<img class=\"logo\" src=\"{Encode(source(logo))}\" width=\"{logo.Width}\" height=\"{logo.Height}\" alt=\"{Encode(brand.WorkspaceName ?? string.Empty)}\">\n");
@@ -199,9 +216,21 @@ public static class GuidePrintView
             html.Append("</ol>\n");
         }
 
-        if (page && brand.Footer is { } footer)
+        // BRD-04 (ADR 0080): the credit, unless the workspace turned it off; printed, it is in every page's footer.
+        if (page && (brand.Footer is not null || brand.Credit))
         {
-            html.Append("<footer class=\"brand-footer\"><p>").Append(Encode(footer)).Append("</p></footer>\n");
+            html.Append("<footer class=\"brand-footer\">");
+            if (brand.Footer is { } footer)
+            {
+                html.Append("<p>").Append(Encode(footer)).Append("</p>");
+            }
+
+            if (brand.Credit)
+            {
+                html.Append("<p class=\"nabu-credit\">").Append(Encode(l["Made with Nabu"])).Append("</p>");
+            }
+
+            html.Append("</footer>\n");
         }
 
         return html.Append("</body>\n</html>\n").ToString();
@@ -209,9 +238,10 @@ public static class GuidePrintView
 
     /// <summary>
     /// The page footer: the guide's title and the page number, under the workspace's footer text if it has one
-    /// (BRD-02). Chromium fills in the page numbers.
+    /// (BRD-02), with <paramref name="credit"/> ("Made with Nabu", BRD-04) between them if given. Chromium fills in the
+    /// page numbers.
     /// </summary>
-    public static string Footer(string title, string? text = null)
+    public static string Footer(string title, string? text = null, string? credit = null)
     {
         var footer = new StringBuilder("<div style=\"box-sizing:border-box;width:100%;padding:0 14mm;font:8px Arial,'Liberation Sans',sans-serif;color:#6c757d\">");
         if (!string.IsNullOrWhiteSpace(text))
@@ -221,6 +251,7 @@ public static class GuidePrintView
 
         return footer.Append("<div style=\"display:flex;justify-content:space-between;gap:12px\">")
             .Append("<span style=\"overflow:hidden;white-space:nowrap;text-overflow:ellipsis\">").Append(Encode(title)).Append("</span>")
+            .Append(string.IsNullOrWhiteSpace(credit) ? string.Empty : "<span style=\"white-space:nowrap\">" + Encode(credit) + "</span>")
             .Append("<span style=\"white-space:nowrap\"><span class=\"pageNumber\"></span> / <span class=\"totalPages\"></span></span></div></div>")
             .ToString();
     }

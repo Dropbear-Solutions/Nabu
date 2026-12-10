@@ -46,6 +46,18 @@ internal sealed class OutboxDomainEvents(
     private OutboxMessage ToMessage(DomainEvent domainEvent)
     {
         ArgumentNullException.ThrowIfNull(domainEvent);
+        if (domainEvent is IAnonymousEvent)
+        {
+            // ANL-06 (ADR 0080): nothing about the request goes with it; the event says all it may.
+            return new OutboxMessage
+            {
+                Type = registry.NameOf(domainEvent),
+                PayloadJson = DomainEventRegistry.Serialize(domainEvent with { ActorUserId = null }),
+                OccurredUtc = time.GetUtcNow().UtcDateTime,
+                WorkspaceId = domainEvent.WorkspaceId,
+            };
+        }
+
         if (domainEvent.ActorUserId is null && request.UserId is { } userId)
         {
             domainEvent = domainEvent with { ActorUserId = userId };

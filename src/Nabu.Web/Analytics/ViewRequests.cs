@@ -3,17 +3,23 @@ using Nabu.Core.Guides;
 using Nabu.Core.Pages;
 using Nabu.Core.Permissions;
 using Nabu.Infrastructure.Analytics;
+using Nabu.Web.Pages.Guides;
 
 namespace Nabu.Web.Analytics;
 
 /// <summary>ANL-01 (ADR 0063): a reading of a guide or (ADR 0074) a page as this request shows it.</summary>
 internal static class ViewRequests
 {
-    /// <summary>A reading of the guide; see <see cref="From(HttpContext, ItemRef, Guid, Guid, Guid?, ViewSource)"/>.</summary>
-    public static ViewRequest? From(HttpContext context, Guide guide, Guid? userId, ViewSource source)
+    /// <summary>
+    /// A reading of the guide, shown in <paramref name="mode"/> (ANL-01, ADR 0080); see
+    /// <see cref="From(HttpContext, ItemRef, Guid, Guid, Guid?, ViewSource)"/>.
+    /// </summary>
+    public static ViewRequest? From(HttpContext context, Guide guide, Guid? userId, ViewSource source, GuideMode mode)
     {
         ArgumentNullException.ThrowIfNull(guide);
-        return From(context, ItemRef.Guide(guide.Id), guide.WorkspaceId, guide.OwnerId, userId, source);
+        return From(context, ItemRef.Guide(guide.Id), guide.WorkspaceId, guide.OwnerId, userId, source) is { } view
+            ? view with { Mode = GuideModes.ToViewerMode(mode) }
+            : null;
     }
 
     /// <summary>ADR 0074: a reading of the page, as of a guide.</summary>

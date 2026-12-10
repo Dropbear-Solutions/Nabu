@@ -385,7 +385,8 @@ addresses otherwise).
 Pages can show YouTube and Vimeo videos, which readers' browsers load from those sites when they press play. On an
 isolated network, set `Pages__AllowExternalVideos=false` in `deploy/web.env`: the page editor then offers uploaded MP4
 videos only, Nabu refuses YouTube and Vimeo addresses, and videos of those sites that pages already hold are not shown
-(readers see a note instead).
+(readers see a note instead). The air-gapped Compose file (`deploy/docker-compose.airgap.yml`) sets it for you, and
+its test checks that a YouTube address is refused.
 
 1. On a computer with internet access, get the images and save them to a file:
 

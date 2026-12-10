@@ -52,7 +52,7 @@ public enum StatusFilter
 /// What the library should show. <see cref="FolderId"/> shows the guides in that folder, and when searching or
 /// filtering the guides anywhere below it (LIB-03); <see cref="FavouritesOnly"/> the person's favourites (LIB-07); the
 /// rest are LIB-05's filters (the date range is when a guide was last updated, from inclusive, before exclusive),
-/// LIB-06's order and the page.
+/// LIB-06's order and the page: by its number, or (NFR-03, ADR 0080) the items after <see cref="After"/>.
 /// </summary>
 public sealed record LibraryQuery(
     string? Search = null,
@@ -67,7 +67,8 @@ public sealed record LibraryQuery(
     StatusFilter Status = StatusFilter.Active,
     DateTime? UpdatedFromUtc = null,
     DateTime? UpdatedBeforeUtc = null,
-    GuideSite? Site = null)
+    GuideSite? Site = null,
+    LibraryCursor? After = null)
 {
     /// <summary>Whether anything narrows the list beyond the folder and the view.</summary>
     public bool IsFiltered => !string.IsNullOrWhiteSpace(Search) || OwnerId is not null || !string.IsNullOrEmpty(Domain)
@@ -95,8 +96,12 @@ public sealed record LibraryItem(
     bool ReadsPublishedVersion = false,
     bool OnPage = false);
 
-/// <summary>A page of the library. <see cref="Search"/> is the search as it was understood (empty for none).</summary>
-public sealed record LibraryPage(IReadOnlyList<LibraryItem> Items, int Total, int Page, int PageSize, string Search)
+/// <summary>
+/// A page of the library. <see cref="Search"/> is the search as it was understood (empty for none); <see cref="Next"/>
+/// where the next page starts, when there is one and the order has cursors (NFR-03, ADR 0080). <see cref="Page"/> is 0
+/// for a page found by a cursor.
+/// </summary>
+public sealed record LibraryPage(IReadOnlyList<LibraryItem> Items, int Total, int Page, int PageSize, string Search, LibraryCursor? Next = null)
 {
     public int PageCount => Total == 0 ? 1 : (Total + PageSize - 1) / PageSize;
 }
@@ -133,7 +138,7 @@ public sealed class GuideLibrary(NabuDbContext db, IPermissionService permission
         {
             try
             {
-                return await PageAsync(await MatchFullTextAsync(visible, terms, cancellationToken), query.Sort, number, size, terms, query.Site?.Page, userId, role, cancellationToken);
+                return await PageAsync(await MatchFullTextAsync(visible, terms, cancellationToken), query.Sort, number, size, query.After, terms, query.Site?.Page, userId, role, cancellationToken);
             }
             catch (SqlException ex) when (FullTextSearch.IsUnavailableError(ex))
             {
@@ -142,7 +147,7 @@ public sealed class GuideLibrary(NabuDbContext db, IPermissionService permission
         }
 
         var matching = terms.Count > 0 ? MatchLike(visible, terms) : visible;
-        return await PageAsync(matching, query.Sort, number, size, terms, query.Site?.Page, userId, role, cancellationToken);
+        return await PageAsync(matching, query.Sort, number, size, query.After, terms, query.Site?.Page, userId, role, cancellationToken);
     }
 
     /// <summary>LIB-05: the owners, app or site names and tags of the guides the person can see, for the filters.</summary>
@@ -325,6 +330,7 @@ public sealed class GuideLibrary(NabuDbContext db, IPermissionService permission
         LibrarySort sort,
         int number,
         int size,
+        LibraryCursor? after,
         IReadOnlyList<string> terms,
         string? page,
         Guid userId,
@@ -332,6 +338,18 @@ public sealed class GuideLibrary(NabuDbContext db, IPermissionService permission
         CancellationToken cancellationToken)
     {
         var total = await guides.CountAsync(cancellationToken);
+
+        // NFR-03 (ADR 0080): keyset paging. A cursor's page is the guides after it in its order, found by the order's
+        // index however deep; one guide more says whether there is a page after this one. GUI-01's order has no cursor.
+        var keyset = page is null && LibraryCursor.Supports(sort);
+        if (after is not null && keyset && after.Sort == sort)
+        {
+            guides = after.Filter(guides);
+        }
+        else
+        {
+            after = null;
+        }
 
         // GUI-01 (ADR 0076): asked about a page, guides with a step on it come first.
         var onPage = OnPage(page);
@@ -354,10 +372,15 @@ public sealed class GuideLibrary(NabuDbContext db, IPermissionService permission
             _ => Order(g => g.UpdatedUtc, descending: true).ThenBy(g => g.Id),
         };
         var pageIds = await ordered
-            .Skip((number - 1) * size)
-            .Take(size)
+            .Skip(after is null ? (number - 1) * size : 0)
+            .Take(size + 1)
             .Select(g => g.Id)
             .ToListAsync(cancellationToken);
+        var more = pageIds.Count > size;
+        if (more)
+        {
+            pageIds.RemoveAt(size);
+        }
         var details = await db.Guides.AsNoTracking()
             .Where(g => pageIds.Contains(g.Id))
             .Select(g => new
@@ -424,7 +447,8 @@ public sealed class GuideLibrary(NabuDbContext db, IPermissionService permission
                     OnPage: onThisPage.Contains(r.Id));
             })
             .ToList();
-        return new LibraryPage(items, total, number, size, string.Join(' ', terms));
+        var next = more && keyset && rows.Count > 0 ? LibraryCursor.After(sort, rows[^1].Id, rows[^1].Title, rows[^1].UpdatedUtc, rows[^1].CreatedUtc) : null;
+        return new LibraryPage(items, total, after is null ? number : 0, size, string.Join(' ', terms), next);
     }
 
     /// <summary>

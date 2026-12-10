@@ -25,7 +25,8 @@ internal static class ServerInfoEndpoints
     /// <c>ControlName</c> rule kind; and pages as guides (ADR 0074): the page scopes, and tags, favourites, moving,
     /// access, bulk actions and paging for pages. 5: versions saved without a name and the comparison of page versions
     /// (EDT-12, ADR 0057 and ADR 0074 amended), the undo of a step's screenshot (<c>imageUndo</c> and
-    /// <c>image/restore</c>, ADR 0056 amended), and <c>suggestedCrop</c> in a step's view (GEN-05, ADR 0033 amended).
+    /// <c>image/restore</c>, ADR 0056 amended), <c>suggestedCrop</c> in a step's view (GEN-05, ADR 0033 amended),
+    /// <c>viewerModes</c> in a guide's analytics and cursors for the library (ADR 0080).
     /// </summary>
     public const int ApiMinorVersion = 5;
 

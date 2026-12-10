@@ -60,6 +60,18 @@ member list, only the guides and pages shared with them, by their ID.
 beyond that the API answers 429 with a `Retry-After` header in seconds. Some calls have their own limits as well (exports,
 bulk actions and recordings, for example).
 
+**Long lists, a page at a time.** `GET /api/v1/guides` and `GET /api/v1/pages` answer one page at a time. Ask for a
+page by its number (`page`, from 1, and `pageSize`), or follow a cursor (NFR-03, ADR 0080):
+
+- `GET /api/v1/guides` answers `nextCursor`. Send it back as `cursor`, with the same `sort` and filters, for the guides
+  after the last one you got. On the last page, `nextCursor` is null. An answer found by a cursor has `page` 0.
+- `GET /api/v1/pages` answers a list, so the cursor comes in the `X-Next-Cursor` header. It is left out on the last page.
+
+A cursor is quick however deep the list goes. A guide added to or removed from the list meanwhile does not move the
+next page, as it can with page numbers. Treat the cursor as an opaque string: its contents may change. It works for
+every `sort` but `mostviewed`, and not with a `site` address (the guides on that page come first). Those page by number
+only, and a cursor with them is refused (400). `total` counts the whole list either way.
+
 **Changes that need to be made in order** carry the item's `rowVersion`: send back the one you last read, and a change
 made meanwhile by someone else answers 409 instead of being overwritten.
 

@@ -235,3 +235,12 @@ which in `kind`.
   so it reads the same without colour; a callout inside a step is a box within the step.
 
 All three formats contain the finished screenshots only, so a blurred region is blurred in every one of them.
+
+The line under the title (how many steps, who owns the guide, the day it last changed) is in the language and date
+format of the person who asked for the export, and the day is the day in their time zone. PDF, Word and HTML
+exports end with "Made with Nabu" unless the workspace turned that off in its branding settings.
+
+The **Print** button of the viewer, of a share link and of an embedded guide opens the same print view as the PDF,
+in a new tab, and prints it. The view shows the guide as the person reads it, with the same rules as the viewer: a
+reader of a guide that needs approvals gets its published version. Printing the viewer itself with the browser's
+own print command still works and prints every step.

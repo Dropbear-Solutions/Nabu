@@ -270,8 +270,8 @@ public sealed class PageVersionTests(PageVersionFixture app) : IClassFixture<Pag
 
         // Restoring brings the block back with its file, and stores no copy.
         (await Ed.SendJsonAsync(HttpMethod.Post, $"/api/v1/pages/{id}/versions/{number}/restore", null)).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await Ed.GetAsync($"/pages/{id}/blocks/{image.Id()}/image")).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await Vic.GetAsync($"/pages/{id}/blocks/{image.Id()}/image")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Ed.FileAsync($"/pages/{id}/blocks/{image.Id()}/image")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Vic.FileAsync($"/pages/{id}/blocks/{image.Id()}/image")).StatusCode.Should().Be(HttpStatusCode.OK);
         (await GuideData.QueryAsync(app.Factory, db => db.Blobs.CountAsync(Ct))).Should().Be(files, "versions share files: a restore stores none");
     }
 
@@ -293,8 +293,16 @@ public sealed class PageVersionTests(PageVersionFixture app) : IClassFixture<Pag
         (await GuideData.QueryAsync(app.Factory, db => db.OutboxMessages.AnyAsync(m => m.Type == "page.published" && m.PayloadJson.Contains(id.ToString()), Ct))).Should().BeTrue();
         (await GuideData.QueryAsync(app.Factory, db => db.OutboxMessages.AnyAsync(m => m.Type == "page.status_changed" && m.PayloadJson.Contains(id.ToString()), Ct))).Should().BeTrue();
 
-        // The library filters pages by status as it does guides; the editor shows the status.
-        (await ListAsync(Ed, "status=Published&q=Leave")).Should().Equal(id);
+        // The library filters pages by status as it does guides; the editor shows the status. LIB-02 (ADR 0080): Full-Text
+        // Search indexes the page in the background, so the first search waits for it.
+        var found = await ListAsync(Ed, "status=Published&q=Leave");
+        for (var waited = 0; !found.Contains(id) && waited < 90; waited++)
+        {
+            await Task.Delay(500, Ct);
+            found = await ListAsync(Ed, "status=Published&q=Leave");
+        }
+
+        found.Should().Equal(id);
         (await ListAsync(Ed, "status=Draft&q=Leave")).Should().BeEmpty();
         (await Ed.OpenAsync($"/pages/{id}/edit")).QuerySelector("#page-status option[selected]")!.GetAttribute("value").Should().Be("Published");
         (await Ed.SendJsonAsync(HttpMethod.Patch, $"/api/v1/pages/{id}", new { rowVersion = (await Ed.GetPageAsync(id)).GetProperty("rowVersion").GetString(), status = "Unknown" }))
@@ -329,12 +337,19 @@ public sealed class PageVersionTests(PageVersionFixture app) : IClassFixture<Pag
         edited.TryGetProperty("shownVersionNumber", out var none).Should().BeTrue();
         none.ValueKind.Should().Be(JsonValueKind.Null, "editors read the page itself");
         (await Ed.HtmlAsync($"/pages/{id}")).Should().Contain("Thirty days.");
-        (await Ed.GetAsync($"/pages/{id}/blocks/{drawing.Id()}/image")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Ed.FileAsync($"/pages/{id}/blocks/{drawing.Id()}/image")).StatusCode.Should().Be(HttpStatusCode.OK);
 
         // The page never published waits for its first approval: nothing for readers, anywhere.
         (await Vic.SendJsonAsync(HttpMethod.Get, $"/api/v1/pages/{waiting}", null, antiforgery: false)).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await Vic.OpenAsync($"/pages/{waiting}")).QuerySelector("#not-published").Should().NotBeNull();
         (await Vic.HtmlAsync($"/pages/{waiting}")).Should().NotContain("Not yet.");
+
+        // LIB-02: the full-text index takes in new pages in the background.
+        for (var i = 0; i < 90 && (await ListAsync(Ed, "q=Expenses")).Count < 2; i++)
+        {
+            await Task.Delay(500, Ct);
+        }
+
         (await ListAsync(Vic, "q=Expenses")).Should().Equal(id);
         (await ListAsync(Ed, "q=Expenses")).Should().BeEquivalentTo([id, waiting]);
 

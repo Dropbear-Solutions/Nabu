@@ -132,6 +132,7 @@ public sealed partial class DocumentExportTests : IDisposable
     [Fact]
     public async Task Word_export_is_a_valid_document_with_the_guide_in_order()
     {
+        using var culture = Nabu.Infrastructure.Localization.CultureScope.For("en-GB");
         using var word = await WordAsync(Full() with { Branding = Contoso });
 
         var errors = new OpenXmlValidator(FileFormatVersions.Office2019).Validate(word, Ct).Select(e => $"{e.Path?.XPath}: {e.Description}").ToList();
@@ -141,7 +142,7 @@ public sealed partial class DocumentExportTests : IDisposable
         Describe(body).Should().Equal(
             "picture: Contoso & Co",
             "Title: Order a laptop",
-            "NabuDetails: 3 steps · by Ada _Admin_ · updated 2026-12-05 · recorded on shop.example.com",
+            "NabuDetails: 3 steps · by Ada _Admin_ · updated 5 Dec 2026 · recorded on shop.example.com",
             "Before you start: ask your manager.",
             "step: Click Order",
             "NabuPicture: picture: Screenshot of step 1: Click Order",
@@ -237,6 +238,37 @@ public sealed partial class DocumentExportTests : IDisposable
         footer.Descendants<SimpleField>().Select(f => f.Instruction!.Value!.Trim()).Should().Equal("PAGE", "NUMPAGES");
         var section = word.MainDocumentPart.Document!.Body!.Elements().Last().Should().BeOfType<SectionProperties>().Subject;
         section.GetFirstChild<FooterReference>()!.Id!.Value.Should().Be(word.MainDocumentPart.GetIdOfPart(word.MainDocumentPart.FooterParts.Single()));
+    }
+
+    [Fact]
+    public async Task BRD04_exports_say_made_with_nabu_at_their_foot_only_when_the_workspace_says_so_ADR_0080()
+    {
+        var credited = Guide() with { Branding = Contoso with { Credit = true } };
+
+        // HTML: after the footer text, at the end of the page.
+        (await HtmlAsync(credited)).Should().Contain("<footer class=\"brand-footer\"><p>Contoso &amp; Co. For internal use only.</p><p class=\"nabu-credit\">Made with Nabu</p></footer>\n</body>");
+        (await HtmlAsync(Guide() with { Branding = ExportBranding.None with { Credit = true } })).Should().Contain("<footer class=\"brand-footer\"><p class=\"nabu-credit\">Made with Nabu</p></footer>");
+        (await HtmlAsync(Guide() with { Branding = Contoso })).Should().NotContain("Made with Nabu");
+
+        // PDF: in every page's footer, between the title and the page number.
+        GuidePrintView.Render(credited, "https://export.nabu.invalid", English).Should().NotContain("Made with Nabu", "it is printed in the page footer");
+        var footer = GuidePrintView.Footer("Order a laptop", Contoso.Footer, "Made with Nabu");
+        footer.IndexOf("Order a laptop", StringComparison.Ordinal).Should().BeLessThan(footer.IndexOf("Made with Nabu", StringComparison.Ordinal));
+        footer.IndexOf("Made with Nabu", StringComparison.Ordinal).Should().BeLessThan(footer.IndexOf("pageNumber", StringComparison.Ordinal));
+        GuidePrintView.Footer("Order a laptop", Contoso.Footer).Should().NotContain("Made with Nabu");
+
+        // Word: its own line under the title and page numbers.
+        using (var word = await WordAsync(credited))
+        {
+            var paragraphs = word.MainDocumentPart!.FooterParts.Single().Footer!.Elements<Paragraph>().ToList();
+            paragraphs.Select(p => Text(p)).Should().HaveCount(3).And.EndWith("Made with Nabu");
+            paragraphs[2].ParagraphProperties!.Justification!.Val!.Value.Should().Be(JustificationValues.Center);
+        }
+
+        using (var word = await WordAsync(Guide() with { Branding = Contoso }))
+        {
+            word.MainDocumentPart!.FooterParts.Single().Footer!.InnerText.Should().NotContain("Made with Nabu");
+        }
     }
 
     [Fact]

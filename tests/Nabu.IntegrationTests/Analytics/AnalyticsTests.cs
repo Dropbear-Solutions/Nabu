@@ -9,7 +9,9 @@ using Nabu.Core.Guides;
 using Nabu.Core.Jobs;
 using Nabu.Core.Permissions;
 using Nabu.Core.Workspaces;
+using Nabu.Core.Events;
 using Nabu.Infrastructure.Analytics;
+using Nabu.Infrastructure.Events;
 using Nabu.Infrastructure.Identity;
 using Nabu.IntegrationTests.Accounts;
 using Nabu.IntegrationTests.Guides;
@@ -149,6 +151,7 @@ public sealed class AnalyticsTests(AnalyticsFixture app) : IClassFixture<Analyti
         }
 
         (await CountsAsync(guide.Id)).Should().Be((0, 0, 0L));
+        (await ReadingMessagesAsync(guide.Id)).Should().BeEmpty("ADR 0080: nothing that is not counted reaches the outbox");
         ViewRecorder.IsRobot(AnalyticsFixture.UserAgent).Should().BeFalse();
     }
 
@@ -167,19 +170,19 @@ public sealed class AnalyticsTests(AnalyticsFixture app) : IClassFixture<Analyti
 
             using (var visitor = app.Anonymous())
             {
-                (await visitor.GetAsync(page)).StatusCode.Should().Be(HttpStatusCode.OK);
-                (await visitor.GetAsync(embed)).StatusCode.Should().Be(HttpStatusCode.OK, "the same visitor again within half an hour counts once");
+                (await ReadThroughAsync(visitor, page)).StatusCode.Should().Be(HttpStatusCode.OK);
+                (await ReadThroughAsync(visitor, embed)).StatusCode.Should().Be(HttpStatusCode.OK, "the same visitor again within half an hour counts once");
             }
 
             using (var intranet = new TestBrowser(app.Factory))
             {
                 // Another visitor, through the guide shown in another site.
                 intranet.Client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0");
-                (await intranet.GetAsync(embed)).StatusCode.Should().Be(HttpStatusCode.OK);
+                (await ReadThroughAsync(intranet, embed)).StatusCode.Should().Be(HttpStatusCode.OK);
             }
 
-            (await app.Browser(AnalyticsFixture.Mallory).GetAsync(page)).StatusCode.Should().Be(HttpStatusCode.OK);
-            (await app.Browser(AnalyticsFixture.Nia).GetAsync(page)).StatusCode.Should().Be(HttpStatusCode.OK);
+            (await ReadThroughAsync(app.Browser(AnalyticsFixture.Mallory), page)).StatusCode.Should().Be(HttpStatusCode.OK);
+            (await ReadThroughAsync(app.Browser(AnalyticsFixture.Nia), page)).StatusCode.Should().Be(HttpStatusCode.OK);
 
             var views = await GuideData.QueryAsync(app.Factory, db => db.GuideViews.Where(v => v.GuideId == guide.Id).OrderBy(v => v.Id).ToListAsync(Ct));
             views.Select(v => v.Source).Should().Equal(ViewSource.ShareLink, ViewSource.Embed, ViewSource.ShareLink, ViewSource.ShareLink);
@@ -386,21 +389,21 @@ public sealed class AnalyticsTests(AnalyticsFixture app) : IClassFixture<Analyti
             var embed = new Uri(link.GetProperty("embedUrl").GetString()!).PathAndQuery;
             using (var visitor = app.Anonymous())
             {
-                (await visitor.GetAsync(shared)).StatusCode.Should().Be(HttpStatusCode.OK);
-                (await visitor.GetAsync(embed)).StatusCode.Should().Be(HttpStatusCode.OK, "the same visitor again within half an hour counts once");
+                (await ReadThroughAsync(visitor, shared)).StatusCode.Should().Be(HttpStatusCode.OK);
+                (await ReadThroughAsync(visitor, embed)).StatusCode.Should().Be(HttpStatusCode.OK, "the same visitor again within half an hour counts once");
             }
 
             using (var intranet = new TestBrowser(app.Factory))
             {
                 intranet.Client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0");
-                (await intranet.GetAsync(embed)).StatusCode.Should().Be(HttpStatusCode.OK);
+                (await ReadThroughAsync(intranet, embed)).StatusCode.Should().Be(HttpStatusCode.OK);
             }
 
-            (await app.Browser(AnalyticsFixture.Mallory).GetAsync(shared)).StatusCode.Should().Be(HttpStatusCode.OK);
+            (await ReadThroughAsync(app.Browser(AnalyticsFixture.Mallory), shared)).StatusCode.Should().Be(HttpStatusCode.OK);
             using (var preview = new TestBrowser(app.Factory))
             {
                 preview.Client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)");
-                (await preview.GetAsync(shared)).StatusCode.Should().Be(HttpStatusCode.OK, "a link preview is shown the page, and not counted");
+                (await ReadThroughAsync(preview, shared)).StatusCode.Should().Be(HttpStatusCode.OK, "a link preview is shown the page, and not counted");
             }
 
             var views = await GuideData.QueryAsync(app.Factory, db => db.PageViews.Where(v => v.PageId == pageId).OrderBy(v => v.Id).ToListAsync(Ct));
@@ -517,6 +520,129 @@ public sealed class AnalyticsTests(AnalyticsFixture app) : IClassFixture<Analyti
         }
     }
 
+    [Fact]
+    public async Task ANL01_readings_say_how_the_guide_was_shown_and_its_report_counts_each_way_ADR_0080()
+    {
+        var guide = await app.Factory.CreateGuideAsync(AnalyticsFixture.Ed, "Setting up a phone");
+        await app.Factory.ShareAsync(guide.Id, AnalyticsFixture.Vic, SharePermission.View);
+        await app.Factory.ShareAsync(guide.Id, AnalyticsFixture.Eve, SharePermission.Edit);
+        var made = await app.Browser(AnalyticsFixture.Ed).SendJsonAsync(HttpMethod.Put, $"/api/v1/guides/{guide.Id}/link", new { access = "Anyone" });
+        var link = await made.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        var shared = new Uri(link.GetProperty("url").GetString()!).PathAndQuery;
+        var embed = new Uri(link.GetProperty("embedUrl").GetString()!).PathAndQuery;
+
+        // One step at a time in the viewer and in another site, all steps by default, the text only through the link.
+        (await ReadThroughAsync(app.Browser(AnalyticsFixture.Vic), $"/guides/{guide.Id}?mode=steps")).StatusCode.Should().Be(HttpStatusCode.OK);
+        await ReadAsync(AnalyticsFixture.Eve, guide.Id);
+        using (var visitor = app.Anonymous())
+        {
+            (await ReadThroughAsync(visitor, shared + "?mode=text")).StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        using (var intranet = new TestBrowser(app.Factory))
+        {
+            intranet.Client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0");
+            (await ReadThroughAsync(intranet, embed + "?mode=steps")).StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        var views = await GuideData.QueryAsync(app.Factory, db => db.GuideViews.Where(v => v.GuideId == guide.Id).OrderBy(v => v.Id).ToListAsync(Ct));
+        views.Select(v => (v.Source, v.Mode)).Should().Equal(
+            (ViewSource.Viewer, ViewerMode.Slideshow), (ViewSource.Viewer, ViewerMode.List), (ViewSource.ShareLink, ViewerMode.Text), (ViewSource.Embed, ViewerMode.Slideshow));
+
+        // The guide's report and the API count each way, every way listed.
+        var page = await app.Browser(AnalyticsFixture.Eve).OpenAsync($"/guides/{guide.Id}/analytics");
+        page.QuerySelectorAll("#viewer-modes tbody tr").Select(r => (r.GetAttribute("data-viewer-mode"), r.QuerySelector("td:first-child")!.TextContent, r.QuerySelector("td:last-child")!.TextContent))
+            .Should().Equal(("List", "All steps", "1"), ("Slideshow", "Step by step", "2"), ("Text", "Text only", "1"));
+        var report = await (await app.Browser(AnalyticsFixture.Ed).GetAsync($"/api/v1/guides/{guide.Id}/analytics?days=7")).Content.ReadFromJsonAsync<JsonElement>(Ct);
+        report.GetProperty("viewerModes").EnumerateArray().Select(m => (m.GetProperty("mode").GetString(), m.GetProperty("views").GetInt32()))
+            .Should().Equal(("List", 1), ("Slideshow", 2), ("Text", 1));
+
+        // A page has no modes.
+        var pageId = await SharedPageAsync("Phone numbers");
+        var pageReport = await (await app.Browser(AnalyticsFixture.Ed).GetAsync($"/api/v1/pages/{pageId}/analytics")).Content.ReadFromJsonAsync<JsonElement>(Ct);
+        pageReport.GetProperty("viewerModes").ValueKind.Should().Be(JsonValueKind.Null);
+        (await app.Browser(AnalyticsFixture.Ed).OpenAsync($"/pages/{pageId}/analytics")).QuerySelector("#viewer-modes").Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ANL06_a_reading_is_one_outbox_row_with_nothing_about_the_request_counted_once_under_the_mode_it_is_delivered_in_ADR_0080()
+    {
+        var guide = await app.Factory.CreateGuideAsync(AnalyticsFixture.Ed, "Finding a desk");
+        await app.Factory.ShareAsync(guide.Id, AnalyticsFixture.Vic, SharePermission.View);
+        var vic = await app.Factory.UserIdAsync(AnalyticsFixture.Vic);
+        await app.Factory.RunJobsAsync();
+
+        // Anonymous: one small row, without who read it, their address or their browser; nothing counted until delivered.
+        (await app.Browser(AnalyticsFixture.Vic).GetAsync($"/guides/{guide.Id}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        var message = (await ReadingMessagesAsync(guide.Id)).Should().ContainSingle().Subject;
+        (message.ActorUserId, message.ClientIp, message.UserAgent, message.DispatchedUtc).Should().Be(((Guid?)null, (string?)null, (string?)null, (DateTime?)null));
+        message.PayloadJson.Should().NotContain(vic.ToString()).And.NotContain("Mozilla").And.NotContain("readerUserId");
+        (await GuideData.QueryAsync(app.Factory, db => db.GuideViewDays.CountAsync(d => d.GuideId == guide.Id, Ct))).Should().Be(0, "the request writes nothing else");
+
+        // Two readings raised before either is delivered count once; so does one message delivered twice.
+        (await app.Browser(AnalyticsFixture.Vic).GetAsync($"/guides/{guide.Id}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await ReadingMessagesAsync(guide.Id)).Should().HaveCount(2);
+        (await CountsAsync(guide.Id)).Should().Be((1, 1, 1L));
+        var reading = await GuideData.QueryAsync(app.Factory, db => db.GuideViews.SingleAsync(v => v.GuideId == guide.Id, Ct));
+        reading.UserId.Should().BeNull();
+        var messages = await ReadingMessagesAsync(guide.Id);
+        messages.Should().OnlyContain(m => m.DispatchedUtc != null).And.ContainSingle(m => m.Id == reading.EventId, "the reading keeps its message's ID");
+        await using (var scope = app.Factory.Services.CreateAsyncScope())
+        {
+            var registry = scope.ServiceProvider.GetRequiredService<DomainEventRegistry>();
+            var subscriber = scope.ServiceProvider.GetServices<IOutboxSubscriber>().OfType<AnalyticsSubscriber>().Single();
+            foreach (var again in messages)
+            {
+                await subscriber.HandleAsync(new DeliveredEvent(again.Id, again.Type, registry.Deserialize(again.Type, again.PayloadJson), again.OccurredUtc, again.WorkspaceId, null, null, null), Ct);
+            }
+        }
+
+        (await CountsAsync(guide.Id)).Should().Be((1, 1, 1L), "messages delivered again are counted once");
+
+        // Named: the name goes in the event; a workspace that stops naming readers before it is delivered gets it
+        // without, and what was counted leaves nothing behind in the outbox.
+        await SetModeAsync(AnalyticsMode.Named);
+        try
+        {
+            app.Clock.Advance(ViewRecorder.RepeatWindow + TimeSpan.FromMinutes(1));
+            (await app.Browser(AnalyticsFixture.Vic).GetAsync($"/guides/{guide.Id}")).StatusCode.Should().Be(HttpStatusCode.OK);
+            var named = (await ReadingMessagesAsync(guide.Id)).Single(m => m.DispatchedUtc is null);
+            named.PayloadJson.Should().Contain(vic.ToString());
+            (named.ActorUserId, named.ClientIp, named.UserAgent).Should().Be(((Guid?)null, (string?)null, (string?)null));
+        }
+        finally
+        {
+            await SetModeAsync(AnalyticsMode.Anonymous);
+        }
+
+        (await ReadingMessagesAsync(guide.Id)).Should().ContainSingle("the counted ones went when names were turned off")
+            .Which.DispatchedUtc.Should().BeNull();
+        (await CountsAsync(guide.Id)).Should().Be((2, 1, 2L));
+        (await GuideData.QueryAsync(app.Factory, db => db.GuideViews.CountAsync(v => v.GuideId == guide.Id && v.UserId != null, Ct))).Should().Be(0, "it is counted as the workspace counts now");
+
+        // The hourly clean-up takes counted readings out of the outbox; with analytics off, a reading raises nothing.
+        await using (var scope = app.Factory.Services.CreateAsyncScope())
+        {
+            foreach (var task in scope.ServiceProvider.GetServices<IMaintenanceTask>().OfType<AnalyticsCleanupTask>())
+            {
+                await task.RunAsync(Ct);
+            }
+        }
+
+        (await ReadingMessagesAsync(guide.Id)).Should().BeEmpty();
+        await SetModeAsync(AnalyticsMode.Off);
+        try
+        {
+            app.Clock.Advance(ViewRecorder.RepeatWindow + TimeSpan.FromMinutes(1));
+            (await app.Browser(AnalyticsFixture.Vic).GetAsync($"/guides/{guide.Id}")).StatusCode.Should().Be(HttpStatusCode.OK);
+            (await ReadingMessagesAsync(guide.Id)).Should().BeEmpty("with analytics off nothing about a reading is kept anywhere");
+        }
+        finally
+        {
+            await SetModeAsync(AnalyticsMode.Anonymous);
+        }
+    }
+
     /// <summary>A page of Ed's that Eve may edit and Vic may read.</summary>
     private async Task<Guid> SharedPageAsync(string title)
     {
@@ -529,11 +655,12 @@ public sealed class AnalyticsTests(AnalyticsFixture app) : IClassFixture<Analyti
     }
 
     private async Task ReadPageAsync(string email, Guid pageId) =>
-        (await app.Browser(email).GetAsync($"/pages/{pageId}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await ReadThroughAsync(app.Browser(email), $"/pages/{pageId}")).StatusCode.Should().Be(HttpStatusCode.OK);
 
     /// <summary>Today's views and viewers of the page, and its views since it was first read.</summary>
     private async Task<(int Views, int Visitors, long Total)> PageCountsAsync(Guid pageId)
     {
+        await app.Factory.RunJobsAsync();
         var today = DateOnly.FromDateTime(app.Clock.GetUtcNow().UtcDateTime);
         var day = await GuideData.QueryAsync(app.Factory, db => db.PageViewDays.Where(d => d.PageId == pageId && d.Day == today).Select(d => new { d.Views, d.Visitors }).SingleOrDefaultAsync(Ct));
         var total = await GuideData.QueryAsync(app.Factory, db => db.PageViewTotals.Where(t => t.PageId == pageId).Select(t => (long?)t.Views).SingleOrDefaultAsync(Ct));
@@ -541,11 +668,31 @@ public sealed class AnalyticsTests(AnalyticsFixture app) : IClassFixture<Analyti
     }
 
     private async Task ReadAsync(string email, Guid guideId) =>
-        (await app.Browser(email).GetAsync($"/guides/{guideId}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await ReadThroughAsync(app.Browser(email), $"/guides/{guideId}")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+    /// <summary>
+    /// ADR 0080: opens <paramref name="url"/> as a reader would, then lets the outbox deliver what that raised, as the
+    /// job worker does within seconds.
+    /// </summary>
+    private async Task<HttpResponseMessage> ReadThroughAsync(TestBrowser browser, string url)
+    {
+        var response = await browser.GetAsync(url);
+        await app.Factory.RunJobsAsync();
+        return response;
+    }
+
+    /// <summary>ADR 0080: the outbox messages of readings of the guide or page, oldest first.</summary>
+    private Task<List<OutboxMessage>> ReadingMessagesAsync(Guid itemId)
+    {
+        var id = itemId.ToString();
+        return GuideData.QueryAsync(app.Factory, db => db.OutboxMessages.AsNoTracking()
+            .Where(m => m.Type == ItemViewed.Name && m.PayloadJson.Contains(id)).OrderBy(m => m.OccurredUtc).ThenBy(m => m.Id).ToListAsync(Ct));
+    }
 
     /// <summary>Today's views and viewers of the guide, and its views since it was first read.</summary>
     private async Task<(int Views, int Visitors, long Total)> CountsAsync(Guid guideId)
     {
+        await app.Factory.RunJobsAsync();
         var today = DateOnly.FromDateTime(app.Clock.GetUtcNow().UtcDateTime);
         var day = await GuideData.QueryAsync(app.Factory, db => db.GuideViewDays.Where(d => d.GuideId == guideId && d.Day == today).Select(d => new { d.Views, d.Visitors }).SingleOrDefaultAsync(Ct));
         var total = await GuideData.QueryAsync(app.Factory, db => db.GuideViewTotals.Where(t => t.GuideId == guideId).Select(t => (long?)t.Views).SingleOrDefaultAsync(Ct));

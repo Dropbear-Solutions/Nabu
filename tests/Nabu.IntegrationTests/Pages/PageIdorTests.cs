@@ -206,9 +206,18 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
     [Fact]
     public async Task The_owner_reaches_every_route_of_the_page()
     {
-        foreach (var route in new[] { "GET /api/v1/pages/{pageId}", "GET /pages/{pageId}", "GET /pages/{pageId}/edit", "GET /pages/{pageId}/blocks/{blockId}/image", "GET /pages/{pageId}/blocks/{blockId}/video", "GET /pages/{pageId}/blocks/{blockId}/file" })
+        foreach (var route in new[] { "GET /api/v1/pages/{pageId}", "GET /pages/{pageId}", "GET /pages/{pageId}/edit" })
         {
             (await SendAsCookieAsync(GuideFixture.Ed, route)).StatusCode.Should().Be(HttpStatusCode.OK, route);
+        }
+
+        // PAG-02 (ADR 0080): the addresses of the page's files redirect to signed URLs that open for the owner.
+        foreach (var route in new[] { "GET /pages/{pageId}/blocks/{blockId}/image", "GET /pages/{pageId}/blocks/{blockId}/video", "GET /pages/{pageId}/blocks/{blockId}/file" })
+        {
+            var redirect = await SendAsCookieAsync(GuideFixture.Ed, route);
+            redirect.StatusCode.Should().Be(HttpStatusCode.Redirect, route);
+            TestBrowser.Location(redirect).Should().StartWith("/media/", route);
+            (await app.Browser(GuideFixture.Ed).GetAsync(TestBrowser.Location(redirect))).StatusCode.Should().Be(HttpStatusCode.OK, route);
         }
     }
 
@@ -346,5 +355,7 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
         (await GuideData.QueryAsync(app.Factory, db => db.Comments.AnyAsync(c => c.ItemType == ItemType.Page, ct))).Should().BeFalse("nobody here may comment on the page");
         (await GuideData.QueryAsync(app.Factory, db => db.ExportFiles.AnyAsync(e => e.PageId == app.Page.Id, ct))).Should().BeFalse("nobody here may export the page");
         (await GuideData.QueryAsync(app.Factory, db => db.PageViews.AnyAsync(ct))).Should().BeFalse("nobody here read the page, and its owner is not counted");
+        (await GuideData.QueryAsync(app.Factory, db => db.OutboxMessages.AnyAsync(m => m.Type == Nabu.Core.Events.ItemViewed.Name, ct)))
+            .Should().BeFalse("ADR 0080: nor is a reading on its way to being counted");
     }
 }

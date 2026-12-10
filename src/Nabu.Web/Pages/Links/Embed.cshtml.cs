@@ -87,10 +87,13 @@ public sealed class EmbedModel(SharingService sharing, NabuDbContext db, GuideRe
             return NotFound();
         }
 
-        Guide = await GuideContent.LoadAsync(db, guide, readable, (step, size) => SharedGuideEndpoints.StepImagePath(token, step.Id, size), cancellationToken);
+        Guide = await GuideContent.LoadAsync(db, guide, readable, (step, size) => SharedGuideEndpoints.StepImagePath(token, step.Id, size), cancellationToken) with
+        {
+            PrintUrl = GuidePrintEndpoints.SharedPrintPath(token),
+        };
 
         // ANL-01 (ADR 0063): read inside another site; nobody is signed in there.
-        await views.RecordAsync(Analytics.ViewRequests.From(HttpContext, guide, userId: null, Core.Analytics.ViewSource.Embed), cancellationToken);
+        await views.RecordAsync(Analytics.ViewRequests.From(HttpContext, guide, userId: null, Core.Analytics.ViewSource.Embed, Mode), cancellationToken);
         return Page();
     }
 }

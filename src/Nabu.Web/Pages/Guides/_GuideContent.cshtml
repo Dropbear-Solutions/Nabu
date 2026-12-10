@@ -56,7 +56,15 @@
                         <a href="?mode=@Nabu.Web.Pages.Guides.GuideModes.Value(value)" class="btn btn-outline-secondary@(value == current ? " active" : null)" aria-current="@(value == current ? "true" : null)" data-guide-mode-link="@Nabu.Web.Pages.Guides.GuideModes.Value(value)"><i class="bi @icon me-1" aria-hidden="true"></i>@label</a>
                     }
                 </nav>
-                <button type="button" class="btn btn-sm btn-outline-secondary" data-print-guide><i class="bi bi-printer me-1" aria-hidden="true"></i>@L["Print"]</button>
+                @* SHR-10 (ADR 0080): Print opens the print view the PDF is made from, which prints itself; the browser's own print prints this page. *@
+                @if (Model.PrintUrl is { } print)
+                {
+                    <a href="@print" target="_blank" class="btn btn-sm btn-outline-secondary" data-print-view><i class="bi bi-printer me-1" aria-hidden="true"></i>@L["Print"]<span class="visually-hidden"> @L["(opens in a new tab)"]</span></a>
+                }
+                else
+                {
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-print-guide><i class="bi bi-printer me-1" aria-hidden="true"></i>@L["Print"]</button>
+                }
             </div>
         }
     </header>

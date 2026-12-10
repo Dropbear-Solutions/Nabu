@@ -72,3 +72,28 @@ deletes those readings.
   they are not signed in; signed-in readers are told apart by their accounts.
 - The robots list is a heuristic: a script that calls itself a browser is counted.
 - Named mode is a decision for each workspace's admins, who should tell their members; the settings page says so.
+
+## Amendment (ADR 0080, 2026-12-10): readings go through the outbox
+
+Guide and page requests no longer write the reading, its day's count and the total. WP-1.2 says one dispatcher feeds
+the audit log, notifications, webhooks and analytics from the outbox (ADR 0022), and nothing writes to those four
+directly. Analytics was the one exception.
+
+- **The request decides, the subscriber writes.** The request still filters prefetches, robots and the owner. It reads
+  the workspace's mode (capped by `Analytics:MaxMode`) and, under Off, stops there: nothing is written anywhere. Then
+  it makes the day's hash and skips a repeat already counted. It names the reader only in named mode, and only for a
+  member. It then writes one small outbox row, `item.viewed`: the item, the time, the hash, the member (named mode
+  only), where it was read and how a guide was shown.
+- **Nothing about the request.** `item.viewed` is an `IAnonymousEvent`: its outbox row keeps no actor, address or
+  browser, unlike other events. The address and browser are used for the hash in the request and never leave it.
+- **One writer.** `AnalyticsSubscriber` writes the reading, the day and the total in one transaction, once. Each
+  reading keeps its message's ID (`EventId`, unique where set), so a message delivered twice counts once. The same
+  reader within 30 minutes either side counts once, whichever message is delivered first, under range locks, so two
+  workers at once cannot both count it. The subscriber applies the workspace's mode as it is at delivery: a workspace
+  that stopped naming readers gets the reading without the name; one that turned analytics off gets nothing.
+- **Nothing left behind.** The hourly analytics clean-up deletes `item.viewed` messages once delivered; changing the
+  mode to Anonymous or Off deletes the workspace's delivered ones at once. Undelivered messages are counted under the
+  new mode when they are delivered.
+- **Consequences.** Counts appear a moment after the read, when the job worker runs (at once on a normal server).
+  Each counted reading adds one outbox row and one job until it is delivered. "Reports are current" in the original
+  decision now means "current within seconds".

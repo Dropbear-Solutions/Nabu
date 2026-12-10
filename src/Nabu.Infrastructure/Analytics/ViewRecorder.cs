@@ -1,13 +1,13 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Cryptography;
 using System.Text;
-using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Nabu.Core.Analytics;
+using Nabu.Core.Events;
 using Nabu.Core.Permissions;
 using Nabu.Infrastructure.Data;
 
@@ -48,7 +48,7 @@ public sealed class AnalyticsOptions : IValidatableObject
 /// <summary>
 /// A guide or (ADR 0074) a page being read, as the web app saw it: the item, its workspace and owner, who is signed in
 /// (if anyone), where it was read, and what the request said about the reader (only used to tell readers apart within
-/// a day).
+/// a day). ANL-01 (ADR 0080): and how a guide was shown (<see cref="Mode"/>; null for a page).
 /// </summary>
 public sealed record ViewRequest(
     ItemRef Item,
@@ -58,17 +58,18 @@ public sealed record ViewRequest(
     ViewSource Source,
     string? Address,
     string? UserAgent,
-    bool Prefetch = false);
+    bool Prefetch = false,
+    ViewerMode? Mode = null);
 
 /// <summary>
 /// ADR 0074: the tables a guide's or a page's readings are kept in. Each kind has its own three, with the same columns
 /// but for the item's own ID, so readings go with their guide or page; everything else about them is shared.
 /// </summary>
-internal sealed record ViewTables(string Readings, string Days, string Totals, string ItemColumn)
+internal sealed record ViewTables(string Readings, string Days, string Totals, string ItemColumn, bool HasMode)
 {
-    public static ViewTables Guides { get; } = new("GuideViews", "GuideViewDays", "GuideViewTotals", "GuideId");
+    public static ViewTables Guides { get; } = new("GuideViews", "GuideViewDays", "GuideViewTotals", "GuideId", HasMode: true);
 
-    public static ViewTables Pages { get; } = new("PageViews", "PageViewDays", "PageViewTotals", "PageId");
+    public static ViewTables Pages { get; } = new("PageViews", "PageViewDays", "PageViewTotals", "PageId", HasMode: false);
 
     /// <summary>Guides and pages are read and counted; a folder is not.</summary>
     public static ViewTables Of(ItemType type) => type switch
@@ -80,20 +81,29 @@ internal sealed record ViewTables(string Readings, string Days, string Totals, s
 }
 
 /// <summary>
-/// ANL-01, ANL-02 and ANL-06 (ADR 0063; pages as guides, ADR 0074): records that a guide or a page was read, as the
-/// workspace's analytics mode allows. Not counted: link previews, prefetches and robots, the item's owner reading it,
-/// and the same reader again within <see cref="RepeatWindow"/>. Readers are told apart by a keyed hash of who they are
-/// (their account, or their address and browser) under the day's salt, which is deleted when the day is over: a reader
-/// cannot be followed from one day to the next. A reader is named only in a workspace whose analytics are
+/// ANL-01, ANL-02 and ANL-06 (ADR 0063; pages as guides, ADR 0074; through the outbox, ADR 0080): decides, in the
+/// request that showed a guide or a page, whether the reading may be counted, and hands it to the outbox
+/// (<see cref="ItemViewed"/>) with no more than the workspace's analytics mode allows; <see cref="AnalyticsSubscriber"/>
+/// writes it. Not counted: link previews, prefetches and robots, the item's owner reading it, a workspace whose
+/// analytics are off, and the same reader again within <see cref="RepeatWindow"/>. Readers are told apart by a keyed
+/// hash of who they are (their account, or their address and browser) under the day's salt, which is deleted when the
+/// day is over: a reader cannot be followed from one day to the next. The hash is made here, so the address and
+/// browser never leave the request. A reader is named only in a workspace whose analytics are
 /// <see cref="AnalyticsMode.Named"/>, and only if they are one of its members. Recording never stops anyone reading: a
 /// failure is logged and the reading not counted.
 /// </summary>
-public sealed partial class ViewRecorder(NabuDbContext db, AnalyticsSalts salts, IOptions<AnalyticsOptions> options, TimeProvider time, ILogger<ViewRecorder> logger)
+public sealed partial class ViewRecorder(
+    NabuDbContext db,
+    AnalyticsSalts salts,
+    IDomainEvents events,
+    IOptions<AnalyticsOptions> options,
+    TimeProvider time,
+    ILogger<ViewRecorder> logger)
 {
     /// <summary>The same reader reading the item again within this time counts once.</summary>
     public static readonly TimeSpan RepeatWindow = TimeSpan.FromMinutes(30);
 
-    /// <summary>Records the reading; whether it was counted.</summary>
+    /// <summary>Hands the reading to the outbox if it may be counted; whether it did.</summary>
     public async Task<bool> RecordAsync(ViewRequest? view, CancellationToken cancellationToken)
     {
         if (view is null || view.Prefetch || IsRobot(view.UserAgent) || view.UserId == view.OwnerId)
@@ -127,19 +137,28 @@ public sealed partial class ViewRecorder(NabuDbContext db, AnalyticsSalts salts,
         return hash[..ItemView.VisitorHashLength];
     }
 
+    /// <summary>ANL-06: the mode a workspace runs under (what it chose, within the server's limit); null for none.</summary>
+    internal static async Task<AnalyticsMode?> ModeAsync(NabuDbContext db, AnalyticsOptions options, Guid workspaceId, CancellationToken cancellationToken)
+    {
+        var chosen = await db.Workspaces.AsNoTracking().Where(w => w.Id == workspaceId)
+            .Select(w => (AnalyticsMode?)w.AnalyticsMode).SingleOrDefaultAsync(cancellationToken);
+        return chosen is { } mode ? AnalyticsModes.Cap(mode, options.Limit) : null;
+    }
+
+    /// <summary>Whether the reader with <paramref name="hash"/> read the item from <paramref name="from"/> on.</summary>
+    private static Task<bool> ReadSinceAsync(NabuDbContext db, ItemRef item, byte[] hash, DateTime from, CancellationToken cancellationToken)
+    {
+        var id = item.Id;
+        return item.Type == ItemType.Page
+            ? db.PageViews.AnyAsync(v => v.PageId == id && v.VisitorHash == hash && v.ViewedUtc >= from, cancellationToken)
+            : db.GuideViews.AnyAsync(v => v.GuideId == id && v.VisitorHash == hash && v.ViewedUtc >= from, cancellationToken);
+    }
+
     private async Task<bool> RecordCoreAsync(ViewRequest view, CancellationToken cancellationToken)
     {
-        var tables = ViewTables.Of(view.Item.Type);
-        var chosen = await db.Workspaces.AsNoTracking().Where(w => w.Id == view.WorkspaceId)
-            .Select(w => (AnalyticsMode?)w.AnalyticsMode).SingleOrDefaultAsync(cancellationToken);
-        if (chosen is null)
-        {
-            return false;
-        }
-
-        // ANL-06: the server's limit wins over what the workspace chose.
-        var mode = AnalyticsModes.Cap(chosen.Value, options.Value.Limit);
-        if (mode == AnalyticsMode.Off)
+        // ANL-06: the server's limit wins over what the workspace chose; with analytics off, nothing goes anywhere.
+        var mode = await ModeAsync(db, options.Value, view.WorkspaceId, cancellationToken);
+        if (mode is null or AnalyticsMode.Off)
         {
             return false;
         }
@@ -147,12 +166,9 @@ public sealed partial class ViewRecorder(NabuDbContext db, AnalyticsSalts salts,
         var now = time.GetUtcNow().UtcDateTime;
         var today = DateOnly.FromDateTime(now);
         var hash = VisitorHash(await salts.ForAsync(today, cancellationToken), view.WorkspaceId, view.UserId, view.Address, view.UserAgent);
-        var dayStart = today.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
-        var itemId = view.Item.Id;
-        var last = view.Item.Type == ItemType.Page
-            ? await LastAsync(db.PageViews.Where(v => v.PageId == itemId), hash, dayStart, cancellationToken)
-            : await LastAsync(db.GuideViews.Where(v => v.GuideId == itemId), hash, dayStart, cancellationToken);
-        if (last >= now - RepeatWindow)
+
+        // A reader reading it again soon makes no event at all (the subscriber checks again, in case two came at once).
+        if (await ReadSinceAsync(db, view.Item, hash, now - RepeatWindow, cancellationToken))
         {
             return false;
         }
@@ -162,38 +178,13 @@ public sealed partial class ViewRecorder(NabuDbContext db, AnalyticsSalts salts,
             && await db.WorkspaceMembers.AnyAsync(m => m.WorkspaceId == view.WorkspaceId && m.UserId == userId, cancellationToken)
             ? userId
             : null;
-        var newVisitor = last is null ? 1 : 0;
-        var source = (byte)view.Source;
 
-        // The tables' names are the item kind's own (never anything the request said); every value is a parameter.
-        var sql = FormattableStringFactory.Create(
-            $$"""
-            INSERT INTO [{{tables.Readings}}] ([{{tables.ItemColumn}}], [WorkspaceId], [ViewedUtc], [VisitorHash], [UserId], [Source])
-            VALUES ({0}, {1}, {2}, {3}, {4}, {5});
-            UPDATE [{{tables.Days}}] WITH (UPDLOCK, HOLDLOCK) SET [Views] = [Views] + 1, [Visitors] = [Visitors] + {6}
-            WHERE [{{tables.ItemColumn}}] = {0} AND [Day] = {7};
-            IF @@ROWCOUNT = 0
-                INSERT INTO [{{tables.Days}}] ([{{tables.ItemColumn}}], [Day], [WorkspaceId], [Views], [Visitors]) VALUES ({0}, {7}, {1}, 1, {6});
-            UPDATE [{{tables.Totals}}] WITH (UPDLOCK, HOLDLOCK) SET [Views] = [Views] + 1, [LastViewedUtc] = {2} WHERE [{{tables.ItemColumn}}] = {0};
-            IF @@ROWCOUNT = 0
-                INSERT INTO [{{tables.Totals}}] ([{{tables.ItemColumn}}], [WorkspaceId], [Views], [LastViewedUtc]) VALUES ({0}, {1}, 1, {2});
-            """,
-            itemId,
-            view.WorkspaceId,
-            now,
-            hash,
-            named,
-            source,
-            newVisitor,
-            today);
-        await db.InTransactionAsync(ct => db.Database.ExecuteSqlAsync(sql, ct), cancellationToken);
+        // One small outbox row, written at once: showing a guide changes nothing else.
+        await events.PublishAsync(
+            new ItemViewed(view.Item.Type, view.Item.Id, now, hash, named, view.Source, view.Mode) { WorkspaceId = view.WorkspaceId },
+            cancellationToken);
         return true;
     }
-
-    /// <summary>When this reader last read the item today, if they did.</summary>
-    private static Task<DateTime?> LastAsync<T>(IQueryable<T> readings, byte[] hash, DateTime dayStart, CancellationToken cancellationToken)
-        where T : ItemView =>
-        readings.Where(v => v.VisitorHash == hash && v.ViewedUtc >= dayStart).MaxAsync(v => (DateTime?)v.ViewedUtc, cancellationToken);
 
     [GeneratedRegex(@"bot\b|bot/|crawl|spider|slurp|preview|facebookexternalhit|embedly|whatsapp|outlook-ios|ms-office|microsoft office existence|curl/|wget/|python-|go-http-client|java/|okhttp|axios/|node-fetch|scrapy|libwww|httpclient", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Robots();
