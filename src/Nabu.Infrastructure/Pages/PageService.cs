@@ -808,7 +808,7 @@ public sealed class PageService(
                 (block.Width, block.Height) = (image.Width, image.Height);
 
                 // GEN-07 and PAG-02 (ADR 0080): its smaller copies are made in the background, saved with the block.
-                jobs.Enqueue(new RenderPageImagesJob(access.Page.Id));
+                jobs.Enqueue(new RenderPageImagesJob(access.Page.Id), workspaceId: access.Page.WorkspaceId);
                 break;
             }
 

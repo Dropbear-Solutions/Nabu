@@ -18,5 +18,9 @@ internal sealed class JobConfiguration : IEntityTypeConfiguration<Job>
 
         // The claim query filters on status and due time; this index keeps it a seek.
         builder.HasIndex(j => new { j.Status, j.RunAfterUtc });
+
+        // NFR-08: the failed jobs of a workspace, newest first, for its dashboard. Only failed jobs are in it, so the
+        // busy rows of the queue never touch it.
+        builder.HasIndex(j => new { j.WorkspaceId, j.CompletedUtc }, "IX_Jobs_Failed").HasFilter("[Status] = 3");
     }
 }

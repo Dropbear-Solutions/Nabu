@@ -885,7 +885,7 @@ public sealed class StepService(
 
         // EDT-12 (ADR 0057): a guide without versions keeps how it was before this first change.
         await baseline.EnsureAsync(guide.Id, cancellationToken);
-        var render = imageChanged ? jobs.Enqueue(new RenderStepImagesJob(guide.Id)) : null;
+        var render = imageChanged ? jobs.Enqueue(new RenderStepImagesJob(guide.Id), workspaceId: guide.WorkspaceId) : null;
         var now = Now;
         byte[] guideRowVersion;
         try

@@ -181,7 +181,7 @@ internal sealed class GenerateGuideJobHandler(
         db.Guides.Add(guide);
         recording.Status = RecordingStatus.Complete;
         recording.GuideId = guide.Id;
-        jobs.Enqueue(new RenderStepImagesJob(guide.Id));
+        jobs.Enqueue(new RenderStepImagesJob(guide.Id), workspaceId: guide.WorkspaceId);
         domainEvents.Raise(new GuideCreated(guide.Id, guide.Title, GuideSources.Recording) { WorkspaceId = guide.WorkspaceId, ActorUserId = guide.OwnerId });
         await db.SaveChangesAsync(cancellationToken);
         Observability.NabuTelemetry.GuidesGenerated.Add(1);

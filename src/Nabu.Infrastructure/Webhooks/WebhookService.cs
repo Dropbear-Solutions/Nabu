@@ -237,7 +237,7 @@ public sealed class WebhookService(
             NextAttemptUtc = Now,
         };
         db.WebhookDeliveries.Add(delivery);
-        jobs.Enqueue(new DeliverWebhookJob(delivery.Id));
+        jobs.Enqueue(new DeliverWebhookJob(delivery.Id), workspaceId: delivery.WorkspaceId);
         await db.SaveChangesAsync(cancellationToken);
         return delivery.Id;
     }
@@ -258,7 +258,7 @@ public sealed class WebhookService(
 
         delivery.Status = WebhookDeliveryStatus.Pending;
         delivery.NextAttemptUtc = Now;
-        jobs.Enqueue(new DeliverWebhookJob(delivery.Id));
+        jobs.Enqueue(new DeliverWebhookJob(delivery.Id), workspaceId: delivery.WorkspaceId);
         await db.SaveChangesAsync(cancellationToken);
         return true;
     }

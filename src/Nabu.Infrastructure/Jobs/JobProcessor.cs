@@ -34,7 +34,7 @@ public sealed class JobProcessor(
         )
         UPDATE next
         SET [Status] = 1, [LockedUntilUtc] = @leaseUntil, [LockedBy] = @worker, [Attempts] = [Attempts] + 1
-        OUTPUT inserted.[Id], inserted.[Type], inserted.[PayloadJson], inserted.[PayloadProtected], inserted.[Attempts], inserted.[MaxAttempts];
+        OUTPUT inserted.[Id], inserted.[Type], inserted.[PayloadJson], inserted.[PayloadProtected], inserted.[Attempts], inserted.[MaxAttempts], inserted.[WorkspaceId];
         """;
 
     private const string CompleteSql = """
@@ -93,7 +93,8 @@ public sealed class JobProcessor(
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(options.Value.Lease);
             await using var scope = scopeFactory.CreateAsyncScope();
-            await registration.Invoke(scope.ServiceProvider, json, new JobContext(claimed.Id, claimed.Attempts), timeout.Token);
+            var context = new JobContext(claimed.Id, claimed.Attempts) { WorkspaceId = claimed.WorkspaceId };
+            await registration.Invoke(scope.ServiceProvider, json, context, timeout.Token);
 
             await ExecuteAsync(CompleteSql, cancellationToken,
                 ("@now", Now()), ("@erase", registration.IsSensitive), ("@id", claimed.Id), ("@worker", workerId));
@@ -183,7 +184,8 @@ public sealed class JobProcessor(
         }
 
         return new ClaimedJob(
-            reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetBoolean(3), reader.GetInt32(4), reader.GetInt32(5));
+            reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetBoolean(3), reader.GetInt32(4), reader.GetInt32(5),
+            await reader.IsDBNullAsync(6, cancellationToken) ? null : reader.GetGuid(6));
     }
 
     private Task<int> FailAsync(ClaimedJob job, string workerId, string error, bool dead, CancellationToken cancellationToken)
@@ -228,5 +230,5 @@ public sealed class JobProcessor(
         command.Parameters.Add(parameter);
     }
 
-    private sealed record ClaimedJob(Guid Id, string Type, string PayloadJson, bool PayloadProtected, int Attempts, int MaxAttempts);
+    private sealed record ClaimedJob(Guid Id, string Type, string PayloadJson, bool PayloadProtected, int Attempts, int MaxAttempts, Guid? WorkspaceId);
 }

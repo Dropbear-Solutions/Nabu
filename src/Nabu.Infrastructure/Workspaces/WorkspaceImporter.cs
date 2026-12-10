@@ -252,7 +252,7 @@ public sealed partial class WorkspaceImporter(
         // PRV-07: without originals kept, screenshots blurred but never reviewed start their review clock.
         if (run.Policy == OriginalsPolicy.KeepNone)
         {
-            jobs.Enqueue(new ScheduleRedactionReviewJob(run.WorkspaceId, Guid.Empty));
+            jobs.Enqueue(new ScheduleRedactionReviewJob(run.WorkspaceId, Guid.Empty), workspaceId: run.WorkspaceId);
         }
 
         var unmatched = run.UnmatchedPeople();
@@ -533,7 +533,7 @@ public sealed partial class WorkspaceImporter(
         AddComments(run, guide, record.Comments, steps);
         if (hasImages)
         {
-            jobs.Enqueue(new RenderStepImagesJob(guideId));
+            jobs.Enqueue(new RenderStepImagesJob(guideId), workspaceId: run.WorkspaceId);
         }
 
         run.GuidesAdded++;

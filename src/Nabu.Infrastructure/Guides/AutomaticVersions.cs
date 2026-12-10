@@ -65,7 +65,7 @@ internal sealed class VersionSubscriber(NabuDbContext db, IJobQueue jobs) : IOut
 #pragma warning restore EF1002
         if (actions.Contains("INSERT", StringComparer.Ordinal))
         {
-            jobs.Enqueue(new CreateAutomaticVersionJob(changed.Id, changed.Type), due);
+            jobs.Enqueue(new CreateAutomaticVersionJob(changed.Id, changed.Type), due, delivered.WorkspaceId);
             await db.SaveChangesAsync(cancellationToken);
         }
     }
@@ -85,6 +85,7 @@ internal sealed class CreateAutomaticVersionJobHandler(NabuDbContext db, Version
     public async Task HandleAsync(CreateAutomaticVersionJob payload, JobContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(payload);
+        ArgumentNullException.ThrowIfNull(context);
         var id = payload.GuideId;
         var isPage = payload.Type == ItemType.Page;
         var dueUtc = isPage
@@ -98,7 +99,7 @@ internal sealed class CreateAutomaticVersionJobHandler(NabuDbContext db, Version
         if (due > time.GetUtcNow().UtcDateTime)
         {
             // Changed since this job was queued: wait for the quiet that follows the last change.
-            await RequeueAsync(payload, due, cancellationToken);
+            await RequeueAsync(payload, due, context.WorkspaceId, cancellationToken);
             return;
         }
 
@@ -123,13 +124,13 @@ internal sealed class CreateAutomaticVersionJobHandler(NabuDbContext db, Version
         if (removed == 0 && later is { } next)
         {
             // A change came in while the version was made: its own version is due later.
-            await RequeueAsync(payload, next, cancellationToken);
+            await RequeueAsync(payload, next, context.WorkspaceId, cancellationToken);
         }
     }
 
-    private async Task RequeueAsync(CreateAutomaticVersionJob payload, DateTime due, CancellationToken cancellationToken)
+    private async Task RequeueAsync(CreateAutomaticVersionJob payload, DateTime due, Guid? workspaceId, CancellationToken cancellationToken)
     {
-        jobs.Enqueue(payload, due);
+        jobs.Enqueue(payload, due, workspaceId);
         await db.SaveChangesAsync(cancellationToken);
     }
 }
