@@ -142,9 +142,10 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
 
     /// <summary>
     /// IMG-04 to IMG-07 and A11Y-04 (ADR 0055): a person adds an arrow in a colour of the palette, a text label, two
-    /// numbered badges (the second in the high-contrast preset, large), a spotlight and a freehand stroke, and removes a
-    /// rectangle added by mistake. The annotations are saved as layers over the unchanged screenshot, are still
-    /// editable after a reload, and the image readers get has them drawn just as the editor drew them.
+    /// numbered badges (the second in the high-contrast preset, large), a spotlight, a freehand stroke, a rectangle, an
+    /// ellipse and a line, and removes a rectangle added by mistake. The annotations are saved as layers over the
+    /// unchanged screenshot, are still editable after a reload, and the image readers get has every kind drawn just as
+    /// the editor drew it.
     /// </summary>
     [Fact]
     public async Task Annotations_are_layers_that_stay_editable_and_readers_see_what_the_editor_drew()
@@ -187,6 +188,15 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
         await tools.GetByRole(AriaRole.Button, new() { Name = "Add a numbered badge" }).ClickAsync();
         await Assertions.Expect(number).ToHaveValueAsync("1");
         await Assertions.Expect(text).ToBeHiddenAsync();
+
+        // The first badge is dragged off the label, where it is added, so that the comparison below sees all of it.
+        var at = await CanvasPointsAsync(modal);
+        var (badgeX, badgeY) = at(540, 340);
+        var (asideX, asideY) = at(900, 300);
+        await page.Mouse.MoveAsync(badgeX, badgeY);
+        await page.Mouse.DownAsync();
+        await page.Mouse.MoveAsync(asideX, asideY, new() { Steps = 10 });
+        await page.Mouse.UpAsync();
         await tools.GetByRole(AriaRole.Button, new() { Name = "Add a numbered badge" }).ClickAsync();
         await Assertions.Expect(number).ToHaveValueAsync("2");
 
@@ -204,7 +214,6 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
         var freehand = tools.GetByRole(AriaRole.Button, new() { Name = "Draw freehand" });
         await freehand.ClickAsync();
         await Assertions.Expect(freehand).ToHaveAttributeAsync("aria-pressed", "true");
-        var at = await CanvasPointsAsync(modal);
         var start = at(100, 460);
         await page.Mouse.MoveAsync(start.X, start.Y);
         await page.Mouse.DownAsync();
@@ -215,6 +224,29 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
 
         await page.Mouse.UpAsync();
         await Assertions.Expect(freehand).ToHaveAttributeAsync("aria-pressed", "false");
+
+        // IMG-04: a rectangle, an ellipse and a line, each dragged from the middle, where it is added, to a free part of
+        // the screenshot. The rectangle keeps the high-contrast yellow; the ellipse and the line get colours and sizes of
+        // their own.
+        async Task AddAndDragAsync(string button, (float X, float Y) from, (float X, float Y) to)
+        {
+            await tools.GetByRole(AriaRole.Button, new() { Name = button }).ClickAsync();
+            var (fromX, fromY) = at(from.X, from.Y);
+            var (toX, toY) = at(to.X, to.Y);
+            await page.Mouse.MoveAsync(fromX, fromY);
+            await page.Mouse.DownAsync();
+            await page.Mouse.MoveAsync(toX, toY, new() { Steps = 10 });
+            await page.Mouse.UpAsync();
+        }
+
+        await AddAndDragAsync("Add a rectangle", (520, 320), (200, 110));
+        await AddAndDragAsync("Add an ellipse", (540, 340), (800, 110));
+        await Colour("Green").ClickAsync();
+        await highContrast.UncheckAsync();
+        await modal.GetByLabel("Size", new() { Exact = true }).SelectOptionAsync("Medium");
+        await AddAndDragAsync("Add a line", (500, 390), (880, 530));
+        await Colour("Purple").ClickAsync();
+        await modal.GetByLabel("Size", new() { Exact = true }).SelectOptionAsync("Small");
 
         // A rectangle added by mistake, removed again.
         var remove = modal.GetByRole(AriaRole.Button, new() { Name = "Remove annotation" });
@@ -236,8 +268,17 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
         var view = (await EditorDataAsync(page)).GetProperty("steps").EnumerateArray().Single(s => s.GetProperty("id").GetGuid() == stepId).GetProperty("view");
         view.GetProperty("version").GetInt32().Should().Be(StepView.CurrentVersion);
         var annotations = view.GetProperty("annotations").EnumerateArray().ToList();
-        annotations.Select(a => a.GetProperty("kind").GetString()).Should().Equal("Spotlight", "Arrow", "Text", "Badge", "Badge", "Freehand");
+        annotations.Select(a => a.GetProperty("kind").GetString()).Should().Equal("Spotlight", "Arrow", "Text", "Badge", "Badge", "Freehand", "Rectangle", "Ellipse", "Line");
         annotations[1].GetProperty("color").GetString().Should().Be("#2563EB");
+        annotations.Skip(6).Select(a => (a.GetProperty("color").GetString(), a.GetProperty("size").GetString(), a.GetProperty("highContrast").GetBoolean()))
+            .Should().Equal(("#FFD60A", "Large", true), ("#16A34A", "Medium", false), ("#9333EA", "Small", false));
+        var near = new Func<int, int, bool>((actual, expected) => Math.Abs(actual - expected) <= 3);
+        var box = Rect(annotations[6].GetProperty("box"));
+        (near(box.X, 100) && near(box.Y, 65) && box.Width == 200 && box.Height == 90).Should().BeTrue($"the rectangle was dragged to (100, 65), not {box}");
+        box = Rect(annotations[7].GetProperty("box"));
+        (near(box.X, 700) && near(box.Y, 65) && box.Width == 200 && box.Height == 90).Should().BeTrue($"the ellipse was dragged to (700, 65), not {box}");
+        var line = annotations[8].GetProperty("points").EnumerateArray().Select(p => (X: p.GetProperty("x").GetInt32(), Y: p.GetProperty("y").GetInt32())).ToList();
+        (line.Count == 2 && near(line[0].X, 820) && near(line[0].Y, 560) && near(line[1].X, 940) && near(line[1].Y, 500)).Should().BeTrue($"the line was dragged to (820, 560)–(940, 500), not {string.Join(' ', line)}");
         annotations[2].GetProperty("text").GetString().Should().Be("Check the total");
         annotations.Where(a => a.GetProperty("kind").GetString() == "Badge").Select(a => a.GetProperty("number").GetInt32()).Should().Equal(1, 2);
         annotations[4].GetProperty("color").GetString().Should().Be("#FFD60A");
@@ -274,6 +315,21 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
         comparison.GetProperty("annotated").GetProperty("far").GetDouble().Should().BeGreaterThan(0.5, "the spotlight dims most of the screenshot");
         comparison.GetProperty("drawn").GetProperty("far").GetDouble().Should().BeLessThan(0.002, "the editor and the server draw the same annotations");
         comparison.GetProperty("drawn").GetProperty("mean").GetDouble().Should().BeLessThan(0.5);
+
+        // Each kind on its own, around where it is: a thin line is too small a part of the whole image to show there.
+        var kinds = comparison.GetProperty("kinds").EnumerateArray().ToList();
+        kinds.Select(k => k.GetProperty("kind").GetString()).Distinct().Should().BeEquivalentTo(Enum.GetNames<AnnotationKind>(), "the comparison covers every kind of annotation");
+        foreach (var kind in kinds)
+        {
+            // Lines and shapes match but for a few edge pixels. Chrome's canvas and SkiaSharp set the glyphs of labels
+            // and badges with their own hinting and gamma, so their edges differ more, but a label or badge left out,
+            // moved or in another colour mismatches far more than that.
+            var name = kind.GetProperty("kind").GetString();
+            var glyphs = name is nameof(AnnotationKind.Text) or nameof(AnnotationKind.Badge);
+            kind.GetProperty("own").GetInt32().Should().BeGreaterThan(150, $"the {name} shows on the screenshot");
+            kind.GetProperty("mismatch").GetDouble().Should().BeLessThan(glyphs ? 0.3 : 0.05, $"the editor and the server draw the {name} alike");
+        }
+
         await page.GotoAsync($"{server.BaseUrl}/guides/{guide.Id}");
         var annotated = page.Locator("img.step-image").Nth(1);
         await annotated.ScrollIntoViewIfNeededAsync();
@@ -1311,6 +1367,10 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
     /// <summary>
     /// Draws the step's saved annotations with the editor's painter over the editor's image, and compares the result
     /// with the image readers get. <c>far</c> is the share of pixels that differ by more than 32 in a channel.
+    /// <c>kinds</c> compares each annotation on its own, around it (a spotlight's dimming covers the whole image): the
+    /// pixels it changes are those that differ, by more than 32, from the editor's drawing without it; <c>own</c> counts
+    /// those of the editor's drawing, and <c>mismatch</c> is the share of the pixels either drawing changes where the
+    /// two drawings differ. A kind the server leaves out, draws elsewhere, thicker or in another colour mismatches.
     /// </summary>
     private const string CompareScript = """
         async ({ guideId, stepId }) => {
@@ -1328,17 +1388,19 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
           };
           const painter = window.nabu.annotations.create(data.annotationStyle);
           await painter.ready();
-          const drawn = pixels(ctx => {
+          const draw = annotations => pixels(ctx => {
             ctx.drawImage(base, 0, 0);
-            painter.drawAll(ctx, view.annotations, base.width, base.height);
+            painter.drawAll(ctx, annotations, base.width, base.height);
           });
+          const drawn = draw(view.annotations);
           const plain = pixels(ctx => ctx.drawImage(base, 0, 0));
           const served = pixels(ctx => ctx.drawImage(reader, 0, 0));
+          const distance = (a, b, i) => Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]));
           const compare = (a, b) => {
             let total = 0;
             let far = 0;
             for (let i = 0; i < a.length; i += 4) {
-              const d = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]));
+              const d = distance(a, b, i);
               total += d;
               if (d > 32) {
                 far++;
@@ -1347,7 +1409,38 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
 
             return { mean: total / (a.length / 4), far: far / (a.length / 4) };
           };
-          return { width: reader.width, height: reader.height, drawn: compare(drawn, served), annotated: compare(plain, served) };
+          const measure = document.createElement('canvas').getContext('2d');
+          const margin = painter.unit(base.width, base.height) * 10;
+          const kinds = view.annotations.map((a, n) => {
+            const without = draw(view.annotations.filter((_, i) => i !== n));
+            const b = a.kind === 'Spotlight' ? { x: 0, y: 0, width: base.width, height: base.height } : painter.bounds(measure, a, base.width, base.height);
+            const left = Math.max(0, Math.floor(b.x - margin));
+            const top = Math.max(0, Math.floor(b.y - margin));
+            const right = Math.min(base.width, Math.ceil(b.x + b.width + margin));
+            const bottom = Math.min(base.height, Math.ceil(b.y + b.height + margin));
+            let own = 0;
+            let changed = 0;
+            let mismatched = 0;
+            for (let y = top; y < bottom; y++) {
+              for (let x = left; x < right; x++) {
+                const i = (y * base.width + x) * 4;
+                const byEditor = distance(drawn, without, i) > 32;
+                if (byEditor) {
+                  own++;
+                }
+
+                if (byEditor || distance(served, without, i) > 32) {
+                  changed++;
+                  if (distance(drawn, served, i) > 32) {
+                    mismatched++;
+                  }
+                }
+              }
+            }
+
+            return { kind: a.kind, own: own, mismatch: changed ? mismatched / changed : 1 };
+          });
+          return { width: reader.width, height: reader.height, drawn: compare(drawn, served), annotated: compare(plain, served), kinds: kinds };
         }
         """;
 
