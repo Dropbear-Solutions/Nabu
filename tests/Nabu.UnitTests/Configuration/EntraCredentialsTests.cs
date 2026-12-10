@@ -119,6 +119,22 @@ public sealed class EntraCredentialsTests : IDisposable
             .Should().Be($"The certificate {withKey.Thumbprint} in the CurrentUser store has no private key that Nabu can use: give the account Nabu runs as access to it.");
     }
 
+    [Fact]
+    public void A_thumbprint_in_a_store_the_server_cannot_open_is_explained_and_stops_start_up_SEC_19()
+    {
+        // Linux has no LocalMachine "Personal" store (on Windows the certificate is simply not there): either way the
+        // message names the setting, and the start-up check reports it rather than failing with the platform's error.
+        var missing = Convert.ToHexString(RandomNumberGenerator.GetBytes(20));
+        var settings = new EntraCertificateOptions { Thumbprint = missing, StoreLocation = "LocalMachine" };
+
+        Problem(settings).Should().StartWith($"No certificate with the thumbprint {missing} is in the LocalMachine 'Personal' (My) store");
+
+        var options = Configured();
+        options.ClientSecret = string.Empty;
+        options.Certificate = settings;
+        new MicrosoftSignInOptionsValidator().Validate(null, options).FailureMessage.Should().Contain($"No certificate with the thumbprint {missing}");
+    }
+
     [Theory]
     [InlineData("AB CD:ef 01", "ABCDEF01")]
     [InlineData("‎ab12", "AB12")]

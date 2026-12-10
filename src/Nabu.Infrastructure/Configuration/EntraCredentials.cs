@@ -159,9 +159,23 @@ public sealed class EntraCredentials(IOptions<MicrosoftAuthenticationOptions> op
             }
 
             var thumbprint = NormalizeThumbprint(settings.Thumbprint);
-            using var store = new X509Store(StoreName.My, location);
-            store.Open(OpenFlags.ReadOnly | OpenFlags.OpenExistingOnly);
-            var found = store.Certificates.Find(X509FindType.FindByThumbprint, thumbprint, validOnly: false);
+            X509Certificate2Collection found;
+            try
+            {
+                using var store = new X509Store(StoreName.My, location);
+                store.Open(OpenFlags.ReadOnly | OpenFlags.OpenExistingOnly);
+                found = store.Certificates.Find(X509FindType.FindByThumbprint, thumbprint, validOnly: false);
+            }
+            catch (CryptographicException ex)
+            {
+                // SEC-19: outside Windows there is no LocalMachine "Personal" store, and a user's exists only once .NET has
+                // put a certificate in it. Name the setting, as for every other certificate problem, rather than fail with
+                // the platform's words.
+                throw new EntraCertificateException(
+                    $"No certificate with the thumbprint {thumbprint} is in the {location} 'Personal' (My) store: this server cannot open that store ({ex.Message}). Outside Windows, use {Section}:Path with a PFX file instead.",
+                    ex);
+            }
+
             certificate = found.FirstOrDefault(c => c.HasPrivateKey)
                 ?? throw new EntraCertificateException(found.Count == 0
                     ? $"No certificate with the thumbprint {thumbprint} is in the {location} 'Personal' (My) store."
