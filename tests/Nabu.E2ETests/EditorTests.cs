@@ -772,6 +772,423 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
         _browser.ConsoleErrors.Should().BeEmpty();
     }
 
+    /// <summary>
+    /// EDT-13 (ADR 0056): the keys of the shortcuts list for the row that has the focus, each doing what its menu item
+    /// does: M merges the step with the next, S splits it where the cursor was in its text (also after typing there),
+    /// Alt+↓ moves it down, Backspace deletes it, C adds a callout below, I inserts steps of another guide below, E opens
+    /// the image editor, R asks for a file, Ctrl+V pastes a screenshot, T takes one with screen sharing and X asks the
+    /// browser extension for one, which, when the extension is not there, says how to get it. A reload shows it all saved.
+    /// </summary>
+    [Fact]
+    public async Task EDT13_each_key_of_the_shortcuts_list_acts_on_the_focused_row()
+    {
+        var server = fixture.Server;
+        var page = await _browser.Context.NewPageAsync();
+
+        // EDT-10: the browser's screen sharing, played by a canvas that counts the requests, so no screen or prompt is needed.
+        await page.AddInitScriptAsync("""
+            window.screenShares = 0;
+            if (navigator.mediaDevices) {
+              navigator.mediaDevices.getDisplayMedia = async () => {
+                window.screenShares++;
+                const canvas = Object.assign(document.createElement('canvas'), { width: 320, height: 200 });
+                const ctx = canvas.getContext('2d');
+                const paint = () => { ctx.fillStyle = '#4b0082'; ctx.fillRect(0, 0, 320, 200); };
+                paint();
+                setInterval(paint, 40);
+                return canvas.captureStream(25);
+              };
+            }
+            """);
+        // R: the file chooser the browser would show, caught from the start (catching it from the key press races it).
+        var chosen = new TaskCompletionSource<IFileChooser>();
+        page.FileChooser += (_, chooser) => chosen.TrySetResult(chooser);
+        await WebFlows.CreateOwnerOrSignInAsync(page, server, TestAccount.Owner);
+        await _browser.Context.GrantPermissionsAsync(["clipboard-read", "clipboard-write"], new() { Origin = server.BaseUrl });
+        var guide = await SeedGuideAsync(server, TestAccount.Owner.Email);
+        var other = await SeedLongGuideAsync(server, TestAccount.Owner.Email, 3);
+        await page.GotoAsync($"{server.BaseUrl}/guides/{guide.Id}/edit");
+        await Assertions.Expect(page.Locator(".step-card")).ToHaveCountAsync(4);
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+        var undo = page.Locator("#undo");
+        var cards = page.Locator(".step-card");
+        var first = Card(page, guide.Steps[0]);
+        var second = Card(page, guide.Steps[1]);
+        ILocator Button(ILocator row) => row.GetByRole(AriaRole.Button, new() { Name = "Duplicate step" });
+
+        // M: the text step takes the screenshot and the text of the step after it.
+        await Button(second).FocusAsync();
+        await page.Keyboard.PressAsync("m");
+        await Assertions.Expect(cards).ToHaveCountAsync(3);
+        await Assertions.Expect(second.Locator(".ql-editor p")).ToHaveTextAsync(["Wait for the receipt to upload.", "Click Submit"]);
+        await Assertions.Expect(second.Locator(".step-figure")).ToBeVisibleAsync();
+        await Assertions.Expect(undo).ToHaveAttributeAsync("aria-label", "Undo: Merge steps 2 and 3");
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+
+        // S: the cursor placed before "New expense", then words typed there; the split is where the cursor is now.
+        await first.Locator(".ql-editor").ClickAsync();
+        await page.Keyboard.PressAsync("End");
+        for (var i = 0; i < "New expense".Length; i++)
+        {
+            await page.Keyboard.PressAsync("ArrowLeft");
+        }
+
+        await page.Keyboard.TypeAsync("the ");
+        await page.Keyboard.PressAsync("Tab");
+        await Assertions.Expect(Button(first)).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("s");
+        await Assertions.Expect(cards).ToHaveCountAsync(4);
+        var part = cards.Nth(1);
+        await Assertions.Expect(part.Locator(".ql-editor")).ToHaveTextAsync("New expense");
+        await Assertions.Expect(first.Locator(".ql-editor")).ToHaveTextAsync("Click the");
+        await Assertions.Expect(part.Locator(".ql-editor")).ToBeFocusedAsync();
+        await Assertions.Expect(undo).ToHaveAttributeAsync("aria-label", "Undo: Split step 1");
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+        var partId = Guid.Parse((await part.GetAttributeAsync("data-step-id"))!);
+
+        // Alt+↓ moves the step below the next one, with the focus; Backspace then deletes it.
+        await page.Keyboard.PressAsync("Tab");
+        await Assertions.Expect(Button(part)).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Alt+ArrowDown");
+        (await StepIdsAsync(page)).Should().Equal(guide.Steps[0], guide.Steps[1], partId, guide.Steps[3]);
+        await Assertions.Expect(Button(Card(page, partId))).ToBeFocusedAsync();
+        await Assertions.Expect(undo).ToHaveAttributeAsync("aria-label", "Undo: Move step 2");
+        await page.Keyboard.PressAsync("Backspace");
+        await Assertions.Expect(cards).ToHaveCountAsync(3);
+        await Assertions.Expect(undo).ToHaveAttributeAsync("aria-label", "Undo: Delete step 3");
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+
+        // C: a callout below the focused row, its text ready for typing.
+        await Button(first).FocusAsync();
+        await page.Keyboard.PressAsync("c");
+        await Assertions.Expect(cards).ToHaveCountAsync(4);
+        await Assertions.Expect(cards.Nth(1)).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("callout-card"));
+        await Assertions.Expect(cards.Nth(1).Locator(".ql-editor")).ToBeFocusedAsync();
+        await page.Keyboard.TypeAsync("Keep the receipt.");
+        await page.Keyboard.PressAsync("Tab");
+        await Assertions.Expect(undo).ToHaveAttributeAsync("aria-label", "Undo: Edit callout");
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+        var calloutId = Guid.Parse((await cards.Nth(1).GetAttributeAsync("data-step-id"))!);
+
+        // I: the dialog inserts below the focused row. The guides are listed before anything is searched for, so the
+        // full-text index plays no part.
+        await Button(second).FocusAsync();
+        await page.Keyboard.PressAsync("i");
+        var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Insert steps from another guide" });
+        await Assertions.Expect(dialog).ToBeVisibleAsync();
+        await dialog.Locator($"input[name='insert-guide'][value='{other}']").CheckAsync();
+        await Assertions.Expect(dialog.Locator("#insert-steps-list input")).ToHaveCountAsync(3);
+        await dialog.Locator("#insert-steps-list input").Nth(1).UncheckAsync();
+        await dialog.Locator("#insert-steps-list input").Nth(2).UncheckAsync();
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Insert 1 step" }).ClickAsync();
+        await Assertions.Expect(cards).ToHaveCountAsync(5);
+        await Assertions.Expect(cards.Nth(3).Locator(".ql-editor")).ToHaveTextAsync("Do part 1 of the process, then check the result");
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+        var insertedId = Guid.Parse((await cards.Nth(3).GetAttributeAsync("data-step-id"))!);
+
+        // E: the image editor, for this step's screenshot; Esc closes it unchanged.
+        await Button(first).FocusAsync();
+        await page.Keyboard.PressAsync("e");
+        var modal = page.Locator("#image-editor");
+        await Assertions.Expect(modal).ToHaveAttributeAsync("data-ready", "true");
+        await page.Keyboard.PressAsync("Escape");
+        await Assertions.Expect(modal).ToBeHiddenAsync();
+        await Assertions.Expect(undo).ToHaveAttributeAsync("aria-label", "Undo: Insert steps from “A long process”");
+
+        // R: the browser asks for a file, which replaces the screenshot.
+        await Button(first).FocusAsync();
+        await page.Keyboard.PressAsync("r");
+        var chooser = await chosen.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await chooser.SetFilesAsync(new FilePayload { Name = "new.png", MimeType = "image/png", Buffer = TestData.Screenshot(SKColors.Coral, 400, 250) });
+        await Images.ExpectWidthAsync(first.Locator("img.step-original"), 400);
+        await Assertions.Expect(undo).ToHaveAttributeAsync("aria-label", "Undo: Replace the screenshot of step 1");
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+
+        // Ctrl+V with an image copied: it replaces the screenshot of the step that has the focus.
+        await page.EvaluateAsync(
+            """
+            async base64 => {
+              const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+              await navigator.clipboard.write([new ClipboardItem({ 'image/png': new Blob([bytes], { type: 'image/png' }) })]);
+            }
+            """,
+            Convert.ToBase64String(TestData.Screenshot(SKColors.Teal, 480, 300)));
+        await first.Locator(".step-frame").FocusAsync();
+        await page.Keyboard.PressAsync("Control+v");
+        await Images.ExpectWidthAsync(first.Locator("img.step-original"), 480);
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+
+        // T: one request to share the screen, and its picture becomes the screenshot.
+        await Button(first).FocusAsync();
+        await page.Keyboard.PressAsync("t");
+        await Images.ExpectWidthAsync(first.Locator("img.step-original"), 320);
+        (await page.EvaluateAsync<int>("() => window.screenShares")).Should().Be(1);
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+
+        // X: without the browser extension, a dialog says how to get it.
+        await Button(first).FocusAsync();
+        await page.Keyboard.PressAsync("x");
+        var extension = page.GetByRole(AriaRole.Dialog, new() { Name = "Capture a tab with the browser extension" });
+        await Assertions.Expect(extension).ToBeVisibleAsync();
+        await Assertions.Expect(extension.Locator("#extension-missing")).ToContainTextAsync("It is not installed in this browser");
+        await Assertions.Expect(extension.Locator("#extension-signed-out")).ToBeHiddenAsync();
+        await Assertions.Expect(page.Locator("#extension-capture-dialog")).ToBeFocusedAsync();
+        await Browser.CaptureAsync(page, "editor-extension-missing");
+        await page.Keyboard.PressAsync("Escape");
+        await Assertions.Expect(extension).ToBeHiddenAsync();
+
+        // Saved: a reload has every row as the keys left them.
+        await page.ReloadAsync();
+        await Assertions.Expect(cards).ToHaveCountAsync(5);
+        (await StepIdsAsync(page)).Should().Equal(guide.Steps[0], calloutId, guide.Steps[1], insertedId, guide.Steps[3]);
+        await Assertions.Expect(first.Locator(".ql-editor")).ToHaveTextAsync("Click the");
+        await Assertions.Expect(Card(page, calloutId).Locator(".ql-editor")).ToHaveTextAsync("Keep the receipt.");
+        await Assertions.Expect(second.Locator(".ql-editor p")).ToHaveTextAsync(["Wait for the receipt to upload.", "Click Submit"]);
+        await Images.ExpectWidthAsync(first.Locator("img.step-original"), 320);
+        _browser.ConsoleErrors.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// EDT-13: the keys that work anywhere in the editor, text boxes included. Ctrl+S saves at once: the page's clock is
+    /// stopped, so the autosave, which waits for typing to pause, cannot be what saved. Ctrl+B, Ctrl+I and Ctrl+U format
+    /// the words typed next, and Ctrl+Z in a text box undoes the typing there, not the editor's last change.
+    /// </summary>
+    [Fact]
+    public async Task EDT13_ctrl_S_saves_at_once_and_the_text_keys_format_and_undo_typing()
+    {
+        var server = fixture.Server;
+        var page = await _browser.Context.NewPageAsync();
+        await WebFlows.CreateOwnerOrSignInAsync(page, server, TestAccount.Owner);
+        var guide = await SeedGuideAsync(server, TestAccount.Owner.Email);
+        await page.Clock.InstallAsync();
+        await page.GotoAsync($"{server.BaseUrl}/guides/{guide.Id}/edit");
+        await Assertions.Expect(page.Locator(".step-card")).ToHaveCountAsync(4);
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+        var text = Card(page, guide.Steps[1]).Locator(".ql-editor");
+
+        // Ctrl+Z in a text box nothing was typed in leaves its text alone: the text it opened with is not an edit.
+        var last = Card(page, guide.Steps[3]).Locator(".ql-editor");
+        await last.ClickAsync();
+        await page.Keyboard.PressAsync("Control+z");
+        await Assertions.Expect(last).ToHaveTextAsync("Close the window.");
+        await page.Keyboard.PressAsync("Tab");
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+        await Assertions.Expect(page.Locator("#undo")).ToBeDisabledAsync();
+        (await StepHtmlAsync(page, guide.Steps[3])).Should().Be("<p>Close the window.</p>");
+
+        // From here the page's clock stands still, so nothing is saved unless a key saves it.
+        await page.Clock.PauseAtAsync(DateTime.UtcNow.AddSeconds(2));
+
+        // Ctrl+B, Ctrl+I and Ctrl+U, each on and off again.
+        await text.ClickAsync();
+        await page.Keyboard.PressAsync("End");
+        await page.Keyboard.TypeAsync(" Then ");
+        await page.Keyboard.PressAsync("Control+b");
+        await page.Keyboard.TypeAsync("check");
+        await page.Keyboard.PressAsync("Control+b");
+        await page.Keyboard.TypeAsync(" the ");
+        await page.Keyboard.PressAsync("Control+i");
+        await page.Keyboard.TypeAsync("date");
+        await page.Keyboard.PressAsync("Control+i");
+        await page.Keyboard.TypeAsync(" and ");
+        await page.Keyboard.PressAsync("Control+u");
+        await page.Keyboard.TypeAsync("time");
+        await page.Keyboard.PressAsync("Control+u");
+        await page.Keyboard.TypeAsync(".");
+        const string Formatted = "<p>Wait for the receipt to upload. Then <strong>check</strong> the <em>date</em> and <u>time</u>.</p>";
+        (await text.InnerHTMLAsync()).Should().Be(Formatted);
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "dirty");
+
+        // Ctrl+S, in the text box: the change goes to the server now. (jQuery hands on the answer with a timer, so the
+        // editor sees it once the clock runs again; the server has the change.)
+        var save = await page.RunAndWaitForRequestAsync(
+            () => page.Keyboard.PressAsync("Control+s"),
+            r => r.Method == "PATCH" && r.Url.EndsWith($"/steps/{guide.Steps[1]}", StringComparison.Ordinal));
+        JsonDocument.Parse(save.PostData!).RootElement.GetProperty("instructionHtml").GetString().Should().Be(Formatted);
+        await Assertions.Expect(text).ToBeFocusedAsync();
+        await page.Clock.ResumeAsync();
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+        (await StepHtmlAsync(page, guide.Steps[1])).Should().Be(Formatted);
+
+        // Ctrl+Z in the text box: Quill's own undo takes back what was typed last; the editor's history is not used.
+        // Typing that pauses for more than a second starts a new step of Quill's history.
+        await Task.Delay(1500, TestContext.Current.CancellationToken);
+        await page.Keyboard.TypeAsync(" Keep it.");
+        await Assertions.Expect(text).ToHaveTextAsync("Wait for the receipt to upload. Then check the date and time. Keep it.");
+        await page.Keyboard.PressAsync("Control+z");
+        await Assertions.Expect(text).ToHaveTextAsync("Wait for the receipt to upload. Then check the date and time.");
+        await Assertions.Expect(text).ToBeFocusedAsync();
+        await Assertions.Expect(page.Locator("#history-announcer")).ToBeEmptyAsync();
+        await page.Keyboard.PressAsync("Tab");
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+
+        await page.ReloadAsync();
+        (await Card(page, guide.Steps[1]).Locator(".ql-editor").InnerHTMLAsync()).Should().Be(Formatted);
+        _browser.ConsoleErrors.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// EDT-13 and A11Y-02 (ADR 0056): every key the shortcuts list gives for the image editor. A, R, O, L, T, N and S add
+    /// an arrow, a rectangle, an ellipse, a line, a text label, a numbered badge and a spotlight, each selected so the
+    /// arrow keys place it and Alt with the arrows resizes it; P starts and stops drawing, and Esc stops it without
+    /// closing the editor; B adds a blur and Delete removes it; H hides and shows the highlight and C turns cropping on;
+    /// ← and → choose a colour; Shift+Tab selects backwards. Applied, each of them is saved.
+    /// </summary>
+    [Fact]
+    public async Task EDT13_each_key_of_the_image_editor_adds_or_switches_its_tool()
+    {
+        var server = fixture.Server;
+        var page = await _browser.Context.NewPageAsync();
+        await WebFlows.CreateOwnerOrSignInAsync(page, server, TestAccount.Owner);
+        var guide = await SeedGuideAsync(server, TestAccount.Owner.Email);
+        await page.GotoAsync($"{server.BaseUrl}/guides/{guide.Id}/edit");
+        await Assertions.Expect(page.Locator(".step-card")).ToHaveCountAsync(4);
+        var first = Card(page, guide.Steps[0]);
+
+        // E opens the image editor of the focused step, with the focus on the dialog.
+        await first.GetByRole(AriaRole.Button, new() { Name = "Duplicate step" }).FocusAsync();
+        await page.Keyboard.PressAsync("e");
+        var modal = page.Locator("#image-editor");
+        await Assertions.Expect(modal).ToHaveAttributeAsync("data-ready", "true");
+        var tools = modal.GetByRole(AriaRole.Toolbar, new() { Name = "Annotate" });
+        var freehand = tools.GetByRole(AriaRole.Button, new() { Name = "Draw freehand" });
+        var remove = modal.GetByRole(AriaRole.Button, new() { Name = "Remove annotation" });
+        var removeBlur = modal.GetByRole(AriaRole.Button, new() { Name = "Remove blur" });
+        var canvas = modal.Locator(".upper-canvas");
+        ILocator Colour(string name) => modal.GetByRole(AriaRole.Radio, new() { Name = name, Exact = true });
+
+        // P starts drawing and Esc stops it; the editor stays open with what it has.
+        await page.Keyboard.PressAsync("p");
+        await Assertions.Expect(freehand).ToHaveAttributeAsync("aria-pressed", "true");
+        await page.Keyboard.PressAsync("Escape");
+        await Assertions.Expect(freehand).ToHaveAttributeAsync("aria-pressed", "false");
+        await Assertions.Expect(modal).ToHaveClassAsync(new System.Text.RegularExpressions.Regex(@"\bshow\b"));
+        await Assertions.Expect(modal).ToHaveAttributeAsync("data-ready", "true");
+
+        // ← and → in the colours: red, for what is added next.
+        await Colour("Orange").FocusAsync();
+        await page.Keyboard.PressAsync("ArrowRight");
+        await page.Keyboard.PressAsync("ArrowRight");
+        await Assertions.Expect(Colour("Blue")).ToHaveAttributeAsync("aria-checked", "true");
+        await page.Keyboard.PressAsync("ArrowLeft");
+        await Assertions.Expect(Colour("Red")).ToHaveAttributeAsync("aria-checked", "true");
+        await Assertions.Expect(Colour("Red")).ToBeFocusedAsync();
+
+        // A, then R: each adds its annotation, selected.
+        await Assertions.Expect(remove).ToBeDisabledAsync();
+        await page.Keyboard.PressAsync("a");
+        await Assertions.Expect(remove).ToBeEnabledAsync();
+        await page.Keyboard.PressAsync("r");
+
+        // On the screenshot, the arrow keys move the rectangle (Shift: ten pixels) and Alt with them resizes it.
+        await canvas.FocusAsync();
+        await page.Keyboard.PressAsync("ArrowLeft");
+        await page.Keyboard.PressAsync("ArrowLeft");
+        await page.Keyboard.PressAsync("Shift+ArrowUp");
+        await page.Keyboard.PressAsync("Alt+ArrowLeft");
+        await page.Keyboard.PressAsync("Alt+ArrowUp");
+        await page.Keyboard.PressAsync("Alt+ArrowDown");
+        await page.Keyboard.PressAsync("Alt+ArrowDown");
+        await page.Keyboard.PressAsync("Alt+ArrowDown");
+
+        // O and L; T adds a label and puts the focus in its text; Tab leaves the text.
+        await page.Keyboard.PressAsync("o");
+        await page.Keyboard.PressAsync("l");
+        var label = modal.GetByLabel("Label text", new() { Exact = true });
+        await Assertions.Expect(label).ToBeHiddenAsync();
+        await page.Keyboard.PressAsync("t");
+        await Assertions.Expect(label).ToBeFocusedAsync();
+        await page.Keyboard.TypeAsync("Total");
+        await page.Keyboard.PressAsync("Tab");
+        await Assertions.Expect(label).Not.ToBeFocusedAsync();
+
+        // N adds badge 1, S a spotlight.
+        var number = modal.GetByLabel("Badge number", new() { Exact = true });
+        await page.Keyboard.PressAsync("n");
+        await Assertions.Expect(number).ToHaveValueAsync("1");
+        await Assertions.Expect(label).ToBeHiddenAsync();
+        await page.Keyboard.PressAsync("s");
+        await Assertions.Expect(number).ToBeHiddenAsync();
+
+        // P on and off again; then on, for a stroke, which turns it off.
+        await page.Keyboard.PressAsync("p");
+        await Assertions.Expect(freehand).ToHaveAttributeAsync("aria-pressed", "true");
+        await page.Keyboard.PressAsync("p");
+        await Assertions.Expect(freehand).ToHaveAttributeAsync("aria-pressed", "false");
+        await page.Keyboard.PressAsync("p");
+        await Assertions.Expect(freehand).ToHaveAttributeAsync("aria-pressed", "true");
+        await page.Keyboard.PressAsync("Escape");
+        await Assertions.Expect(freehand).ToHaveAttributeAsync("aria-pressed", "false");
+        await Assertions.Expect(modal).ToHaveClassAsync(new System.Text.RegularExpressions.Regex(@"\bshow\b"));
+        await page.Keyboard.PressAsync("p");
+        var at = await CanvasPointsAsync(modal);
+        var start = at(100, 460);
+        await page.Mouse.MoveAsync(start.X, start.Y);
+        await page.Mouse.DownAsync();
+        foreach (var (x, y) in new[] { at(160, 520), at(240, 470) })
+        {
+            await page.Mouse.MoveAsync(x, y, new() { Steps = 8 });
+        }
+
+        await page.Mouse.UpAsync();
+        await Assertions.Expect(freehand).ToHaveAttributeAsync("aria-pressed", "false");
+
+        // B adds a blur, Delete removes it, B again.
+        await Assertions.Expect(canvas).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("b");
+        await Assertions.Expect(removeBlur).ToBeEnabledAsync();
+        await page.Keyboard.PressAsync("Delete");
+        await Assertions.Expect(removeBlur).ToBeDisabledAsync();
+        await page.Keyboard.PressAsync("b");
+        await Assertions.Expect(removeBlur).ToBeEnabledAsync();
+
+        // H hides the highlight and shows it again; C turns cropping on.
+        var highlight = modal.Locator("#ie-highlight");
+        await Assertions.Expect(highlight).ToBeCheckedAsync();
+        await page.Keyboard.PressAsync("h");
+        await Assertions.Expect(highlight).Not.ToBeCheckedAsync();
+        await page.Keyboard.PressAsync("h");
+        await Assertions.Expect(highlight).ToBeCheckedAsync();
+        await Assertions.Expect(modal.Locator("#ie-crop")).Not.ToBeCheckedAsync();
+        await page.Keyboard.PressAsync("c");
+        await Assertions.Expect(modal.Locator("#ie-crop")).ToBeCheckedAsync();
+
+        // Shift+Tab on the screenshot selects backwards from the blur: the stroke, then the badge.
+        await canvas.FocusAsync();
+        await page.Keyboard.PressAsync("Shift+Tab");
+        await Assertions.Expect(modal.Locator("#ie-announcer")).ToContainTextAsync("Selected: Freehand drawing");
+        await page.Keyboard.PressAsync("Shift+Tab");
+        await Assertions.Expect(modal.Locator("#ie-announcer")).ToContainTextAsync("Selected: Numbered badge 1");
+        await Assertions.Expect(canvas).ToBeFocusedAsync();
+        await Browser.CaptureAsync(page, "editor-image-keys");
+        await modal.GetByRole(AriaRole.Button, new() { Name = "Apply" }).ClickAsync();
+        await Assertions.Expect(modal).ToBeHiddenAsync();
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+
+        // Saved: one annotation of each kind (spotlights first), the rectangle where the keys put it, a blur, the crop
+        // and the highlight.
+        var view = await GuideViewAsync(page, guide.Steps[0]);
+        var annotations = view.GetProperty("annotations").EnumerateArray().ToList();
+        annotations.Select(a => a.GetProperty("kind").GetString()).Should().Equal("Spotlight", "Arrow", "Rectangle", "Ellipse", "Line", "Text", "Badge", "Freehand");
+        annotations.Select(a => a.GetProperty("color").GetString()).Should().AllBe("#DC2626");
+        Rect(annotations[2].GetProperty("box")).Should().Be(new ImageRect(418, 265, 199, 92), "the arrow keys moved it 2 left and 10 up; Alt made it 1 narrower and 2 taller");
+        annotations[5].GetProperty("text").GetString().Should().Be("Total");
+        annotations[6].GetProperty("number").GetInt32().Should().Be(1);
+        view.GetProperty("blurs").GetArrayLength().Should().Be(1);
+        view.GetProperty("crop").ValueKind.Should().Be(JsonValueKind.Object);
+        Rect(view.GetProperty("highlight")).Should().Be(Highlight);
+        _browser.ConsoleErrors.Should().BeEmpty();
+    }
+
+    /// <summary>A step's stored text, from the API.</summary>
+    private static async Task<string?> StepHtmlAsync(IPage page, Guid stepId)
+    {
+        var guideId = await page.EvaluateAsync<string>("() => JSON.parse(document.getElementById('editor-data').textContent).id");
+        var json = await page.EvaluateAsync<string>("async url => await (await fetch(url)).text()", $"/api/v1/guides/{guideId}");
+        return JsonDocument.Parse(json).RootElement.GetProperty("steps").EnumerateArray()
+            .Single(s => s.GetProperty("id").GetGuid() == stepId).GetProperty("instructionHtml").GetString();
+    }
+
     /// <summary>Pastes an image on an element, as the browser does when a person presses Ctrl+V with one copied.</summary>
     private static Task<JsonElement?> PasteImageAsync(ILocator target, byte[] png) =>
         target.EvaluateAsync(
