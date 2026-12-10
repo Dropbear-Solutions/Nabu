@@ -1,3 +1,6 @@
+using System.Security.Cryptography.X509Certificates;
+using Azure.Core;
+using Azure.Core.Pipeline;
 using Azure.Identity;
 using Microsoft.Extensions.Options;
 using Microsoft.Graph;
@@ -22,17 +25,7 @@ internal sealed class GraphClientFactory(IOptions<EmailOptions> email, IOptions<
     : IGraphClientFactory, IDisposable
 {
     private readonly Lazy<GraphServiceClient> _client = new(() =>
-    {
-        var ms = microsoft.Value;
-        var tenant = EmailOptionsValidator.GraphTenant(email.Value, ms);
-        var authority = new Uri(ms.Instance);
-        Azure.Core.TokenCredential credential = credentials.Certificate is { } certificate
-            ? new ClientCertificateCredential(tenant, ms.ClientId, certificate, new ClientCertificateCredentialOptions { AuthorityHost = authority })
-            : new ClientSecretCredential(tenant, ms.ClientId, ms.ClientSecret, new ClientSecretCredentialOptions { AuthorityHost = authority });
-        var baseUrl = new Uri(email.Value.Graph.BaseUrl);
-        var scope = $"{baseUrl.GetLeftPart(UriPartial.Authority)}/.default";
-        return new GraphServiceClient(credential, [scope], email.Value.Graph.BaseUrl);
-    });
+        new GraphServiceClient(Credential(email.Value, microsoft.Value, credentials.Certificate), [Scope(email.Value)], email.Value.Graph.BaseUrl));
 
     public GraphServiceClient Create() => _client.Value;
 
@@ -42,6 +35,43 @@ internal sealed class GraphClientFactory(IOptions<EmailOptions> email, IOptions<
         {
             _client.Value.Dispose();
         }
+    }
+
+    /// <summary>What Graph email asks Entra ID for: the application permissions granted on Graph's host.</summary>
+    internal static string Scope(EmailOptions email) => $"{new Uri(email.Graph.BaseUrl).GetLeftPart(UriPartial.Authority)}/.default";
+
+    /// <summary>
+    /// The credential Graph email gets its tokens with: SEC-19, a client assertion signed by the app registration's
+    /// certificate when one is configured, or else its client secret. Tests pass <paramref name="transport"/> to answer
+    /// for Entra ID; Nabu never does.
+    /// </summary>
+    internal static TokenCredential Credential(
+        EmailOptions email,
+        MicrosoftAuthenticationOptions microsoft,
+        X509Certificate2? certificate,
+        HttpPipelineTransport? transport = null)
+    {
+        ArgumentNullException.ThrowIfNull(email);
+        ArgumentNullException.ThrowIfNull(microsoft);
+        var tenant = EmailOptionsValidator.GraphTenant(email, microsoft);
+        var authority = new Uri(microsoft.Instance);
+        if (certificate is not null)
+        {
+            return new ClientCertificateCredential(tenant, microsoft.ClientId, certificate, With(new ClientCertificateCredentialOptions { AuthorityHost = authority }, transport));
+        }
+
+        return new ClientSecretCredential(tenant, microsoft.ClientId, microsoft.ClientSecret, With(new ClientSecretCredentialOptions { AuthorityHost = authority }, transport));
+    }
+
+    private static T With<T>(T options, HttpPipelineTransport? transport)
+        where T : ClientOptions
+    {
+        if (transport is not null)
+        {
+            options.Transport = transport;
+        }
+
+        return options;
     }
 }
 

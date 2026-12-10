@@ -89,7 +89,8 @@ both.
    - **Windows certificate store:** import the PFX into the **Personal** store of the account Nabu runs as (or of the
      computer), give that account access to the private key, and set `Authentication__Microsoft__Certificate__Thumbprint`
      to the certificate's thumbprint, with `Authentication__Microsoft__Certificate__StoreLocation` set to
-     `CurrentUser` (the default) or `LocalMachine`. No path or password is needed.
+     `CurrentUser` (the default) or `LocalMachine`. No path or password is needed. The store is for Windows: on Linux
+     there is no `LocalMachine` Personal store, so use the PFX file there.
 
 **Other names for the same settings.** The certificate settings can also be written as
 `Authentication:Microsoft:ClientCertificate`, with `Source` saying where the certificate is:
@@ -109,8 +110,8 @@ settings, empty.
 
 The certificate's password is a secret like the client secret: only in `.env`, a Docker secret or user-secrets, never
 in `appsettings.json`. Nabu reads the certificate's expiry from the certificate itself, so the banner and the daily
-emails need no extra setting. If the file is missing, the password is wrong, or the certificate has no private key,
-Nabu refuses to start and its log names the setting to fix (never the password).
+emails need no extra setting. If the file is missing, the password is wrong, the thumbprint is in no store Nabu can
+open, or the certificate has no private key, Nabu refuses to start and its log names the setting to fix (never the password).
 
 For sign-in, Nabu redeems the sign-in code with a short-lived client assertion signed by the certificate (as
 Microsoft documents for certificate credentials); for email, the Graph client authenticates with the certificate.

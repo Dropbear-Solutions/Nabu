@@ -259,6 +259,31 @@ public sealed class AiTests(AiFixture app) : IClassFixture<AiFixture>
     }
 
     [Fact]
+    public async Task AI02_the_provider_is_asked_for_json_in_the_shape_of_each_answer()
+    {
+        var guideId = await app.Factory.CreateTextGuideAsync(AiFixture.Ed, "Shaped answers", steps: ["click save"]);
+        app.Ai.Reset();
+        app.Ai.Answer("""{"steps": [{"number": 1, "text": "Click **Save**"}]}""", """{"title": "Saving", "description": "How to save.", "summary": "- Save"}""");
+
+        await SuggestAsync(guideId, "StepText");
+        await SuggestAsync(guideId, "Overview");
+
+        // Structured output: a JSON schema named after the answer's type, generated from it, with its property names as
+        // Nabu reads them back.
+        var (stepText, overview) = (app.Ai.Requests.First(), app.Ai.Requests.Last());
+        var steps = JsonSchemaOf(stepText, "StepTextAnswer");
+        steps.GetProperty("type").ToString().Should().Contain("object");
+        var step = steps.GetProperty("properties").GetProperty("steps");
+        step.GetProperty("type").ToString().Should().Contain("array");
+        var item = step.GetProperty("items");
+        item.GetProperty("properties").EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo(["number", "text"]);
+        item.GetProperty("properties").GetProperty("number").GetProperty("type").ToString().Should().Contain("integer");
+        JsonSchemaOf(overview, "GuideOverviewAnswer").GetProperty("properties").EnumerateObject().Select(p => p.Name)
+            .Should().BeEquivalentTo(["title", "description", "summary"]);
+        stepText.Options!.MaxOutputTokens.Should().Be(AiGateway.MaxOutputTokens);
+    }
+
+    [Fact]
     public async Task A_vision_model_gets_only_the_flattened_crop_around_the_target_of_a_step_marked_label_unknown()
     {
         var guide = await app.Factory.CreateGuideAsync(AiFixture.Ed, "Filing an expense");
@@ -558,6 +583,15 @@ public sealed class AiTests(AiFixture app) : IClassFixture<AiFixture>
         var response = await browser.SendJsonAsync(HttpMethod.Post, $"/api/v1/guides/{guideId}/ai/suggestions", new { kind = "StepText" });
         response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
         return app.Ai.Requests.Single();
+    }
+
+    /// <summary>AI-02: the JSON schema a request asked the provider to answer in, after checking it is one and its name.</summary>
+    private static JsonElement JsonSchemaOf(FakeAiRequest request, string name)
+    {
+        var format = request.Options!.ResponseFormat.Should().BeOfType<Microsoft.Extensions.AI.ChatResponseFormatJson>().Subject;
+        format.SchemaName.Should().Be(name);
+        format.Schema.Should().NotBeNull("a JSON schema, not just any JSON");
+        return format.Schema!.Value;
     }
 
     private Task<string> LastPromptLabelAsync() =>
