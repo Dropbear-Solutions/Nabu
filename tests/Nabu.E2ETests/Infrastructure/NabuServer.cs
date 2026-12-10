@@ -79,6 +79,10 @@ public sealed partial class NabuServer : WebApplicationFactory<Program>
         // EXT-03 (ADR 0065): webhook tests send to a receiver on this machine, which the operator must allow.
         builder.UseSetting("Webhooks:AllowedPrivateHosts:0", "127.0.0.1");
         builder.UseSetting("Webhooks:AllowHttp", "true");
+
+        // SEC-11: a test class signs in more often than ten times a minute from one address, which the sign-in limit
+        // would refuse. The limits themselves are tested by the integration tests.
+        builder.UseSetting("RateLimiting:SignInPermitLimit", "1000");
         if (ExtensionRedirectUri is not null)
         {
             builder.UseSetting("Authentication:Extension:RedirectUris:0", ExtensionRedirectUri);
