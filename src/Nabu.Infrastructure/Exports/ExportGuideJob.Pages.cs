@@ -9,7 +9,8 @@ using Nabu.Infrastructure.Pages;
 namespace Nabu.Infrastructure.Exports;
 
 /// <summary>
-/// ADR 0074: the export of a page, as PDF, Word or HTML, by the guides' exporters, branding and print view. The page is
+/// ADR 0074: the export of a page, as PDF, Word, HTML or Markdown, by the guides' exporters, branding (not in Markdown,
+/// as for guides) and print view. The page is
 /// exported as the requester reads it (COL-04: the published version, for its readers in a folder that requires
 /// approvals); its own blocks become rows without a number, and each guide on it a heading followed by its steps,
 /// numbered from 1, with their flattened screenshots (PRV-02). As in the viewer (PAG-03), a guide shows only if the
@@ -129,7 +130,9 @@ internal sealed partial class ExportGuideJobHandler
         {
             Type = ItemType.Page,
             Language = page.Language,
-            Branding = await LoadBrandingAsync(page.WorkspaceId, imageFolder, cancellationToken),
+            Branding = ExportBranding.AppliesTo(format)
+                ? await LoadBrandingAsync(page.WorkspaceId, imageFolder, cancellationToken)
+                : ExportBranding.None,
             EmbeddedGuides = embedded,
         };
     }

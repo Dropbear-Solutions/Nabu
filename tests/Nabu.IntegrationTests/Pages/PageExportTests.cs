@@ -20,10 +20,10 @@ using Nabu.IntegrationTests.Library;
 namespace Nabu.IntegrationTests.Pages;
 
 /// <summary>
-/// ADR 0074: a page is exported as PDF, Word or HTML by the guides' export job, exporters, print view and branding:
-/// its blocks as they are, and each guide on it as its steps, numbered from 1, with their flattened screenshots
-/// (PRV-02), but only the guides the person exporting can read in Nabu. PAG-04: every format starts with the page's
-/// table of contents. Exports of a page belong to the person who asked for them, as a guide's do.
+/// ADR 0074: a page is exported as PDF, Word, HTML or Markdown by the guides' export job, exporters, print view and
+/// branding: its blocks as they are, and each guide on it as its steps, numbered from 1, with their flattened
+/// screenshots (PRV-02), but only the guides the person exporting can read in Nabu. PAG-04: every format starts with
+/// the page's table of contents. Exports of a page belong to the person who asked for them, as a guide's do.
 /// </summary>
 public sealed partial class PageExportTests(PageFixture app) : IClassFixture<PageFixture>
 {
@@ -118,18 +118,49 @@ public sealed partial class PageExportTests(PageFixture app) : IClassFixture<Pag
     }
 
     [Fact]
+    public async Task A_page_exports_as_markdown_with_its_contents_blocks_images_and_the_guides_its_reader_can_read()
+    {
+        var id = await BinderAsync("Markdown binder");
+
+        var (export, download, file) = await Exports.ExportAsync(app.Factory, Vic.Client, () => Vic.RequestPageExportAsync(id, "Markdown"));
+
+        (export.PageId, export.FileName).Should().Be((id, "Markdown binder (Markdown).zip"));
+        download.Content.Headers.ContentType!.MediaType.Should().Be("application/zip");
+        var zip = Exports.ZipEntries(file).ToDictionary(e => e.Key, e => e.Value, StringComparer.Ordinal);
+        zip.Keys.Should().BeEquivalentTo(["page.md", "images/image-001.png", "images/g1-step-001.png"], "the page's image and the screenshot of the guide Vic reads, as PNG");
+        zip.Where(e => e.Key.EndsWith(".png", StringComparison.Ordinal)).Select(e => Convert.ToHexString(e.Value, 0, 8)).Should().AllBe("89504E470D0A1A0A");
+        var markdown = Encoding.UTF8.GetString(zip["page.md"]);
+        markdown.Should().StartWith("# Markdown binder\n\n")
+            .And.Contain("## Contents\n\n- Before you start\n  - Details\n- How to file an expense\n\n## Before you start\n\nRead this **first**.\n\n> **Warning:** Never pay twice.\n\n### Details\n\n---\n\n## How to file an expense\n\n")
+            .And.Contain("### Step 1\n\n")
+            .And.Contain("Click New expense")
+            .And.Contain("](images/g1-step-001.png)")
+            .And.Contain("The guide shown here is not available to you.")
+            .And.NotContain("Run the payroll", "Vic cannot read the payroll guide in Nabu, so nothing of it is exported")
+            .And.Contain("![The expenses form](images/image-001.png)")
+            .And.Contain("Video: The form, start to end\\\n[https://www.youtube.com/watch?v=dQw4w9WgXcQ](https://www.youtube.com/watch?v=dQw4w9WgXcQ)")
+            .And.Contain("Attached file: policy.txt. Download it from the page in Nabu.")
+            .And.NotContain("Made with Nabu", "a Markdown export has no branding, as a guide's has none")
+            .And.NotContain("<");
+
+        // Ed reads the payroll guide: his export has it, its steps under its own title.
+        var (_, _, his) = await Exports.ExportAsync(app.Factory, Ed.Client, () => Ed.RequestPageExportAsync(id, "Markdown"));
+        var edZip = Exports.ZipEntries(his).ToDictionary(e => e.Key, e => e.Value, StringComparer.Ordinal);
+        Encoding.UTF8.GetString(edZip["page.md"]).Should().Contain("- Run the payroll\n").And.Contain("## Run the payroll\n\n").And.NotContain("not available to you");
+        edZip.Keys.Should().Contain("images/g2-step-001.png");
+    }
+
+    [Fact]
     public async Task Only_readers_of_the_page_export_it_in_the_formats_pages_have_and_each_export_is_its_requesters()
     {
         var id = (await Ed.CreatePageAsync("Formats", app.Handbook.Id)).Id();
 
         (await Vic.RequestPageExportAsync(app.Page.Id, "Html")).StatusCode.Should().Be(HttpStatusCode.NotFound, "Ed's own page is not Vic's to read");
         (await app.Browser(GuideFixture.Mallory).RequestPageExportAsync(id, "Html")).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        foreach (var format in new[] { "Markdown", "Native" })
-        {
-            var refused = await Vic.RequestPageExportAsync(id, format);
-            refused.StatusCode.Should().Be(HttpStatusCode.BadRequest, format);
-            (await refused.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("title").GetString().Should().Be(ExportService.ChoosePageFormat);
-        }
+        // ADR 0074 (amended 2026-12-10): the Nabu guide file holds one guide, so a page is not exported as one.
+        var refused = await Vic.RequestPageExportAsync(id, "Native");
+        refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await refused.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("title").GetString().Should().Be(ExportService.ChoosePageFormat);
 
         var accepted = await Vic.RequestPageExportAsync(id, "Word");
         accepted.StatusCode.Should().Be(HttpStatusCode.Accepted);
@@ -147,7 +178,7 @@ public sealed partial class PageExportTests(PageFixture app) : IClassFixture<Pag
         // The page's viewer offers the formats pages have, and loads the guides' export script.
         var viewer = await Vic.OpenAsync($"/pages/{id}");
         viewer.QuerySelector("#export-menu")!.GetAttribute("data-url").Should().Be($"/api/v1/pages/{id}");
-        viewer.QuerySelectorAll("[data-export-format]").Select(b => b.GetAttribute("data-export-format")).Should().Equal("Pdf", "Word", "Html");
+        viewer.QuerySelectorAll("[data-export-format]").Select(b => b.GetAttribute("data-export-format")).Should().Equal("Pdf", "Word", "Html", "Markdown");
         viewer.QuerySelectorAll("script[src]").Select(s => s.GetAttribute("src")!).Should().Contain(s => s.StartsWith("/js/pages/export.", StringComparison.Ordinal));
     }
 

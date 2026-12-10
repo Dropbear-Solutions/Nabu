@@ -228,7 +228,7 @@ internal sealed class BulkActionJobHandler(
                 BulkActionKind.Unshare => Granted(await grants.RemoveAsync(access.UserId, access.Item, PrincipalType.User, action.TargetUserId!.Value, cancellationToken)),
                 BulkActionKind.Export when ExportService.PagesExportAs(action.Format!.Value) =>
                     await ExportAsync(action, item, access, services.GetRequiredService<ExportGuideJobHandler>(), cancellationToken),
-                BulkActionKind.Export => ItemResult.Skipped(l["Pages are exported as PDF, Word or HTML: this export leaves them out."]),
+                BulkActionKind.Export => ItemResult.Skipped(l["Pages are not exported as Nabu guide files: this export leaves them out."]),
                 _ => throw new InvalidOperationException($"Bulk action {action.Id} has an unknown action {action.Action}."),
             };
         }

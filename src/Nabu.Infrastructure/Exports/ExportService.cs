@@ -28,16 +28,19 @@ public sealed record ExportRequestResult(ExportFile? Export, string? Error, bool
 /// <summary>
 /// EXP-01 to EXP-04 and EXP-09: anyone who can view a guide can export it. The export is built by a job; it belongs to
 /// the person who asked for it, who alone can see its progress and download it, for a day (ADR 0017). ADR 0074: the
-/// same for pages, as PDF, Word or HTML (Markdown and the guide file carry one guide's steps to other tools).
+/// same for pages, as PDF, Word, HTML or Markdown; the Nabu guide file holds one guide, and a page is not one.
 /// </summary>
 public sealed class ExportService(NabuDbContext db, IPermissionService permissions, IJobQueue jobs, IBlobStore blobs, IDomainEvents events, IOptions<ExportOptions> options, TimeProvider time, IStringLocalizer l)
 {
     public const string ChooseFormat = "Choose PDF, Word, HTML, Markdown or Nabu guide file.";
 
-    public const string ChoosePageFormat = "Choose PDF, Word or HTML.";
+    public const string ChoosePageFormat = "Choose PDF, Word, HTML or Markdown.";
 
-    /// <summary>ADR 0074: the formats a page is exported in: the documents people read.</summary>
-    public static bool PagesExportAs(ExportFormat format) => format is ExportFormat.Pdf or ExportFormat.Word or ExportFormat.Html;
+    /// <summary>
+    /// ADR 0074: the formats a page is exported in: the documents people read, and (EXP-02, amended 2026-12-10)
+    /// Markdown, as the guides' Markdown. Not the Nabu guide file, whose format is one guide's.
+    /// </summary>
+    public static bool PagesExportAs(ExportFormat format) => format is ExportFormat.Pdf or ExportFormat.Word or ExportFormat.Html or ExportFormat.Markdown;
 
     public async Task<ExportRequestResult> RequestAsync(IItemAccess access, ExportFormat? format, CancellationToken cancellationToken)
     {
@@ -45,7 +48,7 @@ public sealed class ExportService(NabuDbContext db, IPermissionService permissio
         var page = access.Item.Type == ItemType.Page;
         if (page && (format is not { } asked || !PagesExportAs(asked)))
         {
-            return new ExportRequestResult(null, l["Choose PDF, Word or HTML."]);
+            return new ExportRequestResult(null, l["Choose PDF, Word, HTML or Markdown."]);
         }
 
         if (format is not { } chosen || !Enum.IsDefined(chosen))
@@ -56,9 +59,7 @@ public sealed class ExportService(NabuDbContext db, IPermissionService permissio
         var settings = options.Value;
         if (chosen == ExportFormat.Pdf && !settings.PdfEnabled)
         {
-            return new ExportRequestResult(null, page
-                ? l["PDF export is turned off on this server. Export to Word or HTML instead."]
-                : l["PDF export is turned off on this server. Export to Word, HTML or Markdown instead."]);
+            return new ExportRequestResult(null, l["PDF export is turned off on this server. Export to Word, HTML or Markdown instead."]);
         }
 
         var pending = await db.ExportFiles.CountAsync(

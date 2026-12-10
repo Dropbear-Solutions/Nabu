@@ -123,8 +123,14 @@ public sealed class PageLibraryTests(PageFixture app) : IClassFixture<PageFixtur
         var zip = Exports.ZipEntries(await (await Ed.GetAsync(exported.DownloadUrl!)).Content.ReadAsByteArrayAsync(Ct));
         zip.Select(e => e.Key).Should().Contain(k => k.StartsWith("Checklist one", StringComparison.Ordinal)).And.HaveCount(2);
         Encoding.UTF8.GetString(zip.Single(e => e.Key.StartsWith("Checklist one", StringComparison.Ordinal)).Value).Should().Contain("<h1>Checklist one</h1>");
+        // ADR 0074 (amended 2026-12-10): in Markdown too, as page.md and its images; the guide file leaves pages out.
         var markdown = await Ed.RunBulkAsync(app.Factory, new { action = "Export", guideIds = new[] { app.Guide.Id }, pageIds = new[] { mine }, format = "Markdown" });
-        markdown.SkippedGuides!.Single().Reason.Should().Be("Pages are exported as PDF, Word or HTML: this export leaves them out.");
+        (markdown.Done, markdown.Skipped).Should().Be((2, 0));
+        var markdownZip = Exports.ZipEntries(await (await Ed.GetAsync(markdown.DownloadUrl!)).Content.ReadAsByteArrayAsync(Ct));
+        Encoding.UTF8.GetString(markdownZip.Single(e => e.Key == "Checklist one/page.md").Value).Should().StartWith("# Checklist one\n");
+        markdownZip.Select(e => e.Key).Should().Contain(k => k.EndsWith("/guide.md", StringComparison.Ordinal));
+        var native = await Ed.RunBulkAsync(app.Factory, new { action = "Export", guideIds = new[] { app.Guide.Id }, pageIds = new[] { mine }, format = "Native" });
+        native.SkippedGuides!.Single().Reason.Should().Be("Pages are not exported as Nabu guide files: this export leaves them out.");
 
         var moved = await Ed.RunBulkAsync(app.Factory, new { action = "Move", pageIds = new[] { also }, folderId = await PersonalSpaceAsync() });
         moved.Done.Should().Be(1);

@@ -115,7 +115,7 @@ internal sealed class BulkExportZip(ZipArchive zip, ExportFormat format, string 
         await using var part = await ZipArchive.CreateAsync(input, ZipArchiveMode.Read, leaveOpen: false, entryNameEncoding: null, cancellationToken);
         foreach (var source in part.Entries)
         {
-            // The part is Nabu's own Markdown export (guide.md and images/step-001.png); anything unexpected is left out.
+            // The part is Nabu's own Markdown export (guide.md or page.md, and images/); anything unexpected is left out.
             var path = source.FullName;
             if (path.Length == 0 || path.EndsWith('/') || path.StartsWith('/') || path.Contains('\\', StringComparison.Ordinal) || path.Contains("..", StringComparison.Ordinal))
             {

@@ -1,7 +1,7 @@
 # 74. Pages parity: the guides' features on pages, through code that works on items
 
 - Status: Accepted; amended 2026-12-09 (EDT-12: page versions are compared as guide versions are); amended 2026-12-10
-  (PAG-04: the table of contents in share links, embeds and exports)
+  (PAG-04: the table of contents in share links, embeds and exports; EXP-02: pages exported as Markdown)
 - Date: 2026-12-09
 - Requirement: PAG-01 to PAG-05, and for pages: LIB-03 to LIB-09, USR-06, EDT-12, COL-01 to COL-05, SHR-01 to SHR-07,
   SHR-11, EXP-02 to EXP-04, EXT-01, EXT-03, SEC-08, ANL-01 to ANL-03, ANL-06, GEN-07
@@ -63,7 +63,8 @@ an air-gapped server refuses, and templates that admins save from their own page
   all). Its items keep their one `GuideId` column for the item's ID and gain an `ItemType` (guide by default, so
   existing rows stay guides); each page is moved, tagged, deleted, shared or unshared by the same commands as one
   page, which check the person's permission when the job reaches it. A bulk export holds pages too when it is PDF,
-  Word or HTML (see Exports); in Markdown or the guide file a page is skipped with a reason.
+  Word or HTML (see Exports); in Markdown or the guide file a page is skipped with a reason. *Amended 2026-12-10:
+  Markdown holds pages too; only the guide file skips them.*
 - **Scopes of their own, without breaking tokens (SEC-08).** Page endpoints need `pages:read` or `pages:write`. Before
   this change the guide scopes reached pages, so a token holding `guides:read` still satisfies `pages:read`, and
   `guides:write` satisfies `pages:write`; the reverse is not true. A person choosing scopes for a new token sees the
@@ -138,7 +139,8 @@ an air-gapped server refuses, and templates that admins save from their own page
   only if they can read it in Nabu; otherwise its place says so, as in the viewer. Markdown and the Nabu guide file
   stay guides only: they carry one guide's steps to other tools, and a page is not one guide. The page's viewer has
   the guides' Export menu with the three formats; `export.requested` names the page as `pageId`. *Amended 2026-12-10:
-  every format starts with the page's table of contents. See the amendment below.*
+  pages are exported as Markdown too, and every format starts with the page's table of contents; the guide file stays
+  guides only. See the amendments below.*
 - **Webhooks (EXT-03, ADR 0065).** Pages have the guides' four events, as events of their own (`page.created`,
   `page.updated`, `page.published`, `page.deleted`), so a webhook made before pages existed does not start receiving
   them; `page.updated` says what changed as `guide.updated` does (`title`, `tags`, `status`, `folder`, `restored`, and
@@ -233,3 +235,21 @@ page's title. The links point to the ids the page's headings and guides already 
 `Anchor` (the viewer's id); `ExportDocument.Contents` is those rows. PDF and HTML put a `nav` with links to the
 headings, which carry the same ids, after the title. Word puts a "Contents" heading and one paragraph per entry, each
 an internal hyperlink to a bookmark on its heading; not a TOC field, which shows nothing until Word updates it.
+
+## Amendment (2026-12-10): pages are exported as Markdown; the guide file stays guides only
+
+**Markdown for pages (EXP-02).** The guides' Markdown exporter writes a page as `page.md` with its images in `images/`
+(PNG, as for guides): headings at level 2 and 3, rich text as Markdown, a callout as a guide's callout (a quote
+starting with its label), a divider as a rule, an image linked from `images/`, a video and a file as the other formats
+name them, and each guide on it, as the requester reads it (the published or pinned version, only if they can read it
+in Nabu), under a level-2 heading with its steps one level down. The page's table of contents (PAG-04) is a plain
+list under a "Contents" heading, without links, because each Markdown viewer makes its own ids for headings. No
+branding, as for a guide's Markdown. The viewer's Export menu has Markdown, `POST /api/v1/pages/{id}/exports` accepts
+it, and a bulk export in Markdown now holds the pages it names, each as a folder with its `page.md`.
+
+**The Nabu guide file stays guides only.** Its schema is one guide: its steps, their actions and their images, which a
+Nabu import turns back into a guide (EXP-04). A page is blocks of other kinds, and its guide blocks are live references
+to other guides, which a guide file cannot hold, and which an import into another workspace could not resolve. Pages
+already travel in the workspace file (ADR 0051), which carries pages with their blocks and the guides they show. So a
+page asked for as a guide file is still refused ("Choose PDF, Word, HTML or Markdown."), and a bulk export as guide
+files leaves the pages out with a reason.
