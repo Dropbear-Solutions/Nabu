@@ -75,9 +75,22 @@ public sealed class WebhookTests(ServerFixture fixture) : IClassFixture<ServerFi
         await Assertions.Expect(shown).ToBeVisibleAsync();
         var secret = await page.GetByLabel("Signing key").InputValueAsync();
         secret.Should().StartWith("whsec_");
-        await shown.GetByRole(AriaRole.Button, new() { Name = "Copy" }).ClickAsync();
+        // The page writes to the clipboard after the click and says whether it could. The browser refuses the write when
+        // the page has lost the focus (another test's window, under load): the page then says so and the test tries again.
+        var status = shown.Locator("[data-copy-status]");
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            await status.EvaluateAsync("e => e.textContent = ''");
+            await page.BringToFrontAsync();
+            await shown.GetByRole(AriaRole.Button, new() { Name = "Copy" }).ClickAsync();
+            await Assertions.Expect(status).Not.ToBeEmptyAsync();
+            if ((await status.TextContentAsync())!.StartsWith("Copied", StringComparison.Ordinal))
+            {
+                break;
+            }
+        }
 
-        // The page writes to the clipboard after the click, in its own time: the test waits for it, for up to 5 seconds.
+        await Assertions.Expect(status).ToHaveTextAsync("Copied. Keep it somewhere safe.");
         var copied = string.Empty;
         for (var tries = 0; tries < 50 && copied != secret; tries++)
         {
