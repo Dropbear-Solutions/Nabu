@@ -132,6 +132,9 @@ internal static class NabuWebSetup
         {
             await upgrade.ServiceProvider.GetRequiredService<Nabu.Infrastructure.Guides.StepImageRekeyScheduler>().RunAsync(stopping);
 
+            // COL-04 (ADR 0058, amended 2026-12-10): versions published before their words were kept for search get them.
+            await upgrade.ServiceProvider.GetRequiredService<Nabu.Infrastructure.Guides.PublishedSearchTextScheduler>().RunAsync(stopping);
+
             // USR-11 (ADR 0034): workspaces from before get their address under /w/ (safe with several servers starting).
             await upgrade.ServiceProvider.GetRequiredService<Nabu.Infrastructure.Workspaces.WorkspaceSlugs>().AssignMissingAsync(stopping);
         }

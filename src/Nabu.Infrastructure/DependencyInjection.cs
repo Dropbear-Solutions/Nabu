@@ -160,6 +160,9 @@ public static class DependencyInjection
         services.AddScoped<StepSources>();
         services.AddScoped<ReviewService>();
         services.AddJobHandler<PublishExistingGuidesJob, PublishExistingGuidesJobHandler>();
+        services.AddJobHandler<PublishedSearchTextJob, PublishedSearchTextJobHandler>();
+        services.AddScoped<PublishedSearchTextScheduler>();
+        services.AddScoped<IMaintenanceTask>(provider => provider.GetRequiredService<PublishedSearchTextScheduler>());
 
         // PAG-01 to PAG-05 (ADR 0059): pages (their limits are bound in AddNabuInfrastructure).
         services.AddScoped<Pages.PageService>();

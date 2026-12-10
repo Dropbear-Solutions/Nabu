@@ -361,6 +361,9 @@ public sealed class ReviewService(
         var now = Now;
         await db.Guides.Where(g => g.Id == guideId && g.PublishedVersionNumber == null)
             .ExecuteUpdateAsync(set => set.SetProperty(g => g.PublishedVersionNumber, version.Number).SetProperty(g => g.PublishedUtc, now), cancellationToken);
+
+        // ADR 0058 (amended 2026-12-10): its readers search its published words.
+        await PublishedSearchTexts.WriteGuideAsync(db, guideId, version.Number, PublishedSearchTexts.Of(snapshot), cancellationToken);
         return version;
     }
 
@@ -759,6 +762,12 @@ public sealed class ReviewService(
                 UPDATE [Guides] SET [Status] = {(int)status} OUTPUT inserted.[RowVersion] INTO @changed WHERE [Id] = {guide.Id};
                 SELECT [Value] FROM @changed;
                 """).ToListAsync(cancellationToken);
+        if (published is { } version)
+        {
+            // ADR 0058 (amended 2026-12-10): its readers search the words of the version they now read.
+            await PublishedSearchTexts.WriteGuideAsync(db, guide.Id, version, cancellationToken);
+        }
+
         if (previous != status)
         {
             events.Raise(new GuideStatusChanged(guide.Id, guide.Title, previous.ToString(), status.ToString()) { WorkspaceId = guide.WorkspaceId, ActorUserId = access.UserId });
@@ -793,6 +802,11 @@ public sealed class ReviewService(
                 UPDATE [Pages] SET [Status] = {(int)status} OUTPUT inserted.[RowVersion] INTO @changed WHERE [Id] = {page.Id};
                 SELECT [Value] FROM @changed;
                 """).ToListAsync(cancellationToken);
+        if (published is { } version)
+        {
+            await PublishedSearchTexts.WritePageAsync(db, page.Id, version, cancellationToken);
+        }
+
         if (previous != status)
         {
             events.Raise(new PageStatusChanged(page.Id, page.Title, previous.ToString(), status.ToString()) { WorkspaceId = page.WorkspaceId, ActorUserId = access.UserId });

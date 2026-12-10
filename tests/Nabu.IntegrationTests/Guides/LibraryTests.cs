@@ -26,10 +26,10 @@ public sealed class LibraryTests(GuideFixture app) : IClassFixture<GuideFixture>
     public async Task The_full_text_indexes_exist_after_start_up()
     {
         var count = await GuideData.QueryAsync(app.Factory, db => db.Database
-            .SqlQuery<int>($"SELECT COUNT(*) AS [Value] FROM sys.fulltext_indexes WHERE [object_id] IN (OBJECT_ID(N'Guides'), OBJECT_ID(N'Steps'), OBJECT_ID(N'PageSearchTexts'))")
+            .SqlQuery<int>($"SELECT COUNT(*) AS [Value] FROM sys.fulltext_indexes WHERE [object_id] IN (OBJECT_ID(N'Guides'), OBJECT_ID(N'Steps'), OBJECT_ID(N'PageSearchTexts'), OBJECT_ID(N'GuidePublishedSearchTexts'), OBJECT_ID(N'PagePublishedSearchTexts'))")
             .SingleAsync(TestContext.Current.CancellationToken));
 
-        count.Should().Be(3, "LIB-02 (ADR 0080): pages have an index of their own");
+        count.Should().Be(5, "LIB-02 (ADR 0080): pages have an index of their own; COL-04 (ADR 0058): so do published versions' words");
         await using var scope = app.Factory.Services.CreateAsyncScope();
         var fullText = scope.ServiceProvider.GetRequiredService<FullTextSearch>();
         (await fullText.IsAvailableAsync(scope.ServiceProvider.GetRequiredService<NabuDbContext>(), TestContext.Current.CancellationToken)).Should().BeTrue();

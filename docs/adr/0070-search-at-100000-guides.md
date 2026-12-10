@@ -1,6 +1,7 @@
 # 70. Search at 100,000 guides
 
-- Status: Accepted; amended 2026-12-09 (the 95th percentile of 20 runs; 2,000,000 steps)
+- Status: Accepted; amended 2026-12-09 (the 95th percentile of 20 runs; 2,000,000 steps); amended 2026-12-10 (readers
+  of published versions)
 - Date: 2026-12-08
 - Requirement: NFR-03 (search returns results in under 500 ms for libraries of up to 100,000 guides)
 - Builds on: ADR 0014 (library search with SQL Server Full-Text Search), ADR 0024 (permissions in SQL), ADR 0058
@@ -110,3 +111,14 @@ Measured on a shared 4-CPU development container, scaled down (the full test run
 
 Seeding and indexing grew in step with the rows, which puts the full test at about ten minutes. Its numbers at 100,000
 guides come from the Performance workflow's first run.
+
+## Amendment (2026-12-10): readers of published versions search their words
+
+ADR 0058 (amended 2026-12-10) has readers of guides and pages in folders that require approvals match the words of
+the published version rather than the draft's. The query keeps the shape above where it matters most: in a workspace
+without such folders, and for Admins, nothing changes, so the measurements above stand (the performance test has no
+such folders). Where there are some, each word fills a second temporary table from `GuidePublishedSearchTexts` (or
+`PagePublishedSearchTexts`), with the same `CONTAINSTABLE` and plan per word, and the filter that already held back
+unpublished guides (the few folders found first, `EditableGuideIds` in SQL) picks, for each guide, which of the two
+tables it must be in. The published words are only those of guides with a published version, so that index is small,
+and nothing is filtered in memory.

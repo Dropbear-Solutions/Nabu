@@ -15,10 +15,12 @@ internal sealed class PageConfiguration : IEntityTypeConfiguration<Page>
         // LIB-08 (ADR 0031): in the trash exactly when it carries the trash entry it was deleted with.
         // LIB-02 (ADR 0080): a trigger keeps the page's words for search in PageSearchTexts; EF must know, to save without
         // an OUTPUT clause the trigger would refuse.
+        // COL-04 (ADR 0074): another drops the words of a published version that is published no more.
         builder.ToTable("Pages", t =>
         {
             t.HasCheckConstraint("CK_Pages_TrashEntry", TrashConstraint.Sql);
             t.HasTrigger(SearchTextTriggers.Pages);
+            t.HasTrigger(SearchTextTriggers.PagesPublished);
         });
         builder.Property(p => p.Title).HasMaxLength(Page.TitleMaxLength).IsRequired();
         builder.Property(p => p.Language).HasMaxLength(Nabu.Core.Guides.GuideLanguages.MaxLength).IsUnicode(false).IsRequired();
@@ -27,6 +29,7 @@ internal sealed class PageConfiguration : IEntityTypeConfiguration<Page>
         builder.HasIndex(p => p.FolderId);
         builder.HasIndex(p => p.OwnerId);
         builder.HasIndex(p => p.TrashEntryId).HasFilter("[TrashEntryId] IS NOT NULL");
+        builder.HasIndex(p => p.PublishedVersionNumber).HasFilter("[PublishedVersionNumber] IS NOT NULL");
         builder.HasOne<Core.Permissions.Folder>().WithMany().HasForeignKey(p => p.FolderId).OnDelete(DeleteBehavior.NoAction);
         builder.HasOne<Workspace>().WithMany().HasForeignKey(p => p.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
 

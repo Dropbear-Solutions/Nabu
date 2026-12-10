@@ -750,6 +750,14 @@ Other changes you may notice:
   `nextCursor` and `GET /api/v1/pages` the `X-Next-Cursor` header, for the `cursor` parameter ([api.md](api.md)).
   Paging by `page` works as before.
 
+**Readers search the published version (COL-04, ADR 0058).** The migration `PublishedSearchTextCol04` adds the tables
+`GuidePublishedSearchTexts` and `PagePublishedSearchTexts`, two triggers and two small filtered indexes; it changes
+no existing row. Readers of guides and pages in folders that require approvals now find them by the words of the
+version they read, not the draft's; editors still search the draft. At the next start full-text indexes are made on
+the new tables, and a background job writes the words of the versions published before the upgrade, 100 guides and
+100 pages at a time: until it has, those readers do not find such guides and pages by search (seconds, or minutes
+with many published versions), and never by words that are only in the draft.
+
 ## How upgrades are tested
 
 Each release's own code made a test install with representative data (people, invitations, recorded and edited

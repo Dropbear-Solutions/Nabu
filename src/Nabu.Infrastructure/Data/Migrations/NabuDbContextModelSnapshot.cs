@@ -741,6 +741,9 @@ namespace Nabu.Infrastructure.Data.Migrations
 
                     b.HasIndex("OwnerId");
 
+                    b.HasIndex("PublishedVersionNumber")
+                        .HasFilter("[PublishedVersionNumber] IS NOT NULL");
+
                     b.HasIndex("TrashEntryId")
                         .HasFilter("[TrashEntryId] IS NOT NULL");
 
@@ -755,6 +758,8 @@ namespace Nabu.Infrastructure.Data.Migrations
 
                     b.ToTable("Guides", null, t =>
                         {
+                            t.HasTrigger("TR_Guides_PublishedSearchText");
+
                             t.HasTrigger("TR_Guides_SearchText");
 
                             t.HasCheckConstraint("CK_Guides_TrashEntry", "([DeletedUtc] IS NULL AND [TrashEntryId] IS NULL) OR ([DeletedUtc] IS NOT NULL AND [TrashEntryId] IS NOT NULL)");
@@ -1727,6 +1732,9 @@ namespace Nabu.Infrastructure.Data.Migrations
 
                     b.HasIndex("OwnerId");
 
+                    b.HasIndex("PublishedVersionNumber")
+                        .HasFilter("[PublishedVersionNumber] IS NOT NULL");
+
                     b.HasIndex("TrashEntryId")
                         .HasFilter("[TrashEntryId] IS NOT NULL");
 
@@ -1735,6 +1743,8 @@ namespace Nabu.Infrastructure.Data.Migrations
 
                     b.ToTable("Pages", null, t =>
                         {
+                            t.HasTrigger("TR_Pages_PublishedSearchText");
+
                             t.HasTrigger("TR_Pages_SearchText");
 
                             t.HasCheckConstraint("CK_Pages_TrashEntry", "([DeletedUtc] IS NULL AND [TrashEntryId] IS NULL) OR ([DeletedUtc] IS NOT NULL AND [TrashEntryId] IS NOT NULL)");
