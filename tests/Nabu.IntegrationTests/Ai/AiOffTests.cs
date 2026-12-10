@@ -71,3 +71,122 @@ public sealed class AiOffTests(AiOffFixture app) : IClassFixture<AiOffFixture>
         app.Ai.Requests.Should().BeEmpty();
     }
 }
+
+/// <summary>
+/// WP-13 acceptance 3, "no AI calls (checked at the network level)": a server with a provider configured but AI off
+/// (<c>AI:Enabled</c> false) and the real <see cref="IAiClientFactory"/> records a guide whose control has no name (the
+/// case AI-04 would ask a vision model about), opens the editor and library, asks every AI endpoint and runs every
+/// job, and the provider's address never sees a single connection.
+/// </summary>
+public sealed class AiOffNetworkTests(SqlServerFixture sql) : IAsyncLifetime
+{
+    private readonly ConnectionCounter _provider = ConnectionCounter.Start();
+    private NabuAppFactory _factory = null!;
+    private TestBrowser _owner = null!;
+
+    public async ValueTask InitializeAsync()
+    {
+        _factory = new NabuAppFactory(sql.NewDatabaseConnectionString());
+        _factory.AllowExtension();
+        _factory.Settings["AI:Enabled"] = "false";
+        _factory.Settings["AI:Default:Provider"] = "OpenAiCompatible";
+        _factory.Settings["AI:Default:Endpoint"] = $"http://127.0.0.1:{_provider.Port}/v1";
+        _factory.Settings["AI:Default:Model"] = "any-model";
+        _factory.Settings["AI:Default:VisionModel"] = "any-vision-model";
+        _factory.Settings["AI:AllowedPrivateHosts:0"] = "127.0.0.1";
+        _owner = new TestBrowser(_factory);
+        await _owner.SetupOwnerAsync(_factory, "olive@wire.example", "Wire");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _owner.Dispose();
+        await _factory.DisposeAsync();
+        _provider.Dispose();
+    }
+
+    [Fact]
+    public async Task With_AI_off_nothing_connects_to_the_configured_provider()
+    {
+        using var api = _factory.BearerClient(await _factory.AccessTokenAsync(_owner));
+        var recording = await Recordings.Recorder.RecordGuideAsync(_factory, api, Recordings.Recorder.Navigate(1), Recordings.Recorder.Click(2, string.Empty, "#mystery"));
+        recording.GuideId.Should().NotBeNull(recording.FailureReason);
+        var guideId = recording.GuideId!.Value;
+
+        (await _owner.OpenAsync($"/guides/{guideId}/edit")).QuerySelector("#open-ai").Should().BeNull();
+        (await _owner.OpenAsync("/")).QuerySelector("#ai-document-open").Should().BeNull();
+        foreach (var kind in new[] { "StepText", "Overview", "Tips", "ControlLabels" })
+        {
+            (await _owner.SendJsonAsync(HttpMethod.Post, $"/api/v1/guides/{guideId}/ai/suggestions", new { kind })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        }
+
+        (await _owner.SendJsonAsync(HttpMethod.Post, "/api/v1/ai/documents", new { guideIds = new[] { guideId }, template = "sop" })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await _factory.RunJobsAsync();
+
+        _provider.Connections.Should().Be(0, "with AI off, Nabu opens no connection to the AI provider");
+
+        // The counter does count: one connection made here by hand.
+        using (var probe = new System.Net.Sockets.TcpClient())
+        {
+            await probe.ConnectAsync(IPAddress.Loopback, _provider.Port, TestContext.Current.CancellationToken);
+        }
+
+        await _provider.WaitForAsync(1);
+        _provider.Connections.Should().Be(1);
+    }
+}
+
+/// <summary>A TCP listener on the loopback address that counts the connections made to it and answers none.</summary>
+internal sealed class ConnectionCounter : IDisposable
+{
+    private readonly System.Net.Sockets.TcpListener _listener = new(IPAddress.Loopback, 0);
+    private readonly CancellationTokenSource _stop = new();
+    private int _connections;
+
+    private ConnectionCounter()
+    {
+    }
+
+    public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
+
+    public int Connections => Volatile.Read(ref _connections);
+
+    public static ConnectionCounter Start()
+    {
+        var counter = new ConnectionCounter();
+        counter._listener.Start();
+        _ = counter.AcceptAsync();
+        return counter;
+    }
+
+    public async Task WaitForAsync(int count)
+    {
+        for (var i = 0; i < 100 && Connections < count; i++)
+        {
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+    }
+
+    public void Dispose()
+    {
+        _stop.Cancel();
+        _listener.Stop();
+        _stop.Dispose();
+    }
+
+    private async Task AcceptAsync()
+    {
+        try
+        {
+            while (!_stop.IsCancellationRequested)
+            {
+                using var client = await _listener.AcceptTcpClientAsync(_stop.Token);
+                Interlocked.Increment(ref _connections);
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or System.Net.Sockets.SocketException)
+        {
+            // Stopped.
+        }
+    }
+}
