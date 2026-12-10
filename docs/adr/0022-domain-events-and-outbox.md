@@ -54,8 +54,10 @@ because they hold client addresses.
 the hourly maintenance, `OutboxRedeliveryTask` delivers again every event still undelivered `Outbox:RedeliverAfter`
 (6 hours) after it happened and after its delivery last failed, when no delivery of it waits or runs: the failed job
 is put back in the queue with its attempts reset, and an event with no delivery job gets one. One server does this at a
-time, under an application lock, so an event never has two deliveries at once; an event that keeps failing is tried
-ten times about every ten hours, and its failure stays visible until it gets through. Every subscriber records a
+time, under an application lock, so an event never has two deliveries at once. An event that keeps failing is tried
+ten times about every ten hours, for 30 days after it happened; then it is left to the operator (`jobs retry`), so
+one that can never be delivered is not tried for ever and one from long ago does not notify people out of the blue.
+Its failure stays visible meanwhile. Every subscriber records a
 delivery once, so delivering again after a partial delivery reaches each of them once: the audit log and its personal
 data by the message ID under a unique index (ADR 0023), notifications by a unique index on event, person and type
 (their email is queued with them), webhook deliveries by a unique index on webhook and event, and automatic versions by

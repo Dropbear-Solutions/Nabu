@@ -82,10 +82,16 @@ public sealed class OutboxRedeliveryTests(OutboxFixture app) : IClassFixture<Out
         var old = DateTime.UtcNow.AddHours(-8);
         var waiting = new OutboxMessage { Type = "steps.reordered", PayloadJson = DomainEventRegistry.Serialize(new StepsReordered(Guid.NewGuid())), OccurredUtc = old };
         var orphan = new OutboxMessage { Type = "steps.reordered", PayloadJson = DomainEventRegistry.Serialize(new StepsReordered(Guid.NewGuid())), OccurredUtc = old };
+        var ancient = new OutboxMessage
+        {
+            Type = "steps.reordered",
+            PayloadJson = DomainEventRegistry.Serialize(new StepsReordered(Guid.NewGuid())),
+            OccurredUtc = DateTime.UtcNow - OutboxRedeliveryTask.RedeliverWithin - TimeSpan.FromDays(1),
+        };
         await using (var scope = app.Factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<NabuDbContext>();
-            db.OutboxMessages.AddRange(waiting, orphan);
+            db.OutboxMessages.AddRange(waiting, orphan, ancient);
 
             // The delivery of one waits for its back-off; the other's job is gone (deleted by hand, say).
             scope.ServiceProvider.GetRequiredService<IJobQueue>().Enqueue(new DispatchOutboxMessage(waiting.Id), DateTime.UtcNow.AddHours(1));
@@ -96,6 +102,7 @@ public sealed class OutboxRedeliveryTests(OutboxFixture app) : IClassFixture<Out
 
         (await DeliveriesAsync(waiting.Id)).Should().ContainSingle().Which.RunAfterUtc.Should().BeAfter(DateTime.UtcNow, "its own delivery is left to run when due");
         (await DeliveriesAsync(orphan.Id)).Should().ContainSingle().Which.Status.Should().Be(JobStatus.Pending);
+        (await DeliveriesAsync(ancient.Id)).Should().BeEmpty("an event that old is left to the operator");
         await app.Factory.RunJobsAsync();
         (await GuideData.QueryAsync(app.Factory, db => db.OutboxMessages.SingleAsync(m => m.Id == orphan.Id, Ct))).DispatchedUtc.Should().NotBeNull();
         (await GuideData.QueryAsync(app.Factory, db => db.OutboxMessages.SingleAsync(m => m.Id == waiting.Id, Ct))).DispatchedUtc.Should().BeNull();

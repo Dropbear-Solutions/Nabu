@@ -15,7 +15,8 @@ namespace Nabu.Infrastructure.Events;
 /// job is put back in the queue with its attempts reset, or a delivery is queued if it has none. One server does this
 /// at a time, under a lock, so an event never gets two deliveries at once. Every subscriber records a delivery once
 /// (the audit log, notifications and webhooks by a unique index on the event, automatic versions by their schedule), so
-/// an event delivered again after a partial delivery reaches each of them once.
+/// an event delivered again after a partial delivery reaches each of them once. Events older than
+/// <see cref="RedeliverWithin"/> are left to the operator (<c>jobs retry</c>).
 /// </summary>
 internal sealed partial class OutboxRedeliveryTask(
     NabuDbContext db,
@@ -25,6 +26,12 @@ internal sealed partial class OutboxRedeliveryTask(
     ILogger<OutboxRedeliveryTask> logger) : IMaintenanceTask
 {
     public const int BatchSize = 500;
+
+    /// <summary>
+    /// Events are delivered again for this long after they happened: an event that can never be delivered is not tried
+    /// for ever, and one from long ago (before an upgrade, say) does not notify people out of the blue.
+    /// </summary>
+    public static readonly TimeSpan RedeliverWithin = TimeSpan.FromDays(30);
 
     /// <summary>At most this many batches an hour, so a long outage is caught up over a few hours, not in one go.</summary>
     private const int MaxBatches = 10;
@@ -37,7 +44,7 @@ internal sealed partial class OutboxRedeliveryTask(
                AND TRY_CONVERT(uniqueidentifier, CASE WHEN ISJSON(j.[PayloadJson]) = 1 THEN JSON_VALUE(j.[PayloadJson], '$.messageId') END) = m.[Id]
              ORDER BY j.[CompletedUtc] DESC) AS [FailedJobId]
         FROM [OutboxMessages] AS m
-        WHERE m.[DispatchedUtc] IS NULL AND m.[OccurredUtc] < @cutoff
+        WHERE m.[DispatchedUtc] IS NULL AND m.[OccurredUtc] < @cutoff AND m.[OccurredUtc] >= @oldest
           AND NOT EXISTS (
             SELECT 1 FROM [Jobs] AS j
             WHERE j.[Type] = @type
@@ -88,7 +95,8 @@ internal sealed partial class OutboxRedeliveryTask(
                     CandidatesSql,
                     new SqlParameter("@batch", SqlDbType.Int) { Value = BatchSize },
                     new SqlParameter("@type", SqlDbType.NVarChar, 100) { Value = DispatchOutboxMessage.JobType },
-                    new SqlParameter("@cutoff", SqlDbType.DateTime2) { Value = now - options.Value.RedeliverAfter })
+                    new SqlParameter("@cutoff", SqlDbType.DateTime2) { Value = now - options.Value.RedeliverAfter },
+                    new SqlParameter("@oldest", SqlDbType.DateTime2) { Value = now - RedeliverWithin })
                 .ToListAsync(ct);
             if (candidates.Count == 0)
             {

@@ -401,8 +401,8 @@ recorded in the audit log.
 The Owners and Admins of a workspace see its work that failed in the last 30 days on its **Dashboard**, with **Try
 again**. A recording whose guide could not be made keeps its screenshots for 7 days, so it can be tried again until
 then. An event that could not be passed on to the audit log, notifications and webhooks (after about four hours of
-tries) is passed on again by itself 6 hours later (`Outbox__RedeliverAfter`), and again after each failure, until it
-gets through; each of them records it once.
+tries) is passed on again by itself 6 hours later (`Outbox__RedeliverAfter`), and again after each failure, for up to
+30 days after it happened (later, `jobs retry` still can); each of them records it once.
 
 ## Servers without internet access (DEP-12)
 
