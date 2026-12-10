@@ -73,8 +73,10 @@ TOKEN_ELEVATION
 CloseHandle
 GetCurrentProcess
 
-// CAP-13: the recorder's own windows stay out of every capture.
+// CAP-13: the recorder's own windows stay out of every capture, menus and drop-down lists too.
 SetWindowDisplayAffinity
+EVENT_OBJECT_CREATE
+EVENT_OBJECT_SHOW
 
 // DSK-03: the region picker covers each monitor exactly, then gives the front back to the window that had it.
 SetWindowPos

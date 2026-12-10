@@ -90,6 +90,12 @@ public sealed partial class RecorderSession : IAsyncDisposable
     /// <summary>The recorder's own process: its windows, tray menu and indicator are never recorded.</summary>
     public int OwnProcessId { get; init; } = Environment.ProcessId;
 
+    /// <summary>
+    /// CAP-13 (ADR 0085): the name of the recorder's icon in the notification area (its tooltip). The icon is drawn by
+    /// Explorer, not the recorder, so without this a click that opens the recorder's menu would be a step.
+    /// </summary>
+    public string? OwnTrayIcon { get; init; }
+
     /// <summary>Signals dropped because the worker fell behind.</summary>
     public int Dropped => Volatile.Read(ref _dropped);
 
@@ -266,6 +272,11 @@ public sealed partial class RecorderSession : IAsyncDisposable
 
         var (area, png) = await CaptureAsync(window, mouse.Point, cancellationToken);
         var element = await _desktop.ElementAtAsync(mouse.Point, cancellationToken);
+        if (IsOwnTrayIcon(window, element))
+        {
+            return;
+        }
+
         await FinishEditingAsync(element, cancellationToken);
         await SwitchedAsync(window, mouse.At, withStep: false, cancellationToken);
 
@@ -528,6 +539,12 @@ public sealed partial class RecorderSession : IAsyncDisposable
     }
 
     private int NextOrder() => Interlocked.Increment(ref _order);
+
+    /// <summary>CAP-13: the recorder's own icon in Explorer's notification area (or the overflow of hidden icons).</summary>
+    private bool IsOwnTrayIcon(WindowSnapshot window, ElementSnapshot? element) =>
+        OwnTrayIcon is { Length: > 0 } icon
+        && string.Equals(element?.Name, icon, StringComparison.Ordinal)
+        && string.Equals(ExcludedApps.ProcessName(window.ProcessName), "explorer", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A control a person types into: a text box, a document, an editable list, or any password control.</summary>
     private static bool IsTextControl([NotNullWhen(true)] ElementSnapshot? element) =>

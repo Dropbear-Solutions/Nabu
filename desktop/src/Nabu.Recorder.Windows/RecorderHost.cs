@@ -210,6 +210,9 @@ public sealed partial class RecorderHost : IAsyncDisposable
             {
                 DoubleClickTime = WindowsDesktop.DoubleClickTime(),
                 DoubleClickDistance = WindowsDesktop.DoubleClickDistance(),
+
+                // CAP-13: the app's tray icon shows this as its tooltip, which is its name to UI Automation.
+                OwnTrayIcon = Strings.AppName,
             };
             session.StepRecorded += (_, step) => StepRecorded?.Invoke(this, step);
             session.Start();

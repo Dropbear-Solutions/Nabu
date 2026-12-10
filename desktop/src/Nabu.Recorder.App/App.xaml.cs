@@ -17,6 +17,7 @@ public partial class App : System.Windows.Application
 {
     private Mutex? _single;
     private EventWaitHandle? _show;
+    private IDisposable? _ownWindows;
     private RecorderHost? _host;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -31,6 +32,9 @@ public partial class App : System.Windows.Application
         }
 
         base.OnStartup(e);
+
+        // CAP-13 (ADR 0085): every window of the recorder, its tray menu and drop-down lists too, is never in a capture.
+        _ownWindows = DisplaySettings.ExcludeOwnWindowsFromCapture();
         ApplicationThemeHelper.ApplicationThemeName = UsesLightTheme() ? "Win11Light" : "Win11Dark";
         _host = new RecorderHost(NullLoggerFactory.Instance)
         {
@@ -48,6 +52,7 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _ownWindows?.Dispose();
         _single?.Dispose();
         _show?.Dispose();
         base.OnExit(e);

@@ -19,7 +19,7 @@
     <!-- DSK-01: the tray icon and its menu. L10N-01: every text is in Properties/Strings.resx of Nabu.Recorder.Core. -->
     <dx:NotifyIconService Icon="pack://application:,,,/Nabu.Recorder;component/Assets/nabu.ico" Tooltip="{x:Static p:Strings.AppName}" LeftClickCommand="{Binding ShowCommand}">
       <dx:NotifyIconService.ContextMenu>
-        <dxb:PopupMenu>
+        <dxb:PopupMenu x:Name="TrayMenu">
           <dxb:BarButtonItem Content="{Binding StartStopText}" Command="{Binding StartStopCommand}" />
           <dxb:BarButtonItem Content="{Binding PauseText}" Command="{Binding PauseCommand}" />
           <dxb:BarButtonItem Content="{x:Static p:Strings.TakeScreenshot}" Command="{Binding ScreenshotCommand}" />

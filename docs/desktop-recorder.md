@@ -40,7 +40,8 @@ so, and the session ends on its own (by default after 14 days unused) or on the 
 | Add a screenshot step without clicking | Ctrl+Shift+F11 | The tray menu |
 
 While a recording runs, a small "Nabu is recording" sign stays at the top of the screen. It, and every window of the
-recorder, is never in a screenshot. Each step appears in the recorder window with its screenshot; **Delete** removes
+recorder (its tray menu and lists too), is never in a screenshot, and a click on the recorder's tray icon is not a
+step. Each step appears in the recorder window with its screenshot; **Delete** removes
 a step before it is uploaded. When you stop, the recording is uploaded, and the guide opens in Nabu's editor when it is
 ready (turn this off in Settings).
 

@@ -406,6 +406,22 @@ public sealed class RecorderSessionTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task CAP_13_a_click_on_the_recorders_tray_icon_is_not_a_step_but_one_on_another_icon_is()
+    {
+        var session = await StartAsync(ownTrayIcon: "Nabu recorder");
+        var taskbar = new WindowSnapshot(40, 400, "explorer.exe", "Windows Explorer", null, new PixelRect(0, 1032, 1920, 48), 1.5);
+        var ours = new ElementSnapshot("Nabu recorder", "Button", null, "SystemTray.NormalButton", false, new PixelRect(1700, 1036, 40, 40));
+        var volume = new ElementSnapshot("Speakers: 50%", "Button", null, "SystemTray.NormalButton", false, new PixelRect(1750, 1036, 40, 40));
+        _desktop.Windows[taskbar.Handle] = taskbar;
+        _desktop.Elements.AddRange([ours, volume]);
+
+        await session.HandleAsync(new MouseSignal(At(1), ours.Bounds.Center, MouseButton.Right), Ct);
+        await session.HandleAsync(new MouseSignal(At(2), volume.Bounds.Center, MouseButton.Left), Ct);
+
+        (await StepsAsync(session)).Select(s => s.Event.Control?.Name).Should().Equal("Speakers: 50%");
+    }
+
+    [Fact]
     public async Task DSK_03_a_recording_in_region_mode_does_not_start_without_the_region()
     {
         var recording = await _queue.CreateAsync(new Uri("https://nabu.example.com/"), null, _time.GetUtcNow(), Ct);
@@ -433,7 +449,7 @@ public sealed class RecorderSessionTests : IAsyncDisposable
     private static RecorderSettings RegionSettings(CaptureArea? region) =>
         SettingsMerge.Merge(null, null, new SettingValues { CaptureMode = CaptureMode.Region }) with { CaptureRegion = region };
 
-    private async Task<RecorderSession> StartAsync(bool run = false, RedactionPolicy? policy = null, RecorderSettings? settings = null)
+    private async Task<RecorderSession> StartAsync(bool run = false, RedactionPolicy? policy = null, RecorderSettings? settings = null, string? ownTrayIcon = null)
     {
         _desktop.Foreground = TestApp;
         _desktop.Windows[TestApp.Handle] = TestApp;
@@ -444,7 +460,7 @@ public sealed class RecorderSessionTests : IAsyncDisposable
 
         var recording = await _queue.CreateAsync(new Uri("https://nabu.example.com/"), null, _time.GetUtcNow(), Ct);
         settings ??= SettingsMerge.Merge(null, null, null);
-        _session = new RecorderSession(_desktop, _queue, recording, settings, policy ?? RedactionPolicy.None, _time, NullLogger.Instance);
+        _session = new RecorderSession(_desktop, _queue, recording, settings, policy ?? RedactionPolicy.None, _time, NullLogger.Instance) { OwnTrayIcon = ownTrayIcon };
         if (run)
         {
             _session.Start();

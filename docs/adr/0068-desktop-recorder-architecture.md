@@ -66,7 +66,9 @@ Windows.Graphics.Capture is unavailable, GDI copies the screen instead. The yell
 Windows allows it. Points and boxes are physical pixels relative to the image, with the image's `scale` (DPI / 96), so
 the server places highlights within a pixel at 100 %, 150 % and 200 % (tested to ±4 px). The recorder's own windows
 (indicator, preview, settings) call `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`: no capture, Nabu's or
-another program's, shows them.
+another program's, shows them. *Amended 2026-12-10 (ADR 0085): so does every other top-level window of the process
+(the tray menu, drop-down lists), from a WinEvent hook on the process's own windows, and a click on the recorder's
+tray icon in Explorer is not a step.*
 
 **Excluded apps (DSK-07).** Password managers (KeePass, KeePassXC, 1Password, Bitwarden, LastPass, Dashlane, Keeper,
 Enpass, RoboForm) and the Windows credential prompt are always excluded; the organisation (ADR 0069) and the person

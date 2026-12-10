@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-10
-- Requirement: DSK-01, DSK-02, DSK-07, PRV-01, L10N-01
+- Requirement: DSK-01, DSK-02, DSK-07, PRV-01, CAP-13, L10N-01
 - Builds on: ADR 0068 (desktop recorder architecture), ADR 0029 (localisation)
 - Amends: ADR 0068 (when a typed value is read; what a password control's step is; which program a window
   belongs to; excluded apps in screenshots of the screen), ADR 0029 (the desktop recorder's texts)
@@ -93,7 +93,27 @@ Windows.Graphics.Capture, has nothing of other windows in it and is left as it i
 **Not looked into.** The windows of excluded apps are left out of the UI Automation search that redaction makes of
 the screen, so their controls and values are never read.
 
-## Translatable texts (L10N-01)
+## The tray menu and the tray icon (CAP-13)
+
+### Context
+
+ADR 0068 keeps the recorder's windows out of every capture with `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`,
+called by each window when it is made. The tray icon's menu is a DevExpress popup: a window of its own that WPF makes
+each time it opens, which no code of the recorder saw, so a screenshot taken from the menu ("Take a screenshot")
+could show it. And the tray icon is drawn by Explorer: a right-click on it, to stop or pause, was recorded as a click
+in Explorer.
+
+### Decision
+
+**Every window of the process.** When the app starts, the Windows layer hooks `EVENT_OBJECT_CREATE` and
+`EVENT_OBJECT_SHOW` for the recorder's own process, out of context on the interface thread, and excludes each
+top-level window from capture as it is made or shown: the tray menu, drop-down lists, tooltips and any window added
+later. The main window also excludes the tray menu's window in the menu's `Opened` event, which comes at once.
+
+**The tray icon is not a step.** The session is given the icon's name (its tooltip, the app's name, which UI
+Automation reports as the button's name). A click on an element of that name in Explorer is dropped, as a click in
+the recorder's own windows is.
+
 
 ### Context
 
@@ -121,6 +141,7 @@ on a text nothing uses, and on a translation that loses a placeholder.
 - Steps in Settings and other packaged apps name the app, and excluding a packaged app works by its own name.
 - A monitor or region screenshot never shows an excluded app's window; where one covers part of the step, that part
   is black.
+- No screenshot shows the recorder's menus, and opening its menu from the tray adds no step.
 - The recorder can be translated like the server, with Crowdin, Weblate or by hand. Its name and description in
   Windows' list of apps come from the MSIX manifest and stay English.
 
