@@ -23,7 +23,7 @@ There are two kinds (ADR 0037):
 - **Workspace API keys** (`nabu_key_...`), made by Owners and Admins on **Administration → API keys**. A key is a
   service account of its own, a Viewer, an Editor or an Admin in one workspace, given access to folders and guides like
   a person. Use it for integrations that should not stop working when someone leaves. Only an Admin key can use the
-  `workspace:admin` and `audit:read` scopes (for example, a security tool that collects the audit log); a key is never
+  `admin` and `audit:read` scopes (for example, a security tool that collects the audit log); a key is never
   an Owner.
 
 A token is shown once; Nabu keeps only its hash. Revoke it on the same page as soon as you no longer need it.
@@ -39,11 +39,15 @@ A token is shown once; Nabu keeps only its hash. Revoke it on the same page as s
 | `sharing` | Who can open guides, pages and folders, who owns guides and pages, share links, and folder approvals. |
 | `recordings:write` | Uploading recordings to be made into guides, as the browser extension does. |
 | `audit:read` | The workspace's audit log, for its Owners and Admins. |
-| `workspace:admin` | The workspace's members, invitations and teams, its webhooks, and its redaction settings, for its Owners and Admins. |
+| `admin` | The workspace's members, invitations and teams, its webhooks, and its redaction settings, for its Owners and Admins. |
 
-Tokens made before pages had scopes of their own reached pages with `guides:read` and `guides:write`; they still do:
-`guides:read` also allows what `pages:read` allows, and `guides:write` what `pages:write` allows. The page scopes reach
-no guides. Who can open a page (`/pages/{id}/access`) needs `sharing`, as for guides.
+Each scope reaches only its own calls (ADR 0084): the guide scopes reach no pages, and the page scopes no guides. Who
+can open a page (`/pages/{id}/access`) needs `sharing`, as for guides; exporting pages in bulk needs `pages:read`. The
+OpenAPI document names the scope of each call.
+
+`admin` used to be called `workspace:admin`. A token can still be made with that name, and it counts as `admin`.
+Tokens made before pages had scopes of their own reached pages with `guides:read` and `guides:write`; the upgrade gave
+them `pages:read` and `pages:write`, so they keep reaching pages. Make new tokens with the page scopes they need.
 
 **The workspace.** Calls work in one workspace. A token that reaches more than one names it in the `X-Nabu-Workspace`
 header, by its address (`acme`) or its ID; a token limited to one workspace, and a key, always use theirs.
@@ -77,7 +81,7 @@ made meanwhile by someone else answers 409 instead of being overwritten.
 
 ## The people of a workspace
 
-Owners and Admins, with a `workspace:admin` token, manage the people of their workspace as on the Members and Teams
+Owners and Admins, with an `admin` token, manage the people of their workspace as on the Members and Teams
 pages, with the same rules and audit log:
 
 | Call | What it does |
@@ -153,7 +157,7 @@ and rejects AI suggestions for a guide the caller can edit; otherwise it answers
 ## Webhooks (ADR 0065)
 
 A webhook tells another system what happens in a workspace. Owners and Admins add them on **Administration →
-Webhooks**, or with `POST /api/v1/workspace/webhooks` (`workspace:admin` scope) and `{"name", "url", "events"}`. Each
+Webhooks**, or with `POST /api/v1/workspace/webhooks` (`admin` scope) and `{"name", "url", "events"}`. Each
 webhook gets a **signing key** (`whsec_...`), shown once; **New signing key** on its page (or
 `POST /api/v1/workspace/webhooks/{id}/secret`) makes another, and for a day each message is signed with both.
 

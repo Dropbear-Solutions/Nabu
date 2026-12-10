@@ -2,7 +2,9 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.OpenApi;
+using Microsoft.Extensions.Localization;
 using Microsoft.OpenApi;
+using Nabu.Infrastructure.Identity;
 
 namespace Nabu.Web.Endpoints;
 
@@ -79,7 +81,7 @@ internal static partial class ApiDocument
 
     public static void Configure(OpenApiOptions options)
     {
-        options.AddDocumentTransformer((document, _, _) =>
+        options.AddDocumentTransformer((document, context, _) =>
         {
             document.Info = new OpenApiInfo
             {
@@ -105,7 +107,7 @@ internal static partial class ApiDocument
             {
                 Type = SecuritySchemeType.Http,
                 Scheme = "bearer",
-                Description = "A personal access token or a workspace API key.",
+                Description = BearerDescription(context.ApplicationServices.GetRequiredService<IStringLocalizer<SharedResource>>()),
             };
             document.Security = [new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference(BearerScheme, document)] = [] }];
             return Task.CompletedTask;
@@ -116,6 +118,11 @@ internal static partial class ApiDocument
             if (metadata.OfType<IAllowAnonymous>().Any())
             {
                 operation.Security = []; // anyone may call it, without a token
+            }
+            else if (metadata.OfType<ApiScopeMetadata>().LastOrDefault() is { Scope: { } scope })
+            {
+                // SEC-08 (ADR 0084): the scope a token needs, as a role name of the bearer requirement (OpenAPI 3.1).
+                operation.Security = [new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference(BearerScheme, context.Document)] = [scope] }];
             }
 
             if (metadata.OfType<ApiDeprecation>().FirstOrDefault() is { } deprecation)
@@ -132,6 +139,12 @@ internal static partial class ApiDocument
             return Task.CompletedTask;
         });
     }
+
+    /// <summary>SEC-08 (ADR 0084): the bearer scheme, with every scope a token can have and what it allows.</summary>
+    private static string BearerDescription(IStringLocalizer l) =>
+        "A personal access token or a workspace API key. Each call names the scope a token needs to call it; "
+        + "a token reaches only calls whose scope it has. The scopes:\n\n"
+        + string.Join('\n', ApiScopes.All.Select(s => $"- `{s.Name}`: {s.Describe(l)}"));
 
     [GeneratedRegex(@"\{(\w+)\}", RegexOptions.CultureInvariant)]
     private static partial Regex RouteParameter();

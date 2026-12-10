@@ -81,7 +81,8 @@ public sealed class WebhookFixture(SqlServerFixture sql) : IAsyncLifetime
         AdminId = await Factory.UserIdAsync(Ada);
         GilId = await Factory.CreateOwnerOfNewWorkspaceAsync(Gil, "Globex");
         GlobexId = await Factory.WorkspaceIdAsync("Globex");
-        OwnerToken = await Owner.CreateTokenAsync("Hooks admin", ["workspace:admin", "guides:read", "guides:write"]);
+        // SEC-08 (ADR 0084): made with the admin scope's former name, which still counts as admin.
+        OwnerToken = await Owner.CreateTokenAsync("Hooks admin", ["workspace:admin", "guides:read", "guides:write", "pages:read", "pages:write"]);
         AdminToken = await Admin.CreateTokenAsync("Ada's script", ["workspace:admin"]);
         EditorToken = await Editor.CreateTokenAsync("Ed's hooks", ["workspace:admin"]);
         GuidesOnlyToken = await Owner.CreateTokenAsync("Guides only", ["guides:read", "guides:write", "sharing"]);
@@ -558,7 +559,7 @@ public sealed class WebhookTests(WebhookFixture app) : IClassFixture<WebhookFixt
         var editorToken = app.EditorToken;
         (await app.Factory.ApiGetAsync(editorToken, "/api/v1/workspace/webhooks")).StatusCode.Should().Be(HttpStatusCode.Forbidden, "webhooks are for owners and admins");
         var guidesOnly = app.GuidesOnlyToken;
-        (await app.Factory.ApiGetAsync(guidesOnly, "/api/v1/workspace/webhooks")).StatusCode.Should().Be(HttpStatusCode.Forbidden, "tokens need the workspace:admin scope");
+        (await app.Factory.ApiGetAsync(guidesOnly, "/api/v1/workspace/webhooks")).StatusCode.Should().Be(HttpStatusCode.Forbidden, "tokens need the admin scope");
     }
 
     [Fact]

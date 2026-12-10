@@ -5004,8 +5004,8 @@
   <data name="The review is finished: what was blurred becomes part of the screenshots in a moment." xml:space="preserve">
     <value>The review is finished: what was blurred becomes part of the screenshots in a moment.</value>
   </data>
-  <data name="The scopes audit:read and workspace:admin work only for an Admin key." xml:space="preserve">
-    <value>The scopes audit:read and workspace:admin work only for an Admin key.</value>
+  <data name="The scopes audit:read and admin work only for an Admin key." xml:space="preserve">
+    <value>The scopes audit:read and admin work only for an Admin key.</value>
   </data>
   <data name="The screenshot continues from byte {0}." xml:space="preserve">
     <value>The screenshot continues from byte {0}.</value>

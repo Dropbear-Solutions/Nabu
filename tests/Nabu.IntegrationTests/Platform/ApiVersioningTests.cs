@@ -40,6 +40,14 @@ public sealed class ApiVersioningTests(ApiKeyFixture app) : IClassFixture<ApiKey
         paths.GetProperty("/api/v1/server-info").GetProperty("get").GetProperty("security").GetArrayLength().Should().Be(0, "anyone may call it");
         paths.GetProperty("/api/v1/me").GetProperty("get").TryGetProperty("security", out _).Should().BeFalse("it needs the document's bearer token");
 
+        // SEC-08 (ADR 0084): each call names the scope a token needs, and the bearer scheme lists them all.
+        static IEnumerable<string?> Scopes(JsonElement operation) =>
+            operation.GetProperty("security").EnumerateArray().Single().GetProperty("Bearer").EnumerateArray().Select(s => s.GetString());
+        Scopes(paths.GetProperty("/api/v1/pages/{pageId}").GetProperty("get")).Should().Equal("pages:read");
+        Scopes(paths.GetProperty("/api/v1/guides/{guideId}").GetProperty("get")).Should().Equal("guides:read");
+        Scopes(paths.GetProperty("/api/v1/workspace/members").GetProperty("get")).Should().Equal("admin");
+        bearer.GetProperty("description").GetString().Should().Contain("`admin`").And.Contain("`pages:write`").And.NotContain("workspace:admin");
+
         var untagged = paths.EnumerateObject()
             .SelectMany(p => p.Value.EnumerateObject().Where(o => o.Value.ValueKind == JsonValueKind.Object).Select(o => (Path: p.Name, Method: o.Name, Operation: o.Value)))
             .Where(o => !o.Operation.TryGetProperty("tags", out var tags) || tags.GetArrayLength() != 1 || tags[0].GetString() is "Nabu.Web" or "Nabu API v1")

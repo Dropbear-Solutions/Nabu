@@ -76,6 +76,8 @@ empty tables or columns. These touch existing rows, and take longer on a large i
 - `GuideAndPageLanguage` gives every guide its owner's language (English when the owner never chose one).
 - `Analytics` starts every workspace at **Count views, without names**, and `WorkspaceCredit` turns on "Made with
   Nabu" on shared guides for every workspace. Owners and admins change both in the workspace settings.
+- `AdminScopeAndPageScopesForGuideTokens` renames the token scope `workspace:admin` to `admin` and gives tokens with
+  the guide scopes the page scopes, which the guide scopes no longer reach (see **Token scopes** in the v0.1 notes).
 
 Back up the audit database with Nabu's database, as since v0.5; `backup` does both.
 
@@ -296,7 +298,7 @@ time, and add rules of their own (up to 100): .NET regular expressions, CSS sele
 mode (from a later version) and window names for the desktop recorder. Switching a workspace to **Keep no original**
 deletes the originals already kept, at once and for good; the page says how many and asks for confirmation. Back up the
 blob store first if you may want them. Each pattern has 250 ms per piece of text, so try new ones in the page's tester.
-The redaction API is at `/api/v1/workspace/redaction` and needs the new `workspace:admin` token scope.
+The redaction API is at `/api/v1/workspace/redaction` and needs the new `admin` token scope.
 
 **Administration, the audit log and sharing policies (ADR 0044).** Nothing to do. The admin pages move into one
 **Administration** menu in the navbar, with two new ones: a **Dashboard** (members, guides, the space screenshots take,
@@ -570,7 +572,7 @@ now on; [docs/api.md](api.md) explains the policy. `GET /api/v1/server-info` ans
 v0.1 sharing calls, `GET /api/v1/guides/{id}/shares`, `GET /shares/candidates`, `PUT` and `DELETE /shares/{userId}`,
 are deprecated in favour of `/access` (since v0.5): they keep working, and their answers carry `Deprecation` and
 `Link` headers naming the replacement. New: the people of a workspace at `/api/v1/workspace/members`, `/invitations`
-and `/teams` (Owners and Admins; `workspace:admin` scope), and the API reference at `/developers/api`. The OpenAPI
+and `/teams` (Owners and Admins; `admin` scope), and the API reference at `/developers/api`. The OpenAPI
 document's title is now "Nabu API", it declares the bearer scheme, and calls are grouped by subject: `GET /me` is
 under "Account" and `GET /server-info` under "Server" instead of "Nabu API v1". Code generated from the document
 may name these groups differently.
@@ -698,7 +700,8 @@ on Windows Server, or with a database you run yourself, are not affected: SQL Se
 callouts, dividers, guides pinned to a version, templates of the workspace, tags, favourites, moving between folders,
 access given on the page, and bulk actions. The new setting `Pages__AllowExternalVideos` (true by default) can limit
 video blocks to uploaded files ([install.md](install.md)). API clients: page calls now name the scopes `pages:read`
-and `pages:write`; tokens with `guides:read` and `guides:write` keep reaching pages as before. `GET /api/v1/pages`
+and `pages:write`; tokens with `guides:read` and `guides:write` are given them by the upgrade (see **Token scopes**
+below), so they keep reaching pages. `GET /api/v1/pages`
 still answers up to 100 pages by default, now with `X-Total-Count` and the `page`, `pageSize`, `sort`, `owner`, `tag`,
 `favourites`, `from`, `to` and `status` parameters of the guide list. `apiMinorVersion` is 4. The migration
 `PageVersions` gives pages a status, set to Published for every existing page (everyone could read them), and adds
@@ -748,6 +751,18 @@ Other changes you may notice:
 - API clients: `apiMinorVersion` is 5. A guide's analytics answer `viewerModes`. `GET /api/v1/guides` answers
   `nextCursor` and `GET /api/v1/pages` the `X-Next-Cursor` header, for the `cursor` parameter ([api.md](api.md)).
   Paging by `page` works as before.
+
+**Token scopes (SEC-08, ADR 0084).** The migration `AdminScopeAndPageScopesForGuideTokens` changes the scopes stored
+with personal access tokens and API keys, and removes none:
+
+- `workspace:admin` is now called `admin`, as in the brief. Tokens that had it have `admin`, and a script or form that
+  still names `workspace:admin` when it makes a token gets `admin`.
+- `guides:read` and `guides:write` no longer reach pages. Tokens that had them are given `pages:read` and `pages:write`,
+  so every existing token keeps reaching what it reached. A token made after the upgrade with only the guide scopes
+  reaches no pages: tick the page scopes too.
+
+The OpenAPI document now names the scope of each call. A call refused for a missing scope names `admin` in its
+`WWW-Authenticate` header where it named `workspace:admin`.
 
 ## How upgrades are tested
 

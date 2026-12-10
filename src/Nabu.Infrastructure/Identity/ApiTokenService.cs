@@ -88,7 +88,7 @@ public sealed partial class ApiTokenService(NabuDbContext db, IDomainEvents even
     public static readonly IReadOnlyList<int> Lifetimes = [30, 90, 180, 365];
 
     /// <summary>
-    /// The roles a workspace key can have. SEC-08 (ADR 0037, amended): Admin too, so that the <c>workspace:admin</c> and
+    /// The roles a workspace key can have. SEC-08 (ADR 0037, amended): Admin too, so that the <c>admin</c> and
     /// <c>audit:read</c> scopes can work for a key; never Owner.
     /// </summary>
     public static readonly IReadOnlyList<WorkspaceRole> KeyRoles = [WorkspaceRole.Viewer, WorkspaceRole.Editor, WorkspaceRole.Admin];

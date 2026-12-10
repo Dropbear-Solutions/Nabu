@@ -28,10 +28,11 @@ public static class ApiTokenClaims
 
     /// <summary>
     /// Whether this request may do what <paramref name="scope"/> allows: always with the sign-in cookie or the browser
-    /// extension's tokens, which scopes do not limit; with a personal access token or an API key, when it has the scope.
+    /// extension's tokens, which scopes do not limit; with a personal access token or an API key, when it has the scope
+    /// itself (ADR 0084: no scope stands in for another).
     /// </summary>
     public static bool HasApiScope(this ClaimsPrincipal principal, string scope) =>
-        principal.FindApiTokenId() is null || principal.HasClaim(c => c.Type == Scope && Nabu.Infrastructure.Identity.ApiScopes.Satisfies(c.Value, scope));
+        principal.FindApiTokenId() is null || principal.HasClaim(Scope, scope);
 }
 
 /// <summary>
