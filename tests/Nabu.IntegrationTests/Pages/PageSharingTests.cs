@@ -142,6 +142,51 @@ public sealed class PageSharingTests(PageFixture app) : IClassFixture<PageFixtur
     }
 
     [Fact]
+    public async Task A_page_link_and_its_embed_list_the_pages_contents_as_the_viewer_does_PAG_04()
+    {
+        var id = (await Ed.CreatePageAsync("Visiting the office", app.Handbook.Id)).Id();
+        var arriving = (await Ed.AddBlockAsync(id, "Heading", new { text = "Arriving" })).Id();
+        await Ed.AddBlockAsync(id, "Text", new { html = "<p>Sign in at the desk.</p>" });
+        var parking = (await Ed.AddBlockAsync(id, "Heading", new { text = "Parking", level = 3 })).Id();
+        await Ed.AddBlockAsync(id, "Guide", new { guideId = app.Guide.Id });
+        await Ed.AddBlockAsync(id, "Guide", new { guideId = app.PayrollGuide.Id });
+        var token = TokenOf(await SetLinkAsync(id, new { access = "Anyone" }, HttpStatusCode.Created));
+
+        // The link: a labelled list of the headings, each linking to its heading; a guide the visitor cannot read is not on it.
+        using var visitor = new TestBrowser(app.Factory);
+        var shared = await visitor.OpenAsync($"/s/{token}");
+        Contents(shared).Should().Equal(($"h-{arriving:N}", "Arriving"), ($"h-{parking:N}", "Parking"));
+        var nav = shared.QuerySelector("nav.page-contents")!;
+        shared.GetElementById(nav.GetAttribute("aria-labelledby")!)!.TextContent.Should().Be("Contents");
+        nav.ClassList.Should().NotContain("page-contents-compact");
+
+        // Signed in, the guides the visitor can read are on it too, linking to their titles.
+        var vic = await app.Browser(GuideFixture.Vic).OpenAsync($"/s/{token}");
+        Contents(vic).Should().Equal(($"h-{arriving:N}", "Arriving"), ($"h-{parking:N}", "Parking"), ("g1-guide-title", "How to file an expense"));
+
+        // The embed has the same list, folded under the page's title.
+        using var framed = new TestBrowser(app.Factory);
+        var embed = await framed.OpenAsync($"/embed/{token}");
+        Contents(embed).Should().Equal(($"h-{arriving:N}", "Arriving"), ($"h-{parking:N}", "Parking"));
+        embed.QuerySelector("#embedded-page nav.page-contents.page-contents-compact details summary")!.TextContent.Should().Be("Contents");
+
+        // A page with a single heading has no list.
+        var single = (await Ed.CreatePageAsync("One heading", app.Handbook.Id)).Id();
+        await Ed.AddBlockAsync(single, "Heading", new { text = "Only this" });
+        var singleToken = TokenOf(await SetLinkAsync(single, new { access = "Anyone" }, HttpStatusCode.Created));
+        (await visitor.OpenAsync($"/s/{singleToken}")).QuerySelector("nav.page-contents").Should().BeNull();
+        (await framed.OpenAsync($"/embed/{singleToken}")).QuerySelector("nav.page-contents").Should().BeNull();
+    }
+
+    /// <summary>The page's contents list: each entry's target and text; every target is an element of the document.</summary>
+    private static List<(string Anchor, string Text)> Contents(AngleSharp.Dom.IDocument document)
+    {
+        var links = document.QuerySelectorAll("nav.page-contents a").Select(a => (Anchor: a.GetAttribute("href")!.TrimStart('#'), Text: a.TextContent.Trim())).ToList();
+        links.Should().AllSatisfy(link => document.GetElementById(link.Anchor).Should().NotBeNull(link.Anchor));
+        return links;
+    }
+
+    [Fact]
     public async Task A_page_in_the_trash_opens_nothing_and_deleting_it_forever_deletes_its_links()
     {
         var id = (await Ed.CreatePageAsync("Short-lived page", app.Handbook.Id)).Id();

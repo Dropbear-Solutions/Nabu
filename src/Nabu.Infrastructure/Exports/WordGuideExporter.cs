@@ -23,7 +23,8 @@ namespace Nabu.Infrastructure.Exports;
 /// text heads every page's footer, over the title and the page number. The SDK keeps every part it writes in memory,
 /// so the document is built with empty images and then copied into the output with the image files streamed in.
 /// ADR 0074: a page is written the same way: its blocks as they are (smaller headings are Heading 2), and each guide
-/// on it under its own heading, with a list of steps of its own that starts at 1.
+/// on it under its own heading, with a list of steps of its own that starts at 1. PAG-04: its table of contents
+/// follows the title, a list of its headings, each a link to a bookmark on its heading (no field to update).
 /// </summary>
 internal sealed class WordGuideExporter(IStringLocalizer l) : IGuideExporter
 {
@@ -96,6 +97,9 @@ internal sealed class WordGuideWriter(WordprocessingDocument document, ExportDoc
     private const long MaxLogoHeight = 15 * 36_000L;
     private const int FooterTitleLength = 80;
 
+    /// <summary>Word keeps bookmark names of up to 40 characters, letters, digits and underscores.</summary>
+    private const int BookmarkNameLength = 40;
+
     private readonly Dictionary<string, string> _images = new(StringComparer.Ordinal);
     private MainDocumentPart _main = null!;
     private HtmlToWord _html = null!;
@@ -103,6 +107,7 @@ internal sealed class WordGuideWriter(WordprocessingDocument document, ExportDoc
     private uint _pictures;
     private int _stepsList = WordNumbering.StepsId;
     private int _group;
+    private int _bookmarks;
 
     public Dictionary<string, string> Write()
     {
@@ -132,13 +137,34 @@ internal sealed class WordGuideWriter(WordprocessingDocument document, ExportDoc
         body.Append(Paragraph(WordStyles.Title, guide.Title));
         body.Append(Paragraph(WordStyles.Details, ExportText.Details(guide, l)));
         body.Append(_html.Convert(guide.DescriptionHtml, new WordBlock()));
+        if (guide.HasContents)
+        {
+            // PAG-04 (ADR 0074): a page's table of contents, as in its viewer.
+            body.Append(Paragraph(WordStyles.Heading1, l["Contents"]));
+            foreach (var entry in guide.Contents)
+            {
+                var indent = new ParagraphProperties();
+                if (entry.Level >= 2)
+                {
+                    indent.Indentation = new Indentation { Left = "360" };
+                }
+
+                body.Append(new Paragraph(
+                    indent,
+                    new Hyperlink(new Run(new RunProperties { RunStyle = new RunStyle { Val = WordStyles.Hyperlink } }, Text(entry.InstructionText)))
+                    {
+                        Anchor = BookmarkName(entry.Anchor!),
+                        History = OnOffValue.FromBoolean(true),
+                    }));
+            }
+        }
 
         foreach (var step in guide.Steps)
         {
             switch (step.Kind)
             {
                 case StepKind.Section:
-                    body.Append(Paragraph(step.Level >= 2 ? WordStyles.Heading2 : WordStyles.Heading1, step.InstructionText));
+                    body.Append(Bookmarked(Paragraph(step.Level >= 2 ? WordStyles.Heading2 : WordStyles.Heading1, step.InstructionText), step.Anchor));
                     break;
                 case StepKind.Callout:
                     var style = step.CalloutStyle ?? CalloutStyle.Note;
@@ -376,6 +402,27 @@ internal sealed class WordGuideWriter(WordprocessingDocument document, ExportDoc
         var height = Math.Max(1, image.Height) * EmuPerPixel;
         var scale = Math.Min(1.0, Math.Min((double)maxWidth / width, (double)maxHeight / height));
         return ((long)(width * scale), Math.Max(1L, (long)(height * scale)));
+    }
+
+    /// <summary>PAG-04: puts a bookmark named after <paramref name="anchor"/> around a heading's text, when it has one.</summary>
+    private Paragraph Bookmarked(Paragraph heading, string? anchor)
+    {
+        if (anchor is null)
+        {
+            return heading;
+        }
+
+        var id = (++_bookmarks).ToString(CultureInfo.InvariantCulture);
+        heading.InsertAfter(new BookmarkStart { Name = BookmarkName(anchor), Id = id }, heading.ParagraphProperties);
+        heading.Append(new BookmarkEnd { Id = id });
+        return heading;
+    }
+
+    /// <summary>A bookmark name Word accepts for an anchor: <c>h-0f…</c> becomes <c>h_0f…</c>.</summary>
+    private static string BookmarkName(string anchor)
+    {
+        var name = anchor.Replace('-', '_');
+        return name.Length > BookmarkNameLength ? name[..BookmarkNameLength] : name;
     }
 
     private static Paragraph Paragraph(string style, string text) =>

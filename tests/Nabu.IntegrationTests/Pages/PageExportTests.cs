@@ -22,8 +22,8 @@ namespace Nabu.IntegrationTests.Pages;
 /// <summary>
 /// ADR 0074: a page is exported as PDF, Word or HTML by the guides' export job, exporters, print view and branding:
 /// its blocks as they are, and each guide on it as its steps, numbered from 1, with their flattened screenshots
-/// (PRV-02), but only the guides the person exporting can read in Nabu. Exports of a page belong to the person who
-/// asked for them, as a guide's do.
+/// (PRV-02), but only the guides the person exporting can read in Nabu. PAG-04: every format starts with the page's
+/// table of contents. Exports of a page belong to the person who asked for them, as a guide's do.
 /// </summary>
 public sealed partial class PageExportTests(PageFixture app) : IClassFixture<PageFixture>
 {
@@ -44,14 +44,15 @@ public sealed partial class PageExportTests(PageFixture app) : IClassFixture<Pag
         download.Content.Headers.ContentType!.MediaType.Should().Be("text/html");
         download.Headers.GetValues("Content-Security-Policy").Single().Should().Be("default-src 'none'; sandbox");
         var html = Encoding.UTF8.GetString(file);
+        var (before, details) = await HeadingIdsAsync(id);
         html.Should().StartWith("<!doctype html>")
             .And.Contain("<h1>Expenses binder</h1>")
-            .And.Contain("<h2>Before you start</h2>")
+            .And.Contain($"<h2 id=\"h-{before:N}\">Before you start</h2>")
             .And.Contain("<div class=\"content\"><p>Read this <strong>first</strong>.</p></div>")
             .And.Contain("<div class=\"callout callout-warning\" role=\"note\">")
-            .And.Contain("<h3>Details</h3>")
+            .And.Contain($"<h3 id=\"h-{details:N}\">Details</h3>")
             .And.Contain("<hr>")
-            .And.Contain("<h2>How to file an expense</h2>\n<ol class=\"steps\">\n<li class=\"step\" id=\"g1-step-1\">")
+            .And.Contain("<h2 id=\"g1-guide-title\">How to file an expense</h2>\n<ol class=\"steps\">\n<li class=\"step\" id=\"g1-step-1\">")
             .And.Contain("Click New expense")
             .And.Contain("The guide shown here is not available to you.")
             .And.NotContain("Run the payroll", "Vic cannot read the payroll guide in Nabu, so nothing of it is exported")
@@ -60,6 +61,10 @@ public sealed partial class PageExportTests(PageFixture app) : IClassFixture<Pag
             .And.Contain("Attached file: policy.txt. Download it from the page in Nabu.")
             .And.Contain("<p class=\"nabu-credit\">Made with Nabu</p></footer>", "BRD-04 (ADR 0080): pages say it as guides do")
             .And.NotContain("<script");
+        // PAG-04: the table of contents follows the title, its links to the headings' ids; not the guide Vic cannot read.
+        html.Should().Contain("</header>\n<nav class=\"contents\" aria-labelledby=\"contents-title\">\n<h2 id=\"contents-title\">Contents</h2>\n<ol>\n"
+            + $"<li><a href=\"#h-{before:N}\">Before you start</a></li>\n<li class=\"sub\"><a href=\"#h-{details:N}\">Details</a></li>\n"
+            + "<li><a href=\"#g1-guide-title\">How to file an expense</a></li>\n</ol>\n</nav>\n");
         var sources = ImageSource().Matches(html).Select(m => m.Groups[1].Value).ToList();
         sources.Should().HaveCount(2, "the guide's screenshot and the page's image").And.OnlyContain(s => s.StartsWith("data:image/webp;base64,", StringComparison.Ordinal));
         GuideData.SecretDetail(Convert.FromBase64String(sources[0]["data:image/webp;base64,".Length..])).Should().BeLessThan(10, "the blurred region is destroyed (PRV-02)");
@@ -67,7 +72,8 @@ public sealed partial class PageExportTests(PageFixture app) : IClassFixture<Pag
         // Ed can read the payroll guide, so his export has it, its steps numbered from 1 again.
         var (_, _, his) = await Exports.ExportAsync(app.Factory, Ed.Client, () => Ed.RequestPageExportAsync(id, "Html"));
         var edHtml = Encoding.UTF8.GetString(his);
-        edHtml.Should().Contain("<h2>Run the payroll</h2>\n<ol class=\"steps\">\n<li class=\"step\" id=\"g2-step-1\">").And.NotContain("not available to you");
+        edHtml.Should().Contain("<h2 id=\"g2-guide-title\">Run the payroll</h2>\n<ol class=\"steps\">\n<li class=\"step\" id=\"g2-step-1\">").And.NotContain("not available to you")
+            .And.Contain("<li><a href=\"#g2-guide-title\">Run the payroll</a></li>");
         var requested = (await app.Factory.EventsAsync("export.requested")).Select(e => JsonDocument.Parse(e).RootElement)
             .Where(e => e.TryGetProperty("pageId", out var page) && page.GetGuid() == id).ToList();
         requested.Should().HaveCount(2).And.OnlyContain(e => e.GetProperty("format").GetString() == "Html");
@@ -79,6 +85,7 @@ public sealed partial class PageExportTests(PageFixture app) : IClassFixture<Pag
     {
         var id = await BinderAsync("Travel binder");
 
+        var (before, details) = await HeadingIdsAsync(id);
         var (export, download, docx) = await Exports.ExportAsync(app.Factory, Vic.Client, () => Vic.RequestPageExportAsync(id, "Word"));
         export.FileName.Should().Be("Travel binder.docx");
         download.Content.Headers.ContentType!.MediaType.Should().Be("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
@@ -90,7 +97,13 @@ public sealed partial class PageExportTests(PageFixture app) : IClassFixture<Pag
                 .And.Contain("The guide shown here is not available to you.").And.NotContain("Run the payroll");
             var headings = body.Elements<Paragraph>().Where(p => p.ParagraphProperties?.ParagraphStyleId?.Val?.Value is "Heading1" or "Heading2")
                 .Select(p => (p.ParagraphProperties!.ParagraphStyleId!.Val!.Value, p.InnerText)).ToList();
-            headings.Should().Equal(("Heading1", "Before you start"), ("Heading2", "Details"), ("Heading1", "How to file an expense"));
+            headings.Should().Equal(("Heading1", "Contents"), ("Heading1", "Before you start"), ("Heading2", "Details"), ("Heading1", "How to file an expense"));
+
+            // PAG-04: the contents are links to bookmarks on the headings, in the order of the page.
+            body.Descendants<Hyperlink>().Where(h => h.Anchor is not null).Select(h => (h.Anchor!.Value, h.InnerText))
+                .Should().Equal(($"h_{before:N}", "Before you start"), ($"h_{details:N}", "Details"), ("g1_guide_title", "How to file an expense"));
+            body.Descendants<BookmarkStart>().Select(b => (b.Name!.Value, b.Parent!.InnerText))
+                .Should().Equal(($"h_{before:N}", "Before you start"), ($"h_{details:N}", "Details"), ("g1_guide_title", "How to file an expense"));
             body.Descendants<DocumentFormat.OpenXml.Drawing.Wordprocessing.DocProperties>().Select(d => d.Description!.Value)
                 .Should().Equal("Screenshot of step 1: Click New expense", "The expenses form");
             word.MainDocumentPart.ImageParts.Should().HaveCount(2).And.OnlyContain(p => p.ContentType == "image/png");
@@ -99,7 +112,7 @@ public sealed partial class PageExportTests(PageFixture app) : IClassFixture<Pag
 
         var (pdfExport, _, pdf) = await Exports.ExportAsync(app.Factory, Vic.Client, () => Vic.RequestPageExportAsync(id, "Pdf"));
         pdfExport.FileName.Should().Be("Travel binder.pdf");
-        Exports.PdfText(pdf).Should().Contain("Travel binder").And.Contain("Before you start").And.Contain("Click New expense")
+        Exports.PdfText(pdf).Should().Contain("Travel binder").And.Contain("Contents").And.Contain("Before you start").And.Contain("Click New expense")
             .And.Contain("Never pay twice.").And.NotContain("Run the payroll").And.Contain("Made with Nabu");
         Exports.PdfImages(pdf).Should().HaveCount(2);
     }
@@ -199,6 +212,14 @@ public sealed partial class PageExportTests(PageFixture app) : IClassFixture<Pag
         // Moving the guide to the trash takes it out of reach too.
         (await olive.SendJsonAsync(HttpMethod.Delete, $"/api/v1/guides/{closing.Id}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
         (await Vic.GetAsync(download)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    /// <summary>The ids of the binder's two headings, in order: "Before you start" and "Details".</summary>
+    private async Task<(Guid Before, Guid Details)> HeadingIdsAsync(Guid pageId)
+    {
+        var headings = (await Ed.GetPageAsync(pageId)).GetProperty("blocks").EnumerateArray()
+            .Where(b => b.GetProperty("kind").GetString() == "Heading").Select(b => b.Id()).ToList();
+        return (headings[0], headings[1]);
     }
 
     /// <summary>

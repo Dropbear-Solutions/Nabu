@@ -18,8 +18,9 @@ namespace Nabu.Infrastructure.Exports;
 /// (ADR 0061): the workspace's logo heads the page, its colour draws the rule under the title and the step numbers'
 /// badges (their digits white or black, whichever reads better), and its footer text ends every page. ADR 0074: a
 /// page is printed the same way: its blocks as they are (a heading is an <c>h2</c> or <c>h3</c>), and each guide on
-/// it under its own heading, its steps numbered from 1. SHR-10 (ADR 0080): the viewer's Print button prints the same
-/// view in the browser (<see cref="RenderForBrowser"/>).
+/// it under its own heading, its steps numbered from 1; PAG-04: its table of contents follows the title, linking to
+/// the headings, which carry the viewer's ids. SHR-10 (ADR 0080): the viewer's Print button prints the same view in the
+/// browser (<see cref="RenderForBrowser"/>).
 /// </summary>
 public static class GuidePrintView
 {
@@ -59,6 +60,11 @@ public static class GuidePrintView
         .content { margin: 8pt 0; overflow-wrap: anywhere; }
         .content p { margin: 0 0 4pt; }
         hr { border: 0; border-top: 1px solid #adb5bd; margin: 12pt 0; }
+        .contents { margin: 0 0 12pt; }
+        .contents h2 { margin-top: 8pt; }
+        .contents ol { list-style: none; margin: 0; padding: 0; }
+        .contents li { margin: 0 0 2pt; overflow-wrap: anywhere; }
+        .contents li.sub { padding-left: 12pt; }
         """;
 
     /// <summary>EXP-03: an HTML export is read on screens as well as printed, so its text is kept to a readable width.</summary>
@@ -133,6 +139,19 @@ public static class GuidePrintView
         }
 
         html.Append("</header>\n");
+        if (guide.HasContents)
+        {
+            // PAG-04 (ADR 0074): a page's table of contents, as in its viewer, linking to the headings' ids.
+            html.Append("<nav class=\"contents\" aria-labelledby=\"contents-title\">\n<h2 id=\"contents-title\">").Append(Encode(l["Contents"])).Append("</h2>\n<ol>\n");
+            foreach (var entry in guide.Contents)
+            {
+                html.Append(entry.Level >= 2 ? "<li class=\"sub\">" : "<li>")
+                    .Append("<a href=\"#").Append(Encode(entry.Anchor!)).Append("\">").Append(Encode(entry.InstructionText)).Append("</a></li>\n");
+            }
+
+            html.Append("</ol>\n</nav>\n");
+        }
+
         var listOpen = false;
         var group = 0;
         foreach (var step in guide.Steps)
@@ -146,7 +165,13 @@ public static class GuidePrintView
                 }
 
                 var heading = step.Level >= 2 ? "h3" : "h2";
-                html.Append('<').Append(heading).Append('>').Append(Encode(step.InstructionText)).Append("</").Append(heading).Append(">\n");
+                html.Append('<').Append(heading);
+                if (step.Anchor is { } anchor)
+                {
+                    html.Append(" id=\"").Append(Encode(anchor)).Append('"');
+                }
+
+                html.Append('>').Append(Encode(step.InstructionText)).Append("</").Append(heading).Append(">\n");
                 continue;
             }
 

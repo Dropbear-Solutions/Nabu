@@ -70,7 +70,8 @@ internal sealed partial class ExportGuideJobHandler
             switch (block.Kind)
             {
                 case PageBlockKind.Heading:
-                    rows.Add(Section(block.Id, block.Text, block.Level >= 3 ? 2 : 1));
+                    // PAG-04: the viewer's id for the heading, which the table of contents links to.
+                    rows.Add(Section(block.Id, block.Text, block.Level >= 3 ? 2 : 1) with { Anchor = $"h-{block.Id:N}" });
                     break;
 
                 case PageBlockKind.Text:
@@ -162,7 +163,7 @@ internal sealed partial class ExportGuideJobHandler
             return false;
         }
 
-        rows.Add(Section(block.Id, readable.Title, 1));
+        rows.Add(Section(block.Id, readable.Title, 1) with { Anchor = $"g{group}-guide-title" });
         if (!string.IsNullOrWhiteSpace(readable.DescriptionHtml))
         {
             rows.Add(Content(block.Id, readable.DescriptionHtml, readable.DescriptionText));

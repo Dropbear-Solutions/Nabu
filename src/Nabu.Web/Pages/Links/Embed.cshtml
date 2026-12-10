@@ -11,6 +11,8 @@
     <div class="container-fluid py-3 page-viewer" id="embedded-page">
         <article class="page-content" aria-labelledby="page-title">
             <h1 id="page-title" class="text-break mb-4">@document.Title</h1>
+            @* PAG-04 (ADR 0074): the table of contents, folded under the title to save the frame's height. *@
+            <partial name="/Pages/Pages/_PageContents.cshtml" model="document" view-data="@(new ViewDataDictionary(ViewData) { ["PageContentsCompact"] = true })" />
             <partial name="/Pages/Pages/_PageBlocks.cshtml" model="document" />
         </article>
         <p class="small text-body-secondary mt-4 mb-0 d-print-none">

@@ -1,6 +1,7 @@
 # 74. Pages parity: the guides' features on pages, through code that works on items
 
-- Status: Accepted; amended 2026-12-09 (EDT-12: page versions are compared as guide versions are)
+- Status: Accepted; amended 2026-12-09 (EDT-12: page versions are compared as guide versions are); amended 2026-12-10
+  (PAG-04: the table of contents in share links, embeds and exports)
 - Date: 2026-12-09
 - Requirement: PAG-01 to PAG-05, and for pages: LIB-03 to LIB-09, USR-06, EDT-12, COL-01 to COL-05, SHR-01 to SHR-07,
   SHR-11, EXP-02 to EXP-04, EXT-01, EXT-03, SEC-08, ANL-01 to ANL-03, ANL-06, GEN-07
@@ -136,7 +137,8 @@ an air-gapped server refuses, and templates that admins save from their own page
   with their flattened screenshots (PRV-02), as the person exporting reads that guide now (or the pinned version), and
   only if they can read it in Nabu; otherwise its place says so, as in the viewer. Markdown and the Nabu guide file
   stay guides only: they carry one guide's steps to other tools, and a page is not one guide. The page's viewer has
-  the guides' Export menu with the three formats; `export.requested` names the page as `pageId`.
+  the guides' Export menu with the three formats; `export.requested` names the page as `pageId`. *Amended 2026-12-10:
+  every format starts with the page's table of contents. See the amendment below.*
 - **Webhooks (EXT-03, ADR 0065).** Pages have the guides' four events, as events of their own (`page.created`,
   `page.updated`, `page.published`, `page.deleted`), so a webhook made before pages existed does not start receiving
   them; `page.updated` says what changed as `guide.updated` does (`title`, `tags`, `status`, `folder`, `restored`, and
@@ -216,3 +218,18 @@ migration `ExportEmbeddedGuides`). The file, or the bulk zip, is served only whi
 page and every one of those guides, and every guide and page in a bulk zip. A guide that showed as "not available"
 when the file was made is not in it and does not count. Losing a guide therefore takes it out of every export, as it
 does from the page.
+
+## Amendment (2026-12-10): a page's table of contents goes where the page goes
+
+**Share links and embeds (PAG-04).** The viewer's table of contents (its headings, and the title of each guide on it
+that the reader can read, from two entries) is now one partial, `Pages/_PageContents.cshtml`, that the viewer, the
+share link (`Links/Guide.cshtml`) and the embed (`Links/Embed.cshtml`) all render from the same `PageContent`. The
+viewer and the share link show it as a `nav` labelled "Contents", sticky beside the page on wide screens and above it
+on narrow ones; an embed has little room in another site's frame, so it shows the list folded (`details`) under the
+page's title. The links point to the ids the page's headings and guides already carry (`h-{blockId}`,
+`g1-guide-title`). A guide a visitor cannot read is not on the list, as it is not on the page.
+
+**Exports.** The exports start with the same list. Each heading and guide title of a page is an export row with an
+`Anchor` (the viewer's id); `ExportDocument.Contents` is those rows. PDF and HTML put a `nav` with links to the
+headings, which carry the same ids, after the title. Word puts a "Contents" heading and one paragraph per entry, each
+an internal hyperlink to a bookmark on its heading; not a TOC field, which shows nothing until Word updates it.

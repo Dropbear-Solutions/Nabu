@@ -43,20 +43,24 @@ else if (Model.Document is { } document)
                 <a href="@Model.OpenInNabuUrl" class="btn btn-sm btn-outline-secondary" id="open-in-nabu"><i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>@L["Open in Nabu"]</a>
             </div>
         }
-        <article class="page-content" aria-labelledby="page-title">
-            <header class="mb-4">
-                <h1 id="page-title" class="text-break">@document.Title</h1>
-                <p class="small text-body-secondary mb-0 d-flex flex-wrap column-gap-3">
-                    <span><i class="bi bi-person me-1" aria-hidden="true"></i>@document.OwnerName</span>
-                    <span><i class="bi bi-clock me-1" aria-hidden="true"></i><time datetime="@document.UpdatedUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)">@L["Updated {0}", Dates.MediumWithTime(User.ToUserTime(document.UpdatedUtc))]</time></span>
-                </p>
-            </header>
-            @if (document.Blocks.Count == 0)
-            {
-                <p class="text-body-secondary">@L["This page is empty."]</p>
-            }
-            <partial name="/Pages/Pages/_PageBlocks.cshtml" model="document" />
-        </article>
+        <div class="row g-4">
+            @* PAG-04 (ADR 0074): the page's table of contents, as in the viewer. *@
+            <partial name="/Pages/Pages/_PageContents.cshtml" model="document" />
+            <article class="col page-content" aria-labelledby="page-title">
+                <header class="mb-4">
+                    <h1 id="page-title" class="text-break">@document.Title</h1>
+                    <p class="small text-body-secondary mb-0 d-flex flex-wrap column-gap-3">
+                        <span><i class="bi bi-person me-1" aria-hidden="true"></i>@document.OwnerName</span>
+                        <span><i class="bi bi-clock me-1" aria-hidden="true"></i><time datetime="@document.UpdatedUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)">@L["Updated {0}", Dates.MediumWithTime(User.ToUserTime(document.UpdatedUtc))]</time></span>
+                    </p>
+                </header>
+                @if (document.Blocks.Count == 0)
+                {
+                    <p class="text-body-secondary">@L["This page is empty."]</p>
+                }
+                <partial name="/Pages/Pages/_PageBlocks.cshtml" model="document" />
+            </article>
+        </div>
     </div>
 }
 else
