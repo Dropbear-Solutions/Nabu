@@ -40,6 +40,14 @@
     </EmbeddedResource>
   </ItemGroup>
 
+  <!--
+    L10N-01: Visual Studio's design-time builds (IntelliSense, the XAML designer, the other projects' references to
+    this one) skip resource generation, so they never saw the Strings class and reported CS0103 wherever it is used,
+    though the real build compiled. Generating it before the compiler's design-time pass gives them the same class.
+  -->
+  <Target Name="NabuStringsForDesignTime" BeforeTargets="CoreCompile" DependsOnTargets="PrepareResources"
+          Condition="'$(DesignTimeBuild)' == 'true'" />
+
   <ItemGroup>
     <InternalsVisibleTo Include="Nabu.Recorder.Core.Tests" />
   </ItemGroup>

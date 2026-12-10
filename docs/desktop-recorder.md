@@ -197,6 +197,13 @@ dotnet test --project desktop/tests/Nabu.Recorder.Core.Tests -c Release         
 dotnet test --project desktop/tests/Nabu.Recorder.UiTests -c Release --filter Category=Desktop   # on a Windows desktop
 ```
 
+It needs a released .NET 10 SDK, 10.0.100 or later and x64 on Windows: the repository's `global.json` refuses
+previews. "The SDK 'Microsoft.NET.Sdk' specified could not be found" for every project means none was found: compare
+`dotnet --list-sdks` with `global.json`, and check that `C:\Program Files\dotnet` comes before the 32-bit one in `PATH`.
+In Visual Studio, use a version that supports .NET 10. The recorder's texts are the `Strings` class, generated from
+`Nabu.Recorder.Core/Properties/Strings.resx` when the project builds (nothing generated is committed); the project
+generates it for Visual Studio's design-time builds too, so IntelliSense and the XAML designer know it.
+
 ### Tests
 
 The core tests cover the recorder's logic with a fake desktop, including the coordinate maths at every scale. The UI
