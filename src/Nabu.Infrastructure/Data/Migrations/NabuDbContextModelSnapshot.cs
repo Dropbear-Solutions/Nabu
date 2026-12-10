@@ -339,6 +339,9 @@ namespace Nabu.Infrastructure.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
 
+                    b.Property<Guid?>("EventId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("GuideId")
                         .HasColumnType("uniqueidentifier");
 
@@ -364,6 +367,10 @@ namespace Nabu.Infrastructure.Data.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("EventId")
+                        .IsUnique()
+                        .HasFilter("[EventId] IS NOT NULL");
 
                     b.HasIndex("UserId")
                         .HasFilter("[UserId] IS NOT NULL");
@@ -432,6 +439,9 @@ namespace Nabu.Infrastructure.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
 
+                    b.Property<Guid?>("EventId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("PageId")
                         .HasColumnType("uniqueidentifier");
 
@@ -454,6 +464,10 @@ namespace Nabu.Infrastructure.Data.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("EventId")
+                        .IsUnique()
+                        .HasFilter("[EventId] IS NOT NULL");
 
                     b.HasIndex("UserId")
                         .HasFilter("[UserId] IS NOT NULL");

@@ -46,6 +46,13 @@ counted:
 Days run from midnight to midnight UTC. Someone who reads a guide on two days counts as a viewer on each day: Nabu
 cannot tell that it is the same person, by design.
 
+A reading is counted by the background worker, a moment after the guide or page opens (ADR 0080). Opening it only
+writes one small row to the server's outbox. That row never holds the reader's address or browser, and holds their
+name only where the workspace names its readers. If the setting changes before the reading is counted, the new
+setting applies to it. Counted readings leave the outbox at the next hourly clean-up. A server that runs
+`Jobs__WorkerEnabled=false` on every instance counts nothing until a worker runs again; the readings wait in the
+outbox.
+
 ## Where to see it
 
 - **A guide's or a page's views**: the **Views** button on the guide or page, for people who can edit it. Views and

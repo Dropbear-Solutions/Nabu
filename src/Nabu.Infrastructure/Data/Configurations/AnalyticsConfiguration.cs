@@ -14,7 +14,7 @@ internal static class ItemViewConfiguration
 {
     // A reader's last reading of an item is found by the item's own index (repeats within a while count once); the
     // workspace's readings by time, the oldest readings (deleted after the retention), and a person's (ADM-09 export
-    // and erasure) by these.
+    // and erasure) by these; a reading's outbox message (ADR 0080) by the last.
     public static void Readings<T>(EntityTypeBuilder<T> builder, string table)
         where T : ItemView
     {
@@ -24,6 +24,9 @@ internal static class ItemViewConfiguration
         builder.HasIndex(v => new { v.WorkspaceId, v.ViewedUtc });
         builder.HasIndex(v => v.ViewedUtc);
         builder.HasIndex(v => v.UserId).HasFilter("[UserId] IS NOT NULL");
+
+        // ADR 0080: each outbox message makes one reading at most.
+        builder.HasIndex(v => v.EventId).IsUnique().HasFilter("[EventId] IS NOT NULL");
     }
 
     public static void Days<T>(EntityTypeBuilder<T> builder, string table)

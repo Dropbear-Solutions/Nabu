@@ -101,6 +101,12 @@ public abstract class ItemView
     public Guid? UserId { get; set; }
 
     public ViewSource Source { get; set; }
+
+    /// <summary>
+    /// ANL-01 (ADR 0080): the outbox message the reading came in, so a message delivered twice is counted once; null
+    /// for readings recorded before readings went through the outbox.
+    /// </summary>
+    public Guid? EventId { get; set; }
 }
 
 /// <summary>ANL-01 and ANL-02 (ADR 0063): one reading of a guide.</summary>

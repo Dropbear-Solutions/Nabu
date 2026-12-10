@@ -230,6 +230,9 @@ public static class DependencyInjection
         services.AddOptions<Analytics.AnalyticsOptions>().Bind(configuration.GetSection(Analytics.AnalyticsOptions.SectionName)).ValidateDataAnnotations().ValidateOnStart();
         services.AddSingleton<Analytics.AnalyticsSalts>();
         services.AddScoped<Analytics.ViewRecorder>();
+
+        // ADR 0080: readings come through the outbox; this writes them.
+        services.AddScoped<IOutboxSubscriber, Analytics.AnalyticsSubscriber>();
         services.AddScoped<Analytics.AnalyticsReports>();
         services.AddScoped<IMaintenanceTask, Analytics.AnalyticsCleanupTask>();
 

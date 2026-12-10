@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using Nabu.Core.Analytics;
@@ -103,6 +105,18 @@ public sealed class AnalyticsTests(ServerFixture fixture) : IClassFixture<Server
         {
             var counted = await recorder.RecordAsync(new ViewRequest(ItemRef.Guide(guide.Id), workspace, owner, null, ViewSource.ShareLink, "203.0.113.7", "Mozilla/5.0 " + browser), TestContext.Current.CancellationToken);
             counted.Should().BeTrue();
+        }
+
+        // ADR 0080: the readings are counted once the outbox delivers them, which the server's job worker does at once.
+        for (var wait = Stopwatch.StartNew(); ; await Task.Delay(100, TestContext.Current.CancellationToken))
+        {
+            var counted = await db.GuideViewTotals.AsNoTracking().Where(t => t.GuideId == guide.Id).Select(t => (long?)t.Views).SingleOrDefaultAsync(TestContext.Current.CancellationToken);
+            if (counted == 3)
+            {
+                break;
+            }
+
+            wait.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(15), "the outbox delivers readings within seconds");
         }
 
         return guide.Id;

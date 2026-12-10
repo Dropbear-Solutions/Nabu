@@ -55,6 +55,14 @@ public sealed partial class DomainEventRegistryTests
     }
 
     [Fact]
+    public void ANL06_anonymous_events_are_never_audited_ADR_0080()
+    {
+        // An anonymous event keeps no actor; the audit log needs one (ADR 0023).
+        AllEventTypes.Where(t => typeof(IAnonymousEvent).IsAssignableFrom(t)).Should().NotBeEmpty()
+            .And.NotContain(t => typeof(IAuditedEvent).IsAssignableFrom(t));
+    }
+
+    [Fact]
     public void An_unknown_name_is_refused()
     {
         var act = () => Registry.Deserialize("nothing.happened", "{}");
@@ -98,6 +106,9 @@ public sealed partial class DomainEventRegistryTests
         : type == typeof(IReadOnlyDictionary<string, string>) ? new Dictionary<string, string> { ["name"] = "Acme" }
         : type == typeof(int) || type == typeof(int?) ? 7
         : type == typeof(bool) ? true
+        : type == typeof(DateTime) ? new DateTime(2027, 3, 10, 9, 0, 0, DateTimeKind.Utc)
+        : type == typeof(byte[]) ? new byte[] { 1, 2, 3, 4 }
+        : (Nullable.GetUnderlyingType(type) ?? type) is { IsEnum: true } kind ? Enum.GetValues(kind).GetValue(Enum.GetValues(kind).Length - 1)
         : throw new InvalidOperationException($"No sample value for {type.Name} {name}.");
 
     [GeneratedRegex("^[a-z][a-z_]*(\\.[a-z_]+)+$")]

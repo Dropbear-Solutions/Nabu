@@ -99,7 +99,7 @@ public sealed class AnalyticsTests
     public async Task Prefetches_robots_and_the_owner_are_turned_away_before_anything_is_read()
     {
         // No database: a reading that is not counted never reaches it.
-        var recorder = new ViewRecorder(null!, null!, Microsoft.Extensions.Options.Options.Create(new AnalyticsOptions()), TimeProvider.System, Microsoft.Extensions.Logging.Abstractions.NullLogger<ViewRecorder>.Instance);
+        var recorder = new ViewRecorder(null!, null!, null!, Microsoft.Extensions.Options.Options.Create(new AnalyticsOptions()), TimeProvider.System, Microsoft.Extensions.Logging.Abstractions.NullLogger<ViewRecorder>.Instance);
         var owner = Guid.CreateVersion7();
         var view = new ViewRequest(ItemRef.Guide(Guid.CreateVersion7()), Workspace, owner, Reader, ViewSource.Viewer, "203.0.113.7", "Firefox/140.0");
 

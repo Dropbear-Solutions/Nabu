@@ -353,5 +353,7 @@ public sealed class PageIdorTests(PageFixture app) : IClassFixture<PageFixture>
         (await GuideData.QueryAsync(app.Factory, db => db.Comments.AnyAsync(c => c.ItemType == ItemType.Page, ct))).Should().BeFalse("nobody here may comment on the page");
         (await GuideData.QueryAsync(app.Factory, db => db.ExportFiles.AnyAsync(e => e.PageId == app.Page.Id, ct))).Should().BeFalse("nobody here may export the page");
         (await GuideData.QueryAsync(app.Factory, db => db.PageViews.AnyAsync(ct))).Should().BeFalse("nobody here read the page, and its owner is not counted");
+        (await GuideData.QueryAsync(app.Factory, db => db.OutboxMessages.AnyAsync(m => m.Type == Nabu.Core.Events.ItemViewed.Name, ct)))
+            .Should().BeFalse("ADR 0080: nor is a reading on its way to being counted");
     }
 }

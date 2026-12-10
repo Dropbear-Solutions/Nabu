@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Nabu.Core.Analytics;
+using Nabu.Core.Events;
 using Nabu.Core.Guides;
 using Nabu.Core.Jobs;
 using Nabu.Core.Permissions;
@@ -305,6 +306,9 @@ internal sealed partial class AnalyticsCleanupTask(NabuDbContext db, IOptions<An
             + await db.PageViews.Where(v => v.ViewedUtc < cutoff).ExecuteDeleteAsync(cancellationToken);
         var today = DateOnly.FromDateTime(now);
         await db.AnalyticsSalts.Where(s => s.Day < today).ExecuteDeleteAsync(cancellationToken);
+
+        // ADR 0080: a reading's outbox message is not kept once it is counted (the reading itself is).
+        await db.OutboxMessages.Where(m => m.Type == ItemViewed.Name && m.DispatchedUtc != null).ExecuteDeleteAsync(cancellationToken);
 
         // ANL-06: when the operator lowers Analytics:MaxMode, what was recorded beyond it goes too: names under
         // Anonymous, every single reading under Off (the daily counts stay, as when a workspace makes the same choice).
