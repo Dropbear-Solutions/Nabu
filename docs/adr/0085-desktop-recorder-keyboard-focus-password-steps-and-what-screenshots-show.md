@@ -114,6 +114,7 @@ later. The main window also excludes the tray menu's window in the menu's `Opene
 Automation reports as the button's name). A click on an element of that name in Explorer is dropped, as a click in
 the recorder's own windows is.
 
+## Translatable texts (L10N-01)
 
 ### Context
 
@@ -133,6 +134,7 @@ by Windows' display language, and are listed in `crowdin.yml`. The sign-in page 
 language in `lang` and encodes every text. `StringsTests` fails on text written in a window's XAML or the app's code,
 on a text nothing uses, and on a translation that loses a placeholder.
 
+## Consequences
 
 - A form filled in with the keyboard gives the same steps as one filled in with the mouse.
 - The recorder still never sees a typed character: Tab, Shift+Tab and Enter are the only keys it acts on, and they
