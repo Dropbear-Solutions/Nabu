@@ -1129,12 +1129,18 @@
     toolKey(e);
     nudge(e);
     cycle(e);
+  });
 
+  // EDT-13: Esc while drawing stops drawing and leaves the editor open with its changes. Bootstrap closes the modal on
+  // Esc from a listener on the modal itself, added before this one, so the key is taken on its way in (capture), before
+  // that listener hears it. Otherwise Esc closes the editor, as Cancel does.
+  $modal[0].addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && drawing) {
-      e.stopPropagation();
+      e.preventDefault();
+      e.stopImmediatePropagation();
       setDrawing(false);
     }
-  });
+  }, true);
 
   $modal.on('shown.bs.modal', function () {
     load().catch(function () {
