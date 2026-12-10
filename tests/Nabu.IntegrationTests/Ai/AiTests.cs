@@ -29,6 +29,9 @@ public sealed class AiFixture(SqlServerFixture sql) : IAsyncLifetime
 
     public FakeAi Ai { get; } = new();
 
+    /// <summary>The server's <c>AI:PromptsPath</c> folder: empty, so Nabu's own wording is used until a test adds a file.</summary>
+    public string PromptsPath { get; } = Directory.CreateTempSubdirectory("nabu-prompts-").FullName;
+
     public NabuAppFactory Factory { get; } = new(sql.NewDatabaseConnectionString()) { CaptureEmail = true };
 
     public TestBrowser Owner { get; private set; } = null!;
@@ -43,6 +46,7 @@ public sealed class AiFixture(SqlServerFixture sql) : IAsyncLifetime
         Factory.Settings["AI:Default:Model"] = "test-model";
         Factory.Settings["AI:Default:VisionModel"] = "test-vision";
         Factory.Settings["AI:MonthlyTokenLimitPerWorkspace"] = "1000000";
+        Factory.Settings["AI:PromptsPath"] = PromptsPath;
         Factory.ServiceOverrides.Add(services => services.AddSingleton<IAiClientFactory>(Ai));
         Owner = new TestBrowser(Factory);
         await Owner.SetupOwnerAsync(Factory, Olive, Workspace);
@@ -67,6 +71,7 @@ public sealed class AiFixture(SqlServerFixture sql) : IAsyncLifetime
         Owner.Dispose();
         Editor.Dispose();
         await Factory.DisposeAsync();
+        Directory.Delete(PromptsPath, recursive: true);
     }
 }
 
@@ -441,6 +446,58 @@ public sealed class AiTests(AiFixture app) : IClassFixture<AiFixture>
     }
 
     [Fact]
+    public async Task AI02_the_server_s_then_the_workspace_s_own_wording_is_what_the_provider_gets()
+    {
+        const string admin = "pia@prompts.example";
+        await app.Factory.CreateOwnerOfNewWorkspaceAsync(admin, "Prompts");
+        await app.TurnOnAsync(admin, "Prompts");
+        using var browser = new TestBrowser(app.Factory);
+        await browser.SignInAsync(admin);
+        var guideId = await app.Factory.CreateTextGuideAsync(admin, "Worded", steps: ["click a"]);
+        var file = Path.Combine(app.PromptsPath, AiPrompts.StepText + ".txt");
+        try
+        {
+            // A file in AI:PromptsPath replaces Nabu's wording for the whole server.
+            await File.WriteAllTextAsync(file, "[system]\nSERVER RULES, in {{language}}.\n[user]\nSERVER ASKS about {{title}}:\n{{steps}}", Ct);
+            var request = await AskAsync(browser, guideId);
+            request.Messages[0].Role.Should().Be(Microsoft.Extensions.AI.ChatRole.System);
+            request.Messages[0].Text.Should().Be("SERVER RULES, in English.");
+            request.AllText.Should().Contain("SERVER ASKS about Worded:").And.Contain("click a").And.NotContain("careful technical writer");
+            (await LastPromptLabelAsync()).Should().Be("step-text@server");
+            (await browser.OpenAsync("/w/prompts/ai")).QuerySelector("#prompt-text-step-text")!.TextContent.Should().Contain("SERVER RULES", "the page shows the wording in use");
+
+            // The workspace's own wording, saved on its AI page, wins over the server's.
+            await browser.SubmitAndFollowAsync("#prompt-step-text form", new Dictionary<string, string?>
+            {
+                ["PromptText"] = "[system]\nWORKSPACE RULES, in {{language}}.\n[user]\nWORKSPACE ASKS about {{title}}:\n{{steps}}",
+            });
+            browser.Messages().Should().Contain("Prompt saved.");
+            request = await AskAsync(browser, guideId);
+            request.Messages[0].Text.Should().Be("WORKSPACE RULES, in English.");
+            request.AllText.Should().Contain("WORKSPACE ASKS about Worded:").And.NotContain("SERVER");
+            (await LastPromptLabelAsync()).Should().Be("step-text@workspace");
+
+            // Another workspace still gets the server's.
+            app.Ai.Reset();
+            app.Ai.Answer("""{"steps": []}""");
+            await SuggestAsync(await app.Factory.CreateTextGuideAsync(AiFixture.Ed, "Elsewhere", steps: ["click b"]), "StepText");
+            app.Ai.Requests.Single().Messages[0].Text.Should().Be("SERVER RULES, in English.");
+
+            // Going back to the server's wording, and with the file gone, to Nabu's.
+            await browser.SubmitAndFollowAsync("#prompt-step-text form", new Dictionary<string, string?> { ["reset"] = "true" });
+            browser.Messages().Should().Contain("The prompt is back to the server's.");
+            (await AskAsync(browser, guideId)).Messages[0].Text.Should().Be("SERVER RULES, in English.");
+            File.Delete(file);
+            (await AskAsync(browser, guideId)).AllText.Should().Contain("careful technical writer");
+            (await LastPromptLabelAsync()).Should().Be("step-text@1");
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    [Fact]
     public async Task The_editor_shows_the_AI_panel_while_AI_is_on()
     {
         var guideId = await app.Factory.CreateTextGuideAsync(AiFixture.Ed, "Panel", steps: ["click a"]);
@@ -493,6 +550,18 @@ public sealed class AiTests(AiFixture app) : IClassFixture<AiFixture>
         (await PendingAsync(edsGuide)).Select(p => p.GetProperty("id").GetGuid()).Should().Equal([suggestionId], "Ed's suggestion is untouched");
         (await StepTextsAsync(edsGuide)).Should().Equal(["click payroll"]);
     }
+
+    private async Task<FakeAiRequest> AskAsync(TestBrowser browser, Guid guideId)
+    {
+        app.Ai.Reset();
+        app.Ai.Answer("""{"steps": []}""");
+        var response = await browser.SendJsonAsync(HttpMethod.Post, $"/api/v1/guides/{guideId}/ai/suggestions", new { kind = "StepText" });
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
+        return app.Ai.Requests.Single();
+    }
+
+    private Task<string> LastPromptLabelAsync() =>
+        app.Factory.QueryAsync(db => db.AiUsage.AsNoTracking().OrderByDescending(u => u.Id).Select(u => u.Prompt).FirstAsync(Ct));
 
     private async Task<JsonElement> SuggestAsync(Guid guideId, string kind)
     {
