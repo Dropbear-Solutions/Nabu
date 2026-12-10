@@ -69,8 +69,8 @@ On a fresh Ubuntu 24.04 LTS or Debian 12 server, as a user with `sudo`:
    sudo ufw allow 80,443/tcp
    ```
 
-5. **Memory.** SQL Server needs 2 GB of its own, and after the first PDF export the Chromium that prints PDFs keeps
-   about 150 MB. On a server with 4 GB, add a swap file so a busy moment does not stop it: `sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile`,
+5. **Memory.** SQL Server needs 2 GB of its own, and the Chromium that prints PDFs, started with Nabu so no PDF waits
+   for it, keeps about 150 MB. On a server with 4 GB, add a swap file so a busy moment does not stop it: `sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile`,
    and add `/swapfile none swap sw 0 0` to `/etc/fstab`.
 
 The clock must be right for sign-in and two-factor codes; Ubuntu and Debian keep it so (`timedatectl` shows
@@ -455,7 +455,8 @@ example:
 | `Webhooks__Workers` | `2` | Workers per server that send webhooks and nothing else, so a slow receiver holds up no other work |
 | `Pages__AllowExternalVideos` | `true` | Let pages show YouTube and Vimeo videos; `false` on servers with no route out, where only uploaded MP4 videos are offered (PAG-02) |
 | `Pages__MaxVideoMegabytes` | `90` | The largest video that can be uploaded to a page |
-| `Export__PdfEnabled` | `true` | Offer PDF export (needs the Chromium that the image includes; it stays running after the first PDF). Word, HTML and Markdown exports need nothing else. |
+| `Export__PdfEnabled` | `true` | Offer PDF export (needs the Chromium that the image includes; it starts with Nabu and stays running). Word, HTML and Markdown exports need nothing else. |
+| `Export__StartChromiumAtStartup` | `true` | Start Chromium a few seconds after Nabu starts, so the first PDF does not wait for it; `false` starts it with the first PDF. |
 | `Redaction__Ocr__Enabled` | `true` | Read screenshots on the server to find personal data to blur (Tesseract, included in the image; nothing leaves the server). `false` masks step text only ([redaction.md](redaction.md)) |
 | `Redaction__Ocr__Engine` | `Tesseract` | The OCR program; `None` turns OCR off, as `Redaction__Ocr__Enabled=false` does |
 | `Redaction__Ocr__Languages` | `eng` | Tesseract languages, joined with `+` (such as `eng+deu`); each needs its language data installed in the image |

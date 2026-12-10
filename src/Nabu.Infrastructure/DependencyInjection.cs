@@ -219,6 +219,7 @@ public static class DependencyInjection
         services.AddScoped<GuidePrintDocuments>();
         services.TryAddSingleton<IExportNotifier, NullExportNotifier>();
         services.AddSingleton<ChromiumHost>();
+        services.AddHostedService<ChromiumWarmUp>();
         services.AddSingleton<IGuideExporter, PdfGuideExporter>();
         services.AddSingleton<IGuideExporter, MarkdownGuideExporter>();
         services.AddSingleton<IGuideExporter, NativeGuideExporter>();

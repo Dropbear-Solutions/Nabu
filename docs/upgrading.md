@@ -82,8 +82,8 @@ Back up the audit database with Nabu's database, as since v0.5; `backup` does bo
 
 **Storage.** Nothing changes in where files are kept: local disk or Azure Blob storage, as in v0.5. New files (videos
 and files on pages, versions' screenshots, Word and HTML exports) go to the same store; versions share screenshots with
-their guide, so they add little. PDFs are now printed by one Chromium that stays running after the first PDF: allow
-about 150 MB of memory for it.
+their guide, so they add little. PDFs are now printed by one Chromium that starts with Nabu and stays running: allow
+about 150 MB of memory for it (`Export:StartChromiumAtStartup=false` starts it with the first PDF instead).
 
 **Settings.** Everything new is off, or behaves as v0.5 did, unless you set it
 ([install.md](install.md#settings-you-may-want-to-change)):
@@ -470,8 +470,8 @@ a guide step by step or as text only, and print it.
 `WorkspaceBranding` adds two empty columns to `Workspaces`: exports look as before until an admin sets a colour or
 footer text under **Branding** on the workspace settings page, where the logo now is too (a logo you uploaded before
 now heads PDF, Word and HTML exports). The Export menu and bulk exports offer **Word (.docx)** and **Web page (.html)**.
-PDFs are printed by one Chromium that the server starts with its first PDF and keeps running, so allow about 150 MB of
-memory for it; nothing changes in how Chromium is installed. Workspace files now also carry the branding and the sites
+PDFs are printed by one Chromium that the server starts shortly after it starts and keeps running, so allow about
+150 MB of memory for it; nothing changes in how Chromium is installed. Workspace files now also carry the branding and the sites
 that may show guides.
 
 **Analytics (ANL-01 to ANL-06, ADR 0063).** The migration `Analytics` adds a column to `Workspaces` and four empty

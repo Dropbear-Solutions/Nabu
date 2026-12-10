@@ -145,3 +145,36 @@ public sealed class ExportPerformanceTests(GuideFixture app) : IClassFixture<Gui
         return encoded.ToArray();
     }
 }
+
+/// <summary>
+/// NFR-05 (ADR 0061 amended): on a server that runs background jobs, Chromium is started with the server, so not even
+/// the first PDF after a start waits for it; with <c>Export:StartChromiumAtStartup</c> off, the first PDF starts it.
+/// </summary>
+[Collection(TimedCollection.Name)]
+public sealed class ChromiumWarmUpTests(SqlServerFixture sql)
+{
+    [Fact]
+    public async Task Chromium_starts_with_a_server_that_runs_jobs_and_not_when_turned_off()
+    {
+        await using (var warm = new NabuAppFactory(sql.NewDatabaseConnectionString()))
+        {
+            warm.Settings["Jobs:WorkerEnabled"] = "true";
+            var chromium = warm.Services.GetRequiredService<Nabu.Infrastructure.Exports.ChromiumHost>();
+            var waited = Stopwatch.StartNew();
+            while (!chromium.IsRunning && waited.Elapsed < TimeSpan.FromSeconds(90))
+            {
+                await Task.Delay(250, TestContext.Current.CancellationToken);
+            }
+
+            chromium.IsRunning.Should().BeTrue("the server starts Chromium a few seconds after it starts");
+            warm.Logs.Lines.Count(l => l.Contains("started for PDF exports", StringComparison.Ordinal)).Should().Be(1);
+        }
+
+        await using var cold = new NabuAppFactory(sql.NewDatabaseConnectionString());
+        cold.Settings["Jobs:WorkerEnabled"] = "true";
+        cold.Settings["Export:StartChromiumAtStartup"] = "false";
+        var notStarted = cold.Services.GetRequiredService<Nabu.Infrastructure.Exports.ChromiumHost>();
+        await Task.Delay(Nabu.Infrastructure.Exports.ChromiumWarmUp.Delay + TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        notStarted.IsRunning.Should().BeFalse();
+    }
+}
