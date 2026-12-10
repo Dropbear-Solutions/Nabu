@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Nabu.Core.Guides;
@@ -81,6 +82,7 @@ public sealed class GuideFixture(SqlServerFixture sql) : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
+        Factory.ServiceOverrides.Add(services => services.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter, TestClientAddress>());
         Factory.AllowExtension();
         var owner = new TestBrowser(Factory);
         await owner.SetupOwnerAsync(Factory, Olive, Acme);

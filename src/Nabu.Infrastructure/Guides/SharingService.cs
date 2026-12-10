@@ -68,41 +68,58 @@ public enum UnlockOutcome
     /// <summary>The password is wrong.</summary>
     Wrong,
 
-    /// <summary>Too many wrong passwords for this link lately: none is checked until the wait is over.</summary>
+    /// <summary>Too many wrong passwords for this link lately, from this address or from all: none is checked until the wait is over.</summary>
     TooManyAttempts,
 
     Unlocked,
 }
 
 /// <summary>
-/// SHR-04 (ADR 0060): wrong passwords per link on this server. After <see cref="MaxFailures"/> within
-/// <see cref="Window"/>, every attempt is refused until the window ends, whoever makes it, so guessing a link's
-/// password from many addresses gets nowhere (the per-address rate limit covers the rest).
+/// SHR-04 (ADR 0060): wrong passwords per link and client address on this server. After <see cref="PerAddress"/>
+/// within <see cref="Window"/>, that address is refused for that link until the window ends, while other readers can
+/// still open it; after <see cref="PerLink"/> from all addresses together, the link refuses everyone until its window
+/// ends, so guessing from many addresses gets nowhere either. The per-address rate limit covers the rest.
 /// </summary>
 public sealed class ShareLinkPasswordAttempts(TimeProvider time)
 {
-    public const int MaxFailures = 10;
+    /// <summary>Wrong passwords from one address that shut that address out of the link for a while.</summary>
+    public const int PerAddress = 10;
+
+    /// <summary>Wrong passwords from every address together that shut the link for everyone for a while.</summary>
+    public const int PerLink = 100;
 
     public static readonly TimeSpan Window = TimeSpan.FromMinutes(15);
 
-    private readonly ConcurrentDictionary<Guid, (int Count, DateTime Since)> _failures = new();
+    private readonly ConcurrentDictionary<(Guid Link, string Client), (int Count, DateTime Since)> _byAddress = new();
+    private readonly ConcurrentDictionary<Guid, (int Count, DateTime Since)> _byLink = new();
 
     private DateTime Now => time.GetUtcNow().UtcDateTime;
 
-    public bool IsLockedOut(Guid linkId) =>
-        _failures.TryGetValue(linkId, out var failures) && failures.Count >= MaxFailures && Now - failures.Since < Window;
+    public bool IsLockedOut(Guid linkId, string client) =>
+        Reached(_byLink, linkId, PerLink) || Reached(_byAddress, (linkId, client), PerAddress);
 
-    public void Fail(Guid linkId)
+    public void Fail(Guid linkId, string client)
+    {
+        Count(_byAddress, (linkId, client));
+        Count(_byLink, linkId);
+    }
+
+    private bool Reached<TKey>(ConcurrentDictionary<TKey, (int Count, DateTime Since)> failures, TKey key, int limit)
+        where TKey : notnull =>
+        failures.TryGetValue(key, out var f) && f.Count >= limit && Now - f.Since < Window;
+
+    private void Count<TKey>(ConcurrentDictionary<TKey, (int Count, DateTime Since)> failures, TKey key)
+        where TKey : notnull
     {
         var now = Now;
-        _failures.AddOrUpdate(linkId, (1, now), (_, f) => now - f.Since >= Window ? (1, now) : (f.Count + 1, f.Since));
-        if (_failures.Count > 10_000)
+        failures.AddOrUpdate(key, (1, now), (_, f) => now - f.Since >= Window ? (1, now) : (f.Count + 1, f.Since));
+        if (failures.Count > 10_000)
         {
-            foreach (var (id, failures) in _failures)
+            foreach (var (stale, f) in failures)
             {
-                if (now - failures.Since >= Window)
+                if (now - f.Since >= Window)
                 {
-                    _failures.TryRemove(id, out _);
+                    failures.TryRemove(stale, out _);
                 }
             }
         }
@@ -693,9 +710,10 @@ public sealed class SharingService(
 
     /// <summary>
     /// SHR-04: checks a link's password. Right, it answers the key the visitor's browser keeps to open the link (for as
-    /// long as the password stays the same); wrong, it counts against the link (<see cref="ShareLinkPasswordAttempts"/>).
+    /// long as the password stays the same); wrong, it counts against the link and the client's address
+    /// (<paramref name="client"/>, as the rate limits key it; see <see cref="ShareLinkPasswordAttempts"/>).
     /// </summary>
-    public async Task<(UnlockOutcome Outcome, ShareLinkKey? Key)> UnlockAsync(string? token, Guid? userId, string? password, CancellationToken cancellationToken)
+    public async Task<(UnlockOutcome Outcome, ShareLinkKey? Key)> UnlockAsync(string? token, Guid? userId, string? password, string client, CancellationToken cancellationToken)
     {
         var resolution = await ResolveAsync(token, userId, _ => false, cancellationToken);
         if (resolution.Status != ShareLinkStatus.PasswordRequired)
@@ -703,7 +721,7 @@ public sealed class SharingService(
             return (resolution.Status == ShareLinkStatus.Open ? UnlockOutcome.NotNeeded : UnlockOutcome.NotFound, null);
         }
 
-        if (attempts.IsLockedOut(resolution.LinkId))
+        if (attempts.IsLockedOut(resolution.LinkId, client))
         {
             logger.LogWarning("Share link {LinkId}: a password was refused unchecked after too many wrong ones", resolution.LinkId);
             return (UnlockOutcome.TooManyAttempts, null);
@@ -715,7 +733,7 @@ public sealed class SharingService(
             : Hasher.VerifyHashedPassword(link, link.PasswordHash, password);
         if (verdict == PasswordVerificationResult.Failed)
         {
-            attempts.Fail(link.Id);
+            attempts.Fail(link.Id, client);
             logger.LogWarning("Share link {LinkId}: wrong password", link.Id);
             return (UnlockOutcome.Wrong, null);
         }

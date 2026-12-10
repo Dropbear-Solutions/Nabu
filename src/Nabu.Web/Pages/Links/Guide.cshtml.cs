@@ -149,7 +149,7 @@ public sealed class GuideModel(
     {
         Response.Headers.CacheControl = "no-store";
         Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
-        var (outcome, key) = await sharing.UnlockAsync(token, User.FindUserId(), Password, cancellationToken);
+        var (outcome, key) = await sharing.UnlockAsync(token, User.FindUserId(), Password, Nabu.Web.Security.RateLimits.ClientKey(HttpContext), cancellationToken);
         switch (outcome)
         {
             case UnlockOutcome.NotFound:
