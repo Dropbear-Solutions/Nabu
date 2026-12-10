@@ -94,6 +94,8 @@ public sealed class GuideIdorTests(GuideFixture app) : IClassFixture<GuideFixtur
         // PRV-06 (ADR 0075): "Review all", the guide's blurred areas awaiting review.
         ["GET /guides/{guideId}/redactions"] = () => null,
         ["GET /guides/{guideId}/analytics"] = () => null,
+        // SHR-10 (ADR 0080): the print view the PDF is made from.
+        ["GET /guides/{guideId}/print"] = () => null,
         ["GET /guides/{guideId}/steps/{stepId}/image"] = () => null,
         ["GET /guides/{guideId}/steps/{stepId}/editable"] = () => null,
         ["GET /guides/{guideId}/steps/{stepId}/original"] = () => null,
