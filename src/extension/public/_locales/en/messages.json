@@ -873,6 +873,10 @@
     "message": "Nabu does not record on this site.",
     "description": "An error, shown in the popup, the settings or the side panel. Recording is paused by itself on a site that is never recorded."
   },
+  "errorPausedOnSiteResume": {
+    "message": "Nabu does not record on this site. Recording carries on by itself when you go back to the page you were recording, or on to a site Nabu may record.",
+    "description": "An error, shown in the popup, when Resume is clicked while recording is paused by itself on a site that is never recorded (CAP-16)."
+  },
   "errorProtectedPage": {
     "message": "This page cannot be recorded. Browser pages and extension stores are protected.",
     "description": "An error, shown in the popup, the settings or the side panel."
@@ -1058,6 +1062,10 @@
     "message": "Nabu: choose a tab",
     "description": "EDT-10: the title of the window in which the person chooses the tab to capture for a step."
   },
+  "captureHeadingAnyStep": {
+    "message": "Capture for a step",
+    "description": "EDT-10: the heading of the window that lists the tabs, until it knows which step."
+  },
   "captureHeading": {
     "message": "Capture for step $P1$",
     "description": "EDT-10: the step's number.",
@@ -1102,5 +1110,42 @@
   },
   "captureChooseTab": {
     "message": "Choose a tab first."
+  },
+  "errorCaptureNotAllowed": {
+    "message": "This page cannot ask the extension for a screenshot.",
+    "description": "EDT-10: an error when the guide editor asks for a step’s screenshot, shown in the editor or in the window that lists the tabs."
+  },
+  "errorCaptureSignIn": {
+    "message": "Sign in to $P1$ in the Nabu extension's settings first.",
+    "description": "EDT-10: an error when the guide editor asks for a step’s screenshot, shown in the editor or in the window that lists the tabs. The Nabu server’s host.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "errorCaptureWhileRecording": {
+    "message": "Finish the recording you are making first.",
+    "description": "EDT-10: an error when the guide editor asks for a step’s screenshot, shown in the editor or in the window that lists the tabs."
+  },
+  "errorCaptureNoWindow": {
+    "message": "The extension could not open its window.",
+    "description": "EDT-10: an error when the guide editor asks for a step’s screenshot, shown in the editor or in the window that lists the tabs."
+  },
+  "errorCaptureOtherTab": {
+    "message": "That tab cannot be captured. Choose another one.",
+    "description": "EDT-10: an error when the guide editor asks for a step’s screenshot, shown in the editor or in the window that lists the tabs."
+  },
+  "errorCaptureSiteNotRecorded": {
+    "message": "Nabu does not take screenshots of this site: it is on a list of sites never recorded, or not on a list of the only sites recorded.",
+    "description": "EDT-10: an error when the guide editor asks for a step’s screenshot, shown in the editor or in the window that lists the tabs."
+  },
+  "errorCaptureFailedTab": {
+    "message": "The tab could not be captured. Keep it open and try again.",
+    "description": "EDT-10: an error when the guide editor asks for a step’s screenshot, shown in the editor or in the window that lists the tabs."
+  },
+  "errorCaptureEnded": {
+    "message": "This request has ended. Ask again from the guide editor.",
+    "description": "EDT-10: an error when the guide editor asks for a step’s screenshot, shown in the editor or in the window that lists the tabs."
   }
 }

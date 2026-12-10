@@ -276,7 +276,7 @@ export class Recorder {
       if (recording.pausedOnSite) {
         const tab = await this.browser.getTab(recording.pausedOnSite.tabId);
         if (tab && onBlockedSite(tab.url, rulesOf(recording))) {
-          throw new RecorderError('Nabu does not record on this site. Recording carries on by itself when you go back to the page you were recording, or on to a site Nabu may record.');
+          throw new RecorderError(msg('errorPausedOnSiteResume'));
         }
 
         await this.resumeFromSite(recording);

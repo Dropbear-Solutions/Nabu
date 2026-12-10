@@ -1,3 +1,4 @@
+import { msg } from '../shared/i18n';
 import type { BridgeCaptureMessage, BridgeResultMessage, CaptureChoices } from '../shared/protocol';
 import type { KeyValueStore } from './auth';
 import type { CaptureTarget } from './capture';
@@ -102,15 +103,15 @@ export class StepCapture {
       const origin = sender.frameId === 0 ? await this.knownOrigin(sender.url) : undefined;
       if (!origin || !REQUEST_ID.test(message.requestId) || !WORKSPACE_ID.test(message.workspaceId)
         || !Number.isInteger(message.step) || message.step < 1 || message.step > 10_000) {
-        throw new RecorderError('This page cannot ask the extension for a screenshot.');
+        throw new RecorderError(msg('errorCaptureNotAllowed'));
       }
 
       if (!(await this.options.signedIn(origin))) {
-        throw new RecorderError(`Sign in to ${new URL(origin).host} in the Nabu extension's settings first.`);
+        throw new RecorderError(msg('errorCaptureSignIn', new URL(origin).host));
       }
 
       if (await this.options.recording()) {
-        throw new RecorderError('Finish the recording you are making first.');
+        throw new RecorderError(msg('errorCaptureWhileRecording'));
       }
 
       // One request at a time: an earlier one that is still open ends.
@@ -133,7 +134,7 @@ export class StepCapture {
       const chooserWindowId = await this.port.openChooser(pending.token);
       if (chooserWindowId === undefined) {
         await this.session.remove(KEY);
-        throw new RecorderError('The extension could not open its window.');
+        throw new RecorderError(msg('errorCaptureNoWindow'));
       }
 
       await this.save({ ...pending, chooserWindowId });
@@ -156,16 +157,16 @@ export class StepCapture {
       const pending = await this.pendingFor(token);
       const tab = await this.port.getTab(tabId);
       if (!tab || tab.id === pending.tabId || !isWebPage(tab.url) || (tab.incognito ?? false) !== pending.incognito) {
-        throw new RecorderError('That tab cannot be captured. Choose another one.');
+        throw new RecorderError(msg('errorCaptureOtherTab'));
       }
 
       if (await this.options.recording()) {
-        throw new RecorderError('Finish the recording you are making first.');
+        throw new RecorderError(msg('errorCaptureWhileRecording'));
       }
 
       const rules = await this.options.rules(pending.origin, pending.workspaceId);
       if (!isRecordable(tab.url, rules.sites)) {
-        throw new RecorderError('Nabu does not take screenshots of this site: it is on a list of sites never recorded, or not on a list of the only sites recorded.');
+        throw new RecorderError(msg('errorCaptureSiteNotRecorded'));
       }
 
       await this.port.showTab(tab.id, tab.windowId);
@@ -175,7 +176,7 @@ export class StepCapture {
         await this.port.inject(tab.id, rules);
         image = await this.port.capture({ tabId: tab.id, windowId: tab.windowId, rules });
       } catch {
-        throw new RecorderError('The tab could not be captured. Keep it open and try again.');
+        throw new RecorderError(msg('errorCaptureFailedTab'));
       } finally {
         await this.port.detach(tab.id).catch(() => undefined);
       }
@@ -243,7 +244,7 @@ export class StepCapture {
   private async pendingFor(token: string): Promise<PendingCapture> {
     const pending = await this.pending();
     if (!pending || pending.token !== token) {
-      throw new RecorderError('This request has ended. Ask again from the guide editor.');
+      throw new RecorderError(msg('errorCaptureEnded'));
     }
 
     return pending;
