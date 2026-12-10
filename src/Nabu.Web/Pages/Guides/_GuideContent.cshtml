@@ -41,6 +41,10 @@
             {
                 <span><i class="bi bi-globe me-1" aria-hidden="true"></i>@Model.SourceDomain</span>
             }
+            @if (!string.IsNullOrEmpty(Model.SourceApp))
+            {
+                <span><i class="bi bi-window me-1" aria-hidden="true"></i>@Model.SourceApp</span>
+            }
         </p>
         @if (!string.IsNullOrWhiteSpace(Model.DescriptionHtml))
         {

@@ -40,7 +40,8 @@ so, and the session ends on its own (by default after 14 days unused) or on the 
 While a recording runs, a small "Nabu is recording" sign stays at the top of the screen. It, and every window of the
 recorder, is never in a screenshot. Each step appears in the recorder window with its screenshot; **Delete** removes
 a step before it is uploaded. When you stop, the recording is uploaded, and the guide opens in Nabu's editor when it is
-ready (turn this off in Settings).
+ready (turn this off in Settings). The guide remembers the app it was recorded in: the library's **Desktop app**
+filter (`app=` in its address and in `GET /api/v1/guides`) finds the guides recorded in one app.
 
 What a screenshot shows is set in Settings (**Capture**): the window you clicked in (the default), the whole monitor, or
 a region.

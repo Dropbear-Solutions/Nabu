@@ -33,7 +33,7 @@ internal static class GuideEndpoints
             .RequireAuthorization(Policies.LibraryReader)
             .RequireApiScope(ApiScopes.GuidesRead)
             .WithName("ListGuides")
-            .WithSummary("Lists the guides in the current workspace that the caller can see. q searches titles, descriptions and step text (LIB-02). folder shows one folder (and everything below it when searching or filtering), favourites=true the caller's favourites; owner, domain, tag, status (active, draft, inreview, published, archived or all; active leaves out archived guides), from and to (when last updated: ISO 8601 times, from inclusive, to exclusive) filter (LIB-05); sort is newest (default), oldest, name, namedescending, created or createdoldest (LIB-06). site (GUI-01) is a host name or a web page's address: the guides with any step recorded on its host (it decides over a domain for the same host), and with an address, those with a step on that page first, marked onPage. A page at a time: page and pageSize, or cursor (NFR-03): the nextCursor of the answer before, with the same sort and filters, for the guides after it; nextCursor is null on the last page, and for sort=mostviewed or a site's address, which page through by number only. Guests get 404 (USR-07).");
+            .WithSummary("Lists the guides in the current workspace that the caller can see. q searches titles, descriptions and step text (LIB-02). folder shows one folder (and everything below it when searching or filtering), favourites=true the caller's favourites; owner, domain, app (the desktop app a guide was recorded in, as sourceApp gives it), tag, status (active, draft, inreview, published, archived or all; active leaves out archived guides), from and to (when last updated: ISO 8601 times, from inclusive, to exclusive) filter (LIB-05); sort is newest (default), oldest, name, namedescending, created or createdoldest (LIB-06). site (GUI-01) is a host name or a web page's address: the guides with any step recorded on its host (it decides over a domain for the same host), and with an address, those with a step on that page first, marked onPage. A page at a time: page and pageSize, or cursor (NFR-03): the nextCursor of the answer before, with the same sort and filters, for the guides after it; nextCursor is null on the last page, and for sort=mostviewed or a site's address, which page through by number only. Guests get 404 (USR-07).");
         guides.MapPost("/", CreateAsync)
             .RequireAuthorization(Policies.WorkspaceEditor)
             .RequireApiScope(ApiScopes.GuidesWrite)
@@ -112,6 +112,7 @@ internal static class GuideEndpoints
         DateTimeOffset? to,
         string? site,
         string? cursor,
+        string? app,
         CancellationToken cancellationToken)
     {
         if (await current.GetAsync(cancellationToken) is not { } session)
@@ -140,7 +141,7 @@ internal static class GuideEndpoints
             return Invalid(cursorError, "cursor");
         }
 
-        var query = new LibraryQuery(q, order, page ?? 1, Math.Clamp(pageSize ?? 50, 1, MaxPageSize), folder, favourites == true, owner, domain, tag, statusFilter, from?.UtcDateTime, to?.UtcDateTime, guideSite, after);
+        var query = new LibraryQuery(q, order, page ?? 1, Math.Clamp(pageSize ?? 50, 1, MaxPageSize), folder, favourites == true, owner, domain, tag, statusFilter, from?.UtcDateTime, to?.UtcDateTime, guideSite, after, string.IsNullOrEmpty(app) ? null : app);
         var result = await library.ListAsync(session.WorkspaceId, session.UserId, session.Role, query, cancellationToken);
         // COL-04: the guide's current first screenshot is not for readers of a published version.
         var thumbnails = await media.ExistingThumbnailsAsync([.. result.Items.Where(i => !i.ReadsPublishedVersion).Select(i => i.Id)], MediaAudience.ForUser(session.UserId), cancellationToken);
@@ -158,7 +159,8 @@ internal static class GuideEndpoints
                 i.FolderId,
                 i.IsFavourite,
                 [.. (i.Tags ?? []).Select(TagResponse.From)],
-                i.OnPage))
+                i.OnPage,
+                i.SourceApp))
             .ToList();
         return TypedResults.Ok(new GuideListResponse(items, result.Total, result.Page, result.PageSize, result.Search, result.Next?.Encode()));
     }
@@ -327,7 +329,8 @@ internal static class GuideEndpoints
             readable.UpdatedUtc,
             Convert.ToBase64String(guide.RowVersion),
             access.Level,
-            stepResponses);
+            stepResponses,
+            guide.SourceApp);
     }
 
     /// <summary>
@@ -405,7 +408,8 @@ internal sealed record GuideSummaryResponse(
     Guid FolderId,
     bool Favourite,
     IReadOnlyList<TagResponse> Tags,
-    bool OnPage);
+    bool OnPage,
+    string? SourceApp = null);
 
 /// <summary>
 /// A page of the library. NFR-03 (ADR 0080): <see cref="NextCursor"/> asks for the next page (<c>cursor</c>); null on
@@ -457,7 +461,8 @@ internal sealed record GuideResponse(
     DateTime UpdatedUtc,
     string RowVersion,
     AccessLevel Permission,
-    IReadOnlyList<StepResponse> Steps);
+    IReadOnlyList<StepResponse> Steps,
+    string? SourceApp = null);
 
 /// <summary>The guide's new row version and its fields as stored (title tidied, description sanitised).</summary>
 internal sealed record GuideSavedResponse(string RowVersion, DateTime UpdatedUtc, string Title, string DescriptionHtml, GuideStatus Status, string Language);

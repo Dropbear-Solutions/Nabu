@@ -714,6 +714,10 @@ namespace Nabu.Infrastructure.Data.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<string>("SourceApp")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<string>("SourceDomain")
                         .HasMaxLength(253)
                         .HasColumnType("nvarchar(253)");

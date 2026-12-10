@@ -630,6 +630,9 @@
   <data name="Any app or site" xml:space="preserve">
     <value>Any app or site</value>
   </data>
+  <data name="Any desktop app" xml:space="preserve">
+    <value>Any desktop app</value>
+  </data>
   <data name="Any tag" xml:space="preserve">
     <value>Any tag</value>
   </data>
@@ -1472,6 +1475,9 @@
   </data>
   <data name="Description" xml:space="preserve">
     <value>Description</value>
+  </data>
+  <data name="Desktop app" xml:space="preserve">
+    <value>Desktop app</value>
   </data>
   <data name="Details" xml:space="preserve">
     <value>Details</value>

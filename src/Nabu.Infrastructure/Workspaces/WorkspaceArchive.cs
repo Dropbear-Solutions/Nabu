@@ -278,6 +278,9 @@ public sealed class GuideRecord
 
     public string? SourceDomain { get; init; }
 
+    /// <summary>LIB-05: the desktop app the guide was recorded in; absent from archives made before v1.0.</summary>
+    public string? SourceApp { get; init; }
+
     public required DateTime CreatedUtc { get; init; }
 
     public required DateTime UpdatedUtc { get; init; }

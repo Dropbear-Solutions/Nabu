@@ -126,6 +126,8 @@ public sealed class DesktopRecordingTests(DesktopRecorderFixture app) : IClassFi
         var recording = await GetAsync(ed, id);
         recording.Status.Should().Be("Complete", recording.FailureReason);
 
+        (await GuideData.QueryAsync(app.Factory, db => db.Guides.Where(g => g.Id == recording.GuideId).Select(g => new { g.SourceApp, g.SourceDomain }).SingleAsync(Token)))
+            .Should().Be(new { SourceApp = (string?)"Notepad", SourceDomain = (string?)null }, "LIB-05: a desktop guide is found by its first app");
         var guide = await GuideData.QueryAsync(app.Factory, db => db.Steps.Where(s => s.GuideId == recording.GuideId).OrderBy(s => s.SortOrder).ToListAsync(Token));
         guide.Select(s => (s.Kind, s.InstructionText)).Should().Equal(
             (StepKind.Section, "Notepad"),

@@ -68,12 +68,13 @@ public sealed record LibraryQuery(
     DateTime? UpdatedFromUtc = null,
     DateTime? UpdatedBeforeUtc = null,
     GuideSite? Site = null,
-    LibraryCursor? After = null)
+    LibraryCursor? After = null,
+    string? App = null)
 {
     /// <summary>Whether anything narrows the list beyond the folder and the view.</summary>
     public bool IsFiltered => !string.IsNullOrWhiteSpace(Search) || OwnerId is not null || !string.IsNullOrEmpty(Domain)
         || TagId is not null || Status != StatusFilter.Active || UpdatedFromUtc is not null || UpdatedBeforeUtc is not null
-        || Site is not null;
+        || Site is not null || !string.IsNullOrEmpty(App);
 }
 
 /// <summary>One guide in the library, with what the person may do with it.</summary>
@@ -94,7 +95,8 @@ public sealed record LibraryItem(
     bool IsFavourite = false,
     IReadOnlyList<Library.TagView>? Tags = null,
     bool ReadsPublishedVersion = false,
-    bool OnPage = false);
+    bool OnPage = false,
+    string? SourceApp = null);
 
 /// <summary>
 /// A page of the library. <see cref="Search"/> is the search as it was understood (empty for none); <see cref="Next"/>
@@ -110,7 +112,8 @@ public sealed record LibraryPage(IReadOnlyList<LibraryItem> Items, int Total, in
 public sealed record LibraryFilterOptions(
     IReadOnlyList<(Guid Id, string Name)> Owners,
     IReadOnlyList<string> Domains,
-    IReadOnlyList<Library.TagView> Tags);
+    IReadOnlyList<Library.TagView> Tags,
+    IReadOnlyList<string>? Apps = null);
 
 /// <summary>
 /// LIB-01 and LIB-02: lists and searches the guides a person can see (the same rule as everywhere else,
@@ -166,11 +169,19 @@ public sealed class GuideLibrary(NabuDbContext db, IPermissionService permission
             .Select(g => g.Key)
             .Take(MaxFilterOptions)
             .ToListAsync(cancellationToken);
+        // LIB-05: the desktop apps guides were recorded in.
+        var apps = await visible.Where(g => g.SourceApp != null)
+            .GroupBy(g => g.SourceApp!)
+            .OrderByDescending(g => g.Count()).ThenBy(g => g.Key)
+            .Select(g => g.Key)
+            .Take(MaxFilterOptions)
+            .ToListAsync(cancellationToken);
         var allTags = await tags.ListForAsync(workspaceId, role, visible, cancellationToken);
         return new LibraryFilterOptions(
             [.. owners.Select(o => (o.Id, o.DisplayName))],
             [.. domains.Order(StringComparer.OrdinalIgnoreCase)],
-            allTags);
+            allTags,
+            [.. apps.Order(StringComparer.OrdinalIgnoreCase)]);
     }
 
     /// <summary>
@@ -230,6 +241,12 @@ public sealed class GuideLibrary(NabuDbContext db, IPermissionService permission
         if (!string.IsNullOrEmpty(query.Domain) && !string.Equals(query.Site?.Host, query.Domain, StringComparison.OrdinalIgnoreCase))
         {
             guides = guides.Where(g => g.SourceDomain == query.Domain);
+        }
+
+        // LIB-05: the guides recorded in one desktop app.
+        if (!string.IsNullOrEmpty(query.App))
+        {
+            guides = guides.Where(g => g.SourceApp == query.App);
         }
 
         if (query.Site is { } site)
@@ -389,6 +406,7 @@ public sealed class GuideLibrary(NabuDbContext db, IPermissionService permission
                 g.Title,
                 g.Status,
                 g.SourceDomain,
+                g.SourceApp,
                 g.OwnerId,
                 g.UpdatedUtc,
                 g.CreatedUtc,
@@ -444,7 +462,8 @@ public sealed class GuideLibrary(NabuDbContext db, IPermissionService permission
                     favourites.Contains(r.Id),
                     guideTags.GetValueOrDefault(r.Id) ?? [],
                     ReadsPublishedVersion: pinned.Contains(r.Id),
-                    OnPage: onThisPage.Contains(r.Id));
+                    OnPage: onThisPage.Contains(r.Id),
+                    SourceApp: r.SourceApp);
             })
             .ToList();
         var next = more && keyset && rows.Count > 0 ? LibraryCursor.After(sort, rows[^1].Id, rows[^1].Title, rows[^1].UpdatedUtc, rows[^1].CreatedUtc) : null;

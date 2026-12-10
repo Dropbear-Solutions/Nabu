@@ -160,6 +160,7 @@ A grant is `{ "person": id, "level": "edit" }` or `{ "team": id, "level": "view"
 |---|---|
 | `id`, `folder`, `owner` | The guide, its folder, and its owner (a person ID). |
 | `title`, `descriptionHtml`, `status`, `language`, `sourceDomain`, `createdUtc`, `updatedUtc` | As in the [guide file](guide-format.md). `status` is `draft`, `published`, `inReview` or `archived`. A file from before v1.0 has no `language`; the guide is read as `en`. |
+| `sourceApp` | Optional: the desktop app the guide was recorded in (LIB-05), e.g. `Notepad`. Files from before v1.0 have none. |
 | `tags`, `grants` | As for folders. |
 | `steps` | In order. Each has `id`, `kind` (`step`, `section` or `callout`, which also has its `calloutStyle`), `action`, `instructionHtml` (a section's title as one paragraph), `pageUrl`, `pageTitle`, `typedValue`, `target` (what was clicked, as the recorder described it), `needsReview`, `createdUtc`, `updatedUtc`, and for a screenshot: `image` (`path`, `width`, `height`), `view` (the editing layers), `original` (the path of the kept original), `flattenDueUtc` (when an open redaction review ends) and `flattenedUtc`. |
 | `comments` | Each thread's first comment before its replies: `id`, `thread` (the first comment's ID, for a reply), `step`, `author`, `body` (Markdown-lite, with mentions written `@[Name](user:id)`; left out once deleted), `createdUtc`, `editedUtc`, `resolvedUtc`, `resolvedBy`, `deletedUtc`, `deletedBy`. |

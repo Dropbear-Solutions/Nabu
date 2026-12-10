@@ -68,6 +68,10 @@ public sealed class IndexModel(
     [BindProperty(SupportsGet = true, Name = "domain")]
     public string? Domain { get; set; }
 
+    /// <summary>LIB-05: the desktop app guides were recorded in.</summary>
+    [BindProperty(SupportsGet = true, Name = "app")]
+    public string? App { get; set; }
+
     [BindProperty(SupportsGet = true, Name = "tag")]
     public Guid? TagId { get; set; }
 
@@ -123,7 +127,7 @@ public sealed class IndexModel(
     public bool IsFavourites => string.Equals(View, FavouritesView, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Whether any filter beyond the folder or view is on (the filters panel starts open).</summary>
-    public bool HasFilters => OwnerId is not null || !string.IsNullOrEmpty(Domain) || TagId is not null || StatusValue != StatusFilter.Active || From is not null || To is not null;
+    public bool HasFilters => OwnerId is not null || !string.IsNullOrEmpty(Domain) || !string.IsNullOrEmpty(App) || TagId is not null || StatusValue != StatusFilter.Active || From is not null || To is not null;
 
     /// <summary>Viewers read guides; everyone else can also create them.</summary>
     public bool CanCreate => Session is not null && WorkspacePermissions.CanRecord(Session.Role);
@@ -175,7 +179,8 @@ public sealed class IndexModel(
         var query = new LibraryQuery(
             Search, Order, PageNumber, GuideLibrary.DefaultPageSize, FolderId, IsFavourites, OwnerId, Domain, TagId, StatusValue,
             From is { } from ? User.StartOfUserDayUtc(from) : null,
-            To is { } to && to < DateOnly.MaxValue ? User.StartOfUserDayUtc(to.AddDays(1)) : null);
+            To is { } to && to < DateOnly.MaxValue ? User.StartOfUserDayUtc(to.AddDays(1)) : null,
+            App: string.IsNullOrEmpty(App) ? null : App);
         if (CurrentFolder is not null && !query.IsFiltered)
         {
             Subfolders = [.. Folders.Where(f => f.ParentId == CurrentFolder.Id)];
@@ -305,6 +310,7 @@ public sealed class IndexModel(
             sort = keepFilters && Order != LibrarySort.Newest ? Order.ToString().ToLowerInvariant() : null,
             owner = keepFilters ? OwnerId : null,
             domain = keepFilters && !string.IsNullOrEmpty(Domain) ? Domain : null,
+            app = keepFilters && !string.IsNullOrEmpty(App) ? App : null,
             tag = keepFilters ? TagId : null,
             status = keepFilters && StatusValue != StatusFilter.Active ? StatusValue.ToString().ToLowerInvariant() : null,
             from = keepFilters && From is { } from ? from.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) : null,

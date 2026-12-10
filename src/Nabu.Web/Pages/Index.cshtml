@@ -212,6 +212,20 @@
                                     }
                                 </select>
                             </div>
+                            @if (options.Apps is { Count: > 0 } apps)
+                            {
+                                @* LIB-05: shown once a guide was recorded with the desktop recorder. *@
+                                <div class="col-sm-6 col-xl">
+                                    <label for="filter-app" class="form-label small mb-0">@L["Desktop app"]</label>
+                                    <select class="form-select form-select-sm" id="filter-app" name="app">
+                                        <option value="">@L["Any desktop app"]</option>
+                                        @foreach (var app in apps)
+                                        {
+                                            <option value="@app" selected="@(string.Equals(Model.App, app, StringComparison.Ordinal))">@app</option>
+                                        }
+                                    </select>
+                                </div>
+                            }
                             <div class="col-sm-6 col-xl">
                                 <label for="filter-status" class="form-label small mb-0">@L["Status"]</label>
                                 <select class="form-select form-select-sm" id="filter-status" name="status">

@@ -504,6 +504,7 @@ public sealed partial class WorkspaceImporter(
             DescriptionText = description.Text,
             Language = GuideLanguages.For(record.Language),
             SourceDomain = record.SourceDomain is { Length: > 0 and <= Guide.SourceDomainMaxLength } domain && Uri.CheckHostName(domain) != UriHostNameType.Unknown ? domain : null,
+            SourceApp = CleanName(record.SourceApp, Guide.SourceAppMaxLength),
             Status = Enum.IsDefined(record.Status) ? record.Status : GuideStatus.Draft,
             CreatedUtc = Past(record.CreatedUtc),
             UpdatedUtc = Past(record.UpdatedUtc),

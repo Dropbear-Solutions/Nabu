@@ -31,6 +31,9 @@ public sealed record GuideContent(
     /// </summary>
     public string? PrintUrl { get; init; }
 
+    /// <summary>LIB-05, DSK-01: the desktop app the guide was recorded in; null for a browser recording.</summary>
+    public string? SourceApp { get; init; }
+
     /// <summary>
     /// What the viewer shows of <paramref name="guide"/> as the person reads it (<paramref name="readable"/>: the guide
     /// itself, or COL-04's published version); <paramref name="imageUrl"/> makes the address of a step's image at one
@@ -48,7 +51,10 @@ public sealed record GuideContent(
             ownerName,
             guide.SourceDomain,
             readable.UpdatedUtc,
-            Group([.. readable.Rows], imageUrl));
+            Group([.. readable.Rows], imageUrl))
+        {
+            SourceApp = guide.SourceApp,
+        };
     }
 
     /// <summary>

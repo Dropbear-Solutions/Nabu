@@ -170,6 +170,7 @@ public sealed partial class WorkspaceExporter(NabuDbContext db, IBlobStore blobs
                     Status = guide.Status,
                     Language = guide.Language,
                     SourceDomain = guide.SourceDomain,
+                    SourceApp = guide.SourceApp,
                     CreatedUtc = guide.CreatedUtc,
                     UpdatedUtc = guide.UpdatedUtc,
                     Tags = [.. itemTags[(ItemType.Guide, guide.Id)]],

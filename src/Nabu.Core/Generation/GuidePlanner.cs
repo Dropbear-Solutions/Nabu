@@ -41,6 +41,9 @@ public sealed record GuidePlan(string Title, string? SourceDomain, IReadOnlyList
 {
     /// <summary>GEN-06: the section headings, in order; none when the recording stayed on one page.</summary>
     public IReadOnlyList<PlannedSection> Sections { get; init; } = [];
+
+    /// <summary>LIB-05, DSK-01: a desktop recording's first app (the one its title names); null for a browser recording.</summary>
+    public string? SourceApp { get; init; }
 }
 
 /// <summary>
@@ -144,7 +147,7 @@ public sealed class GuidePlanner(IStepTextGenerator text, ITextTemplates l)
 
         // DSK-01: a desktop recording has no site; its title names the first app instead ("How to … in Notepad").
         var app = domain is null ? steps.FirstOrDefault(s => s.ActionType != StepActionType.UsedApp && s.AppName is not null)?.AppName : null;
-        return new GuidePlan(Title(steps, drafts, domain, app, recordedUtc, timeZone), domain, steps) { Sections = Sections(steps) };
+        return new GuidePlan(Title(steps, drafts, domain, app, recordedUtc, timeZone), domain, steps) { Sections = Sections(steps), SourceApp = app };
     }
 
     /// <summary>

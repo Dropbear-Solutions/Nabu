@@ -23,6 +23,9 @@ public sealed class Guide
     public const int DescriptionMaxLength = 20_000;
     public const int SourceDomainMaxLength = 253;
 
+    /// <summary>The longest <see cref="SourceApp"/>: an app's display name as the desktop recorder sends it.</summary>
+    public const int SourceAppMaxLength = 200;
+
     /// <summary>A guide has at most this many steps, so one guide can always be loaded and exported in one go.</summary>
     public const int MaxSteps = 500;
 
@@ -52,6 +55,12 @@ public sealed class Guide
 
     /// <summary>The site the guide was recorded on, e.g. <c>app.example.com</c>; null for a manual guide.</summary>
     public string? SourceDomain { get; set; }
+
+    /// <summary>
+    /// LIB-05, DSK-01: the desktop app a guide was recorded in, e.g. <c>Notepad</c> (the display name of the first app
+    /// a step was taken in, which its title names); null for a guide recorded in a browser or made by hand.
+    /// </summary>
+    public string? SourceApp { get; set; }
 
     public GuideStatus Status { get; set; } = GuideStatus.Draft;
 

@@ -100,6 +100,35 @@ public sealed class LibraryViewTests(SqlServerFixture sql) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task LIB05_guides_from_the_desktop_recorder_are_filtered_by_their_app()
+    {
+        using var olive = await SignInAsync(Olive);
+        (await olive.OpenAsync("/")).QuerySelector("#filter-app").Should().BeNull("there is no app to choose until a guide is recorded in one");
+
+        var now = DateTime.UtcNow;
+        await AddAsync("Saving a report", Olive, null, GuideStatus.Draft, null, created: now.AddMinutes(-3), updated: now.AddMinutes(-3));
+        await AddAsync("Posting a journal", Olive, null, GuideStatus.Draft, null, created: now.AddMinutes(-2), updated: now.AddMinutes(-2));
+        await GuideData.ExecuteAsync(_factory, db => db.Guides.Where(g => g.Id == _guides["Saving a report"]).ExecuteUpdateAsync(set => set.SetProperty(g => g.SourceApp, "Notepad"), Ct));
+        await GuideData.ExecuteAsync(_factory, db => db.Guides.Where(g => g.Id == _guides["Posting a journal"]).ExecuteUpdateAsync(set => set.SetProperty(g => g.SourceApp, "Ledger Pro"), Ct));
+
+        (await TitlesAsync(olive, "/?app=Notepad")).Should().Equal("Saving a report");
+        (await TitlesAsync(olive, "/?app=Ledger%20Pro")).Should().Equal("Posting a journal");
+        var page = await olive.OpenAsync("/?app=Notepad");
+        page.QuerySelector("#library-filters")!.ClassList.Should().Contain("show");
+        page.QuerySelectorAll("#filter-app option").Select(o => o.TextContent).Should().Equal("Any desktop app", "Ledger Pro", "Notepad");
+        page.QuerySelector("#filter-app option[selected]")!.TextContent.Should().Be("Notepad");
+        (await olive.OpenAsync($"/guides/{_guides["Saving a report"]}")).QuerySelector(".bi-window")!.ParentElement!.TextContent.Should().Be("Notepad");
+
+        var api = await olive.SendJsonAsync(HttpMethod.Get, "/api/v1/guides?app=Notepad");
+        api.StatusCode.Should().Be(HttpStatusCode.OK);
+        var item = (await api.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("items").EnumerateArray().Should().ContainSingle().Subject;
+        item.GetProperty("title").GetString().Should().Be("Saving a report");
+        item.GetProperty("sourceApp").GetString().Should().Be("Notepad");
+        var guide = await olive.SendJsonAsync(HttpMethod.Get, $"/api/v1/guides/{_guides["Saving a report"]}");
+        (await guide.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("sourceApp").GetString().Should().Be("Notepad");
+    }
+
+    [Fact]
     public async Task The_side_panel_finds_a_site_s_guides_by_host_name_or_by_page_address_with_that_page_s_guides_first()
     {
         // GUI-01 (ADR 0076): the browser extension sends the host name or the page's address, as the person chose in

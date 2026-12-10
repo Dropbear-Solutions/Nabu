@@ -136,6 +136,7 @@ internal sealed class GenerateGuideJobHandler(
             DescriptionHtml = string.Empty,
             DescriptionText = string.Empty,
             SourceDomain = plan.SourceDomain is { Length: <= Guide.SourceDomainMaxLength } domain ? domain : null,
+            SourceApp = plan.SourceApp is { Length: > 0 and <= Guide.SourceAppMaxLength } app ? app : null,
             CreatedUtc = now,
             UpdatedUtc = now,
         };

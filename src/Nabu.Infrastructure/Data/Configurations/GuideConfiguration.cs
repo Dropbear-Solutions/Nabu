@@ -26,6 +26,7 @@ internal sealed class GuideConfiguration : IEntityTypeConfiguration<Guide>
         builder.Property(g => g.DescriptionHtml).HasMaxLength(Guide.DescriptionMaxLength * 2).IsRequired();
         builder.Property(g => g.DescriptionText).HasMaxLength(Guide.DescriptionMaxLength).IsRequired();
         builder.Property(g => g.SourceDomain).HasMaxLength(Guide.SourceDomainMaxLength);
+        builder.Property(g => g.SourceApp).HasMaxLength(Guide.SourceAppMaxLength);
         builder.Property(g => g.RowVersion).IsRowVersion();
 
         // LIB-01: the library lists a workspace's guides, newest change first.
