@@ -82,7 +82,7 @@ order and the last item's place in it: its date or title, and its ID. It is base
 page is found by the order's index however deep, and an item that leaves the list meanwhile does not shift it.
 `page` and `pageSize` stay. "Most viewed", and guides on a site's page first (GUI-01), page by number only: their
 order depends on figures that change between requests. A cursor from another order, or for those, is refused (400).
-The library pages in the browser keep their page numbers. `apiMinorVersion` 5 covers `viewerModes` and cursors.
+The library pages in the browser keep their page numbers. Amended in the third gap check: the library's "Next" link (and the number of the next page) also carries `after`, the next page's cursor, so paging on in the browser finds each page by the index however deep. A cursor that does not fit the order is ignored and the number is used; numbers further away, and "Previous", go by number. `apiMinorVersion` 5 covers `viewerModes` and cursors.
 
 ## Consequences
 

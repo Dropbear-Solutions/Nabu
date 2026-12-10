@@ -239,11 +239,23 @@ public sealed class LibraryTests(GuideFixture app) : IClassFixture<GuideFixture>
         var first = await app.Browser(GuideFixture.Nia).OpenAsync("/?q=pangolin");
         first.QuerySelectorAll("#guide-list [data-guide-id]").Should().HaveCount(GuideLibrary.DefaultPageSize);
         var next = first.QuerySelectorAll(".pagination a.page-link").Single(a => a.TextContent == "Next").GetAttribute("href");
-        next.Should().Be("/w/acme?q=pangolin&p=2");
+        next.Should().StartWith("/w/acme?q=pangolin&p=2&after=", "NFR-03: the next page is found by its cursor, however deep");
+        first.QuerySelectorAll(".pagination a.page-link").Single(a => a.TextContent == "2").GetAttribute("href")
+            .Should().Be(next, "the number of the next page is the same link");
 
+        var expected = ids.Skip(GuideLibrary.DefaultPageSize).Select(i => i.ToString()).ToList();
         var second = await app.Browser(GuideFixture.Nia).OpenAsync(next!);
-        second.QuerySelectorAll("#guide-list [data-guide-id]").Select(e => e.GetAttribute("data-guide-id"))
-            .Should().Equal(ids.Skip(GuideLibrary.DefaultPageSize).Select(i => i.ToString()));
+        second.QuerySelectorAll("#guide-list [data-guide-id]").Select(e => e.GetAttribute("data-guide-id")).Should().Equal(expected);
+        second.QuerySelector(".pagination [aria-current='page']")!.TextContent.Should().Be("2");
+        second.QuerySelectorAll(".pagination a.page-link").Single(a => a.TextContent == "Previous").GetAttribute("href").Should().Be("/w/acme?q=pangolin");
+
+        // A cursor that does not fit (made up, or from another order) is ignored: the page is found by its number.
+        foreach (var url in new[] { "/w/acme?q=pangolin&p=2", "/w/acme?q=pangolin&p=2&after=not-a-cursor", $"/w/acme?q=pangolin&p=2&sort=name&{next!.Split('&').Last()}" })
+        {
+            var page = await app.Browser(GuideFixture.Nia).OpenAsync(url);
+            page.QuerySelectorAll("#guide-list [data-guide-id]").Should().HaveCount(url.Contains("sort=name", StringComparison.Ordinal) ? 2 : expected.Count, url);
+            page.QuerySelector(".pagination [aria-current='page']")!.TextContent.Should().Be("2", url);
+        }
     }
 
     [Fact]

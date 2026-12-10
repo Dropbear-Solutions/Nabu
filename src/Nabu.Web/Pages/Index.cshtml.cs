@@ -49,6 +49,13 @@ public sealed class IndexModel(
     [BindProperty(SupportsGet = true, Name = "p")]
     public int PageNumber { get; set; } = 1;
 
+    /// <summary>
+    /// NFR-03 (ADR 0080): the next page's cursor, which the "Next" link carries beside its number so the page after is
+    /// found by the order's index however deep. A cursor that does not fit the order is ignored and the number used.
+    /// </summary>
+    [BindProperty(SupportsGet = true, Name = "after")]
+    public string? After { get; set; }
+
     [BindProperty(SupportsGet = true, Name = "folder")]
     public Guid? FolderId { get; set; }
 
@@ -174,7 +181,18 @@ public sealed class IndexModel(
             Subfolders = [.. Folders.Where(f => f.ParentId == CurrentFolder.Id)];
         }
 
+        if (PageNumber > 1 && LibraryCursor.TryParse(After, Order, out var after))
+        {
+            query = query with { After = after };
+        }
+
         Library = await library.ListAsync(Session.WorkspaceId, Session.UserId, Session.Role, query, cancellationToken);
+        if (Library.Page == 0)
+        {
+            // A page found by its cursor has no number of its own: it is the one the link said.
+            Library = Library with { Page = PageNumber };
+        }
+
         PageList = await pages.ListAsync(Session.WorkspaceId, Session.UserId, Session.Role, query with { Page = PagesPageNumber, PageSize = PageService.DefaultPageSize }, cancellationToken);
         Options = await library.FilterOptionsAsync(Session.WorkspaceId, Session.UserId, Session.Role, cancellationToken);
         if (CanCreate)
@@ -278,7 +296,7 @@ public sealed class IndexModel(
     }
 
     /// <summary>The address of this view with some values changed (null removes a value; defaults are left out).</summary>
-    public string? ViewUrl(int? page = null, Guid? folder = null, bool keepFolder = true, string? view = null, bool keepView = true, bool keepFilters = true, int? pagesPage = null) =>
+    public string? ViewUrl(int? page = null, Guid? folder = null, bool keepFolder = true, string? view = null, bool keepView = true, bool keepFilters = true, int? pagesPage = null, string? after = null) =>
         Url.Page("/Index", new
         {
             folder = keepFolder ? FolderId : folder,
@@ -293,10 +311,14 @@ public sealed class IndexModel(
             to = keepFilters && To is { } to ? to.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) : null,
             p = page is > 1 ? page : null,
             pp = pagesPage is > 1 ? pagesPage : null,
+            after = page is > 1 ? after : null,
         });
 
     /// <summary>The address of another page of the same view.</summary>
-    public string? PageUrl(int number) => ViewUrl(page: number, pagesPage: PagesPageNumber);
+    public string? PageUrl(int number) => ViewUrl(
+        page: number,
+        pagesPage: PagesPageNumber,
+        after: Library is { Next: { } next } && number == Library.Page + 1 ? next.Encode() : null);
 
     /// <summary>ADR 0074: the address of another page of the view's list of pages, keeping the guides' page.</summary>
     public string? PagesPageUrl(int number) => ViewUrl(page: Library?.Page, pagesPage: number);
