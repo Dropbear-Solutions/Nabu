@@ -750,6 +750,9 @@ Other changes you may notice:
 - PDF, Word and HTML exports carry "Made with Nabu" unless a workspace admin turned the setting off.
 - Print in the viewer opens the PDF's print view in a new tab.
 - Exports, the AI allowance message and generated guide titles write dates in the person's language and time zone.
+- People's data (`personal-data.json`) also lists the audit entries about them that someone else made, such as an
+  admin changing their role or signing them out, in `auditEntriesAboutThem`, without naming who (ADR 0084). The format
+  stays version 1: the list is new, nothing else changes.
 - API clients: `apiMinorVersion` is 5. A guide's analytics answer `viewerModes`. `GET /api/v1/guides` answers
   `nextCursor` and `GET /api/v1/pages` the `X-Next-Cursor` header, for the `cursor` parameter ([api.md](api.md)).
   Paging by `page` works as before.

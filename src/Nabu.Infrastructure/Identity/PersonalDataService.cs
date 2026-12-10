@@ -402,7 +402,7 @@ public sealed partial class PersonalDataService(
         });
 
         // The audit entries in which the person acted, with the personal data kept apart from them (ADR 0023); none
-        // while the audit log is switched off.
+        // while the audit log is switched off. Those others made about them follow, apart (ADR 0084).
         json.WriteStartArray("auditEntries");
         long? before = null;
         while (auditOptions.Value.Enabled)
@@ -440,8 +440,88 @@ public sealed partial class PersonalDataService(
         }
 
         json.WriteEndArray();
+        await WriteAuditEntriesAboutAsync(json, userId, cancellationToken);
         json.WriteEndObject();
         await json.FlushAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// ADM-09 (ADR 0084): the audit entries about the person that someone else, or Nabu, made: a role changed, removed,
+    /// deactivated or signed out by an admin, two-factor sign-in reset by the operator, a sign-in refused. Kept apart from
+    /// <c>auditEntries</c>, what they did. Nothing of the other person is written: not who they are (<c>by</c> says only
+    /// whether it was a workspace's Owner or Admin, someone else, or Nabu), not their address or browser, and no other
+    /// person's ID from the details (<c>receiverUserId</c>). The address and browser are written only for entries no one
+    /// is named as making, such as a sign-in refused on their account.
+    /// </summary>
+    private async Task WriteAuditEntriesAboutAsync(Utf8JsonWriter json, Guid userId, CancellationToken cancellationToken)
+    {
+        json.WriteStartArray("auditEntriesAboutThem");
+        long? before = null;
+        var workspaces = new Dictionary<Guid, string>();
+        while (auditOptions.Value.Enabled)
+        {
+            var page = await audit.AuditEntries.AsNoTracking()
+                .Where(e => e.TargetType == "User" && e.TargetId == userId && (e.ActorUserId == null || e.ActorUserId != userId) && (before == null || e.Id < before))
+                .OrderByDescending(e => e.Id).Take(500).ToListAsync(cancellationToken);
+            var messageIds = page.Where(e => e.ActorUserId == null).Select(e => e.OutboxMessageId).ToList();
+            var personal = await db.AuditPersonalData.AsNoTracking().Where(p => messageIds.Contains(p.OutboxMessageId)).ToDictionaryAsync(p => p.OutboxMessageId, cancellationToken);
+            var missing = page.Select(e => e.WorkspaceId).OfType<Guid>().Where(id => !workspaces.ContainsKey(id)).Distinct().ToList();
+            foreach (var w in await db.Workspaces.AsNoTracking().Where(w => missing.Contains(w.Id)).Select(w => new { w.Id, w.Name }).ToListAsync(cancellationToken))
+            {
+                workspaces[w.Id] = w.Name;
+            }
+
+            foreach (var entry in page)
+            {
+                json.WriteStartObject();
+                json.WriteString("occurredUtc", DateTime.SpecifyKind(entry.OccurredUtc, DateTimeKind.Utc));
+                json.WriteString("action", entry.Action);
+                if (entry.WorkspaceId is { } workspaceId)
+                {
+                    json.WriteString("workspaceId", workspaceId);
+                    json.WriteString("workspace", workspaces.GetValueOrDefault(workspaceId));
+                }
+
+                json.WriteString("by", entry.ActorUserId is null ? "nabu" : entry.WorkspaceId is null ? "someone_else" : "workspace_admin");
+                if (entry.ActorUserId is null && personal.TryGetValue(entry.OutboxMessageId, out var data))
+                {
+                    json.WriteString("address", data.ClientIp);
+                    json.WriteString("browser", data.UserAgent);
+                }
+
+                json.WriteString("details", DetailsAbout(entry.DetailsJson));
+                json.WriteEndObject();
+            }
+
+            if (page.Count < 500)
+            {
+                break;
+            }
+
+            before = page[^1].Id;
+        }
+
+        json.WriteEndArray();
+    }
+
+    /// <summary>An entry's details without other people's IDs (any <c>...UserId</c>, such as who received their content).</summary>
+    private static string? DetailsAbout(string? detailsJson)
+    {
+        if (string.IsNullOrEmpty(detailsJson))
+        {
+            return detailsJson;
+        }
+
+        try
+        {
+            var details = JsonSerializer.Deserialize<Dictionary<string, string>>(detailsJson) ?? [];
+            return JsonSerializer.Serialize(details.Where(d => !d.Key.EndsWith("UserId", StringComparison.OrdinalIgnoreCase)).ToDictionary());
+        }
+        catch (JsonException)
+        {
+            // Every event writes names and strings; anything else is left out rather than risk another person's data.
+            return null;
+        }
     }
 
     /// <summary>

@@ -1,6 +1,6 @@
 # 44. Administration: the audit log, the dashboard, sharing policies, and people's data
 
-- Status: Accepted
+- Status: Accepted; amended 2026-12-10 (ADR 0084: entries about the person in their data)
 - Date: 2026-12-07
 - Requirement: ADM-01, ADM-03, ADM-04, ADM-09
 - Builds on: ADR 0022 (domain events), ADR 0023 (the audit database), ADR 0025 (permission model), ADR 0035
@@ -97,6 +97,10 @@ Exports are not sharing: a person who can read a guide can still export it.
   - notifications and preferences;
   - signed-in devices, tokens (never the secrets) and linked sign-in providers;
   - the audit entries in which they acted, with their addresses and browsers.
+  - *Amended 2026-12-10 (ADR 0084):* in a separate list (`auditEntriesAboutThem`), the entries about them that someone
+    else or Nabu made (a role changed, removed, deactivated or signed out, two-factor sign-in reset, a sign-in refused on
+    their account), saying only whether a workspace's Owner or Admin, someone else, or Nabu made each, never who, and
+    without another person's address, browser or ID.
 - Each download is audited (`user.data_exported`).
 
 **Erasure: anonymising, not deleting.** The account row stays, because guides, grants, folders, links and the audit

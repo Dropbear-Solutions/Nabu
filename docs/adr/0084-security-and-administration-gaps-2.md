@@ -1,9 +1,10 @@
-# 84. Security and administration gaps (2): scopes as the brief names them, the trash in the API, live messages checked again
+# 84. Security and administration gaps (2): scopes as the brief names them, the trash in the API, live messages checked again, what others did to a person in their data
 
 - Status: Accepted
 - Date: 2026-12-10
-- Requirement: SEC-08, LIB-08, WP-1 (permissions through one service)
-- Amends: ADR 0037 (the scopes), ADR 0074 (the guide scopes no longer reach pages), ADR 0031 (the trash in the API)
+- Requirement: SEC-08, LIB-08, WP-1 (permissions through one service), ADM-09
+- Amends: ADR 0037 (the scopes), ADR 0074 (the guide scopes no longer reach pages), ADR 0031 (the trash in the API),
+  ADR 0044 (entries about the person in their data)
 
 ## Context
 
@@ -24,6 +25,11 @@ call took one. Deleting a guide answered 204 with no entry at all.
 person only, and the export, bulk action and notification jobs check access when they run. But the export hub's message
 was built from the export alone: an export that finished after its requester lost the guide (unshared, removed from a
 team, the guide deleted) still pushed its file name, which is the guide's title, and its download address.
+
+**People's data (ADM-09).** The download of a person's data held the audit entries in which they acted. The entries
+about them that someone else made (an admin changed their role, removed, deactivated or signed them out, the operator
+reset their two-factor sign-in, a sign-in on their account was refused) were left out, though erasing them already
+covers both kinds.
 
 ## Decision
 
@@ -90,6 +96,19 @@ upgrade with the guide scopes alone reach less than they would have.
   it; the skipped items' titles come only from the endpoint, which shows a title only while the person can see the
   item. The notification hub sends the unread count, from the same filter as the list.
 
+### What others did to a person, in their data (ADM-09)
+
+- **A list of its own, `auditEntriesAboutThem`,** beside `auditEntries`, which is unchanged: entries whose target is
+  the person and whose actor is someone else or nobody. Each has when, the action, the workspace (ID and name) and the
+  details. The format stays version 1: a new list is a new field, which readers ignore if they do not know it.
+- **Nothing of the other person.** `by` says only `workspace_admin` (someone acting in a workspace, which for actions on
+  a member is its Owners and Admins), `someone_else` (outside any workspace) or `nabu` (no one: Nabu itself, the
+  operator's commands, a refused sign-in). The actor's ID, name, address and browser are left out; so are details that
+  name another person (`receiverUserId` on a deactivation: every key ending in `UserId`). An entry with no actor, such as
+  a sign-in refused on their account, has its address and browser, which are of the attempt on their account.
+- A failed password on their own account stays in `auditEntries`, where it has always been: it is recorded with them as
+  the actor.
+
 ## Consequences
 
 - A token made with only the guide scopes reaches no pages. Scripts that make tokens through the form and then read
@@ -99,3 +118,5 @@ upgrade with the guide scopes alone reach less than they would have.
 - `docs/api.md` and `docs/upgrading.md` describe the scopes; the token pages list `admin`.
 - Scripts can empty or restore the trash. A trash entry ID from a deletion is now useful to every client.
 - Each export message costs one permission lookup. Exports send about twenty, so this is small beside the export.
+- A person learns from their data that an admin acted on them and when, not which admin. The audit log, for its Owners
+  and Admins, still says who.
