@@ -37,7 +37,7 @@ internal static class PageEndpoints
             .RequireAuthorization(Policies.WorkspaceMember)
             .RequireApiScope(ApiScopes.PagesRead)
             .WithName("ListPages")
-            .WithSummary("The pages of the current workspace the caller can see, a page of pageSize (at most 100, default 100) at a time: page 1 first. Only those in folder when given; those with every word of q at the start of a word of their title or of a block's text, captions and file names (then anywhere below folder); owner, tag, favourites=true, status (active, draft, inreview, published, archived or all; active leaves out archived pages), from and to (when last updated) filter, and sort orders, as for guides (LIB-03 to LIB-07, EDT-12). The X-Total-Count header says how many there are in all.");
+            .WithSummary("The pages of the current workspace the caller can see, a page of pageSize (at most 100, default 100) at a time: page 1 first. Only those in folder when given; those with every word of q at the start of a word of their title or of a block's text, captions and file names (then anywhere below folder); owner, tag, favourites=true, status (active, draft, inreview, published, archived or all; active leaves out archived pages), from and to (when last updated) filter, and sort orders, as for guides (LIB-03 to LIB-07, EDT-12). The X-Total-Count header says how many there are in all. cursor (NFR-03) asks for the pages after an earlier answer's X-Next-Cursor header, in the same order; the header is left out on the last page and for sort=mostviewed, which pages through by number only.");
         pages.MapGet("/templates", Templates)
             .RequireAuthorization(Policies.WorkspaceMember)
             .RequireApiScope(ApiScopes.PagesRead)
@@ -359,6 +359,7 @@ internal static class PageEndpoints
         string? sort,
         int? page,
         int? pageSize,
+        string? cursor,
         HttpContext context,
         CurrentWorkspace current,
         PageService pages,
@@ -381,11 +382,23 @@ internal static class PageEndpoints
             return Invalid(l["Status is active, draft, inreview, published, archived or all."], "status");
         }
 
+        if (!GuideEndpoints.TryParseCursor(cursor, order, ordered: true, l, out var after, out var cursorError))
+        {
+            return Invalid(cursorError, "cursor");
+        }
+
         var query = new LibraryQuery(
             q, order, page ?? 1, pageSize ?? PageService.ListLimit, folder, favourites == true, owner, null, tag, statusFilter,
-            from?.ToUniversalTime(), to?.ToUniversalTime());
+            from?.ToUniversalTime(), to?.ToUniversalTime(), After: after);
         var list = await pages.ListAsync(session.WorkspaceId, session.UserId, session.Role, query, cancellationToken);
         context.Response.Headers["X-Total-Count"] = list.Total.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        // NFR-03 (ADR 0080): the answer stays a list; where the next page starts comes in a header.
+        if (list.Next is { } next)
+        {
+            context.Response.Headers["X-Next-Cursor"] = next.Encode();
+        }
+
         return TypedResults.Ok<IReadOnlyList<PageSummaryResponse>>([.. list.Items.Select(row => new PageSummaryResponse(
             row.Id, row.Title, row.FolderId, new PersonResponse(row.OwnerId, row.OwnerName), row.UpdatedUtc, row.Permission)
         {

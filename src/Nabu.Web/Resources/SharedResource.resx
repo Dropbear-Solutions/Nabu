@@ -5151,6 +5151,9 @@
   <data name="This link has expired or is not valid. Ask for a new one." xml:space="preserve">
     <value>This link has expired or is not valid. Ask for a new one.</value>
   </data>
+  <data name="This order has no cursor: use page." xml:space="preserve">
+    <value>This order has no cursor: use page.</value>
+  </data>
   <data name="This page cannot be shown here." xml:space="preserve">
     <value>This page cannot be shown here.</value>
   </data>
@@ -5621,6 +5624,9 @@
   </data>
   <data name="Use at most {0} characters for the title." xml:space="preserve">
     <value>Use at most {0} characters for the title.</value>
+  </data>
+  <data name="Use the nextCursor of an earlier answer with the same sort, or leave cursor out." xml:space="preserve">
+    <value>Use the nextCursor of an earlier answer with the same sort, or leave cursor out.</value>
   </data>
   <data name="Use this video" xml:space="preserve">
     <value>Use this video</value>

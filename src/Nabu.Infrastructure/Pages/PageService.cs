@@ -69,8 +69,12 @@ public sealed record PageListItem(Guid Id, string Title, Guid FolderId, Guid Own
     public GuideStatus Status { get; init; }
 }
 
-/// <summary>ADR 0074: one page of the library's pages (LIB-01 paging, as for guides).</summary>
-public sealed record PageListPage(IReadOnlyList<PageListItem> Items, int Total, int Page, int PageSize)
+/// <summary>
+/// ADR 0074: one page of the library's pages (LIB-01 paging, as for guides); <see cref="Next"/> where the next one
+/// starts, when there is one and the order has cursors (NFR-03, ADR 0080). <see cref="Page"/> is 0 for a page found by
+/// a cursor.
+/// </summary>
+public sealed record PageListPage(IReadOnlyList<PageListItem> Items, int Total, int Page, int PageSize, LibraryCursor? Next = null)
 {
     public int PageCount => Total == 0 ? 1 : (Total + PageSize - 1) / PageSize;
 }
@@ -304,6 +308,15 @@ public sealed class PageService(
         }
 
         var total = await pages.CountAsync(cancellationToken);
+
+        // NFR-03 (ADR 0080): keyset paging, as for guides.
+        var keyset = LibraryCursor.Supports(query.Sort);
+        var after = keyset && query.After is { } cursor && cursor.Sort == query.Sort ? cursor : null;
+        if (after is not null)
+        {
+            pages = after.Filter(pages);
+        }
+
         var rows = from p in pages
                    join u in db.Users on p.OwnerId equals u.Id
                    select new { Page = p, Owner = u.DisplayName };
@@ -322,9 +335,17 @@ public sealed class PageService(
             _ => rows.OrderByDescending(r => r.Page.UpdatedUtc).ThenBy(r => r.Page.Id),
         };
 
-        var found = await rows.Skip((number - 1) * pageSize).Take(pageSize)
+        var found = await rows.Skip(after is null ? (number - 1) * pageSize : 0).Take(pageSize + 1)
             .Select(r => new PageListItem(r.Page.Id, r.Page.Title, r.Page.FolderId, r.Page.OwnerId, r.Owner, r.Page.CreatedUtc, r.Page.UpdatedUtc) { Status = r.Page.Status })
             .ToListAsync(cancellationToken);
+        LibraryCursor? next = null;
+        if (found.Count > pageSize)
+        {
+            found.RemoveAt(pageSize);
+            var last = found[^1];
+            next = keyset ? LibraryCursor.After(query.Sort, last.Id, last.Title, last.UpdatedUtc, last.CreatedUtc) : null;
+        }
+
         var ids = found.Select(p => p.Id).ToList();
         var tags = await db.ItemTags.AsNoTracking()
             .Where(it => it.ItemType == ItemType.Page && ids.Contains(it.ItemId))
@@ -365,7 +386,7 @@ public sealed class PageService(
             });
         }
 
-        return new PageListPage(items, total, number, pageSize);
+        return new PageListPage(items, total, after is null ? number : 0, pageSize, next);
     }
 
     /// <summary>

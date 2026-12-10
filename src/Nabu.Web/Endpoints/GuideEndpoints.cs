@@ -33,7 +33,7 @@ internal static class GuideEndpoints
             .RequireAuthorization(Policies.WorkspaceMember)
             .RequireApiScope(ApiScopes.GuidesRead)
             .WithName("ListGuides")
-            .WithSummary("Lists the guides in the current workspace that the caller can see. q searches titles, descriptions and step text (LIB-02). folder shows one folder (and everything below it when searching or filtering), favourites=true the caller's favourites; owner, domain, tag, status (active, draft, inreview, published, archived or all; active leaves out archived guides), from and to (when last updated: ISO 8601 times, from inclusive, to exclusive) filter (LIB-05); sort is newest (default), oldest, name, namedescending, created or createdoldest (LIB-06). site (GUI-01) is a host name or a web page's address: the guides with any step recorded on its host (it decides over a domain for the same host), and with an address, those with a step on that page first, marked onPage.");
+            .WithSummary("Lists the guides in the current workspace that the caller can see. q searches titles, descriptions and step text (LIB-02). folder shows one folder (and everything below it when searching or filtering), favourites=true the caller's favourites; owner, domain, tag, status (active, draft, inreview, published, archived or all; active leaves out archived guides), from and to (when last updated: ISO 8601 times, from inclusive, to exclusive) filter (LIB-05); sort is newest (default), oldest, name, namedescending, created or createdoldest (LIB-06). site (GUI-01) is a host name or a web page's address: the guides with any step recorded on its host (it decides over a domain for the same host), and with an address, those with a step on that page first, marked onPage. A page at a time: page and pageSize, or cursor (NFR-03): the nextCursor of the answer before, with the same sort and filters, for the guides after it; nextCursor is null on the last page, and for sort=mostviewed or a site's address, which page through by number only.");
         guides.MapPost("/", CreateAsync)
             .RequireAuthorization(Policies.WorkspaceEditor)
             .RequireApiScope(ApiScopes.GuidesWrite)
@@ -111,6 +111,7 @@ internal static class GuideEndpoints
         DateTimeOffset? from,
         DateTimeOffset? to,
         string? site,
+        string? cursor,
         CancellationToken cancellationToken)
     {
         if (await current.GetAsync(cancellationToken) is not { } session)
@@ -134,7 +135,12 @@ internal static class GuideEndpoints
             return Invalid(l["Status is active, draft, inreview, published, archived or all."], "status");
         }
 
-        var query = new LibraryQuery(q, order, page ?? 1, Math.Clamp(pageSize ?? 50, 1, MaxPageSize), folder, favourites == true, owner, domain, tag, statusFilter, from?.UtcDateTime, to?.UtcDateTime, guideSite);
+        if (!TryParseCursor(cursor, order, guideSite?.Page is null, l, out var after, out var cursorError))
+        {
+            return Invalid(cursorError, "cursor");
+        }
+
+        var query = new LibraryQuery(q, order, page ?? 1, Math.Clamp(pageSize ?? 50, 1, MaxPageSize), folder, favourites == true, owner, domain, tag, statusFilter, from?.UtcDateTime, to?.UtcDateTime, guideSite, after);
         var result = await library.ListAsync(session.WorkspaceId, session.UserId, session.Role, query, cancellationToken);
         // COL-04: the guide's current first screenshot is not for readers of a published version.
         var thumbnails = await media.ExistingThumbnailsAsync([.. result.Items.Where(i => !i.ReadsPublishedVersion).Select(i => i.Id)], MediaAudience.ForUser(session.UserId), cancellationToken);
@@ -154,7 +160,35 @@ internal static class GuideEndpoints
                 [.. (i.Tags ?? []).Select(TagResponse.From)],
                 i.OnPage))
             .ToList();
-        return TypedResults.Ok(new GuideListResponse(items, result.Total, result.Page, result.PageSize, result.Search));
+        return TypedResults.Ok(new GuideListResponse(items, result.Total, result.Page, result.PageSize, result.Search, result.Next?.Encode()));
+    }
+
+    /// <summary>
+    /// NFR-03 (ADR 0080): a list's <c>cursor</c>, the <c>nextCursor</c> of an earlier answer in the same order. None is
+    /// fine; one from another order, or for an order that pages by number only, is refused.
+    /// </summary>
+    internal static bool TryParseCursor(string? cursor, LibrarySort sort, bool ordered, IStringLocalizer l, out LibraryCursor? after, out string error)
+    {
+        (after, error) = (null, string.Empty);
+        if (string.IsNullOrEmpty(cursor))
+        {
+            return true;
+        }
+
+        if (!ordered || !LibraryCursor.Supports(sort))
+        {
+            error = l["This order has no cursor: use page."];
+            return false;
+        }
+
+        if (!LibraryCursor.TryParse(cursor, sort, out var parsed))
+        {
+            error = l["Use the nextCursor of an earlier answer with the same sort, or leave cursor out."];
+            return false;
+        }
+
+        after = parsed;
+        return true;
     }
 
     /// <summary>LIB-05: <c>active</c> (or nothing) leaves out archived guides.</summary>
@@ -373,7 +407,11 @@ internal sealed record GuideSummaryResponse(
     IReadOnlyList<TagResponse> Tags,
     bool OnPage);
 
-internal sealed record GuideListResponse(IReadOnlyList<GuideSummaryResponse> Items, int Total, int Page, int PageSize, string Search);
+/// <summary>
+/// A page of the library. NFR-03 (ADR 0080): <see cref="NextCursor"/> asks for the next page (<c>cursor</c>); null on
+/// the last page and for orders without cursors. <see cref="Page"/> is 0 for a page asked for by its cursor.
+/// </summary>
+internal sealed record GuideListResponse(IReadOnlyList<GuideSummaryResponse> Items, int Total, int Page, int PageSize, string Search, string? NextCursor = null);
 
 /// <summary>
 /// A row of a guide. <see cref="Kind"/> (GEN-06, ADR 0033) is <c>Step</c> or <c>Section</c>, a heading whose title is

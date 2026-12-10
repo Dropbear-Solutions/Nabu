@@ -160,6 +160,44 @@ public sealed class PageLibraryTests(PageFixture app) : IClassFixture<PageFixtur
     }
 
     [Fact]
+    public async Task NFR03_lists_of_pages_follow_a_cursor_in_a_header_ADR_0080()
+    {
+        var acme = await app.Factory.WorkspaceIdAsync(GuideFixture.Acme);
+        var olive = await app.Factory.UserIdAsync(GuideFixture.Olive);
+        var folder = await app.Factory.CreateFolderAsync(acme, olive, "Leaves");
+        for (var i = 1; i <= 5; i++)
+        {
+            await Olive.CreatePageAsync(i == 5 ? "Leaf 1" : $"Leaf {i}", folder.Id);
+        }
+
+        foreach (var sort in new[] { "newest", "oldest", "name", "namedescending", "created", "createdoldest" })
+        {
+            var all = await ListAsync(Vic, $"folder={folder.Id}&sort={sort}");
+            all.Should().HaveCount(5);
+            var paged = new List<Guid>();
+            var query = $"folder={folder.Id}&sort={sort}&pageSize=2";
+            while (true)
+            {
+                var response = await Vic.SendJsonAsync(HttpMethod.Get, "/api/v1/pages?" + query, null, antiforgery: false);
+                response.Headers.GetValues("X-Total-Count").Should().Equal("5");
+                paged.AddRange((await JsonAsync(Task.FromResult(response))).EnumerateArray().Select(p => p.GetProperty("id").GetGuid()));
+                if (!response.Headers.TryGetValues("X-Next-Cursor", out var next))
+                {
+                    break;
+                }
+
+                query = $"folder={folder.Id}&sort={sort}&pageSize=2&cursor={Uri.EscapeDataString(next.Single())}";
+            }
+
+            paged.Should().Equal(all, $"sort={sort} gives every page once, in order, two at a time");
+        }
+
+        (await Vic.SendJsonAsync(HttpMethod.Get, $"/api/v1/pages?folder={folder.Id}&sort=mostviewed&pageSize=2", null, antiforgery: false)).Headers.Contains("X-Next-Cursor")
+            .Should().BeFalse("most viewed pages by number only");
+        (await Vic.SendJsonAsync(HttpMethod.Get, $"/api/v1/pages?folder={folder.Id}&cursor=nonsense", null, antiforgery: false)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task Pages_are_found_by_the_words_of_their_blocks_as_guides_are_by_their_steps_LIB_02()
     {
         // NFR-03 (ADR 0080): a full-text index on every word of a page, filled in the background.

@@ -172,6 +172,59 @@ public sealed class LibraryTests(GuideFixture app) : IClassFixture<GuideFixture>
     }
 
     [Fact]
+    public async Task NFR03_the_api_pages_through_guides_by_cursor_in_every_order_but_most_viewed_ADR_0080()
+    {
+        // Two guides with the same title, changed at the same moment: ties go by ID, as the list orders them.
+        var now = DateTime.UtcNow;
+        var tie = now.AddDays(-1);
+        var ids = new List<Guid>
+        {
+            await app.Factory.CreateTextGuideAsync(GuideFixture.Ed, "Okapi feeding", updatedUtc: tie),
+            await app.Factory.CreateTextGuideAsync(GuideFixture.Ed, "Okapi feeding", updatedUtc: tie),
+            await app.Factory.CreateTextGuideAsync(GuideFixture.Ed, "Okapi bedding", updatedUtc: now.AddDays(-2)),
+            await app.Factory.CreateTextGuideAsync(GuideFixture.Ed, "Okapi health", updatedUtc: now.AddDays(-3)),
+            await app.Factory.CreateTextGuideAsync(GuideFixture.Ed, "Okapi visits", updatedUtc: now.AddDays(-4)),
+        };
+        await SearchUntilCountAsync(GuideFixture.Ed, "okapi", ids.Count);
+
+        foreach (var sort in new[] { "newest", "oldest", "name", "namedescending", "created", "createdoldest" })
+        {
+            var all = Ids(await GetJsonAsync($"/api/v1/guides?q=okapi&sort={sort}&pageSize=100"));
+            all.Should().BeEquivalentTo(ids);
+            var answer = await GetJsonAsync($"/api/v1/guides?q=okapi&sort={sort}&pageSize=2");
+            answer.GetProperty("page").GetInt32().Should().Be(1);
+            var paged = Ids(answer);
+            while (NextCursor(answer) is { } cursor)
+            {
+                answer = await GetJsonAsync($"/api/v1/guides?q=okapi&sort={sort}&pageSize=2&cursor={Uri.EscapeDataString(cursor)}");
+                (answer.GetProperty("page").GetInt32(), answer.GetProperty("total").GetInt32()).Should().Be((0, ids.Count), "a page found by its cursor has no number");
+                paged.AddRange(Ids(answer));
+            }
+
+            paged.Should().Equal(all, $"sort={sort} gives every guide once, in order, two at a time");
+        }
+
+        // Most viewed, and guides on a site's page first, page by number only; a cursor from elsewhere is refused.
+        NextCursor(await GetJsonAsync("/api/v1/guides?q=okapi&sort=mostviewed&pageSize=1")).Should().BeNull();
+        var byName = Uri.EscapeDataString(NextCursor(await GetJsonAsync("/api/v1/guides?q=okapi&sort=name&pageSize=1"))!);
+        foreach (var refused in new[] { $"sort=oldest&cursor={byName}", "sort=name&cursor=not-a-cursor", $"sort=mostviewed&cursor={byName}", $"sort=name&site={Uri.EscapeDataString("https://okapi.example.com/feed")}&cursor={byName}" })
+        {
+            var response = await app.Browser(GuideFixture.Ed).SendJsonAsync(HttpMethod.Get, $"/api/v1/guides?q=okapi&{refused}", antiforgery: false);
+            response.StatusCode.Should().Be(HttpStatusCode.BadRequest, refused);
+            (await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken)).GetProperty("errors").TryGetProperty("cursor", out _).Should().BeTrue();
+        }
+
+        // A guide leaving the list shifts a page by number, never the page after a cursor.
+        var first = await GetJsonAsync("/api/v1/guides?q=okapi&pageSize=2");
+        var shown = Ids(first);
+        (await app.Browser(GuideFixture.Ed).SendJsonAsync(HttpMethod.Delete, $"/api/v1/guides/{shown[0]}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        var left = Ids(await GetJsonAsync("/api/v1/guides?q=okapi&pageSize=100"));
+        left.Should().HaveCount(ids.Count - 1).And.StartWith(shown[1]);
+        Ids(await GetJsonAsync($"/api/v1/guides?q=okapi&pageSize=2&cursor={Uri.EscapeDataString(NextCursor(first)!)}")).Should().Equal(left.Skip(1).Take(2));
+        Ids(await GetJsonAsync("/api/v1/guides?q=okapi&pageSize=2&page=2")).Should().Equal(left.Skip(2).Take(2), "by number, the guide after the first page is skipped");
+    }
+
+    [Fact]
     public async Task The_library_page_pages_through_many_guides()
     {
         var now = DateTime.UtcNow;
@@ -306,4 +359,8 @@ public sealed class LibraryTests(GuideFixture app) : IClassFixture<GuideFixture>
 
     private static List<Guid> Ids(JsonElement body) =>
         [.. body.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetGuid())];
+
+    /// <summary>NFR-03 (ADR 0080): where the next page starts; null on the last page.</summary>
+    private static string? NextCursor(JsonElement body) =>
+        body.TryGetProperty("nextCursor", out var cursor) && cursor.ValueKind == JsonValueKind.String ? cursor.GetString() : null;
 }
