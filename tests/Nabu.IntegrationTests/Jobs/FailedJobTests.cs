@@ -9,6 +9,7 @@ using Nabu.Infrastructure.Data;
 using Nabu.Infrastructure.Events;
 using Nabu.Infrastructure.Recordings;
 using Nabu.IntegrationTests.Guides;
+using Nabu.IntegrationTests.Infrastructure;
 using Nabu.IntegrationTests.Library;
 using Nabu.Web.Configuration;
 using static Nabu.IntegrationTests.Recordings.Recorder;
@@ -123,6 +124,71 @@ public sealed class FailedJobTests(GuideFixture app) : IClassFixture<GuideFixtur
         (await JobAsync(own)).Status.Should().Be(JobStatus.Succeeded);
         (await RetriedEventAsync(own)).WorkspaceId.Should().BeNull();
         (await app.Factory.EventsAsync("job.retried")).Should().NotContain(p => p.Contains(generation.Id.ToString(), StringComparison.Ordinal), "nothing was tried again");
+    }
+
+    [Fact]
+    public async Task Owners_and_admins_see_their_workspace_failures_on_the_dashboard_and_try_them_again()
+    {
+        var acme = await app.Factory.WorkspaceIdAsync(GuideFixture.Acme);
+        var globex = await app.Factory.WorkspaceIdAsync(GuideFixture.Globex);
+        var mallory = app.Browser(GuideFixture.Mallory);
+        await mallory.OpenAsync("/");
+        var globexSlug = await GuideData.QueryAsync(app.Factory, db => db.Workspaces.Where(w => w.Id == globex).Select(w => w.Slug!).SingleAsync(Ct));
+        var globexGuide = await app.Factory.CreateGuideAsync(GuideFixture.Mallory, "Globex onboarding");
+        var ours = await EnqueueAsync(new RenderStepImagesJob(app.Guide.Id), acme);
+        var theirs = await EnqueueAsync(new RenderStepImagesJob(globexGuide.Id), globex);
+        var nobodys = await EnqueueAsync(new RenderStepImagesJob(app.Guide.Id), workspaceId: null);
+        foreach (var id in new[] { ours, theirs, nobodys })
+        {
+            await MarkFailedAsync(id);
+        }
+
+        // Each workspace sees its own failures, with what they were for, and nothing of another's.
+        var ada = app.Browser(GuideFixture.Ada);
+        var page = await ada.OpenAsync("/w/acme/dashboard");
+        var item = page.QuerySelector($"#failed-work li[data-job-id='{ours}']");
+        item.Should().NotBeNull();
+        item!.TextContent.Should().Contain("Preparing the screenshots of a guide").And.Contain("Attempts: 3");
+        item.QuerySelector("a[data-subject='guide']")!.TextContent.Should().Be("How to file an expense");
+        page.QuerySelector($"#failed-work li[data-job-id='{theirs}']").Should().BeNull();
+        page.QuerySelector($"#failed-work li[data-job-id='{nobodys}']").Should().BeNull("work of no workspace is the operator's");
+
+        var theirPage = await mallory.OpenAsync($"/w/{globexSlug}/dashboard");
+        theirPage.QuerySelector($"#failed-work li[data-job-id='{theirs}']").Should().NotBeNull();
+        theirPage.QuerySelector($"#failed-work li[data-job-id='{ours}']").Should().BeNull();
+
+        // Another workspace's Owner cannot try it again, from their dashboard or from this one.
+        (await mallory.PostAsync($"/w/{globexSlug}/dashboard?handler=RetryJob&id={ours}", new Dictionary<string, string?>())).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        await mallory.PostAsync($"/w/acme/dashboard?handler=RetryJob&id={ours}", new Dictionary<string, string?>());
+        (await JobAsync(ours)).Status.Should().Be(JobStatus.Failed);
+
+        // Nor can an Editor or a Viewer of the workspace.
+        foreach (var person in new[] { GuideFixture.Ed, GuideFixture.Vic })
+        {
+            var browser = app.Browser(person);
+            await browser.OpenAsync("/");
+            var refused = await browser.PostAsync($"/w/acme/dashboard?handler=RetryJob&id={ours}", new Dictionary<string, string?>());
+            TestBrowser.Location(refused).Should().StartWith("/Account/AccessDenied");
+            (await JobAsync(ours)).Status.Should().Be(JobStatus.Failed, $"{person} does not manage the workspace");
+        }
+
+        // An Admin tries it again; it runs, and leaves the list.
+        await ada.OpenAsync("/w/acme/dashboard");
+        page = await ada.SubmitAndFollowAsync($"#failed-work li[data-job-id='{ours}'] form");
+        page.QuerySelector(".alert-success[role='status']")!.TextContent.Should().Contain("The work is being tried again.");
+        page.QuerySelector($"#failed-work li[data-job-id='{ours}']").Should().BeNull();
+        var back = await JobAsync(ours);
+        back.Status.Should().Be(JobStatus.Pending);
+        back.Attempts.Should().Be(0);
+        var retried = await RetriedEventAsync(ours);
+        retried.ActorUserId.Should().Be(await app.Factory.UserIdAsync(GuideFixture.Ada));
+        retried.WorkspaceId.Should().Be(acme);
+
+        await app.Factory.RunJobsAsync();
+        (await JobAsync(ours)).Status.Should().Be(JobStatus.Succeeded);
+        (await JobAsync(theirs)).Status.Should().Be(JobStatus.Failed);
+        (await JobAsync(nobodys)).Status.Should().Be(JobStatus.Failed);
+        (await ada.OpenAsync("/w/acme/audit")).QuerySelectorAll("[data-action='job.retried']").Should().NotBeEmpty();
     }
 
     /// <summary>Runs the job again each time its back-off is over, until it has failed for good.</summary>

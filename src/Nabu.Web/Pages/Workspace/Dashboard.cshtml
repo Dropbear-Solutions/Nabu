@@ -16,6 +16,54 @@
 @* ADM-01 (ADR 0044): the workspace at a glance, for its Owners and Admins. *@
 <div class="container py-4">
     <h1 class="h3 mb-4">@L["Dashboard of {0}", Model.Session.Current.WorkspaceName]</h1>
+    <partial name="_StatusMessage" />
+
+    @* NFR-08: the workspace's work that failed for good, to be tried again once what stopped it is fixed. *@
+    @if (Model.FailedWork.Total > 0)
+    {
+        <section class="card border-warning mb-4" id="failed-work" aria-labelledby="failed-work-heading">
+            <div class="card-body">
+                <h2 class="h5" id="failed-work-heading">@L["Failed background work"]</h2>
+                <p class="small text-body-secondary">@L["This work for the workspace failed every time it was tried, in the last 30 days. Try it again once what stopped it is fixed; if it keeps failing, tell whoever runs the server."]</p>
+                <ul class="list-group list-group-flush">
+                    @foreach (var work in Model.FailedWork.Items)
+                    {
+                        <li class="list-group-item px-0 d-flex flex-wrap align-items-center gap-2" data-job-id="@work.JobId" data-job-type="@work.Type">
+                            <span class="flex-grow-1">
+                                @work.Kind
+                                @switch (work.Subject)
+                                {
+                                    case { Kind: Nabu.Infrastructure.Jobs.FailedWorkSubjectKind.Guide } guide:
+                                        <span class="text-body-secondary">·</span> <a asp-page="/Guides/Viewer" asp-route-guideId="@guide.Id" translate="no" data-subject="guide">@guide.Name</a>
+                                        break;
+                                    case { Kind: Nabu.Infrastructure.Jobs.FailedWorkSubjectKind.Page } shown:
+                                        <span class="text-body-secondary">·</span> <a asp-page="/Pages/Viewer" asp-route-pageId="@shown.Id" translate="no" data-subject="page">@shown.Name</a>
+                                        break;
+                                    case { Kind: Nabu.Infrastructure.Jobs.FailedWorkSubjectKind.Folder } folder:
+                                        <span class="text-body-secondary">·</span> <span data-subject="folder">@L["Folder {0}", folder.Name]</span>
+                                        break;
+                                    case { Kind: Nabu.Infrastructure.Jobs.FailedWorkSubjectKind.Recorder } recorder:
+                                        <span class="text-body-secondary">·</span> <span data-subject="recorder">@L["Recorded by {0}", recorder.Name]</span>
+                                        break;
+                                }
+                                <span class="d-block small text-body-secondary">
+                                    <time datetime="@DateTime.SpecifyKind(work.FailedUtc, DateTimeKind.Utc).ToString("O", CultureInfo.InvariantCulture)">@Dates.MediumWithTime(User.ToUserTime(work.FailedUtc))</time>
+                                    · @L["Attempts: {0}", Count(work.Attempts)]
+                                </span>
+                            </span>
+                            <form method="post" asp-page-handler="RetryJob" asp-route-id="@work.JobId" class="d-inline">
+                                <button type="submit" class="btn btn-sm btn-outline-primary" aria-label="@L["Try again: {0}", work.Kind]">@L["Try again"]</button>
+                            </form>
+                        </li>
+                    }
+                </ul>
+                @if (Model.FailedWork.Total > Model.FailedWork.Items.Count)
+                {
+                    <p class="small text-body-secondary mb-0 mt-2" id="failed-work-more">@L["Earlier failures not listed: {0}", Count(Model.FailedWork.Total - Model.FailedWork.Items.Count)]</p>
+                }
+            </div>
+        </section>
+    }
 
     <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-5 g-3 mb-4" id="dashboard-figures">
         <div class="col">

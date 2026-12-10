@@ -717,6 +717,9 @@
   <data name="Attached file: {0}. Download it from the page in Nabu." xml:space="preserve">
     <value>Attached file: {0}. Download it from the page in Nabu.</value>
   </data>
+  <data name="Attempts: {0}" xml:space="preserve">
+    <value>Attempts: {0}</value>
+  </data>
   <data name="Audit log" xml:space="preserve">
     <value>Audit log</value>
   </data>
@@ -1581,6 +1584,9 @@
   <data name="Each sign-in is listed with the browser and address it came from. Signing one out signs out only that one." xml:space="preserve">
     <value>Each sign-in is listed with the browser and address it came from. Signing one out signs out only that one.</value>
   </data>
+  <data name="Earlier failures not listed: {0}" xml:space="preserve">
+    <value>Earlier failures not listed: {0}</value>
+  </data>
   <data name="Edit" xml:space="preserve">
     <value>Edit</value>
   </data>
@@ -1839,6 +1845,9 @@
   <data name="Failed" xml:space="preserve">
     <value>Failed</value>
   </data>
+  <data name="Failed background work" xml:space="preserve">
+    <value>Failed background work</value>
+  </data>
   <data name="Failed background work tried again" xml:space="preserve">
     <value>Failed background work tried again</value>
   </data>
@@ -1916,6 +1925,9 @@
   </data>
   <data name="Folder restriction changed" xml:space="preserve">
     <value>Folder restriction changed</value>
+  </data>
+  <data name="Folder {0}" xml:space="preserve">
+    <value>Folder {0}</value>
   </data>
   <data name="Folder:" xml:space="preserve">
     <value>Folder:</value>
@@ -3618,6 +3630,9 @@
   <data name="Record nothing" xml:space="preserve">
     <value>Record nothing</value>
   </data>
+  <data name="Recorded by {0}" xml:space="preserve">
+    <value>Recorded by {0}</value>
+  </data>
   <data name="Recording in the browser" xml:space="preserve">
     <value>Recording in the browser</value>
   </data>
@@ -5172,6 +5187,9 @@
   <data name="The webhook was turned off before the message was sent." xml:space="preserve">
     <value>The webhook was turned off before the message was sent.</value>
   </data>
+  <data name="The work is being tried again. If it fails again, it comes back to this list." xml:space="preserve">
+    <value>The work is being tried again. If it fails again, it comes back to this list.</value>
+  </data>
   <data name="The workspace is linked to your Microsoft organisation, so colleagues can join it without an invitation if this server allows that. You can change this in the workspace settings." xml:space="preserve">
     <value>The workspace is linked to your Microsoft organisation, so colleagues can join it without an invitation if this server allows that. You can change this in the workspace settings.</value>
   </data>
@@ -5421,6 +5439,9 @@
   <data name="This video is on a site this server does not show." xml:space="preserve">
     <value>This video is on a site this server does not show.</value>
   </data>
+  <data name="This work for the workspace failed every time it was tried, in the last 30 days. Try it again once what stopped it is fixed; if it keeps failing, tell whoever runs the server." xml:space="preserve">
+    <value>This work for the workspace failed every time it was tried, in the last 30 days. Try it again once what stopped it is fixed; if it keeps failing, tell whoever runs the server.</value>
+  </data>
   <data name="This workspace already has {0} templates. Delete one first." xml:space="preserve">
     <value>This workspace already has {0} templates. Delete one first.</value>
   </data>
@@ -5577,8 +5598,14 @@
   <data name="Tries" xml:space="preserve">
     <value>Tries</value>
   </data>
+  <data name="Try again" xml:space="preserve">
+    <value>Try again</value>
+  </data>
   <data name="Try again in a moment." xml:space="preserve">
     <value>Try again in a moment.</value>
+  </data>
+  <data name="Try again: {0}" xml:space="preserve">
+    <value>Try again: {0}</value>
   </data>
   <data name="Try fewer or shorter words; a word matches the start of words in titles, descriptions and steps." xml:space="preserve">
     <value>Try fewer or shorter words; a word matches the start of words in titles, descriptions and steps.</value>
