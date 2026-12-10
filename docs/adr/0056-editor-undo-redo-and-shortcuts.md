@@ -103,3 +103,12 @@ folder that requires approvals. The letters are the same in every language (on a
 that place works too). WCAG 2.1.4 allows single-letter shortcuts that work only while their part of the page has the
 focus: these never work in a text box, a list, a dialog or a side panel, where screen readers and the browser use the
 keys. The `?` list shows them all, and the menu items say their key (`aria-keyshortcuts`).
+
+## Amendment (2026-12-10): a key for each image editor tool
+
+The third check of the brief found that the image editor's tools had buttons but no keys. In the image editor, `A`,
+`R`, `O`, `L`, `T`, `N` and `S` add an arrow, a rectangle, an ellipse, a line, a text label, a numbered badge and a
+spotlight, in the middle and selected, so the arrow keys place them; `P` starts or stops freehand drawing, `B` adds a
+blur, `H` shows or hides the highlight and `C` turns cropping on or off. Like the editor's single keys they work only
+outside text boxes and without a modifier (WCAG 2.1.4), each button names its key in `aria-keyshortcuts`, and the
+list behind `?` shows them.

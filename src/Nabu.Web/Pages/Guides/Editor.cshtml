@@ -425,6 +425,11 @@
                         <tr><td>@L["Remove the selected blur or annotation"]</td><td><kbd>@L["Del"]</kbd></td></tr>
                         <tr><td>@L["Stop drawing"]</td><td><kbd>@L["Esc"]</kbd></td></tr>
                         <tr><td>@L["Choose a colour"]</td><td><kbd>←</kbd> / <kbd>→</kbd> @L["in the colours"]</td></tr>
+                        <tr><td>@L["Add an arrow, a rectangle, an ellipse or a line"]</td><td><kbd>A</kbd>, <kbd>R</kbd>, <kbd>O</kbd>, <kbd>L</kbd></td></tr>
+                        <tr><td>@L["Add a text label, a numbered badge or a spotlight"]</td><td><kbd>T</kbd>, <kbd>N</kbd>, <kbd>S</kbd></td></tr>
+                        <tr><td>@L["Draw freehand, or stop drawing"]</td><td><kbd>P</kbd></td></tr>
+                        <tr><td>@L["Add a blur"]</td><td><kbd>B</kbd></td></tr>
+                        <tr><td>@L["Show or hide the highlight, turn cropping on or off"]</td><td><kbd>H</kbd>, <kbd>C</kbd></td></tr>
                     </tbody>
                 </table>
             </div>
@@ -442,30 +447,30 @@
             <div class="modal-body">
                 <div class="btn-toolbar gap-2 mb-2" role="toolbar" aria-label="@L["Image tools"]">
                     <div class="btn-group" role="group" aria-label="@L["Highlight"]">
-                        <input type="checkbox" class="btn-check" id="ie-highlight" autocomplete="off" />
+                        <input type="checkbox" class="btn-check" id="ie-highlight" autocomplete="off" aria-keyshortcuts="H" />
                         <label class="btn btn-sm btn-outline-secondary" for="ie-highlight"><i class="bi bi-bounding-box me-1" aria-hidden="true"></i>@L["Highlight"]</label>
                     </div>
                     <div class="btn-group" role="group" aria-label="@L["Crop"]">
-                        <input type="checkbox" class="btn-check" id="ie-crop" autocomplete="off" />
+                        <input type="checkbox" class="btn-check" id="ie-crop" autocomplete="off" aria-keyshortcuts="C" />
                         <label class="btn btn-sm btn-outline-secondary" for="ie-crop"><i class="bi bi-crop me-1" aria-hidden="true"></i>@L["Crop"]</label>
                         <button type="button" class="btn btn-sm btn-outline-secondary" id="ie-zoom"><i class="bi bi-zoom-in me-1" aria-hidden="true"></i>@L["Zoom to highlight"]</button>
                     </div>
                     <div class="btn-group" role="group" aria-label="@L["Blur"]">
-                        <button type="button" class="btn btn-sm btn-outline-secondary" id="ie-add-blur"><i class="bi bi-eye-slash me-1" aria-hidden="true"></i>@L["Add blur"]</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="ie-add-blur" aria-keyshortcuts="B"><i class="bi bi-eye-slash me-1" aria-hidden="true"></i>@L["Add blur"]</button>
                         <button type="button" class="btn btn-sm btn-outline-danger" id="ie-remove-blur" disabled><i class="bi bi-x-lg me-1" aria-hidden="true"></i>@L["Remove blur"]</button>
                     </div>
                 </div>
                 @* IMG-04 to IMG-07 and A11Y-04 (ADR 0055): annotations. Each button adds one in the middle, to move and resize. *@
                 <div class="btn-toolbar gap-2 mb-2 align-items-center" role="toolbar" aria-label="@L["Annotate"]" id="ie-annotate">
                     <div class="btn-group" role="group" aria-label="@L["Add an annotation"]">
-                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Arrow" title="@L["Arrow"]"><i class="bi bi-arrow-up-right" aria-hidden="true"></i><span class="visually-hidden">@L["Add an arrow"]</span></button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Rectangle" title="@L["Rectangle"]"><i class="bi bi-square" aria-hidden="true"></i><span class="visually-hidden">@L["Add a rectangle"]</span></button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Ellipse" title="@L["Ellipse"]"><i class="bi bi-circle" aria-hidden="true"></i><span class="visually-hidden">@L["Add an ellipse"]</span></button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Line" title="@L["Line"]"><i class="bi bi-slash-lg" aria-hidden="true"></i><span class="visually-hidden">@L["Add a line"]</span></button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Freehand" aria-pressed="false" title="@L["Draw"]"><i class="bi bi-pencil" aria-hidden="true"></i><span class="visually-hidden">@L["Draw freehand"]</span></button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Text" title="@L["Text"]"><i class="bi bi-fonts" aria-hidden="true"></i><span class="visually-hidden">@L["Add a text label"]</span></button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Badge" title="@L["Number"]"><i class="bi bi-1-circle" aria-hidden="true"></i><span class="visually-hidden">@L["Add a numbered badge"]</span></button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Spotlight" title="@L["Spotlight"]"><i class="bi bi-brightness-high" aria-hidden="true"></i><span class="visually-hidden">@L["Add a spotlight"]</span></button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Arrow" aria-keyshortcuts="A" title="@L["Arrow"]"><i class="bi bi-arrow-up-right" aria-hidden="true"></i><span class="visually-hidden">@L["Add an arrow"]</span></button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Rectangle" aria-keyshortcuts="R" title="@L["Rectangle"]"><i class="bi bi-square" aria-hidden="true"></i><span class="visually-hidden">@L["Add a rectangle"]</span></button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Ellipse" aria-keyshortcuts="O" title="@L["Ellipse"]"><i class="bi bi-circle" aria-hidden="true"></i><span class="visually-hidden">@L["Add an ellipse"]</span></button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Line" aria-keyshortcuts="L" title="@L["Line"]"><i class="bi bi-slash-lg" aria-hidden="true"></i><span class="visually-hidden">@L["Add a line"]</span></button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Freehand" aria-keyshortcuts="P" aria-pressed="false" title="@L["Draw"]"><i class="bi bi-pencil" aria-hidden="true"></i><span class="visually-hidden">@L["Draw freehand"]</span></button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Text" aria-keyshortcuts="T" title="@L["Text"]"><i class="bi bi-fonts" aria-hidden="true"></i><span class="visually-hidden">@L["Add a text label"]</span></button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Badge" aria-keyshortcuts="N" title="@L["Number"]"><i class="bi bi-1-circle" aria-hidden="true"></i><span class="visually-hidden">@L["Add a numbered badge"]</span></button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Spotlight" aria-keyshortcuts="S" title="@L["Spotlight"]"><i class="bi bi-brightness-high" aria-hidden="true"></i><span class="visually-hidden">@L["Add a spotlight"]</span></button>
                     </div>
                     <div class="btn-group ie-colours" role="radiogroup" aria-label="@L["Colour"]" id="ie-colours"></div>
                     <label class="visually-hidden" for="ie-size">@L["Size"]</label>

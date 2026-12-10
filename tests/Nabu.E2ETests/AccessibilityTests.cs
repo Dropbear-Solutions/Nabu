@@ -264,10 +264,8 @@ public sealed class AccessibilityTests(AccessibilityServerFixture fixture, SqlSe
         await page.Keyboard.PressAsync("Alt+ArrowRight");
         await page.Keyboard.PressAsync("Alt+ArrowRight");
 
-        // A rectangle, added with its button, placed with the arrow keys.
-        await TabToAsync(page, "[data-annotation='Rectangle']");
-        await page.Keyboard.PressAsync("Enter");
-        await TabToAsync(page, "#image-editor .upper-canvas");
+        // EDT-13: a rectangle, added with its key, placed with the arrow keys.
+        await page.Keyboard.PressAsync("r");
         await page.Keyboard.PressAsync("ArrowDown");
         await TabToAsync(page, "#ie-apply");
         await page.Keyboard.PressAsync("Enter");

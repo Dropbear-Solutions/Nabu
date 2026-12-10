@@ -396,6 +396,9 @@
   <data name="Add a block below" xml:space="preserve">
     <value>Add a block below</value>
   </data>
+  <data name="Add a blur" xml:space="preserve">
+    <value>Add a blur</value>
+  </data>
   <data name="Add a callout below" xml:space="preserve">
     <value>Add a callout below</value>
   </data>
@@ -444,6 +447,9 @@
   <data name="Add a text label" xml:space="preserve">
     <value>Add a text label</value>
   </data>
+  <data name="Add a text label, a numbered badge or a spotlight" xml:space="preserve">
+    <value>Add a text label, a numbered badge or a spotlight</value>
+  </data>
   <data name="Add a webhook" xml:space="preserve">
     <value>Add a webhook</value>
   </data>
@@ -452,6 +458,9 @@
   </data>
   <data name="Add an arrow" xml:space="preserve">
     <value>Add an arrow</value>
+  </data>
+  <data name="Add an arrow, a rectangle, an ellipse or a line" xml:space="preserve">
+    <value>Add an arrow, a rectangle, an ellipse or a line</value>
   </data>
   <data name="Add an ellipse" xml:space="preserve">
     <value>Add an ellipse</value>
@@ -1541,6 +1550,9 @@
   </data>
   <data name="Draw freehand" xml:space="preserve">
     <value>Draw freehand</value>
+  </data>
+  <data name="Draw freehand, or stop drawing" xml:space="preserve">
+    <value>Draw freehand, or stop drawing</value>
   </data>
   <data name="Duplicate" xml:space="preserve">
     <value>Duplicate</value>
@@ -4202,6 +4214,9 @@
   </data>
   <data name="Show older" xml:space="preserve">
     <value>Show older</value>
+  </data>
+  <data name="Show or hide the highlight, turn cropping on or off" xml:space="preserve">
+    <value>Show or hide the highlight, turn cropping on or off</value>
   </data>
   <data name="Show the figures as a table" xml:space="preserve">
     <value>Show the figures as a table</value>

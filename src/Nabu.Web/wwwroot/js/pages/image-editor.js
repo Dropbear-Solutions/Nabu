@@ -1095,12 +1095,38 @@
     announce(t('Selected: {0} ({1} of {2})', objectName(all[next]), next + 1, all.length));
   }
 
+  /**
+   * EDT-13: one key for each tool, as its button does: an annotation (added in the middle and selected, so the arrow
+   * keys place it), a blur, or the highlight and crop switches. Not while typing in a box, nor with a modifier.
+   */
+  const toolKeys = { a: 'Arrow', r: 'Rectangle', o: 'Ellipse', l: 'Line', p: 'Freehand', t: 'Text', n: 'Badge', s: 'Spotlight' };
+
+  function toolKey(e) {
+    if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !canvas
+      || $(e.target).is('input:not([type="checkbox"]), textarea, select, [contenteditable]')) {
+      return;
+    }
+
+    const key = e.key.length === 1 ? e.key.toLowerCase() : '';
+    if (toolKeys[key]) {
+      e.preventDefault();
+      addAnnotation(toolKeys[key]);
+    } else if (key === 'b') {
+      e.preventDefault();
+      addBlur();
+    } else if (key === 'h' || key === 'c') {
+      e.preventDefault();
+      (key === 'h' ? $highlight : $crop).trigger('click');
+    }
+  }
+
   $modal.on('keydown', function (e) {
     if ((e.key === 'Delete' || e.key === 'Backspace') && !$(e.target).is('input, textarea, [contenteditable]')) {
       removeBlur();
       removeAnnotation();
     }
 
+    toolKey(e);
     nudge(e);
     cycle(e);
 
