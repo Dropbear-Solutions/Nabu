@@ -1,8 +1,8 @@
-# 84. Security and administration gaps (2): scopes as the brief names them, the trash in the API
+# 84. Security and administration gaps (2): scopes as the brief names them, the trash in the API, live messages checked again
 
 - Status: Accepted
 - Date: 2026-12-10
-- Requirement: SEC-08, LIB-08
+- Requirement: SEC-08, LIB-08, WP-1 (permissions through one service)
 - Amends: ADR 0037 (the scopes), ADR 0074 (the guide scopes no longer reach pages), ADR 0031 (the trash in the API)
 
 ## Context
@@ -19,6 +19,11 @@ what the checkbox says.
 **The trash in the API (LIB-08).** Restoring and deleting forever were only handlers of the Trash page; the library's
 "Undo" posts to them. Deleting a page or folder through the API answered with a trash entry "which restores it", but no
 call took one. Deleting a guide answered 204 with no entry at all.
+
+**Live messages (WP-1).** Every permission check goes through `IPermissionService`. The SignalR hubs push to one
+person only, and the export, bulk action and notification jobs check access when they run. But the export hub's message
+was built from the export alone: an export that finished after its requester lost the guide (unshared, removed from a
+team, the guide deleted) still pushed its file name, which is the guide's title, and its download address.
 
 ## Decision
 
@@ -72,6 +77,19 @@ upgrade with the guide scopes alone reach less than they would have.
   status message and return address; the API would add nothing for it.
 - `apiMinorVersion` is 6.
 
+### Live messages checked again (WP-1)
+
+- **The export hub checks access before each message.** `SignalRExportNotifier` asks `IPermissionService` whether the
+  requester can still open the guide or page (`FindGuideAsync` and `FindPageAsync`, as the export job and the export
+  endpoints do). If not, it pushes only that the export failed, with the job's own words ("You can no longer open this
+  guide."), and no file name, download address or expiry. The export's and item's IDs stay, since the page that asked
+  matches messages by them and the person already knows them. The stored export is not changed: the endpoints already
+  answer 404 to someone without access.
+- **The bulk action and notification hubs need no change.** Their messages name no item: a bulk action sends counts,
+  what the person chose (folder, tag, person, format) and a dated zip name, and its job checks each item when it reaches
+  it; the skipped items' titles come only from the endpoint, which shows a title only while the person can see the
+  item. The notification hub sends the unread count, from the same filter as the list.
+
 ## Consequences
 
 - A token made with only the guide scopes reaches no pages. Scripts that make tokens through the form and then read
@@ -80,3 +98,4 @@ upgrade with the guide scopes alone reach less than they would have.
   (`UpgradeFromV05Tests`) holds a v0.5 token and checks it still reads and makes pages and reaches the members API.
 - `docs/api.md` and `docs/upgrading.md` describe the scopes; the token pages list `admin`.
 - Scripts can empty or restore the trash. A trash entry ID from a deletion is now useful to every client.
+- Each export message costs one permission lookup. Exports send about twenty, so this is small beside the export.
