@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Nabu.Core.Permissions;
 using Nabu.Infrastructure.Data;
+using Nabu.Infrastructure.Identity;
 using Nabu.IntegrationTests.Accounts;
 using Nabu.IntegrationTests.Infrastructure;
 
@@ -39,6 +40,14 @@ public sealed class UpgradedFromV05Fixture(SqlServerFixture sql) : IAsyncLifetim
     public static readonly Guid ExpensesTag = Guid.Parse("0193f0a0-5a00-7000-8000-000000000003");
     public static readonly Guid Comment = Guid.Parse("0193f0a0-5a00-7000-8000-000000000004");
     public const string CommentBody = "Receipts over 50 need a manager's approval.";
+
+    /// <summary>
+    /// SEC-08 (ADR 0084): the owner's personal access token for Acme, made in v0.5 with the guide scopes, which reached
+    /// pages then, and the admin scope under its former name.
+    /// </summary>
+    public static readonly Guid OwnerTokenId = Guid.Parse("0193f0a0-5a00-7000-8000-000000000005");
+
+    public static readonly NewApiTokenSecret OwnerToken = ApiTokenSecret.Create(ApiTokenKind.Personal);
 
     private readonly Dictionary<string, TestBrowser> _browsers = [];
 
@@ -116,7 +125,7 @@ public sealed class UpgradedFromV05Fixture(SqlServerFixture sql) : IAsyncLifetim
     /// <summary>
     /// What v0.5 added, as its tables held it (ADR 0025, ADR 0040): the team Support (Vic), the Restricted shared folder
     /// Handbook granted to it to view, Ed's travel expense guide moved there, tagged Expenses, with Ed's comment and Vic's
-    /// favourite.
+    /// favourite; and the owner's token for scripts (ADR 0037).
     /// </summary>
     private static async Task V05DataAsync(string connectionString)
     {
@@ -141,6 +150,8 @@ public sealed class UpgradedFromV05Fixture(SqlServerFixture sql) : IAsyncLifetim
             INSERT INTO [Comments] ([Id], [WorkspaceId], [ItemType], [ItemId], [StepId], [ThreadId], [AuthorId], [Body], [CreatedUtc])
                 VALUES (@comment, @acme, 1, @guide, NULL, NULL, @ed, @body, @now);
             INSERT INTO [Favourites] ([UserId], [ItemType], [ItemId], [CreatedUtc]) VALUES (@vic, 1, @guide, @now);
+            INSERT INTO [ApiTokens] ([Id], [Kind], [UserId], [WorkspaceId], [Name], [Prefix], [TokenHash], [Scopes], [CreatedByUserId], [CreatedUtc], [ExpiresUtc], [LastUsedUtc], [RevokedUtc])
+                VALUES (@token, 0, @owner, @acme, N'Nightly sync', @tokenPrefix, @tokenHash, 'guides:read guides:write workspace:admin', @owner, @now, DATEADD(day, 90, @now), NULL, NULL);
             """,
             connection);
         command.Parameters.AddWithValue("@team", Support);
@@ -154,6 +165,9 @@ public sealed class UpgradedFromV05Fixture(SqlServerFixture sql) : IAsyncLifetim
         command.Parameters.AddWithValue("@tag", ExpensesTag);
         command.Parameters.AddWithValue("@comment", Comment);
         command.Parameters.AddWithValue("@body", CommentBody);
+        command.Parameters.AddWithValue("@token", OwnerTokenId);
+        command.Parameters.AddWithValue("@tokenPrefix", OwnerToken.Prefix);
+        command.Parameters.AddWithValue("@tokenHash", OwnerToken.Hash);
         await command.ExecuteNonQueryAsync(Token);
     }
 }
@@ -249,6 +263,22 @@ public sealed class UpgradeFromV05Tests(UpgradedFromV05Fixture app) : IClassFixt
 
         var favourite = await app.QueryAsync(db => db.Favourites.AsNoTracking().AnyAsync(f => f.UserId == UpgradedFromV05Fixture.VicId && f.ItemId == UpgradedFromV05Fixture.TravelExpense, Token));
         favourite.Should().BeTrue("Vic's favourite should still be there");
+    }
+
+    [Fact]
+    public async Task A_token_made_before_pages_had_scopes_of_their_own_keeps_reaching_pages_and_admin()
+    {
+        // SEC-08 (ADR 0084): the migration AdminScopeAndPageScopesForGuideTokens gives tokens with the guide scopes the
+        // page scopes they reached through them, and stores workspace:admin as admin.
+        var scopes = await app.QueryAsync(db => db.ApiTokens.AsNoTracking().Where(t => t.Id == UpgradedFromV05Fixture.OwnerTokenId).Select(t => t.Scopes).SingleAsync(Token));
+        scopes.Split(' ').Should().BeEquivalentTo("guides:read", "guides:write", "admin", "pages:read", "pages:write");
+
+        var token = UpgradedFromV05Fixture.OwnerToken.Token;
+        (await app.Factory.ApiGetAsync(token, "/api/v1/pages")).StatusCode.Should().Be(HttpStatusCode.OK);
+        var page = await app.Factory.ApiAsync(token, HttpMethod.Post, "/api/v1/pages", new { title = "Made after the upgrade" });
+        page.StatusCode.Should().Be(HttpStatusCode.Created, await page.Content.ReadAsStringAsync(Token));
+        (await app.Factory.ApiGetAsync(token, $"/api/v1/guides/{UpgradedFromV05Fixture.TravelExpense}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await app.Factory.ApiGetAsync(token, "/api/v1/workspace/members")).StatusCode.Should().Be(HttpStatusCode.OK, "admin is the scope workspace:admin became");
     }
 
     [Fact]

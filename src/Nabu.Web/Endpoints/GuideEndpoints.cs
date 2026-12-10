@@ -53,7 +53,7 @@ internal static class GuideEndpoints
             .RequireAuthorization(Policies.GuideManage)
             .RequireApiScope(ApiScopes.GuidesWrite)
             .WithName("DeleteGuide")
-            .WithSummary("Moves the guide to the trash (LIB-08), from where it can be restored. Manage is needed.");
+            .WithSummary("Moves the guide to the trash (LIB-08), from where it can be restored. Manage is needed. Answers 204; with Prefer: return=representation, 200 with the trash entry (trashEntryId), which POST /api/v1/trash/{entryId}/restore restores, as for pages and folders.");
         guides.MapPut("/{guideId:guid}/folder", MoveAsync)
             .RequireAuthorization(Policies.GuideManage)
             .RequireApiScope(ApiScopes.GuidesWrite)
@@ -294,10 +294,18 @@ internal static class GuideEndpoints
     }
 
     /// <summary>LIB-08: moves the guide to the trash, from where it can be restored until its retention ends.</summary>
-    private static async Task<Results<NoContent, ValidationProblem>> DeleteAsync(HttpContext context, TrashService trash, CancellationToken cancellationToken)
+    private static async Task<Results<NoContent, Ok<TrashedResponse>, ValidationProblem>> DeleteAsync(HttpContext context, TrashService trash, CancellationToken cancellationToken)
     {
         var result = await trash.DeleteGuideAsync(context.GetGuideAccess(), cancellationToken);
-        return result.Succeeded ? TypedResults.NoContent() : Invalid(result.Error!);
+        if (!result.Succeeded)
+        {
+            return Invalid(result.Error!);
+        }
+
+        // LIB-08 (ADR 0084): 204 as version 1 always answered; the trash entry, as for pages and folders, when asked for.
+        return result.Value is { } entry && TrashEndpoints.PrefersRepresentation(context)
+            ? TypedResults.Ok(new TrashedResponse(entry))
+            : TypedResults.NoContent();
     }
 
     private static async Task<GuideResponse> ToResponseAsync(GuideAccess access, ReadableGuide readable, GuideMediaService media, NabuDbContext db, CancellationToken cancellationToken)

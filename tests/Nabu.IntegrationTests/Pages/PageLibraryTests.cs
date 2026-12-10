@@ -245,7 +245,7 @@ public sealed class PageLibraryTests(PageFixture app) : IClassFixture<PageFixtur
     }
 
     [Fact]
-    public async Task Pages_have_scopes_of_their_own_and_tokens_with_the_guide_scopes_keep_reaching_them()
+    public async Task Pages_have_scopes_of_their_own_and_the_guide_scopes_do_not_reach_them()
     {
         var id = (await Ed.CreatePageAsync("Token page", app.Handbook.Id)).Id();
         var pagesOnly = await Ed.CreateTokenAsync("Pages only", ["pages:read"]);
@@ -254,12 +254,20 @@ public sealed class PageLibraryTests(PageFixture app) : IClassFixture<PageFixtur
         (await app.Factory.ApiGetAsync(pagesOnly, $"/api/v1/guides/{app.Guide.Id}")).StatusCode.Should().Be(HttpStatusCode.Forbidden, "pages:read reaches no guides");
         (await app.Factory.ApiAsync(pagesOnly, HttpMethod.Put, $"/api/v1/pages/{id}/favourite")).StatusCode.Should().Be(HttpStatusCode.Forbidden, "changes need pages:write");
 
-        // Tokens made before pages had scopes of their own read and change pages with the guide scopes.
+        // SEC-08 (ADR 0084): the guide scopes reach no pages. Tokens made before pages had scopes of their own were
+        // given the page scopes when Nabu was upgraded (UpgradeFromV05Tests).
         var guides = await Ed.CreateTokenAsync("Guides", ["guides:read", "guides:write"]);
-        (await app.Factory.ApiGetAsync(guides, $"/api/v1/pages/{id}")).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await app.Factory.ApiAsync(guides, HttpMethod.Put, $"/api/v1/pages/{id}/favourite")).StatusCode.Should().Be(HttpStatusCode.NoContent);
-        (await app.Factory.ApiAsync(guides, HttpMethod.Delete, $"/api/v1/pages/{id}/favourite")).StatusCode.Should().Be(HttpStatusCode.NoContent);
-        (await app.Factory.ApiAsync(guides, HttpMethod.Get, $"/api/v1/pages/{id}/access")).StatusCode.Should().Be(HttpStatusCode.Forbidden, "access needs the sharing scope");
+        var refused = await app.Factory.ApiGetAsync(guides, $"/api/v1/pages/{id}");
+        refused.StatusCode.Should().Be(HttpStatusCode.Forbidden, "reading pages needs pages:read");
+        refused.Headers.WwwAuthenticate.ToString().Should().Contain("scope=\"pages:read\"");
+        (await app.Factory.ApiGetAsync(guides, "/api/v1/pages")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await app.Factory.ApiAsync(guides, HttpMethod.Put, $"/api/v1/pages/{id}/favourite")).StatusCode.Should().Be(HttpStatusCode.Forbidden, "changing pages needs pages:write");
+        (await app.Factory.ApiGetAsync(guides, $"/api/v1/guides/{app.Guide.Id}")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var both = await Ed.CreateTokenAsync("Both", ["pages:read", "pages:write"]);
+        (await app.Factory.ApiAsync(both, HttpMethod.Put, $"/api/v1/pages/{id}/favourite")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await app.Factory.ApiAsync(both, HttpMethod.Delete, $"/api/v1/pages/{id}/favourite")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await app.Factory.ApiAsync(both, HttpMethod.Get, $"/api/v1/pages/{id}/access")).StatusCode.Should().Be(HttpStatusCode.Forbidden, "access needs the sharing scope");
     }
 
     private async Task<Guid> PersonalSpaceAsync()

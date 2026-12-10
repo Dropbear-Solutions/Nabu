@@ -53,6 +53,7 @@ public sealed class PersonalDataTests(SqlServerFixture sql) : IAsyncLifetime
     {
         _factory = new NabuAppFactory(sql.NewDatabaseConnectionString()) { CaptureEmail = true };
         _factory.AllowExtension();
+        _factory.ServiceOverrides.Add(services => services.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter, TestClientAddress>());
         _olive = new TestBrowser(_factory);
         await _olive.SetupOwnerAsync(_factory);
         _acme = await _factory.WorkspaceIdAsync("Acme");
@@ -162,6 +163,46 @@ public sealed class PersonalDataTests(SqlServerFixture sql) : IAsyncLifetime
         PersonalDataExport.Json(written.ToArray()).RootElement.GetProperty("profile").GetProperty("email").GetString().Should().Be(Ed);
         (await _factory.AuditAsync(_edId)).Where(a => a.Action == "user.data_exported").Select(a => (a.ActorUserId, a.Details["by"]))
             .Should().Equal([(_edId, "self"), (null, "operator"), (null, "operator")]);
+    }
+
+    [Fact]
+    public async Task What_others_did_to_someone_is_in_their_data_apart_and_without_naming_who_ADM_09()
+    {
+        // ADR 0084: Olive changes Ed's role, signs him out everywhere and deactivates him, giving his content to herself;
+        // a sign-in on his account is refused with nobody acting.
+        const string oliveAddress = "198.51.100.77";
+        _olive.Client.DefaultRequestHeaders.Add(TestClientAddress.Header, oliveAddress);
+        (await _olive.SendJsonAsync(HttpMethod.Put, $"/api/v1/workspace/members/{_edId}/role", new { role = "Viewer" })).IsSuccessStatusCode.Should().BeTrue();
+        (await _olive.SendJsonAsync(HttpMethod.Post, $"/api/v1/workspace/members/{_edId}/sign-out")).IsSuccessStatusCode.Should().BeTrue();
+        (await _olive.SendJsonAsync(HttpMethod.Post, $"/api/v1/workspace/members/{_edId}/deactivate", new { receiverId = _oliveId })).IsSuccessStatusCode.Should().BeTrue();
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<Nabu.Core.Events.IDomainEvents>()
+                .PublishAsync(new Nabu.Core.Events.UserSignInFailed(_edId, "microsoft", Nabu.Core.Events.UserSignInFailed.Refused), Ct);
+        }
+
+        await _factory.RunJobsAsync();
+        using var written = new MemoryStream();
+        (await PersonalDataCommands.ExportAsync(_factory.Services, Ed, file: null, written, TextWriter.Null)).Should().Be(PersonalDataCommands.Done);
+        var data = PersonalDataExport.Json(written.ToArray()).RootElement;
+
+        var about = data.GetProperty("auditEntriesAboutThem").EnumerateArray().ToList();
+        var byAdmin = about.Where(e => e.GetProperty("by").GetString() == "workspace_admin").ToList();
+        byAdmin.Select(e => e.GetProperty("action").GetString()).Should().Contain(["member.role_changed", "member.signed_out", "member.deactivated"]);
+        byAdmin.Should().OnlyContain(e => e.GetProperty("workspace").GetString() == "Acme" && e.GetProperty("workspaceId").GetGuid() == _acme);
+        byAdmin.Where(e => e.TryGetProperty("address", out _) || e.TryGetProperty("browser", out _)).Should().BeEmpty("the admin's address and browser are theirs");
+        using var roleChange = JsonDocument.Parse(byAdmin.First(e => e.GetProperty("action").GetString() == "member.role_changed").GetProperty("details").GetString()!);
+        (roleChange.RootElement.GetProperty("previousRole").GetString(), roleChange.RootElement.GetProperty("role").GetString()).Should().Be(("Editor", "Viewer"));
+        using var deactivated = JsonDocument.Parse(byAdmin.Single(e => e.GetProperty("action").GetString() == "member.deactivated").GetProperty("details").GetString()!);
+        deactivated.RootElement.GetProperty("role").GetString().Should().Be("Viewer");
+        deactivated.RootElement.TryGetProperty("receiverUserId", out _).Should().BeFalse("who received his content is someone else's data");
+        about.Should().ContainSingle(e => e.GetProperty("action").GetString() == "user.sign_in_failed" && e.GetProperty("by").GetString() == "nabu");
+
+        var aboutText = string.Join("\n", about.Select(e => e.GetRawText()));
+        aboutText.Should().NotContain(_oliveId.ToString()).And.NotContain("owner@example.com").And.NotContain(oliveAddress);
+        data.GetRawText().Should().NotContain(oliveAddress, "no address of the admin's is anywhere in his data");
+        data.GetProperty("auditEntries").EnumerateArray().Select(e => e.GetProperty("action").GetString())
+            .Should().NotContain(["member.role_changed", "member.signed_out", "member.deactivated"], "what he did is listed apart from what was done to him");
     }
 
     [Fact]

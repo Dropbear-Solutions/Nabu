@@ -1,7 +1,8 @@
 # 74. Pages parity: the guides' features on pages, through code that works on items
 
 - Status: Accepted; amended 2026-12-09 (EDT-12: page versions are compared as guide versions are); amended 2026-12-10
-  (PAG-04: the table of contents in share links, embeds and exports; EXP-02: pages exported as Markdown)
+  (PAG-04: the table of contents in share links, embeds and exports; EXP-02: pages exported as Markdown; ADR 0084: the
+  guide scopes no longer reach pages)
 - Date: 2026-12-09
 - Requirement: PAG-01 to PAG-05, and for pages: LIB-03 to LIB-09, USR-06, EDT-12, COL-01 to COL-05, SHR-01 to SHR-07,
   SHR-11, EXP-02 to EXP-04, EXT-01, EXT-03, SEC-08, ANL-01 to ANL-03, ANL-06, GEN-07
@@ -68,7 +69,10 @@ an air-gapped server refuses, and templates that admins save from their own page
 - **Scopes of their own, without breaking tokens (SEC-08).** Page endpoints need `pages:read` or `pages:write`. Before
   this change the guide scopes reached pages, so a token holding `guides:read` still satisfies `pages:read`, and
   `guides:write` satisfies `pages:write`; the reverse is not true. A person choosing scopes for a new token sees the
-  page scopes as their own. `apiMinorVersion` is 4.
+  page scopes as their own. `apiMinorVersion` is 4. *Amended 2026-12-10 (ADR 0084):* the guide scopes no longer
+  satisfy the page scopes. The migration `AdminScopeAndPageScopesForGuideTokens` gave every token with `guides:read` or
+  `guides:write` the matching page scope instead, so no existing token lost access, and a new token reaches pages only
+  with the page scopes ticked.
 - **Status and versions (EDT-12, ADR 0057).** A page has the guides' status (Draft, In review, Published, Archived),
   shown in the editor and the library and filtered as theirs is; a new page is a draft. A page keeps versions as a guide
   does: one after ten quiet minutes of editing (the same schedule and job, which now name the kind of item), one when

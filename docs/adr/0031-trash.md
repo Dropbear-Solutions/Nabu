@@ -1,6 +1,6 @@
 # 31. Trash, retention and purge
 
-- Status: Accepted
+- Status: Accepted; amended 2026-12-10 (ADR 0084: the trash in the API)
 - Date: 2026-12-07
 - Requirement: LIB-08 (with LIB-03's folder deletion); supersedes the deleted-guide purge of ADR 0018
 
@@ -72,3 +72,8 @@ time, so they appear in the trash and can be restored until their retention ends
 - Shortening a workspace's retention removes older items at the next purge, within the hour; the settings page
   says so.
 - Pages (PAG-01, v1.0) join the trash as a third item type: the entry and the check constraint carry over unchanged.
+
+*Amended 2026-12-10 (ADR 0084):* the trash is in the API too. `GET /api/v1/trash`, `POST /api/v1/trash/{entryId}/restore`
+and `DELETE /api/v1/trash/{entryId}` do what the Trash page does, with the same rule (Manage on the item, as if it were
+not deleted), for entries of the request's workspace only; Guests get 404 there and from the page's handlers. Deleting
+a guide through the API answers its trash entry when asked with `Prefer: return=representation`.

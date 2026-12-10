@@ -77,7 +77,7 @@ public sealed partial class MicrosoftAccountService(
         if (!IsTenantAllowed(identity))
         {
             LogTenantRefused(identity.TenantId);
-            await RefusedAsync(null, cancellationToken);
+            await RefusedAsync(identity, null, cancellationToken);
             return new(MicrosoftSignInStatus.TenantRefused);
         }
 
@@ -198,7 +198,7 @@ public sealed partial class MicrosoftAccountService(
         // Without an email address there is nothing to match an invitation against.
         if (identity.Email is null)
         {
-            await RefusedAsync(null, cancellationToken);
+            await RefusedAsync(identity, null, cancellationToken);
             return new(MicrosoftSignInStatus.NoAccess);
         }
 
@@ -206,7 +206,7 @@ public sealed partial class MicrosoftAccountService(
         if (await users.FindByEmailAsync(identity.Email) is { } existing)
         {
             LogNotLinked(identity.TenantId);
-            await RefusedAsync(existing.Id, cancellationToken);
+            await RefusedAsync(identity, existing.Id, cancellationToken);
             return new(MicrosoftSignInStatus.NoAccess);
         }
 
@@ -220,7 +220,7 @@ public sealed partial class MicrosoftAccountService(
 
         if (invitations.Count == 0 && tenantWorkspace is null)
         {
-            await RefusedAsync(null, cancellationToken);
+            await RefusedAsync(identity, null, cancellationToken);
             return new(MicrosoftSignInStatus.NoAccess);
         }
 
@@ -246,9 +246,13 @@ public sealed partial class MicrosoftAccountService(
         return new(MicrosoftSignInStatus.SignedIn);
     }
 
-    /// <summary>ADM-04: a Microsoft identity that may not sign in. <paramref name="userId"/> is the account whose address it matched, if any.</summary>
-    private Task RefusedAsync(Guid? userId, CancellationToken cancellationToken) =>
-        events.PublishAsync(new UserSignInFailed(userId, SignInMethods.Microsoft, UserSignInFailed.Refused), cancellationToken);
+    /// <summary>
+    /// ADM-04: a Microsoft identity that may not sign in. <paramref name="userId"/> is the account whose address it
+    /// matched, if any. The address Microsoft gave is recorded (ADR 0084), so that the people who run the server see
+    /// whom it turned away even when it matches no account.
+    /// </summary>
+    private Task RefusedAsync(MicrosoftIdentity identity, Guid? userId, CancellationToken cancellationToken) =>
+        events.PublishAsync(new UserSignInFailed(userId, SignInMethods.Microsoft, UserSignInFailed.Refused, identity.Email), cancellationToken);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Microsoft sign-in refused: tenant {TenantId} is not in Authentication:Microsoft:AllowedTenantIds")]
     private partial void LogTenantRefused(string tenantId);

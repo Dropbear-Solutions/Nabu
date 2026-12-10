@@ -28,10 +28,13 @@ public sealed record UserSignedIn(Guid UserId, string Method) : DomainEvent, IAu
 
 /// <summary>
 /// ADM-04: a failed sign-in. <see cref="UserId"/> is set only when the address belongs to an account; the address
-/// typed is never recorded (it may not be the person's, and recording it would help account enumeration).
+/// typed is never recorded (it may not be the person's, or a password typed in the wrong box, and recording it would
+/// help account enumeration). <see cref="ProviderEmail"/> is the address a sign-in provider gave for an identity Nabu
+/// refused (ADR 0084): nobody typed it, and it tells the people who run the server whom to invite. It is the entry's
+/// personal data (the target's name), which erasure clears.
 /// </summary>
 [EventName("user.sign_in_failed")]
-public sealed record UserSignInFailed(Guid? UserId, string Method, string Reason) : DomainEvent, IAuditedEvent
+public sealed record UserSignInFailed(Guid? UserId, string Method, string Reason, string? ProviderEmail = null) : DomainEvent, IAuditedEvent
 {
     public const string InvalidCredentials = "invalid_credentials";
     public const string LockedOut = "locked_out";
@@ -41,7 +44,7 @@ public sealed record UserSignInFailed(Guid? UserId, string Method, string Reason
     /// <summary>USR-08: the account is deactivated (recorded only when the password was right).</summary>
     public const string Deactivated = "deactivated";
 
-    public AuditTarget AuditTarget => new("User", UserId);
+    public AuditTarget AuditTarget => new("User", UserId, ProviderEmail);
 
     public IReadOnlyDictionary<string, string> AuditDetails => new Dictionary<string, string> { ["method"] = Method, ["reason"] = Reason };
 }

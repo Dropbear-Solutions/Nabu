@@ -143,4 +143,26 @@ internal sealed record ExportResponse(
             DateTime.SpecifyKind(export.CreatedUtc, DateTimeKind.Utc),
             export.ExpiresUtc is { } expires ? DateTime.SpecifyKind(expires, DateTimeKind.Utc) : null);
     }
+
+    /// <summary>
+    /// WP-1 (ADR 0084): what the progress hub sends someone who can no longer open the guide or page: only that the
+    /// export failed, with the job's own words for it, and nothing that names the item (no file name, no address).
+    /// </summary>
+    public static ExportResponse Withheld(ExportFile export, IStringLocalizer l)
+    {
+        ArgumentNullException.ThrowIfNull(export);
+        ArgumentNullException.ThrowIfNull(l);
+        return new ExportResponse(
+            export.Id,
+            export.GuideId,
+            export.PageId,
+            export.Format,
+            ExportStatus.Failed,
+            export.Progress,
+            FileName: null,
+            DownloadUrl: null,
+            export.Item.Type == ItemType.Page ? l["You can no longer open this page."] : l["You can no longer open this guide."],
+            DateTime.SpecifyKind(export.CreatedUtc, DateTimeKind.Utc),
+            ExpiresUtc: null);
+    }
 }

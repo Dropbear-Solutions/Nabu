@@ -60,12 +60,14 @@ internal static class BulkActionEndpoints
         }
 
         // SEC-08 (ADR 0037): exporting only reads; moving, tagging and deleting change guides (guides:write) and pages
-        // (pages:write, ADR 0074); sharing and changing access (LIB-09) need "sharing".
+        // (pages:write, ADR 0074); sharing and changing access (LIB-09) need "sharing". ADR 0084: exporting pages reads
+        // them, so it needs pages:read, now that guides:read no longer reaches pages.
         var changes = request?.Action is BulkActionKind.Move or BulkActionKind.Tag or BulkActionKind.Delete;
         string?[] needed =
         [
             changes && request?.GuideIds is { Count: > 0 } ? ApiScopes.GuidesWrite : null,
             changes && request?.PageIds is { Count: > 0 } ? ApiScopes.PagesWrite : null,
+            request?.Action is BulkActionKind.Export && request.PageIds is { Count: > 0 } ? ApiScopes.PagesRead : null,
             request?.Action is BulkActionKind.Share or BulkActionKind.Unshare or BulkActionKind.GiveAccess or BulkActionKind.RemoveAccess ? ApiScopes.Sharing : null,
         ];
         foreach (var scope in needed.OfType<string>())

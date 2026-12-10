@@ -68,7 +68,7 @@ internal static class PageEndpoints
             .RequireAuthorization(Policies.PageManage)
             .RequireApiScope(ApiScopes.PagesWrite)
             .WithName("DeletePage")
-            .WithSummary("Moves a page to the trash. Answers with the trash entry, which restores it.");
+            .WithSummary("Moves a page to the trash. Answers with the trash entry (trashEntryId), which POST /api/v1/trash/{entryId}/restore restores.");
         pages.MapPost("/{pageId:guid}/blocks", AddBlockAsync)
             .RequireAuthorization(Policies.PageEdit)
             .RequireApiScope(ApiScopes.PagesWrite)

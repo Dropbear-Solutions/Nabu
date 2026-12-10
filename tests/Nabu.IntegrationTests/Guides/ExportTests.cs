@@ -413,6 +413,56 @@ public sealed partial class ExportTests(GuideFixture app) : IClassFixture<GuideF
     }
 
     [Fact]
+    public async Task Someone_who_lost_access_is_pushed_only_that_the_export_failed_WP_1()
+    {
+        // WP-1 (ADR 0084): each push checks the requester's access again. The export here is as the job leaves it
+        // when it finishes just after Vic lost the guide: done, with the guide's title in its file name.
+        var guide = await app.Factory.CreateGuideAsync(GuideFixture.Ed, "Salaries of the board");
+        await app.Factory.ShareAsync(guide.Id, GuideFixture.Vic, SharePermission.View);
+        var vic = app.Browser(GuideFixture.Vic);
+        await using var vicHub = await ConnectAsync(vic);
+        var updates = new ConcurrentQueue<ExportDto>();
+        using var received = new SemaphoreSlim(0);
+        vicHub.On<ExportDto>("exportUpdated", update =>
+        {
+            updates.Enqueue(update);
+            received.Release();
+        });
+        var now = DateTime.UtcNow;
+        var export = new ExportFile
+        {
+            GuideId = guide.Id,
+            RequestedByUserId = await app.Factory.UserIdAsync(GuideFixture.Vic),
+            Format = ExportFormat.Markdown,
+            Status = ExportStatus.Succeeded,
+            Progress = 100,
+            FileName = "Salaries of the board.zip",
+            CreatedUtc = now,
+            CompletedUtc = now,
+            ExpiresUtc = now + ExportFile.Lifetime,
+        };
+        var notifier = app.Factory.Services.GetRequiredService<IExportNotifier>();
+
+        await notifier.ExportChangedAsync(export, TestContext.Current.CancellationToken);
+        (await received.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken)).Should().BeTrue();
+        updates.TryDequeue(out var named).Should().BeTrue();
+        named!.FileName.Should().Be("Salaries of the board.zip", "Vic can still open the guide");
+        named.DownloadUrl.Should().NotBeNull();
+
+        await app.Factory.UnshareAsync(guide.Id, GuideFixture.Vic);
+        await notifier.ExportChangedAsync(export, TestContext.Current.CancellationToken);
+        (await received.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken)).Should().BeTrue();
+        updates.TryDequeue(out var withheld).Should().BeTrue();
+        withheld!.Id.Should().Be(export.Id);
+        withheld.GuideId.Should().Be(guide.Id, "the page that asked matches the message by it");
+        withheld.Status.Should().Be("Failed");
+        withheld.FailureReason.Should().Be("You can no longer open this guide.");
+        withheld.FileName.Should().BeNull("the file name carries the guide's title");
+        withheld.DownloadUrl.Should().BeNull();
+        withheld.ExpiresUtc.Should().BeNull();
+    }
+
+    [Fact]
     public async Task The_progress_hub_refuses_people_who_are_not_signed_in()
     {
         using var anonymous = new TestBrowser(app.Factory);

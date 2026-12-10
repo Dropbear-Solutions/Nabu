@@ -42,6 +42,11 @@
         <a class="btn btn-outline-secondary" id="audit-csv" asp-page-handler="Csv" asp-all-route-data="Model.RouteValues()"><i class="bi bi-download me-1" aria-hidden="true"></i>@L["Download CSV"]</a>
     </div>
     <p class="text-body-secondary">@L["Everything people did in this workspace that could matter later: sharing, deletions, exports, changes to members and settings, and the sign-ins of its members. Nobody can change or delete these entries, admins included."]</p>
+    @* ADR 0084: failed sign-ins that match no account belong to no workspace; the server's workspace's Owners read them. *@
+    @if (Model.ShowsUnmatchedSignIns)
+    {
+        <p class="text-body-secondary" id="audit-unmatched">@L["As an Owner of the server's workspace, you also see the failed sign-ins that match no account: an address no account has, or someone a sign-in provider vouched for whom Nabu turned away. Owners of other workspaces never see them."]</p>
+    }
 
     <form method="get" class="row g-2 align-items-end mb-3" id="audit-filter" aria-label="@L["Filter the audit log"]">
         <div class="col-sm-6 col-lg-2">
@@ -131,6 +136,10 @@
                                         <div class="small text-body-secondary text-break" translate="no">@email</div>
                                     }
                                 }
+                                else if (entry.Action == "user.sign_in_failed")
+                                {
+                                    <span class="text-body-secondary">@L["Someone not signed in"]</span>
+                                }
                                 else
                                 {
                                     <span class="text-body-secondary">@L["Nabu"]</span>
@@ -141,7 +150,11 @@
                                 {
                                     <span translate="no">@targetName</span>
                                 }
-                                @if (TargetTypeName(entry.TargetType) is { } typeName)
+                                @if (entry.TargetType == "User" && entry.TargetId is null)
+                                {
+                                    <div class="small text-body-secondary">@L["No account"]</div>
+                                }
+                                else if (TargetTypeName(entry.TargetType) is { } typeName)
                                 {
                                     <div class="small text-body-secondary">@typeName</div>
                                 }

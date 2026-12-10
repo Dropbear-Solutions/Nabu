@@ -31,9 +31,9 @@ public enum LibraryOutcome
 /// The outcome of a trash command, with the item's <see cref="Name"/> (a guide's title or a folder's name). After a
 /// restore, <see cref="FolderId"/> is the folder the item is now in (null for a folder back at the top level) and
 /// <see cref="MovedToPersonalSpace"/> says it could not go back where it was. After a deletion, <see cref="EntryId"/>
-/// is the new trash entry (for "Undo").
+/// is the new trash entry (for "Undo"). After a restore, <see cref="Item"/> is what came back.
 /// </summary>
-public sealed record TrashResult(LibraryOutcome Outcome, string? Error = null, string Name = "", Guid? FolderId = null, bool MovedToPersonalSpace = false, Guid? EntryId = null)
+public sealed record TrashResult(LibraryOutcome Outcome, string? Error = null, string Name = "", Guid? FolderId = null, bool MovedToPersonalSpace = false, Guid? EntryId = null, ItemRef? Item = null)
 {
     public static TrashResult NotFound { get; } = new(LibraryOutcome.NotFound);
 
@@ -222,10 +222,22 @@ public sealed class TrashService(
     }
 
     /// <summary>The trash entries the person may manage, newest first, <see cref="PageSize"/> at a time.</summary>
-    public async Task<TrashList> ListAsync(Guid workspaceId, Guid userId, WorkspaceRole role, string? after, CancellationToken cancellationToken)
+    public Task<TrashList> ListAsync(Guid workspaceId, Guid userId, WorkspaceRole role, string? after, CancellationToken cancellationToken) =>
+        ListAsync(workspaceId, userId, role, after, includePages: true, cancellationToken);
+
+    /// <summary>
+    /// The trash entries the person may manage, newest first, <see cref="PageSize"/> at a time; without pages' entries
+    /// unless <paramref name="includePages"/> (SEC-08, ADR 0084: a token without <c>pages:read</c>).
+    /// </summary>
+    public async Task<TrashList> ListAsync(Guid workspaceId, Guid userId, WorkspaceRole role, string? after, bool includePages, CancellationToken cancellationToken)
     {
         var retention = RetentionDays(await db.Workspaces.Where(w => w.Id == workspaceId).Select(w => w.TrashRetentionDays).SingleOrDefaultAsync(cancellationToken));
         var query = permissions.ManageableTrash(workspaceId, userId, role);
+        if (!includePages)
+        {
+            query = query.Where(e => e.ItemType != ItemType.Page);
+        }
+
         if (Cursor.TryParse(after, out var cursor))
         {
             query = query.Where(e => e.DeletedUtc < cursor.DeletedUtc || (e.DeletedUtc == cursor.DeletedUtc && e.Id.CompareTo(cursor.Id) < 0));
@@ -300,9 +312,16 @@ public sealed class TrashService(
     /// Restores everything deleted with an entry. It goes back where it was; if that folder is gone or in the trash
     /// itself, it goes into the personal space of the person restoring it, where nobody gains access to it.
     /// </summary>
-    public async Task<TrashResult> RestoreAsync(Guid userId, Guid entryId, CancellationToken cancellationToken)
+    public Task<TrashResult> RestoreAsync(Guid userId, Guid entryId, CancellationToken cancellationToken) =>
+        RestoreAsync(userId, entryId, workspaceId: null, cancellationToken);
+
+    /// <summary>
+    /// As <see cref="RestoreAsync(Guid, Guid, CancellationToken)"/>, for an entry of <paramref name="workspaceId"/>
+    /// only when given: the API acts in one workspace, and an entry of another answers 404 (ADR 0084).
+    /// </summary>
+    public async Task<TrashResult> RestoreAsync(Guid userId, Guid entryId, Guid? workspaceId, CancellationToken cancellationToken)
     {
-        if (await FindManageableAsync(userId, entryId, cancellationToken) is not { } entry)
+        if (await FindManageableAsync(userId, entryId, workspaceId, cancellationToken) is not { } entry)
         {
             return TrashResult.NotFound;
         }
@@ -371,7 +390,7 @@ public sealed class TrashService(
                 .ExecuteUpdateAsync(set => set.SetProperty(p => p.DeletedUtc, (DateTime?)null).SetProperty(p => p.TrashEntryId, (Guid?)null), ct);
             await db.TrashEntries.Where(e => e.Id == entryId).ExecuteDeleteAsync(ct);
             await db.SaveChangesAsync(acceptAllChangesOnSuccess: false, ct);
-            return new TrashResult(LibraryOutcome.Done, Name: name, FolderId: folderId, MovedToPersonalSpace: moved);
+            return new TrashResult(LibraryOutcome.Done, Name: name, FolderId: folderId, MovedToPersonalSpace: moved, Item: new ItemRef(entry.ItemType, entry.ItemId));
         }, cancellationToken);
 
         if (result.Outcome == LibraryOutcome.Done)
@@ -384,9 +403,16 @@ public sealed class TrashService(
     }
 
     /// <summary>"Delete forever": purges an entry now instead of when its retention ends.</summary>
-    public async Task<TrashResult> DeleteForeverAsync(Guid userId, Guid entryId, CancellationToken cancellationToken)
+    public Task<TrashResult> DeleteForeverAsync(Guid userId, Guid entryId, CancellationToken cancellationToken) =>
+        DeleteForeverAsync(userId, entryId, workspaceId: null, cancellationToken);
+
+    /// <summary>
+    /// As <see cref="DeleteForeverAsync(Guid, Guid, CancellationToken)"/>, for an entry of <paramref name="workspaceId"/>
+    /// only when given (ADR 0084).
+    /// </summary>
+    public async Task<TrashResult> DeleteForeverAsync(Guid userId, Guid entryId, Guid? workspaceId, CancellationToken cancellationToken)
     {
-        if (await FindManageableAsync(userId, entryId, cancellationToken) is not { } entry)
+        if (await FindManageableAsync(userId, entryId, workspaceId, cancellationToken) is not { } entry)
         {
             return TrashResult.NotFound;
         }
@@ -524,11 +550,24 @@ public sealed class TrashService(
         return outcome;
     }
 
-    /// <summary>The entry, if the person may manage its item (as if it were not deleted); null answers 404.</summary>
-    private async Task<TrashEntry?> FindManageableAsync(Guid userId, Guid entryId, CancellationToken cancellationToken)
+    /// <summary>
+    /// The kind of item an entry of <paramref name="workspaceId"/> holds, if the person may manage it; null otherwise, as
+    /// for an entry that does not exist. The API checks the token's page scopes with it (ADR 0084).
+    /// </summary>
+    public async Task<ItemType?> EntryTypeAsync(Guid userId, Guid entryId, Guid workspaceId, CancellationToken cancellationToken) =>
+        (await FindManageableAsync(userId, entryId, workspaceId, cancellationToken))?.ItemType;
+
+    /// <summary>True when <paramref name="text"/> is a position in the trash list, as <see cref="TrashList.Next"/> gives.</summary>
+    public static bool IsCursor(string? text) => Cursor.TryParse(text, out _);
+
+    /// <summary>
+    /// The entry, if the person may manage its item (as if it were not deleted) and it is in <paramref name="workspaceId"/>
+    /// (when given); null answers 404.
+    /// </summary>
+    private async Task<TrashEntry?> FindManageableAsync(Guid userId, Guid entryId, Guid? workspaceId, CancellationToken cancellationToken)
     {
         var entry = await db.TrashEntries.AsNoTracking().SingleOrDefaultAsync(e => e.Id == entryId, cancellationToken);
-        if (entry is null)
+        if (entry is null || (workspaceId is { } workspace && entry.WorkspaceId != workspace))
         {
             return null;
         }

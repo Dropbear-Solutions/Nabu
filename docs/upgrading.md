@@ -77,6 +77,8 @@ empty tables or columns. These touch existing rows, and take longer on a large i
 - `GuideAndPageLanguage` gives every guide its owner's language (English when the owner never chose one).
 - `Analytics` starts every workspace at **Count views, without names**, and `WorkspaceCredit` turns on "Made with
   Nabu" on shared guides for every workspace. Owners and admins change both in the workspace settings.
+- `AdminScopeAndPageScopesForGuideTokens` renames the token scope `workspace:admin` to `admin` and gives tokens with
+  the guide scopes the page scopes, which the guide scopes no longer reach (see **Token scopes** in the v0.1 notes).
 
 Back up the audit database with Nabu's database, as since v0.5; `backup` does both.
 
@@ -103,11 +105,13 @@ Some settings take new names: `Storage:LocalDisk:RootPath`, `Storage:AzureBlob:A
 names still work, with a warning in the log), and other sign-in providers can be listed in
 `Authentication__OidcProviders__0__...`. See **Settings with new names** and **Security and administration** below.
 
-**For API clients.** Version 1 of the API only grows; `apiMinorVersion` goes from 2 to 5. The v0.1 sharing calls
+**For API clients.** Version 1 of the API only grows; `apiMinorVersion` goes from 2 to 6. The v0.1 sharing calls
 (`/api/v1/guides/{id}/shares`) are deprecated in favour of `/access` and say so in their headers; they keep working.
 Steps can be callouts, exports can be `Word` and `Html`, and there are new calls for versions, reviews, pages,
-analytics, webhooks and the workspace's members ([api.md](api.md), [api-versioning.md](api-versioning.md)). API calls
-over plain HTTP now get `400` instead of a redirect.
+analytics, webhooks, the workspace's members and the trash ([api.md](api.md), [api-versioning.md](api-versioning.md)).
+API calls over plain HTTP now get `400` instead of a redirect. The token scope `workspace:admin` is now `admin`, and
+the guide scopes no longer reach pages: existing tokens are given the page scopes, so they keep working (see **Token
+scopes** in the v0.1 notes).
 
 **For people.** Everyone may have to sign in again once (cookies now carry the `__Host-` prefix, and sign-ins older
 than 30 days end). The browser extension needs no update for this server, but the updated one records in frames that
@@ -297,7 +301,7 @@ time, and add rules of their own (up to 100): .NET regular expressions, CSS sele
 mode (from a later version) and window names for the desktop recorder. Switching a workspace to **Keep no original**
 deletes the originals already kept, at once and for good; the page says how many and asks for confirmation. Back up the
 blob store first if you may want them. Each pattern has 250 ms per piece of text, so try new ones in the page's tester.
-The redaction API is at `/api/v1/workspace/redaction` and needs the new `workspace:admin` token scope.
+The redaction API is at `/api/v1/workspace/redaction` and needs the new `admin` token scope.
 
 **Administration, the audit log and sharing policies (ADR 0044).** Nothing to do. The admin pages move into one
 **Administration** menu in the navbar, with two new ones: a **Dashboard** (members, guides, the space screenshots take,
@@ -571,7 +575,7 @@ now on; [docs/api.md](api.md) explains the policy. `GET /api/v1/server-info` ans
 v0.1 sharing calls, `GET /api/v1/guides/{id}/shares`, `GET /shares/candidates`, `PUT` and `DELETE /shares/{userId}`,
 are deprecated in favour of `/access` (since v0.5): they keep working, and their answers carry `Deprecation` and
 `Link` headers naming the replacement. New: the people of a workspace at `/api/v1/workspace/members`, `/invitations`
-and `/teams` (Owners and Admins; `workspace:admin` scope), and the API reference at `/developers/api`. The OpenAPI
+and `/teams` (Owners and Admins; `admin` scope), and the API reference at `/developers/api`. The OpenAPI
 document's title is now "Nabu API", it declares the bearer scheme, and calls are grouped by subject: `GET /me` is
 under "Account" and `GET /server-info` under "Server" instead of "Nabu API v1". Code generated from the document
 may name these groups differently.
@@ -699,7 +703,8 @@ on Windows Server, or with a database you run yourself, are not affected: SQL Se
 callouts, dividers, guides pinned to a version, templates of the workspace, tags, favourites, moving between folders,
 access given on the page, and bulk actions. The new setting `Pages__AllowExternalVideos` (true by default) can limit
 video blocks to uploaded files ([install.md](install.md)). API clients: page calls now name the scopes `pages:read`
-and `pages:write`; tokens with `guides:read` and `guides:write` keep reaching pages as before. `GET /api/v1/pages`
+and `pages:write`; tokens with `guides:read` and `guides:write` are given them by the upgrade (see **Token scopes**
+below), so they keep reaching pages. `GET /api/v1/pages`
 still answers up to 100 pages by default, now with `X-Total-Count` and the `page`, `pageSize`, `sort`, `owner`, `tag`,
 `favourites`, `from`, `to` and `status` parameters of the guide list. `apiMinorVersion` is 4. The migration
 `PageVersions` gives pages a status, set to Published for every existing page (everyone could read them), and adds
@@ -747,6 +752,9 @@ Other changes you may notice:
 - PDF, Word and HTML exports carry "Made with Nabu" unless a workspace admin turned the setting off.
 - Print in the viewer opens the PDF's print view in a new tab.
 - Exports, the AI allowance message and generated guide titles write dates in the person's language and time zone.
+- People's data (`personal-data.json`) also lists the audit entries about them that someone else made, such as an
+  admin changing their role or signing them out, in `auditEntriesAboutThem`, without naming who (ADR 0084). The format
+  stays version 1: the list is new, nothing else changes.
 - API clients: `apiMinorVersion` is 5. A guide's analytics answer `viewerModes`. `GET /api/v1/guides` answers
   `nextCursor` and `GET /api/v1/pages` the `X-Next-Cursor` header, for the `cursor` parameter ([api.md](api.md)).
   Paging by `page` works as before.
@@ -767,6 +775,32 @@ recorded in, and the library filters by it. API clients see `sourceApp` in a gui
 **Extension sign-ins listed one by one (SEC-12, ADR 0038).** Nothing to do. Each sign-in of the browser extension or the
 desktop recorder from now on is listed on **Signed-in devices** with the browser and address it came from, and signs out
 alone. Extensions that signed in before the upgrade show as "Unknown browser" until they sign in again.
+
+**Token scopes (SEC-08, ADR 0084).** The migration `AdminScopeAndPageScopesForGuideTokens` changes the scopes stored
+with personal access tokens and API keys, and removes none:
+
+- `workspace:admin` is now called `admin`, as in the brief. Tokens that had it have `admin`, and a script or form that
+  still names `workspace:admin` when it makes a token gets `admin`.
+- `guides:read` and `guides:write` no longer reach pages. Tokens that had them are given `pages:read` and `pages:write`,
+  so every existing token keeps reaching what it reached. A token made after the upgrade with only the guide scopes
+  reaches no pages: tick the page scopes too.
+
+The OpenAPI document now names the scope of each call. A call refused for a missing scope names `admin` in its
+`WWW-Authenticate` header where it named `workspace:admin`.
+
+**The trash in the API (LIB-08, ADR 0084).** Nothing to do. `apiMinorVersion` is 6: `/api/v1/trash` lists, restores
+and deletes forever what the Trash page does, with its rules ([api.md](api.md#the-trash-lib-08-adr-0084)), so the
+trash entry that deleting a page or folder answers with can now be restored through the API. Deleting a guide still
+answers 204; with `Prefer: return=representation` it answers its trash entry as well. A Guest's restore or "delete
+forever" on the Trash page now answers 404, as the page itself always did for them.
+
+**Failed sign-ins that match no account (ADM-04, ADR 0084).** A password tried with an address no account has, and
+someone Microsoft or another provider vouched for but Nabu turned away, are now in the audit log of the Owners of the
+server's workspace: on the page, in the CSV and through the API, with the client address and browser, and for a
+provider's identity the address the provider gave. On a server with one workspace, that is its Owners, and there is
+nothing to do. On a server with several, nobody sees them until you name the workspace in `Audit__ServerWorkspace`
+(its slug, as in `/w/{slug}`). Entries recorded before the upgrade show too, without a provider's address. The address
+typed at the sign-in page is still never recorded.
 
 ## How upgrades are tested
 

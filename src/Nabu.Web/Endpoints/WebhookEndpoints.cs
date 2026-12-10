@@ -10,7 +10,7 @@ namespace Nabu.Web.Endpoints;
 
 /// <summary>
 /// EXT-03 and INT-08 (ADR 0065): the webhooks of the request's workspace, for its Owners and Admins, as on the
-/// Webhooks page; tokens need the <c>workspace:admin</c> scope. A webhook's signing key is in the answer that makes it
+/// Webhooks page; tokens need the <c>admin</c> scope. A webhook's signing key is in the answer that makes it
 /// and in the one that gives it a new key, and nowhere else. A webhook of another workspace answers 404.
 /// </summary>
 internal static class WebhookEndpoints
@@ -19,40 +19,40 @@ internal static class WebhookEndpoints
     {
         var webhooks = api.MapGroup("/workspace/webhooks").WithTags("Webhooks").RequireAuthorization(Policies.WorkspaceAdmin);
         webhooks.MapGet("/", ListAsync)
-            .RequireApiScope(ApiScopes.WorkspaceAdmin)
+            .RequireApiScope(ApiScopes.Admin)
             .WithName("ListWebhooks")
             .WithSummary("The workspace's webhooks, each with the events it receives and its last delivery.");
         webhooks.MapPost("/", CreateAsync)
-            .RequireApiScope(ApiScopes.WorkspaceAdmin)
+            .RequireApiScope(ApiScopes.Admin)
             .WithName("CreateWebhook")
             .WithSummary("Makes a webhook with a name, an https address and the events it receives (guide.created, guide.updated, guide.published, guide.deleted, page.created, page.updated, page.published, page.deleted, comment.added); 201 with its signing key (whsec_...), which is not shown again. Audited.");
         webhooks.MapGet("/{webhookId:guid}", GetAsync)
-            .RequireApiScope(ApiScopes.WorkspaceAdmin)
+            .RequireApiScope(ApiScopes.Admin)
             .WithName("GetWebhook")
             .WithSummary("One webhook, with its last delivery.");
         webhooks.MapPatch("/{webhookId:guid}", UpdateAsync)
-            .RequireApiScope(ApiScopes.WorkspaceAdmin)
+            .RequireApiScope(ApiScopes.Admin)
             .WithName("UpdateWebhook")
             .WithSummary("Changes a webhook's name, address, events or whether it is on; fields left out stay as they are. A webhook turned off sends nothing, and its waiting retries stop. Audited.");
         webhooks.MapDelete("/{webhookId:guid}", DeleteAsync)
-            .RequireApiScope(ApiScopes.WorkspaceAdmin)
+            .RequireApiScope(ApiScopes.Admin)
             .WithName("DeleteWebhook")
             .WithSummary("Deletes a webhook and its log. Audited.");
         webhooks.MapPost("/{webhookId:guid}/secret", RotateSecretAsync)
-            .RequireApiScope(ApiScopes.WorkspaceAdmin)
+            .RequireApiScope(ApiScopes.Admin)
             .WithName("RotateWebhookSecret")
             .WithSummary("Gives a webhook a new signing key, in the answer only; for 24 hours messages carry signatures with both keys. Audited.");
         webhooks.MapPost("/{webhookId:guid}/ping", PingAsync)
-            .RequireApiScope(ApiScopes.WorkspaceAdmin)
+            .RequireApiScope(ApiScopes.Admin)
             .RequireRateLimiting(RateLimits.WebhookTest)
             .WithName("PingWebhook")
             .WithSummary("Sends the webhook a test message (type ping) at once, tried once, even when it is off; 202 with the delivery to look for in its log. Limited to 10 per person per 10 minutes.");
         webhooks.MapGet("/{webhookId:guid}/deliveries", DeliveriesAsync)
-            .RequireApiScope(ApiScopes.WorkspaceAdmin)
+            .RequireApiScope(ApiScopes.Admin)
             .WithName("ListWebhookDeliveries")
             .WithSummary("The webhook's log, newest first: each event sent, its tries, the last answer's status or why it failed, when it is tried next, and the body sent. take (at most 100, 20 by default) and before (a createdUtc) page through it. Kept for 30 days.");
         webhooks.MapPost("/{webhookId:guid}/deliveries/{deliveryId:guid}/redeliver", RedeliverAsync)
-            .RequireApiScope(ApiScopes.WorkspaceAdmin)
+            .RequireApiScope(ApiScopes.Admin)
             .WithName("RedeliverWebhookDelivery")
             .WithSummary("Tries a failed delivery once more, at once, with the same webhook-id (202).");
         return api;

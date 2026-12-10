@@ -687,6 +687,9 @@
   <data name="Arrow" xml:space="preserve">
     <value>Arrow</value>
   </data>
+  <data name="As an Owner of the server's workspace, you also see the failed sign-ins that match no account: an address no account has, or someone a sign-in provider vouched for whom Nabu turned away. Owners of other workspaces never see them." xml:space="preserve">
+    <value>As an Owner of the server's workspace, you also see the failed sign-ins that match no account: an address no account has, or someone a sign-in provider vouched for whom Nabu turned away. Owners of other workspaces never see them.</value>
+  </data>
   <data name="Ask an owner or admin of your workspace if you need access." xml:space="preserve">
     <value>Ask an owner or admin of your workspace if you need access.</value>
   </data>
@@ -2889,6 +2892,9 @@
   <data name="No access to your phone?" xml:space="preserve">
     <value>No access to your phone?</value>
   </data>
+  <data name="No account" xml:space="preserve">
+    <value>No account</value>
+  </data>
   <data name="No approval needed" xml:space="preserve">
     <value>No approval needed</value>
   </data>
@@ -4428,6 +4434,9 @@
   <data name="Someone no longer here" xml:space="preserve">
     <value>Someone no longer here</value>
   </data>
+  <data name="Someone not signed in" xml:space="preserve">
+    <value>Someone not signed in</value>
+  </data>
   <data name="Someone replies in a thread you started or replied in." xml:space="preserve">
     <value>Someone replies in a thread you started or replied in.</value>
   </data>
@@ -5025,8 +5034,8 @@
   <data name="The review is finished: what was blurred becomes part of the screenshots in a moment." xml:space="preserve">
     <value>The review is finished: what was blurred becomes part of the screenshots in a moment.</value>
   </data>
-  <data name="The scopes audit:read and workspace:admin work only for an Admin key." xml:space="preserve">
-    <value>The scopes audit:read and workspace:admin work only for an Admin key.</value>
+  <data name="The scopes audit:read and admin work only for an Admin key." xml:space="preserve">
+    <value>The scopes audit:read and admin work only for an Admin key.</value>
   </data>
   <data name="The screenshot continues from byte {0}." xml:space="preserve">
     <value>The screenshot continues from byte {0}.</value>
@@ -5744,6 +5753,9 @@
   </data>
   <data name="Use the nextCursor of an earlier answer with the same sort, or leave cursor out." xml:space="preserve">
     <value>Use the nextCursor of an earlier answer with the same sort, or leave cursor out.</value>
+  </data>
+  <data name="Use the nextCursor of an earlier answer, or leave cursor out." xml:space="preserve">
+    <value>Use the nextCursor of an earlier answer, or leave cursor out.</value>
   </data>
   <data name="Use this video" xml:space="preserve">
     <value>Use this video</value>

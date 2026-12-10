@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
 using Nabu.Core.Events;
+using Nabu.Core.Workspaces;
 using Nabu.Infrastructure.Data;
 
 namespace Nabu.Infrastructure.Audit;
@@ -25,7 +26,9 @@ public enum AuditCategory
 
 /// <summary>
 /// ADM-04: what to show of a workspace's audit log. Times are UTC; the end is exclusive. <see cref="Action"/> is one
-/// event name (<c>guide.deleted</c>), when only that action is wanted.
+/// event name (<c>guide.deleted</c>), when only that action is wanted. <see cref="UnmatchedSignIns"/> adds the failed
+/// sign-ins that match no account (ADR 0084), for the readers <see cref="AuditLogService.SeesUnmatchedSignInsAsync"/>
+/// allows.
 /// </summary>
 public sealed record AuditFilter(
     Guid WorkspaceId,
@@ -34,7 +37,8 @@ public sealed record AuditFilter(
     Guid? PersonId = null,
     AuditCategory Category = AuditCategory.All,
     Guid? TargetId = null,
-    string? Action = null);
+    string? Action = null,
+    bool UnmatchedSignIns = false);
 
 /// <summary>ADM-04: an action the log can be filtered by, described in the reader's language.</summary>
 public sealed record AuditActionChoice(string Action, string Description, AuditCategory Category);
@@ -70,9 +74,10 @@ public sealed record AuditLogPage(IReadOnlyList<AuditLogEntry> Entries, long? Ol
 /// <summary>
 /// ADM-04 (ADR 0044): a workspace's audit log, for its Owners and Admins. It holds what happened in the workspace, and
 /// the account events (signing in, failed sign-ins, password and two-factor changes) of the people who are or were its
-/// members. Entries are read from the audit database, which the application can only append to (ADR 0023), and are
-/// paged by ID, newest first. With the audit log switched off (<see cref="AuditOptions.Enabled"/>, testing only) the
-/// log is empty.
+/// members. The Owners of the server's workspace (<see cref="AuditOptions.ServerWorkspace"/>) also see the failed
+/// sign-ins that match no account (ADR 0084). Entries are read from the audit database, which the application can only
+/// append to (ADR 0023), and are paged by ID, newest first. With the audit log switched off
+/// (<see cref="AuditOptions.Enabled"/>, testing only) the log is empty.
 /// </summary>
 public sealed class AuditLogService(AuditDbContext audit, NabuDbContext db, IOptions<AuditOptions> options, IStringLocalizer l)
 {
@@ -84,6 +89,9 @@ public sealed class AuditLogService(AuditDbContext audit, NabuDbContext db, IOpt
 
     /// <summary>The batch the CSV export reads at a time.</summary>
     private const int ExportBatch = 1000;
+
+    /// <summary>The event of a failed sign-in (<see cref="UserSignInFailed"/>).</summary>
+    private const string SignInFailed = "user.sign_in_failed";
 
     private static readonly Dictionary<AuditCategory, string[]> Prefixes = new()
     {
@@ -119,6 +127,30 @@ public sealed class AuditLogService(AuditDbContext audit, NabuDbContext db, IOpt
             .OrderBy(c => c.Category)
             .ThenBy(c => c.Description, StringComparer.CurrentCultureIgnoreCase),
     ];
+
+    /// <summary>
+    /// ADM-04 (ADR 0084): whether someone with <paramref name="role"/> in the workspace also sees the failed sign-ins
+    /// that match no account. Such an attempt has no workspace and no person, so it goes to the people who run the
+    /// server: the Owners of the workspace <see cref="AuditOptions.ServerWorkspace"/> names, or else of the server's
+    /// only workspace. On a server with several workspaces and none named, nobody sees them: one organisation never
+    /// learns who knocked at another's door.
+    /// </summary>
+    public async Task<bool> SeesUnmatchedSignInsAsync(Guid workspaceId, WorkspaceRole role, CancellationToken cancellationToken)
+    {
+        if (role != WorkspaceRole.Owner || !options.Value.Enabled)
+        {
+            return false;
+        }
+
+        if (options.Value.ServerWorkspace is { } named && !string.IsNullOrWhiteSpace(named))
+        {
+            var slug = named.Trim().ToLowerInvariant();
+            return await db.Workspaces.AnyAsync(w => w.Id == workspaceId && w.Slug == slug, cancellationToken);
+        }
+
+        var first = await db.Workspaces.OrderBy(w => w.Id).Select(w => w.Id).Take(2).ToListAsync(cancellationToken);
+        return first.Count == 1 && first[0] == workspaceId;
+    }
 
     /// <summary>A page of entries, newest first, older than <paramref name="before"/> when it is given.</summary>
     public async Task<AuditLogPage> ListAsync(AuditFilter filter, long? before, int pageSize, CancellationToken cancellationToken)
@@ -295,11 +327,15 @@ public sealed class AuditLogService(AuditDbContext audit, NabuDbContext db, IOpt
             .Distinct()
             .ToListAsync(cancellationToken);
         members = [.. members.Union(joined)];
+
+        // ADR 0084: and, for the people who run the server, the failed sign-ins that match no account at all.
+        var unmatched = filter.UnmatchedSignIns;
         var query = audit.AuditEntries.AsNoTracking().Where(e =>
             e.WorkspaceId == filter.WorkspaceId
             || (e.WorkspaceId == null
                 && ((e.ActorUserId != null && members.Contains(e.ActorUserId.Value))
-                    || (e.TargetType == "User" && e.TargetId != null && members.Contains(e.TargetId.Value)))));
+                    || (e.TargetType == "User" && e.TargetId != null && members.Contains(e.TargetId.Value))
+                    || (unmatched && e.Action == SignInFailed && e.ActorUserId == null && e.TargetId == null))));
         if (filter.FromUtc is { } from)
         {
             query = query.Where(e => e.OccurredUtc >= from);

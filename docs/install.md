@@ -443,6 +443,7 @@ example:
 | `Authentication__LocalAccounts__AllowSelfRegistration` | `false` | Let people create accounts without an invitation |
 | `Authentication__LocalAccounts__Require2fa` | `false` | Everyone who signs in with a password must use two-factor sign-in ([sign-in.md](sign-in.md)) |
 | `Authentication__LocalAccounts__Enabled` | `true` | `false` turns passwords off: people sign in with Microsoft or another provider only ([sign-in.md](sign-in.md)) |
+| `Audit__ServerWorkspace` | the only workspace | The slug of the workspace (as in `/w/{slug}`) whose Owners also see failed sign-ins that match no account: an address no account has, or someone a sign-in provider vouched for whom Nabu turned away. With several workspaces and none named, nobody sees them (ADR 0084) |
 | `Storage__DeletedGuideRetentionDays` | `30` | Days a deleted guide is kept before it is removed for good |
 | `Storage__Provider` | `LocalDisk` | `AzureBlob` keeps screenshots and exports in Azure Storage instead of the `blobs` volume ([storage.md](storage.md)) |
 | `Storage__LocalDisk__RootPath` | `/data/blobs` | The folder that holds the files (the `blobs` volume in Docker). `Storage__RootPath` is its old name and still works |

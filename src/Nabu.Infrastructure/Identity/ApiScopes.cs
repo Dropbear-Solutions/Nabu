@@ -20,13 +20,12 @@ public static class ApiScopes
     public const string GuidesWrite = "guides:write";
 
     /// <summary>
-    /// ADR 0074: pages with their blocks and files, versions, comments and exports. A token with
-    /// <see cref="GuidesRead"/> may also read pages (<see cref="Satisfies"/>): tokens made before pages had scopes of
-    /// their own keep working.
+    /// ADR 0074: pages with their blocks and files, versions, comments and exports. ADR 0084: only this scope reads
+    /// pages; tokens made while <see cref="GuidesRead"/> reached pages too were given it when Nabu was upgraded.
     /// </summary>
     public const string PagesRead = "pages:read";
 
-    /// <summary>ADR 0074: creating and changing pages; also allowed by <see cref="GuidesWrite"/> (<see cref="Satisfies"/>).</summary>
+    /// <summary>ADR 0074: creating and changing pages. ADR 0084: only this scope, as <see cref="PagesRead"/>.</summary>
     public const string PagesWrite = "pages:write";
 
     /// <summary>Who can open a guide or folder (shares, access) and share links.</summary>
@@ -40,9 +39,16 @@ public static class ApiScopes
 
     /// <summary>
     /// PRV-03, PRV-05 and PRV-07 (ADR 0042): the workspace's settings that only its Owners and Admins change, such as
-    /// redaction, which can delete kept originals: no other scope reaches them.
+    /// redaction, which can delete kept originals: no other scope reaches them. SEC-08 (ADR 0084): named <c>admin</c>,
+    /// as the brief names it; it was <c>workspace:admin</c> (<see cref="FormerAdmin"/>) before.
     /// </summary>
-    public const string WorkspaceAdmin = "workspace:admin";
+    public const string Admin = "admin";
+
+    /// <summary>
+    /// ADR 0084: the name <see cref="Admin"/> had until it was renamed. Still accepted when a token is made, and read as
+    /// <see cref="Admin"/> wherever scopes are read, so nothing that names it stops working.
+    /// </summary>
+    public const string FormerAdmin = "workspace:admin";
 
     /// <summary>Every scope, in the order the pages list them.</summary>
     public static IReadOnlyList<ApiScope> All { get; } =
@@ -54,25 +60,18 @@ public static class ApiScopes
         new(Sharing, l => l["Share: see and change who can open guides and folders, and share links."]),
         new(RecordingsWrite, l => l["Upload recordings: send recordings to be made into guides, as the browser extension does."]),
         new(AuditRead, l => l["Read the audit log: what happened in the workspace, for its owners and admins."]),
-        new(WorkspaceAdmin, l => l["Administer the workspace: its members, invitations and teams, its webhooks, and its redaction settings and rules, for its owners and admins."]),
+        new(Admin, l => l["Administer the workspace: its members, invitations and teams, its webhooks, and its redaction settings and rules, for its owners and admins."]),
     ];
 
     public static bool IsKnown(string? scope) => All.Any(s => string.Equals(s.Name, scope, StringComparison.Ordinal));
 
     /// <summary>
-    /// ADR 0074: whether a token holding <paramref name="held"/> may call an endpoint that needs <paramref name="needed"/>:
-    /// the same scope, or the guide scope a page scope grew out of (the guide scopes reached pages before pages had
-    /// scopes of their own, so existing tokens keep working).
+    /// The known scopes among <paramref name="scopes"/>, each once, in the order of <see cref="All"/>. ADR 0084: a former
+    /// name (<see cref="FormerAdmin"/>) counts as the scope it became.
     /// </summary>
-    public static bool Satisfies(string held, string needed) =>
-        string.Equals(held, needed, StringComparison.Ordinal)
-        || (needed == PagesRead && held == GuidesRead)
-        || (needed == PagesWrite && held == GuidesWrite);
-
-    /// <summary>The known scopes among <paramref name="scopes"/>, each once, in the order of <see cref="All"/>.</summary>
     public static IReadOnlyList<string> Normalize(IEnumerable<string?>? scopes)
     {
-        var chosen = (scopes ?? []).Select(s => s?.Trim()).ToHashSet(StringComparer.Ordinal);
+        var chosen = (scopes ?? []).Select(s => s?.Trim()).Select(s => s == FormerAdmin ? Admin : s).ToHashSet(StringComparer.Ordinal);
         return [.. All.Select(s => s.Name).Where(name => chosen.Contains(name))];
     }
 

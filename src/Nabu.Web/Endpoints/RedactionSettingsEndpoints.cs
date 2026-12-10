@@ -26,35 +26,35 @@ internal static class RedactionSettingsEndpoints
             .RequireAuthorization(Policies.WorkspaceAdmin)
             .WithMetadata(new RequestSizeLimitAttribute(MaxRequestBytes));
         redaction.MapGet("/", GetAsync)
-            .RequireApiScope(ApiScopes.WorkspaceAdmin)
+            .RequireApiScope(ApiScopes.Admin)
             .WithName("GetRedactionSettings")
             .WithSummary("The workspace's redaction settings: automatic redaction and each detector, the national ID formats looked for (and those Nabu knows), what is kept of original screenshots and how many are kept now, the review time in days, whether the browser extension must record in strict mode, whether this server reads screenshots (OCR), and how many rules there are.");
         redaction.MapPut("/", SaveAsync)
-            .RequireApiScope(ApiScopes.WorkspaceAdmin)
+            .RequireApiScope(ApiScopes.Admin)
             .WithName("SaveRedactionSettings")
             .WithSummary("Changes the redaction settings; a field left out stays as it is. originalsPolicy is KeepForAdmins or KeepNone; strictMode makes everyone who records in the workspace with the browser extension use strict mode. Keeping none deletes the originals kept now, at once and for good, so it needs deleteOriginals: true when there are any; the answer says how many were deleted. Audited.");
         redaction.MapGet("/rules", ListRulesAsync)
-            .RequireApiScope(ApiScopes.WorkspaceAdmin)
+            .RequireApiScope(ApiScopes.Admin)
             .WithName("ListRedactionRules")
             .WithSummary("The workspace's own redaction rules, by kind and then by name.");
         redaction.MapGet("/rules/{ruleId:guid}", GetRuleAsync)
-            .RequireApiScope(ApiScopes.WorkspaceAdmin)
+            .RequireApiScope(ApiScopes.Admin)
             .WithName("GetRedactionRule")
             .WithSummary("One of the workspace's redaction rules.");
         redaction.MapPost("/rules", CreateRuleAsync)
-            .RequireApiScope(ApiScopes.WorkspaceAdmin)
+            .RequireApiScope(ApiScopes.Admin)
             .WithName("CreateRedactionRule")
             .WithSummary("Adds a rule (100 at most): a Pattern (a .NET regular expression, matched without regard to case in screenshots and step text), a CssSelector (blurred by the browser extension in every screenshot, before upload, its text left out of steps), a WindowName or a ControlName (blurred by the desktop recorder in every screenshot, before upload, and left out of steps), a BlockedSite (never recorded by the browser extension) or an AllowedSite (with any, only those are recorded); sites are a host or *. and a host. On unless enabled is false. Audited, without its value.");
         redaction.MapPatch("/rules/{ruleId:guid}", UpdateRuleAsync)
-            .RequireApiScope(ApiScopes.WorkspaceAdmin)
+            .RequireApiScope(ApiScopes.Admin)
             .WithName("UpdateRedactionRule")
             .WithSummary("Changes a rule's name, value or whether it is on; a field left out stays as it is. A rule keeps its kind. Audited, without its value.");
         redaction.MapDelete("/rules/{ruleId:guid}", DeleteRuleAsync)
-            .RequireApiScope(ApiScopes.WorkspaceAdmin)
+            .RequireApiScope(ApiScopes.Admin)
             .WithName("DeleteRedactionRule")
             .WithSummary("Deletes a rule. What it found in guides already made stays blurred. Audited.");
         redaction.MapPost("/test", TestAsync)
-            .RequireApiScope(ApiScopes.WorkspaceAdmin)
+            .RequireApiScope(ApiScopes.Admin)
             .WithName("TestRedaction")
             .WithSummary("What would be masked in a sample of up to 5,000 characters: by pattern alone when one is given, otherwise by the saved detectors and enabled patterns. The sample comes back in segments, those that would be masked with what found them, with the text as a step would read and whatever ran out of time (and so found nothing). Nothing is saved.");
         return api;

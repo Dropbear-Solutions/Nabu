@@ -65,8 +65,8 @@ public sealed class ApiTokenTests
     [Fact]
     public void Scopes_are_known_names_each_once_in_a_fixed_order()
     {
-        ApiScopes.All.Select(s => s.Name).Should().Equal("guides:read", "guides:write", "pages:read", "pages:write", "sharing", "recordings:write", "audit:read", "workspace:admin");
-        ApiScopes.Normalize(["sharing", "guides:read", "sharing", " guides:write ", "admin", null, ""])
+        ApiScopes.All.Select(s => s.Name).Should().Equal("guides:read", "guides:write", "pages:read", "pages:write", "sharing", "recordings:write", "audit:read", "admin");
+        ApiScopes.Normalize(["sharing", "guides:read", "sharing", " guides:write ", "Admin", "workspace", null, ""])
             .Should().Equal("guides:read", "guides:write", "sharing");
         ApiScopes.Normalize(null).Should().BeEmpty();
         ApiScopes.Join(["guides:read", "sharing"]).Should().Be("guides:read sharing");
@@ -75,18 +75,24 @@ public sealed class ApiTokenTests
         ApiScopes.IsKnown("Guides:Read").Should().BeFalse();
     }
 
-    [Theory]
-    [InlineData("pages:read", "pages:read", true)]
-    [InlineData("guides:read", "pages:read", true)]
-    [InlineData("guides:write", "pages:write", true)]
-    [InlineData("pages:read", "guides:read", false)]
-    [InlineData("pages:write", "guides:write", false)]
-    [InlineData("guides:read", "pages:write", false)]
-    [InlineData("pages:read", "pages:write", false)]
-    public void Guide_scopes_made_before_pages_had_their_own_still_reach_pages(string held, string needed, bool satisfies)
+    [Fact]
+    public void The_admin_scope_is_named_admin_and_its_former_name_still_counts()
     {
-        // ADR 0074: tokens that read or changed pages with the guide scopes keep working; page scopes reach no guides.
-        ApiScopes.Satisfies(held, needed).Should().Be(satisfies);
+        // SEC-08 (ADR 0084): the brief names it admin; tokens made or stored with workspace:admin keep it.
+        ApiScopes.Normalize(["workspace:admin", "guides:read"]).Should().Equal("guides:read", "admin");
+        ApiScopes.Normalize(["admin", " workspace:admin "]).Should().Equal("admin");
+        ApiScopes.Split("guides:read workspace:admin").Should().Equal("guides:read", "admin");
+        ApiScopes.IsKnown("admin").Should().BeTrue();
+        ApiScopes.IsKnown("workspace:admin").Should().BeFalse("only the new name is listed, and endpoints declare it");
+    }
+
+    [Fact]
+    public void Guide_scopes_and_page_scopes_are_kept_apart()
+    {
+        // SEC-08 (ADR 0084): a guide scope no longer stands in for a page scope, so a token made with the guide scopes
+        // has only those; tokens made before were given the page scopes when Nabu was upgraded.
+        ApiScopes.Normalize(["guides:read", "guides:write"]).Should().Equal("guides:read", "guides:write");
+        ApiScopes.Split("pages:read").Should().Equal("pages:read");
     }
 
     [Theory]
