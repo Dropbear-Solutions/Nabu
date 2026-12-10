@@ -90,3 +90,14 @@ could be accepted with a reason.
   CycloneDX .NET tool and options as the server's (`--recursive --exclude-test-projects`), and attaches it with the
   package. A release built without the DevExpress licence or the signing certificate has no recorder package, and so
   no recorder SBOM.
+
+## Amendment (2026-12-10): what the check does not scan
+
+The check covers every dependency Nabu chooses and pins: NuGet, npm and `wwwroot/lib`. It does not scan the Docker
+image's operating-system packages (Debian's, Chromium, Tesseract) for advisories. They are listed in the image's SBOM,
+and they stay current in other ways: Dependabot moves the `mcr.microsoft.com/dotnet/aspnet` base image to each patch
+Microsoft publishes, and every image build installs Chromium and Tesseract from Debian's security-updated archive.
+Scanning the image itself needs a scanner such as Grype or Trivy (both Apache-2.0) in the Docker image workflow, failing
+on high and critical advisories that have a fixed package. That is a new tool, so it waits for the maintainer (Q19 in
+`docs/v1-gap-report.md`).
+

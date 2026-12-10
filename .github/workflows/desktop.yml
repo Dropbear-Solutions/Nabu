@@ -180,6 +180,41 @@ jobs:
           if ($env:UPDATE_BASE_URL) { $arguments.UpdateBaseUrl = $env:UPDATE_BASE_URL }
           ./desktop/packaging/build-msix.ps1 @arguments
 
+      # DSK-11 and v1.0 criterion 2: the silent install an administrator runs, against the package just signed. It writes
+      # the policy, provisions the MSIX for every person, and is checked through the registry and the package list.
+      - name: Install the signed MSIX silently with a policy (DSK-11)
+        if: env.HAS_DEVEXPRESS == 'true' && env.HAS_SIGNING == 'true'
+        shell: pwsh
+        env:
+          NABU_SIGNING_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'signing.pfx'
+          $certificate = [Security.Cryptography.X509Certificates.X509Certificate2]::new($pfx, $env:NABU_SIGNING_PASSWORD)
+          $trusted = [Security.Cryptography.X509Certificates.X509Store]::new('TrustedPeople', 'LocalMachine')
+          $trusted.Open('ReadWrite')
+          $trusted.Add([Security.Cryptography.X509Certificates.X509Certificate2]::new($certificate.RawData))
+          $trusted.Close()
+          $package = Get-ChildItem out/msix -Filter 'Nabu.Recorder_*.msix' | Select-Object -First 1
+          if (-not $package) { throw 'No MSIX was packed.' }
+          try {
+            ./desktop/packaging/Install-NabuRecorder.ps1 -PackagePath $package.FullName -ServerUrl https://nabu.example.test -LockServerUrl 1 -StrictMode 1 -Verbose
+            $policy = Get-ItemProperty -Path 'HKLM:\Software\Policies\Nabu\Recorder'
+            if ($policy.ServerUrl -ne 'https://nabu.example.test' -or $policy.LockServerUrl -ne 1 -or $policy.StrictMode -ne 1) {
+              throw "The policy was not written as given: $($policy | Out-String)"
+            }
+            $provisioned = Get-AppxProvisionedPackage -Online | Where-Object DisplayName -eq 'Nabu.Recorder'
+            if (-not $provisioned) { throw 'The MSIX was not provisioned for every person.' }
+            Write-Output "Provisioned $($provisioned.PackageName) with the policy."
+          }
+          finally {
+            Get-AppxProvisionedPackage -Online | Where-Object DisplayName -eq 'Nabu.Recorder' |
+              ForEach-Object { Remove-AppxProvisionedPackage -Online -PackageName $_.PackageName | Out-Null }
+            Remove-Item -Path 'HKLM:\Software\Policies\Nabu' -Recurse -Force -ErrorAction SilentlyContinue
+            $trusted.Open('ReadWrite')
+            $trusted.Remove([Security.Cryptography.X509Certificates.X509Certificate2]::new($certificate.RawData))
+            $trusted.Close()
+          }
+
       - name: Remove the signing certificate
         if: always()
         shell: pwsh
