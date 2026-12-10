@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
@@ -20,6 +21,9 @@ internal static partial class TestDesktop
     /// skipping it, so a run meant for 150 % cannot quietly test nothing.
     /// </summary>
     public const string ScaleVariable = "NABU_UI_SCALE";
+
+    /// <summary>The program of Windows' Settings app, inside ApplicationFrameHost's frame.</summary>
+    public const string SettingsProcess = "SystemSettings";
 
     public const byte Escape = 0x1B;
     public const byte Enter = 0x0D;
@@ -103,6 +107,41 @@ internal static partial class TestDesktop
         }
 
         throw new InvalidOperationException("Notepad did not show a new window within 30 seconds (Windows 11 may have opened a tab in a Notepad window already open: close it and run again).");
+    }
+
+    /// <summary>
+    /// DSK-01 (ADR 0085): opens Windows' Settings app, a packaged app whose window is a frame of ApplicationFrameHost's
+    /// around the window of SystemSettings. Null where this Windows has no Settings app (a server without it, a locked
+    /// down image) or it does not open within 30 seconds; the test then goes on without it. A Settings window the person
+    /// had open is used and left open.
+    /// </summary>
+    public static async Task<OtherApp?> StartSettingsAsync()
+    {
+        var before = SettingsWindows().ToList();
+        try
+        {
+            using (Process.Start(new ProcessStartInfo("ms-settings:") { UseShellExecute = true }))
+            {
+            }
+        }
+        catch (Win32Exception)
+        {
+            return null;
+        }
+
+        var clock = Stopwatch.StartNew();
+        while (clock.Elapsed < TimeSpan.FromSeconds(30))
+        {
+            if (SettingsWindows().FirstOrDefault() is { } window)
+            {
+                await BringToFrontAsync(window.Handle);
+                return new OtherApp(window.Handle, window.ProcessId, ownsProcess: false) { LeaveOpen = before.Count > 0 };
+            }
+
+            await Task.Delay(200, TestContext.Current.CancellationToken);
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -221,11 +260,15 @@ internal static partial class TestDesktop
 
     private static string Percent(double scale) => string.Create(CultureInfo.InvariantCulture, $"{Math.Round(scale * 100):0} %");
 
-    private static IEnumerable<WindowSnapshot> Notepads() =>
+    private static IEnumerable<WindowSnapshot> Notepads() => WindowsOf("notepad");
+
+    private static IEnumerable<WindowSnapshot> SettingsWindows() => WindowsOf(SettingsProcess);
+
+    private static IEnumerable<WindowSnapshot> WindowsOf(string program) =>
         NativeWindows.TitledWindows()
             .Select(w => NativeWindows.Snapshot(w.Window))
             .OfType<WindowSnapshot>()
-            .Where(w => string.Equals(w.ProcessName, "notepad", StringComparison.OrdinalIgnoreCase));
+            .Where(w => string.Equals(w.ProcessName, program, StringComparison.OrdinalIgnoreCase));
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -271,8 +314,8 @@ internal sealed class TestApp(Process process) : IDisposable
 }
 
 /// <summary>
-/// A program of Windows the tests use (Notepad), found by its window. Disposing ends its process when the test started
-/// it, and otherwise only asks its window to close.
+/// A program of Windows the tests use (Notepad, Settings), found by its window. Disposing ends its process when the test
+/// started it, and otherwise only asks its window to close, unless it is to be left open.
 /// </summary>
 internal sealed partial class OtherApp(nint window, int processId, bool ownsProcess) : IDisposable
 {
@@ -280,8 +323,16 @@ internal sealed partial class OtherApp(nint window, int processId, bool ownsProc
 
     public nint Window => window;
 
+    /// <summary>The window was open before the test: it is left as it was.</summary>
+    public bool LeaveOpen { get; init; }
+
     public void Dispose()
     {
+        if (LeaveOpen)
+        {
+            return;
+        }
+
         if (!ownsProcess)
         {
             PostMessageW(window, Close, 0, 0);
@@ -327,8 +378,11 @@ internal sealed class WatchedDesktop(IDesktop inner) : IDesktop
 
     public Task<bool?> ReadToggleAsync(ElementSnapshot element, CancellationToken cancellationToken) => Look("toggle", () => inner.ReadToggleAsync(element, cancellationToken));
 
-    public Task<ScreenTextResult> ScreenTextAsync(CaptureArea area, WindowSnapshot window, RedactionPolicy policy, CancellationToken cancellationToken) =>
-        Look("screenText", () => inner.ScreenTextAsync(area, window, policy, cancellationToken));
+    public Task<ScreenTextResult> ScreenTextAsync(CaptureArea area, WindowSnapshot window, RedactionPolicy policy, ExcludedApps excluded, CancellationToken cancellationToken) =>
+        Look("screenText", () => inner.ScreenTextAsync(area, window, policy, excluded, cancellationToken));
+
+    /// <summary>Names and frames only, as <see cref="WindowAt"/>: not a look into a program.</summary>
+    public IReadOnlyList<ScreenWindow> WindowsOver(PixelRect area) => inner.WindowsOver(area);
 
     public Task<CapturedFrame?> CaptureAsync(CaptureArea area, WindowSnapshot window, CancellationToken cancellationToken) =>
         Look("capture", () => inner.CaptureAsync(area, window, cancellationToken));

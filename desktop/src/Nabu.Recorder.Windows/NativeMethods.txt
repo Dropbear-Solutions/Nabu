@@ -36,8 +36,13 @@ WINEVENT_SKIPOWNPROCESS
 GetDoubleClickTime
 GetSystemMetrics
 
-// DSK-01, DSK-03, DSK-04: windows, monitors and DPI.
+// DSK-01, DSK-03, DSK-04, DSK-07: windows, monitors and DPI; the app inside ApplicationFrameHost's frame; what hides what.
 GetForegroundWindow
+GetClassName
+FindWindowEx
+GetWindowLong
+WINDOW_EX_STYLE
+GetWindowDisplayAffinity
 WindowFromPhysicalPoint
 GetAncestor
 GetWindowThreadProcessId

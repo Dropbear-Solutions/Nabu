@@ -367,6 +367,44 @@ public sealed class RecorderSessionTests : IAsyncDisposable
         steps[2].Event.Viewport.Should().Be(new SizeInfo(500, 200), "the screenshot hotkey always takes the region");
     }
 
+    [Theory]
+    [InlineData(CaptureMode.Monitor)]
+    [InlineData(CaptureMode.Region)]
+    public async Task DSK_07_a_password_manager_beside_the_app_is_blacked_out_of_a_screenshot_of_the_screen(CaptureMode mode)
+    {
+        // KeePassXC to the right of the test app, partly under it; the region holds both.
+        var keePass = KeePass with { Frame = new PixelRect(1100, 300, 600, 500) };
+        var settings = mode == CaptureMode.Region
+            ? RegionSettings(new CaptureArea(CaptureMode.Region, new PixelRect(200, 100, 1600, 900), 1.5))
+            : SettingsMerge.Merge(null, null, new SettingValues { CaptureMode = mode });
+        var session = await StartAsync(settings: settings);
+        _desktop.Stack.AddRange([new ScreenWindow(TestApp.Handle, TestApp.ProcessName, TestApp.Frame), new ScreenWindow(keePass.Handle, keePass.ProcessName, keePass.Frame)]);
+
+        await ClickAsync(session, SignIn, at: 1);
+
+        var step = (await StepsAsync(session)).Single();
+        var origin = mode == CaptureMode.Region ? new PixelPoint(200, 100) : new PixelPoint(0, 0);
+        using var image = SkiaSharp.SKBitmap.Decode(await _queue.ImageAsync(session.Recording.ClientId, step.Id, Ct));
+        image.GetPixel(1400 - origin.X, 500 - origin.Y).Should().Be(SkiaSharp.SKColors.Black, "the password manager's window is blacked out");
+        image.GetPixel(1150 - origin.X, 500 - origin.Y).Should().Be(FakeDesktop.Background, "where the test app covers it, the test app shows");
+        image.GetPixel(SignIn.Bounds.Center.X - origin.X, SignIn.Bounds.Center.Y - origin.Y).Should().Be(FakeDesktop.Text);
+        step.Event.App.Name.Should().Be("Nabu test app");
+    }
+
+    [Fact]
+    public async Task DSK_07_a_screenshot_of_the_window_alone_has_nothing_to_black_out()
+    {
+        var session = await StartAsync(settings: SettingsMerge.Merge(null, null, new SettingValues { CaptureMode = CaptureMode.Window }));
+        _desktop.WindowOnlyFrames = true;
+        _desktop.Stack.AddRange([new ScreenWindow(KeePass.Handle, KeePass.ProcessName, new PixelRect(350, 200, 300, 300)), new ScreenWindow(TestApp.Handle, TestApp.ProcessName, TestApp.Frame)]);
+
+        await ClickAsync(session, SignIn, at: 1);
+
+        var step = (await StepsAsync(session)).Single();
+        using var image = SkiaSharp.SKBitmap.Decode(await _queue.ImageAsync(session.Recording.ClientId, step.Id, Ct));
+        image.GetPixel(400 - TestApp.Frame.X, 220 - TestApp.Frame.Y).Should().Be(FakeDesktop.Background, "a window in front is not in a capture of the window alone");
+    }
+
     [Fact]
     public async Task DSK_03_a_recording_in_region_mode_does_not_start_without_the_region()
     {
@@ -515,11 +553,19 @@ public sealed class RecorderSessionTests : IAsyncDisposable
         public Task<bool?> ReadToggleAsync(ElementSnapshot element, CancellationToken cancellationToken) =>
             Task.FromResult(Toggles.TryGetValue(element, out var on) ? on : (bool?)null);
 
-        public Task<ScreenTextResult> ScreenTextAsync(CaptureArea area, WindowSnapshot window, RedactionPolicy policy, CancellationToken cancellationToken)
+        public Task<ScreenTextResult> ScreenTextAsync(CaptureArea area, WindowSnapshot window, RedactionPolicy policy, ExcludedApps excluded, CancellationToken cancellationToken)
         {
             Log.Add("screenText");
             return Task.FromResult(new ScreenTextResult(ScreenText, Complete: true));
         }
+
+        /// <summary>The top-level windows, front to back, as Windows lists them.</summary>
+        public List<ScreenWindow> Stack { get; } = [];
+
+        /// <summary>In window mode, a frame of the window alone, as Windows.Graphics.Capture gives it.</summary>
+        public bool WindowOnlyFrames { get; set; }
+
+        public IReadOnlyList<ScreenWindow> WindowsOver(PixelRect area) => [.. Stack.Where(w => w.Frame.IntersectsWith(area))];
 
         public Task<CapturedFrame?> CaptureAsync(CaptureArea area, WindowSnapshot window, CancellationToken cancellationToken)
         {
@@ -537,7 +583,10 @@ public sealed class RecorderSessionTests : IAsyncDisposable
                 }
             }
 
-            return Task.FromResult<CapturedFrame?>(new CapturedFrame(pixels, bounds.Width, bounds.Height, pitch, bounds));
+            return Task.FromResult<CapturedFrame?>(new CapturedFrame(pixels, bounds.Width, bounds.Height, pitch, bounds)
+            {
+                WindowOnly = WindowOnlyFrames && area.Mode == CaptureMode.Window,
+            });
         }
     }
 }

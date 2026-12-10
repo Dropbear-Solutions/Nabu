@@ -72,7 +72,8 @@ internal sealed partial class ScreenCapture : IDisposable
         {
             if (TryItem(default, (HWND)window) is { } item && await GraphicsCaptureAsync(item, frameBounds, cancellationToken) is { } frame)
             {
-                return frame;
+                // DSK-07: the window alone, without what covers it; a copy of the screen below has what is on top too.
+                return frame with { WindowOnly = true };
             }
 
             return CopyScreen(frameBounds);

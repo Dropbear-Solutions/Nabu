@@ -4,7 +4,8 @@
 - Date: 2026-12-10
 - Requirement: DSK-01, DSK-02, DSK-07, PRV-01
 - Builds on: ADR 0068 (desktop recorder architecture)
-- Amends: ADR 0068 (when a typed value is read; what a password control's step is)
+- Amends: ADR 0068 (when a typed value is read; what a password control's step is; which program a window
+  belongs to; excluded apps in screenshots of the screen)
 
 ## The keyboard focus and Tab, Shift+Tab and Enter (DSK-02)
 
@@ -53,12 +54,54 @@ gives the step; the person deletes it in the recorder window. A password control
 followed again, so it does not give a second step when the focus signal arrives. The server merges consecutive input
 steps on the same control.
 
+## Packaged apps (DSK-01, DSK-07)
+
+### Context
+
+A packaged app (Windows' Settings, apps from the Store) draws its window inside a frame that belongs to
+`ApplicationFrameHost`. The recorder took a window's program from the top-level window, so every step in Settings
+said "ApplicationFrameHost", and an excluded packaged app was never matched by its own name.
+
+### Decision
+
+When a top-level window's class is `ApplicationFrameWindow`, its program is that of the `Windows.UI.Core.CoreWindow`
+window inside it (`FindWindowEx`), which is the app's own process. A suspended app's frame may hold no such window;
+then the frame's program is kept. This one function names the program for steps, for the window under a click and
+for matching excluded apps. The UI acceptance test switches to Settings where Windows has it and checks its step
+names `SystemSettings`.
+
+## Excluded apps in screenshots of the screen (DSK-07)
+
+### Context
+
+ADR 0068 keeps an excluded app out of the recording while it is in front. But a screenshot of the monitor or a region,
+or a window copied from the screen when Windows.Graphics.Capture is unavailable, shows whatever else is on the screen:
+a password manager open beside the app being recorded was in the guide.
+
+### Decision
+
+**Black, before the image leaves memory.** Before a step's image is encoded, the Windows layer lists the visible top
+level windows over the captured area, front to back (`EnumWindows`, skipping minimised and cloaked ones), with their
+programs: no more than the recorder reads for any step, and nothing inside them. The core works out where each window
+of an excluded app shows: its frame within the area, less the parts that opaque windows in front of it cover. A
+window that may let what is behind it show through (layered, click-through, or left out of captures, as the
+recorder's own) covers nothing. Those parts are filled with black before any blur and before the PNG is made; only
+the result is written to disk. Black, not a blur: a blurred password manager still shows its layout and how long
+each entry is. Past 256 pieces, a window is blacked out whole. A screenshot of one window alone, from
+Windows.Graphics.Capture, has nothing of other windows in it and is left as it is.
+
+**Not looked into.** The windows of excluded apps are left out of the UI Automation search that redaction makes of
+the screen, so their controls and values are never read.
+
 ## Consequences
 
 - A form filled in with the keyboard gives the same steps as one filled in with the mouse.
 - The recorder still never sees a typed character: Tab, Shift+Tab and Enter are the only keys it acts on, and they
   type nothing a step keeps.
 - A password field tabbed through without typing gives a step that says a password was entered.
+- Steps in Settings and other packaged apps name the app, and excluding a packaged app works by its own name.
+- A monitor or region screenshot never shows an excluded app's window; where one covers part of the step, that part
+  is black.
 
 ## Alternatives considered
 
@@ -66,3 +109,8 @@ steps on the same control.
 - **Watching focus inside the hook callback.** Rejected: asking UI Automation there would hold up every program's
   input; the callback only queues.
 - **A focus signal per event.** A long list scrolled with the arrow keys would fill the queue and push out clicks.
+- **The UI Automation process id of the window for packaged apps.** It works too, but costs a call to another
+  process for every step; the frame's child window is found with one `FindWindowEx`.
+- **Blurring excluded windows.** Rejected: a blur keeps the layout and the length of each entry; black keeps nothing.
+- **Leaving excluded windows out with Windows.Graphics.Capture.** It captures either one window or a whole monitor;
+  it cannot capture a monitor without some windows.

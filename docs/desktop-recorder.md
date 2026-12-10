@@ -67,7 +67,8 @@ screen is never in a screenshot.
 - **Apps never recorded.** Password managers (KeePass, KeePassXC, 1Password, Bitwarden, LastPass, Dashlane, Keeper,
   Enpass, RoboForm) and the Windows credential prompt are always excluded, as are apps your organisation adds; add
   your own in Settings. While one of them is in front, nothing is captured or read: the guide only says "Used
-  *app*".
+  *app*". When a screenshot shows the whole monitor or a region, any window of these apps in it is blacked out, and
+  its text is not read.
 - **Redaction.** Your workspace's rules apply on your computer before anything is saved: windows and controls they name
   are blurred. In **strict mode** (set by you, your workspace or your organisation) everything that looks like an
   email address, phone number, card number, IBAN or key is blurred too, and a screenshot whose contents the recorder
@@ -173,17 +174,19 @@ The core tests cover the recorder's logic with a fake desktop, including the coo
 tests (WP-18) use the real hooks, UI Automation and capture. They start the WPF test app (and Notepad), click and type
 with synthetic input, and check:
 
-- the steps of a recording of more than ten steps across the test app and Notepad: their kind, their program and the
-  name of each control, and that the password is never written;
+- the steps of a recording of more than ten steps across the test app, Notepad and Windows' Settings app: their kind,
+  their program and the name of each control, and that the password is never written. Settings is a packaged app,
+  shown in a frame that belongs to `ApplicationFrameHost`; its step must name `SystemSettings`. Where Windows has no
+  Settings app, the test leaves it out and says so in a warning;
 - that an app excluded in settings, or by policy, is one "Used *app*" step, and that nothing in it is captured or read
   (the policy test writes a temporary key under `HKEY_CURRENT_USER\Software\NabuUiTests-…` and deletes it);
 - that each click lands within 4 pixels of its control in the screenshot, in window, monitor and region mode;
 - the region picker: dragging, Enter, Esc, and that it is never in a screenshot;
 - that the recorder's own windows are never in a screenshot.
 
-They skip anywhere but an interactive Windows session. Do not use the mouse or keyboard while they run. Windows'
-Settings app is not tested automatically: its window belongs to `ApplicationFrameHost` and its pages change between
-Windows builds. Record a few steps in it by hand before a release ([release checklist](release-checklist.md)).
+They skip anywhere but an interactive Windows session. Do not use the mouse or keyboard while they run. The test only
+switches to Settings, since its pages change between Windows builds: record a few steps in it by hand before a release
+([release checklist](release-checklist.md)).
 
 In CI, a failing UI test fails the Windows job. The run's summary lists the tests the runner skipped, and why.
 

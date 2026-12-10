@@ -503,8 +503,12 @@ public sealed partial class RecorderSession : IAsyncDisposable
 
         // The image shows exactly the part of the area the frame had.
         var shown = area with { Bounds = crop.Value.Offset(frame.ScreenBounds.X, frame.ScreenBounds.Y) };
+
+        // DSK-07: a screenshot of the screen (a monitor, a region, or a window copied from the screen) can show an
+        // excluded app's window beside or over the one the step is in: it is blacked out where it shows.
+        var excluded = frame.WindowOnly ? [] : ExcludedWindowMask.Regions(shown, _desktop.WindowsOver(shown.Bounds), _settings.ExcludedApps);
         var text = _builder.Policy.NeedsScreenText
-            ? await _desktop.ScreenTextAsync(shown, window, _builder.Policy, cancellationToken)
+            ? await _desktop.ScreenTextAsync(shown, window, _builder.Policy, _settings.ExcludedApps, cancellationToken)
             : ScreenTextResult.Empty;
         var blur = RedactionPlanner.BlurRegions(shown, text.Texts, _builder.Policy, text.Complete);
         if (_builder.Policy.IsWindowHidden(window.Title) && shown.ToImage(window.Frame) is { } hidden)
@@ -512,7 +516,7 @@ public sealed partial class RecorderSession : IAsyncDisposable
             blur = [.. blur, hidden];
         }
 
-        return (shown, StepImage.FromBgra(frame.Pixels, frame.Width, frame.Height, frame.RowPitch, crop.Value, blur));
+        return (shown, StepImage.FromBgra(frame.Pixels, frame.Width, frame.Height, frame.RowPitch, crop.Value, blur, excluded));
     }
 
     private async Task<Guid> SaveAsync(Guid stepId, DesktopEvent @event, byte[]? png, CancellationToken cancellationToken)

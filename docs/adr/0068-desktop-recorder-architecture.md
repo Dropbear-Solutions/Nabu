@@ -71,7 +71,9 @@ another program's, shows them.
 **Excluded apps (DSK-07).** Password managers (KeePass, KeePassXC, 1Password, Bitwarden, LastPass, Dashlane, Keeper,
 Enpass, RoboForm) and the Windows credential prompt are always excluded; the organisation (ADR 0069) and the person
 add to the list, by process name, with a trailing `*` for a prefix. While an excluded app is in front nothing is
-captured or read: one `excludedApp` step says "Used *app*", with no screenshot and no control.
+captured or read: one `excludedApp` step says "Used *app*", with no screenshot and no control. *Amended 2026-12-10
+(ADR 0085): a monitor or region screenshot of another app blacks out every window of an excluded app that shows in
+it, before the image is kept, and a packaged app is matched by its own program rather than ApplicationFrameHost.*
 
 **Redaction on the computer (PRV-04, PRV-05).** When a recording starts the recorder reads the workspace's recording
 policy (`GET /recordings/policy`) and keeps it on disk for offline recordings; a workspace never seen means strict mode

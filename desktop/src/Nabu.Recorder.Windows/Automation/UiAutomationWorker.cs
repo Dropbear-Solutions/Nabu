@@ -99,13 +99,16 @@ internal sealed class UiAutomationWorker : IDisposable
     /// <summary>
     /// PRV-04, PRV-05: the controls in the windows that show in <paramref name="area"/>, front to back, with their names and
     /// values, for redaction. Window titles are added when the policy has window rules. PRV-01: password controls are
-    /// found in a search of their own that never asks for a value, so UI Automation is never asked for theirs.
+    /// found in a search of their own that never asks for a value, so UI Automation is never asked for theirs. DSK-07:
+    /// the windows of excluded apps are not looked into (the recorder blacks them out).
     /// </summary>
-    public async Task<ScreenTextResult> ScreenTextAsync(CaptureArea area, WindowSnapshot window, RedactionPolicy policy, CancellationToken cancellationToken)
+    public async Task<ScreenTextResult> ScreenTextAsync(CaptureArea area, WindowSnapshot window, RedactionPolicy policy, ExcludedApps excluded, CancellationToken cancellationToken)
     {
         var windows = area.Mode == CaptureMode.Window
             ? [((HWND)window.Handle, window.Title ?? string.Empty, window.Frame)]
-            : NativeWindows.TitledWindows().Where(w => !w.Frame.Intersect(area.Bounds).IsEmpty).ToList();
+            : NativeWindows.TitledWindows()
+                .Where(w => !w.Frame.Intersect(area.Bounds).IsEmpty && !excluded.IsExcluded(NativeWindows.ProcessName(w.Window)))
+                .ToList();
         var texts = new List<ScreenText>();
         if (policy.WindowNames.Count > 0)
         {
