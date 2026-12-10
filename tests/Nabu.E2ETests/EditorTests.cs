@@ -546,7 +546,17 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
         await Assertions.Expect(last.Locator(".step-dropzone")).ToBeVisibleAsync();
         await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
 
-        // EDT-11: two of the three steps of another guide, inserted at the end; Undo takes them out again.
+        // EDT-11: two of the three steps of another guide, inserted at the end; Undo takes them out again. The full-text
+        // index takes a moment to include a guide made a moment ago: wait until a search finds it, as the dialog's does.
+        var indexed = DateTime.UtcNow.AddSeconds(45);
+        while (!await page.EvaluateAsync<bool>(
+            "async ([q, id]) => (await window.nabu.api('GET', '/api/v1/guides?pageSize=20&q=' + encodeURIComponent(q))).items.some(g => g.id === id)",
+            new object[] { "long process", other.ToString() }))
+        {
+            DateTime.UtcNow.Should().BeBefore(indexed, "the other guide should be found by its title");
+            await Task.Delay(500, TestContext.Current.CancellationToken);
+        }
+
         await page.GetByRole(AriaRole.Button, new() { Name = "Insert steps from another guide", Exact = true }).ClickAsync();
         var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Insert steps from another guide" });
         await dialog.GetByLabel("Find a guide").FillAsync("long process");
