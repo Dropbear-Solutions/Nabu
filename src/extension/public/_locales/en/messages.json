@@ -319,6 +319,30 @@
   "stopAndUpload": {
     "message": "Stop and upload"
   },
+  "stop": {
+    "message": "Stop",
+    "description": "A button. On the recording indicator in the page being recorded. It stops recording and uploads."
+  },
+  "overlayCountdownHint": {
+    "message": "Nabu starts recording. Press Esc to cancel.",
+    "description": "Under the 3-2-1 countdown in the page, before recording starts."
+  },
+  "overlayRecordingLabel": {
+    "message": "Nabu is recording",
+    "description": "Read by screen readers. On the recording indicator in the page being recorded."
+  },
+  "overlayPausedLabel": {
+    "message": "Nabu recording paused",
+    "description": "Read by screen readers. On the recording indicator in the page being recorded."
+  },
+  "badgeRecording": {
+    "message": "REC",
+    "description": "On the toolbar button while recording. At most 4 characters."
+  },
+  "badgeUploading": {
+    "message": "UP",
+    "description": "On the toolbar button while a recording uploads. At most 4 characters."
+  },
   "takeScreenshot": {
     "message": "Take screenshot"
   },

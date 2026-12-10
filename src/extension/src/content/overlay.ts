@@ -1,3 +1,4 @@
+import { t } from '../shared/i18n';
 import type { IndicatorMessage, OverlayActionMessage } from '../shared/protocol';
 
 export type OverlayAction = OverlayActionMessage['action'];
@@ -39,6 +40,8 @@ button.stop:hover { background: #bb2d3b; }
  * root on a host whose style is inline and !important, so the page can neither read nor restyle them; the recorder
  * ignores events on them. Before every screenshot the service worker asks for them to be hidden
  * ({@link Overlay.conceal}) and waits until a frame without them has been painted, so they never appear in one.
+ *
+ * L10N-01: their text is the extension's messages (chrome.i18n works in content scripts in every browser).
  */
 export class Overlay {
   private host: HTMLElement | undefined;
@@ -177,7 +180,7 @@ export class Overlay {
     const box = this.element('div', 'count');
     box.setAttribute('role', 'status');
     box.setAttribute('aria-live', 'assertive');
-    box.append(number, this.element('span', 'hint', 'Nabu starts recording. Press Esc to cancel.'));
+    box.append(number, this.element('span', 'hint', t('overlayCountdownHint')));
     const backdrop = this.element('div', 'backdrop');
     backdrop.append(box);
     root.replaceChildren(style, backdrop);
@@ -200,14 +203,14 @@ export class Overlay {
     const paused = phase === 'paused';
     const indicator = this.element('div', paused ? 'indicator paused' : 'indicator');
     indicator.setAttribute('role', 'status');
-    indicator.setAttribute('aria-label', paused ? 'Nabu recording paused' : 'Nabu is recording');
-    const toggle = this.button(paused ? 'Resume' : 'Pause', paused ? 'resume' : 'pause', 'toggle');
-    const stop = this.button('Stop', 'stop', 'stop');
-    stop.title = 'Stop and upload';
+    indicator.setAttribute('aria-label', paused ? t('overlayPausedLabel') : t('overlayRecordingLabel'));
+    const toggle = this.button(paused ? t('resume') : t('pause'), paused ? 'resume' : 'pause', 'toggle');
+    const stop = this.button(t('stop'), 'stop', 'stop');
+    stop.title = t('stopAndUpload');
     indicator.append(
       this.element('span', 'dot'),
-      this.element('span', 'label', paused ? 'Paused' : 'Recording'),
-      this.element('span', 'steps', steps === 1 ? '1 step' : `${steps} steps`),
+      this.element('span', 'label', paused ? t('statePaused') : t('stateRecording')),
+      this.element('span', 'steps', steps === 1 ? t('oneStep') : t('manySteps', steps)),
       toggle,
       stop,
     );
