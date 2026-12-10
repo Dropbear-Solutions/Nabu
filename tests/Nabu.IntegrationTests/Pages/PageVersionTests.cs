@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
+using DocumentFormat.OpenXml.Packaging;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
@@ -80,6 +82,8 @@ public sealed class PageVersionTests(PageVersionFixture app) : IClassFixture<Pag
     private TestBrowser Vic => app.Browser(PageVersionFixture.Vic);
 
     private TestBrowser Olive => app.Browser(PageVersionFixture.Olive);
+
+    private TestBrowser Eve => app.Browser(PageVersionFixture.Eve);
 
     [Fact]
     public async Task A_page_keeps_a_version_once_editing_has_been_quiet_and_when_saved_by_name_EDT_12()
@@ -376,6 +380,66 @@ public sealed class PageVersionTests(PageVersionFixture app) : IClassFixture<Pag
         (await Olive.SendJsonAsync(HttpMethod.Put, $"/api/v1/folders/{folder.Id}/approvals", new { requiredApprovals = 0 })).StatusCode.Should().Be(HttpStatusCode.NoContent);
         (await Vic.GetPageAsync(id)).GetProperty("blocks")[0].GetProperty("html").GetString().Should().Be("<p>Thirty days.</p>");
         (await Vic.GetAsync($"/pages/{waiting}")).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task A_pages_link_embed_and_exports_give_readers_the_published_version_and_nothing_before_it_COL_04()
+    {
+        var folder = await app.Factory.CreateFolderAsync(app.WorkspaceId, app.OliveId, "Linked policies");
+        (await Olive.SendJsonAsync(HttpMethod.Put, $"/api/v1/folders/{folder.Id}/approvals", new { requiredApprovals = 1 })).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        var id = (await Ed.CreatePageAsync("Travel policy", folder.Id)).Id();
+        var text = await Ed.AddBlockAsync(id, "Text", new { html = "<p>Book economy class.</p>" });
+        var eve = await app.Factory.UserIdAsync(PageVersionFixture.Eve);
+        (await Ed.SendJsonAsync(HttpMethod.Put, $"/api/v1/pages/{id}/access/users/{eve}", new { level = "Edit" })).StatusCode.Should().Be(HttpStatusCode.OK);
+        var link = await JsonAsync(Ed.SendJsonAsync(HttpMethod.Put, $"/api/v1/pages/{id}/link", new { access = "Anyone" }), HttpStatusCode.Created);
+        var token = link.GetProperty("url").GetString()!.Split('/')[^1];
+        using var visitor = new TestBrowser(app.Factory);
+
+        // Never published: the link and the embed answer 404, and a reader's export says why there is none.
+        (await visitor.GetAsync($"/s/{token}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await visitor.GetAsync($"/embed/{token}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var asked = await Vic.RequestPageExportAsync(id, "Html");
+        asked.StatusCode.Should().Be(HttpStatusCode.Accepted);
+        await app.Factory.RunJobsAsync();
+        var waiting = (await Vic.Client.GetFromJsonAsync<ExportDto>(asked.Headers.Location, Ct))!;
+        (waiting.Status, waiting.FailureReason).Should().Be(("Failed", "This page is waiting for approval; it can be exported once a version of it is approved."));
+
+        // Eve approves it; then Ed changes the page and its title.
+        var url = $"/api/v1/pages/{id}/reviews";
+        await JsonAsync(Ed.SendJsonAsync(HttpMethod.Post, url, new { reviewerIds = new[] { eve } }), HttpStatusCode.Created);
+        var open = (await JsonAsync(Ed.SendJsonAsync(HttpMethod.Get, $"{url}/current", null, antiforgery: false))).GetProperty("open");
+        (await JsonAsync(Eve.SendJsonAsync(HttpMethod.Post, $"{url}/{open.GetProperty("id").GetGuid()}/approve", new { }))).GetProperty("published").GetBoolean().Should().BeTrue();
+        await Ed.UpdatedBlockAsync(id, text, new { html = "<p>Book business class.</p>" });
+        (await Ed.SendJsonAsync(HttpMethod.Patch, $"/api/v1/pages/{id}", new { rowVersion = (await Ed.GetPageAsync(id)).GetProperty("rowVersion").GetString(), title = "Travel policy, draft" }))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // The link and the embed show the published version.
+        var shared = await visitor.OpenAsync($"/s/{token}");
+        (shared.QuerySelector("#shared-page h1")!.TextContent, shared.QuerySelector(".page-text")!.TextContent).Should().Be(("Travel policy", "Book economy class."));
+        shared.DocumentElement.OuterHtml.Should().NotContain("business class").And.NotContain("Travel policy, draft");
+        var embedded = await visitor.OpenAsync($"/embed/{token}");
+        (embedded.QuerySelector("#embedded-page h1")!.TextContent, embedded.QuerySelector(".page-text")!.TextContent).Should().Be(("Travel policy", "Book economy class."));
+        embedded.DocumentElement.OuterHtml.Should().NotContain("business class").And.NotContain("Travel policy, draft");
+
+        // A reader's export is of the published version, in every format pages have.
+        var (htmlExport, _, html) = await Exports.ExportAsync(app.Factory, Vic.Client, () => Vic.RequestPageExportAsync(id, "Html"));
+        htmlExport.FileName.Should().Be("Travel policy.html");
+        Encoding.UTF8.GetString(html).Should().Contain("<h1>Travel policy</h1>").And.Contain("Book economy class.").And.NotContain("business class").And.NotContain("Travel policy, draft");
+        var (_, _, zip) = await Exports.ExportAsync(app.Factory, Vic.Client, () => Vic.RequestPageExportAsync(id, "Markdown"));
+        var markdown = Encoding.UTF8.GetString(Exports.ZipEntries(zip).Single(e => e.Key == "page.md").Value);
+        markdown.Should().StartWith("# Travel policy\n\n").And.Contain("Book economy class.").And.NotContain("business class");
+        var (_, _, docx) = await Exports.ExportAsync(app.Factory, Vic.Client, () => Vic.RequestPageExportAsync(id, "Word"));
+        using (var word = WordprocessingDocument.Open(new MemoryStream(docx), isEditable: false))
+        {
+            word.MainDocumentPart!.Document!.Body!.InnerText.Should().Contain("Travel policy").And.Contain("Book economy class.").And.NotContain("business class").And.NotContain("Travel policy, draft");
+        }
+
+        var (_, _, pdf) = await Exports.ExportAsync(app.Factory, Vic.Client, () => Vic.RequestPageExportAsync(id, "Pdf"));
+        Exports.PdfText(pdf).Should().Contain("Travel policy").And.Contain("Book economy class.").And.NotContain("business class").And.NotContain("Travel policy, draft");
+
+        // Someone who can edit the page exports it as it is.
+        var (_, _, edited) = await Exports.ExportAsync(app.Factory, Ed.Client, () => Ed.RequestPageExportAsync(id, "Markdown"));
+        Encoding.UTF8.GetString(Exports.ZipEntries(edited).Single(e => e.Key == "page.md").Value).Should().StartWith("# Travel policy, draft\n\n").And.Contain("Book business class.");
     }
 
     private static async Task<List<JsonElement>> VersionsAsync(TestBrowser browser, Guid pageId) =>
