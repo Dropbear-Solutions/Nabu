@@ -79,6 +79,10 @@ missing in square brackets, but it can still be wrong.
 
 Choose a model that reads images as `VisionModel` (or `Model`) to name controls from screenshots.
 
+Nabu asks for its answers in a fixed JSON shape (a JSON schema), which Ollama holds the model to, so even a small model
+gives answers Nabu can read. Every push is tested against a real Ollama server with a very small model (`qwen2.5:0.5b`)
+set up as above (`OllamaTests`); a larger model writes better text.
+
 **Air-gapped servers** (ADR 0054) can use a model on the same network, such as an Ollama server on the same network;
 nothing else is contacted.
 

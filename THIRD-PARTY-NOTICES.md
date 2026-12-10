@@ -98,6 +98,7 @@ one component here that is not open source; see "The Windows desktop recorder" i
 | Microsoft.Extensions.TimeProvider.Testing | MIT |
 | Mailpit (`axllent/mailpit` image, used as an SMTP catcher in tests) | MIT |
 | Keycloak (`quay.io/keycloak/keycloak` image, an OpenID Connect provider in tests) | Apache-2.0 |
+| Ollama (`ollama/ollama` image, a local AI server in the "AI with a real Ollama server" tests, WP-13) and the Qwen2.5 0.5B Instruct model (`qwen2.5:0.5b`, downloaded by that test, not redistributed) | MIT (Ollama), Apache-2.0 (the model) |
 | Python (`python:3.13-alpine` image, runs the air-gapped test in CI, DEP-12) | PSF-2.0 |
 | SQL Server 2022 Express and the ASP.NET Core Hosting Bundle (installed by the Windows Server workflow in CI, DEP-02) | Microsoft licence terms (Express is free to use); MIT (.NET) |
 | PSScriptAnalyzer (checks the Windows install scripts in CI) | MIT |

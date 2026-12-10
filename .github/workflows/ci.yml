@@ -61,7 +61,7 @@ jobs:
       - name: Integration tests (Testcontainers SQL Server)
         env:
           NABU_TEST_SQL_IMAGE: nabu-sqlserver-fts:2025
-        run: dotnet test --project tests/Nabu.IntegrationTests --no-build -c Release --filter "Category!=Upgrade&Category!=UpgradeBaseline&Category!=Performance" --report-xunit-trx --report-xunit-trx-filename integration.trx
+        run: dotnet test --project tests/Nabu.IntegrationTests --no-build -c Release --filter "Category!=Upgrade&Category!=UpgradeBaseline&Category!=Performance&Category!=Ollama" --report-xunit-trx --report-xunit-trx-filename integration.trx
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
@@ -97,6 +97,43 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: upgrade-test-results
+          path: "**/TestResults/*.trx"
+          if-no-files-found: ignore
+
+  ai-ollama:
+    # v1.0 acceptance 3 (WP-13, ADR 0062): AI suggestions from a real model, an Ollama server with a very small open
+    # model (qwen2.5:0.5b, Apache-2.0) in a container, through Nabu's OpenAI-compatible client. The image and the model
+    # (about 400 MB, kept in the cache) are downloaded here only; nothing in the test leaves the runner.
+    name: AI with a real Ollama server
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Free disk space for SQL Server and Ollama (removes preinstalled toolchains this job does not use)
+        run: |
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL /usr/share/miniconda /usr/local/julia*
+          df -h /
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Build the tests
+        run: dotnet build tests/Nabu.IntegrationTests -c Release
+      - name: Build SQL Server image with Full-Text Search
+        run: docker build -t nabu-sqlserver-fts:2025 deploy/sqlserver
+      - name: Keep the model between runs
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ollama-models
+          key: ollama-qwen2.5-0.5b
+      - name: AI tests with Ollama
+        env:
+          NABU_TEST_SQL_IMAGE: nabu-sqlserver-fts:2025
+          NABU_TEST_OLLAMA_MODELS: ${{ runner.temp }}/ollama-models
+        run: dotnet test --project tests/Nabu.IntegrationTests --no-build -c Release --filter "Category=Ollama" --report-xunit-trx --report-xunit-trx-filename ollama.trx
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ollama-test-results
           path: "**/TestResults/*.trx"
           if-no-files-found: ignore
 
