@@ -2,8 +2,10 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Nabu.Core.Guides;
+using Nabu.Core.Workspaces;
 using Nabu.IntegrationTests.Guides;
 using Nabu.IntegrationTests.Infrastructure;
+using Nabu.IntegrationTests.Library;
 using Nabu.IntegrationTests.Pages;
 
 namespace Nabu.IntegrationTests.Workspaces;
@@ -36,6 +38,27 @@ public sealed class DashboardTests(GuideFixture app) : IClassFixture<GuideFixtur
         page.QuerySelectorAll("#recent-activity li").Should().Contain(li => li.GetAttribute("data-action") == "guide.deleted");
 
         TestBrowser.Location(await app.Browser(GuideFixture.Ed).GetAsync("/w/acme/dashboard")).Should().StartWith("/Account/AccessDenied");
+    }
+
+    [Fact]
+    public async Task Invitations_waiting_and_deactivated_members_are_counted()
+    {
+        // ADM-01: users active, invited and deactivated. Active members are the figure above; these two are under it.
+        var ada = app.Browser(GuideFixture.Ada);
+        var acme = await app.Factory.WorkspaceIdAsync(GuideFixture.Acme);
+        var (invited, deactivated) = Footer(await ada.OpenAsync("/w/acme/dashboard"));
+
+        (await ada.SendJsonAsync(HttpMethod.Post, "/api/v1/workspace/invitations", new { email = "dashboard-invite@example.com", role = "Viewer" }))
+            .StatusCode.Should().Be(HttpStatusCode.Created);
+        var leaver = await app.Factory.AddMemberAsync(acme, "dashboard-leaver@example.com", WorkspaceRole.Viewer);
+        var adaId = await app.Factory.UserIdAsync(GuideFixture.Ada);
+        (await ada.SendJsonAsync(HttpMethod.Post, $"/api/v1/workspace/members/{leaver}/deactivate", new { receiverId = adaId }))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var page = await ada.OpenAsync("/w/acme/dashboard");
+        Footer(page).Should().Be((invited + 1, deactivated + 1));
+        page.QuerySelector("#member-footer")!.TextContent.Trim().Should().Be($"Invitations waiting: {invited + 1}. Deactivated: {deactivated + 1}.");
+        Figure(page, "members").Should().Be("6", "a deactivated member is not counted among the members");
     }
 
     [Fact]
@@ -83,6 +106,13 @@ public sealed class DashboardTests(GuideFixture app) : IClassFixture<GuideFixtur
 
     private static List<(string Label, string Value)> Breakdown(AngleSharp.Html.Dom.IHtmlDocument page, string name) =>
         [.. page.QuerySelectorAll($"[data-breakdown='{name}'] dt").Select(dt => (dt.TextContent.Trim(), dt.NextElementSibling!.TextContent.Trim()))];
+
+    private static (int Invitations, int Deactivated) Footer(AngleSharp.Html.Dom.IHtmlDocument page)
+    {
+        var footer = page.QuerySelector("#member-footer")!;
+        return (int.Parse(footer.GetAttribute("data-invitations")!, System.Globalization.CultureInfo.InvariantCulture),
+            int.Parse(footer.GetAttribute("data-deactivated")!, System.Globalization.CultureInfo.InvariantCulture));
+    }
 
     private static string Figure(AngleSharp.Html.Dom.IHtmlDocument page, string name) =>
         page.QuerySelector($"[data-figure='{name}']")!.TextContent.Trim();

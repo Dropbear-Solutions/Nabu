@@ -31,7 +31,7 @@
                     </dl>
                 </div>
                 <div class="card-footer small bg-transparent">
-                    <a asp-page="/Workspace/Members">@L["Invitations waiting: {0}. Deactivated: {1}.", Count(d.PendingInvitations), Count(d.Deactivated)]</a>
+                    <a asp-page="/Workspace/Members" id="member-footer" data-invitations="@d.PendingInvitations" data-deactivated="@d.Deactivated">@L["Invitations waiting: {0}. Deactivated: {1}.", Count(d.PendingInvitations), Count(d.Deactivated)]</a>
                 </div>
             </section>
         </div>
