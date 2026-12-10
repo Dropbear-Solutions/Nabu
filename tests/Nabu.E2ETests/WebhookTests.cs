@@ -76,7 +76,16 @@ public sealed class WebhookTests(ServerFixture fixture) : IClassFixture<ServerFi
         var secret = await page.GetByLabel("Signing key").InputValueAsync();
         secret.Should().StartWith("whsec_");
         await shown.GetByRole(AriaRole.Button, new() { Name = "Copy" }).ClickAsync();
-        (await page.EvaluateAsync<string>("() => navigator.clipboard.readText()")).Should().Be(secret);
+
+        // The page writes to the clipboard after the click, in its own time: the test waits for it, for up to 5 seconds.
+        var copied = string.Empty;
+        for (var tries = 0; tries < 50 && copied != secret; tries++)
+        {
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+            copied = await page.EvaluateAsync<string>("() => navigator.clipboard.readText()");
+        }
+
+        copied.Should().Be(secret);
         await Assertions.Expect(page.Locator("#webhook-list")).ToContainTextAsync("guide.published");
         await Browser.CaptureAsync(page, "webhooks");
 
