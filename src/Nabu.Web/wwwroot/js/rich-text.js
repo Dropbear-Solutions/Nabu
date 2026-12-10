@@ -146,9 +146,13 @@
       return quill.getSemanticHTML().replace(/&nbsp;/g, ' ');
     },
 
-    /** Replaces what the box holds, without counting it as a change the person made. */
+    /**
+     * Replaces what the box holds, without counting it as a change the person made. EDT-13: nor as one Ctrl+Z in the
+     * box undoes, which would empty it: Quill's history records every change, its own silent ones included.
+     */
     setHtml: function (quill, html) {
       quill.setContents(quill.clipboard.convert({ html: html || '' }), 'silent');
+      quill.history.clear();
     }
   };
 })(jQuery);

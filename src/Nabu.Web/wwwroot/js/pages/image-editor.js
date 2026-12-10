@@ -183,7 +183,7 @@
     const pending = redactions.filter(function (r) { return !r.kept; }).length;
     $redactions.prop('hidden', redactions.length === 0);
     $pendingCount.text(pending === 1 ? t('1 to review') : t('{0} to review', pending)).prop('hidden', pending === 0);
-    $('#ie-keep-all').prop('disabled', pending === 0);
+    enable($('#ie-keep-all'), pending > 0);
     canvas.requestRenderAll();
   }
 
@@ -340,11 +340,23 @@
     canvas.requestRenderAll();
   }
 
+  /**
+   * EDT-13 and A11Y-02: turns a button on or off. A button turned off while it has the focus would drop the focus on
+   * the page, out of the dialog, where the image editor's keys no longer reach it; the screenshot takes the focus first.
+   */
+  function enable($button, on) {
+    if (!on && canvas && $button.is(document.activeElement)) {
+      canvas.upperCanvasEl.focus({ preventScroll: true });
+    }
+
+    $button.prop('disabled', !on);
+  }
+
   function updateButtons() {
     const active = canvas.getActiveObject();
-    $removeBlur.prop('disabled', !(active && active.kind === 'blur'));
+    enable($removeBlur, !!(active && active.kind === 'blur'));
     markListed(active && active.kind === 'redaction' ? active.redactionId : null);
-    $('#ie-zoom').prop('disabled', !first('highlight') || !$highlight.prop('checked'));
+    enable($('#ie-zoom'), !!first('highlight') && $highlight.prop('checked'));
     syncAnnotationControls();
   }
 
@@ -809,7 +821,7 @@
 
     const obj = selectedAnnotation();
     const a = obj ? obj.annotation : null;
-    $removeAnnotation.prop('disabled', !obj);
+    enable($removeAnnotation, !!obj);
     $text.prop('hidden', !(a && a.kind === 'Text'));
     if (a && a.kind === 'Text' && document.activeElement !== $text[0]) {
       $text.val(a.text);
@@ -1129,12 +1141,18 @@
     toolKey(e);
     nudge(e);
     cycle(e);
+  });
 
+  // EDT-13: Esc while drawing stops drawing and leaves the editor open with its changes. Bootstrap closes the modal on
+  // Esc from a listener on the modal itself, added before this one, so the key is taken on its way in (capture), before
+  // that listener hears it. Otherwise Esc closes the editor, as Cancel does.
+  $modal[0].addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && drawing) {
-      e.stopPropagation();
+      e.preventDefault();
+      e.stopImmediatePropagation();
       setDrawing(false);
     }
-  });
+  }, true);
 
   $modal.on('shown.bs.modal', function () {
     load().catch(function () {
