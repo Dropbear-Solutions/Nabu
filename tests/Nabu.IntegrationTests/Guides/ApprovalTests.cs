@@ -111,6 +111,18 @@ public sealed class ApprovalTests(GuideFixture app) : IClassFixture<GuideFixture
         (await app.Browser(GuideFixture.Nia).SendJsonAsync(HttpMethod.Get, $"/api/v1/guides/{guide.Id}/reviews/current", antiforgery: false)).StatusCode.Should().Be(HttpStatusCode.Forbidden, "Nia can only read it");
         (await app.Browser(GuideFixture.Mallory).SendJsonAsync(HttpMethod.Get, $"/api/v1/guides/{guide.Id}/reviews/current", antiforgery: false)).StatusCode.Should().Be(HttpStatusCode.NotFound);
 
+        // COL-04: "reject with a comment". Asking for changes without saying what should change is refused, on the
+        // comment field, and changes nothing; a blank comment is no comment.
+        var changesUrl = $"/api/v1/guides/{guide.Id}/reviews/{review.GetProperty("id").GetGuid()}/request-changes";
+        foreach (var body in new object[] { new { }, new { comment = (string?)null }, new { comment = "   " } })
+        {
+            var refused = await Eve.SendJsonAsync(HttpMethod.Post, changesUrl, body);
+            refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            var problem = await refused.Content.ReadFromJsonAsync<JsonElement>(Token);
+            problem.GetProperty("errors").GetProperty("comment")[0].GetString().Should().Be("Say what should change before you ask for changes.");
+        }
+
+        (await StateAsync(Ed, guide.Id)).GetProperty("open").GetProperty("id").GetGuid().Should().Be(review.GetProperty("id").GetGuid(), "the review is still open");
         var changes = await DecideAsync(Eve, guide.Id, review, "request-changes", "Step 2 is missing a screenshot.");
         (changes.GetProperty("published").GetBoolean(), changes.GetProperty("status").GetString()).Should().Be((false, "Draft"));
         var closed = await Ada.SendJsonAsync(HttpMethod.Post, $"/api/v1/guides/{guide.Id}/reviews/{review.GetProperty("id").GetGuid()}/approve", new { });

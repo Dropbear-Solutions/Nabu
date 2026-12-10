@@ -544,8 +544,8 @@ published version (404 while none is), and the library leaves out guides with no
 `PUT /api/v1/folders/{id}/approvals` with `{requiredApprovals}` (0 to 10; Manage, and the `sharing` scope for tokens)
 sets what a folder requires; folders in `GET /api/v1/folders` gain `requiredApprovals`. Reviews are at
 `/api/v1/guides/{id}/reviews` for people who can edit the guide: `GET /current` (where it stands), `GET /candidates?q=`,
-`POST` with `{reviewerIds, message}` (201), and `POST /{reviewId}/approve`, `/request-changes` (with `{comment}`) and
-`/withdraw`. Setting `status` to `Published` or `InReview` is refused for a guide whose folder requires approvals; a
+`POST` with `{reviewerIds, message}` (201), and `POST /{reviewId}/approve` (with an optional `{comment}`),
+`/request-changes` (with `{comment}`, required: 400 without one) and `/withdraw`. Setting `status` to `Published` or `InReview` is refused for a guide whose folder requires approvals; a
 `status` left out of `PATCH /api/v1/guides/{id}` is left as it is. Pages are at `/api/v1/pages` (`guides:read` to read,
 `guides:write` to change): `GET` lists those the caller can see (`folder` and `q` narrow it; at most 100),
 `GET /templates` lists the templates, `POST` with `{title, folderId, template}` makes one (201), `GET /{id}` gives a

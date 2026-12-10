@@ -996,6 +996,9 @@
   <data name="Saving…" xml:space="preserve">
     <value>Saving…</value>
   </data>
+  <data name="Say what should change before you ask for changes." xml:space="preserve">
+    <value>Say what should change before you ask for changes.</value>
+  </data>
   <data name="Screenshot of this step" xml:space="preserve">
     <value>Screenshot of this step</value>
   </data>

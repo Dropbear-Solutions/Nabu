@@ -81,6 +81,9 @@ public sealed class PageReviewTests(PageVersionFixture app) : IClassFixture<Page
         // Sent again to two people: one asking for changes closes the review; readers keep the published version.
         app.Clock.Advance(TimeSpan.FromMinutes(1));
         var again = await JsonAsync(Ed.SendJsonAsync(HttpMethod.Post, url, new { reviewerIds = new[] { eve, app.OliveId } }), HttpStatusCode.Created);
+        // COL-04: pages share the reviews' code, so asking for changes needs a comment there too; approving does not.
+        (await Olive.SendJsonAsync(HttpMethod.Post, $"{url}/{again.GetProperty("reviewId").GetGuid()}/request-changes", new { comment = " " }).RefusedAsync())
+            .Should().Contain("Say what should change before you ask for changes.").And.Contain("\"comment\"");
         var changes = await JsonAsync(Olive.SendJsonAsync(HttpMethod.Post, $"{url}/{again.GetProperty("reviewId").GetGuid()}/request-changes", new { comment = "Too strong." }));
         changes.GetProperty("status").GetString().Should().Be("Published", "the page keeps its published version");
         state = await JsonAsync(Ed.SendJsonAsync(HttpMethod.Get, $"{url}/current", null, antiforgery: false));

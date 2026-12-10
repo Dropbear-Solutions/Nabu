@@ -31,10 +31,15 @@
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="review-compare"></button>
                 <button type="button" class="btn btn-sm btn-outline-danger" id="review-withdraw">@L["Withdraw the review"]</button>
             </div>
+            @* COL-04: a comment is optional with an approval and required to ask for changes (the API answers 400 without one). *@
             <form id="review-decision" class="vstack gap-2" novalidate hidden>
                 <label for="review-comment" class="form-label fw-semibold mb-0">@L["Your decision"]</label>
-                <textarea class="form-control form-control-sm" id="review-comment" rows="2" maxlength="@Nabu.Core.Guides.ItemReviewer.CommentMaxLength"
-                          placeholder="@L["A comment for the person who sent it (optional)"]"></textarea>
+                <p class="form-text small mt-0 mb-0" id="review-comment-help">@L["A comment for the person who sent it: optional when you approve, required when you ask for changes."]</p>
+                <div>
+                    <textarea class="form-control form-control-sm" id="review-comment" rows="2" maxlength="@Nabu.Core.Guides.ItemReviewer.CommentMaxLength"
+                              aria-describedby="review-comment-help review-comment-feedback"></textarea>
+                    <div class="invalid-feedback" id="review-comment-feedback"></div>
+                </div>
                 <div class="d-flex flex-wrap gap-2">
                     <button type="button" class="btn btn-sm btn-success" data-decision="approve"><i class="bi bi-check2 me-1" aria-hidden="true"></i>@L["Approve"]</button>
                     <button type="button" class="btn btn-sm btn-outline-danger" data-decision="request-changes"><i class="bi bi-arrow-return-left me-1" aria-hidden="true"></i>@L["Ask for changes"]</button>

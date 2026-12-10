@@ -123,8 +123,8 @@
   <data name="A comment can be at most {0} characters long." xml:space="preserve">
     <value>A comment can be at most {0} characters long.</value>
   </data>
-  <data name="A comment for the person who sent it (optional)" xml:space="preserve">
-    <value>A comment for the person who sent it (optional)</value>
+  <data name="A comment for the person who sent it: optional when you approve, required when you ask for changes." xml:space="preserve">
+    <value>A comment for the person who sent it: optional when you approve, required when you ask for changes.</value>
   </data>
   <data name="A document that brings these guides together." xml:space="preserve">
     <value>A document that brings these guides together.</value>
@@ -3914,6 +3914,9 @@
   </data>
   <data name="Saved. Leave empty to keep it." xml:space="preserve">
     <value>Saved. Leave empty to keep it.</value>
+  </data>
+  <data name="Say what should change before you ask for changes." xml:space="preserve">
+    <value>Say what should change before you ask for changes.</value>
   </data>
   <data name="Say “Made with Nabu” on shared guides and pages, and in exports" xml:space="preserve">
     <value>Say “Made with Nabu” on shared guides and pages, and in exports</value>

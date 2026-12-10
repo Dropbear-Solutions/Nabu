@@ -223,8 +223,11 @@ public sealed record ReviewView(
 /// </summary>
 public sealed record ApprovalState(int RequiredApprovals, int? PublishedNumber, DateTime? PublishedUtc, ReviewView? Open, ReviewView? LastClosed);
 
-/// <summary>What a review command did; <see cref="Status"/> and <see cref="GuideRowVersion"/> when the guide's row changed.</summary>
-public sealed record ReviewResult(StepOutcome Outcome, string? Error = null, Guid? ReviewId = null, bool Published = false, GuideStatus? Status = null, byte[]? GuideRowVersion = null);
+/// <summary>
+/// What a review command did; <see cref="Status"/> and <see cref="GuideRowVersion"/> when the guide's row changed, and
+/// <see cref="Field"/> the request field an <see cref="StepOutcome.Invalid"/> error is about, when it is about one.
+/// </summary>
+public sealed record ReviewResult(StepOutcome Outcome, string? Error = null, Guid? ReviewId = null, bool Published = false, GuideStatus? Status = null, byte[]? GuideRowVersion = null, string? Field = null);
 
 /// <summary>A person who could review a guide.</summary>
 public sealed record ReviewerCandidate(Guid Id, string Name, string? Email);
@@ -313,7 +316,8 @@ public sealed class ReviewService(
 
     /// <summary>
     /// A reviewer approves the version under review or asks for changes (and can change their mind while it is open).
-    /// The approval that brings the count to what the review needs publishes the version; asking for changes closes it.
+    /// The approval that brings the count to what the review needs publishes the version; asking for changes closes it,
+    /// and needs a comment saying what should change (COL-04). A comment with an approval is optional.
     /// </summary>
     public Task<ReviewResult> DecideAsync(IItemAccess access, Guid reviewId, ReviewDecision decision, string? comment, CancellationToken cancellationToken) => access switch
     {
@@ -506,7 +510,13 @@ public sealed class ReviewService(
         var note = Clean(comment);
         if (note?.Length > ItemReviewer.CommentMaxLength)
         {
-            return Invalid(l["The comment is too long."]);
+            return Invalid(l["The comment is too long."], CommentField);
+        }
+
+        // COL-04: reviewers "approve, or reject with a comment". Whoever sent the item needs to know what to change.
+        if (decision == ReviewDecision.ChangesRequested && note is null)
+        {
+            return Invalid(l["Say what should change before you ask for changes."], CommentField);
         }
 
         var now = Now;
@@ -817,7 +827,10 @@ public sealed class ReviewService(
         return string.IsNullOrEmpty(trimmed) ? null : trimmed;
     }
 
-    private static ReviewResult Invalid(string error) => new(StepOutcome.Invalid, error);
+    private static ReviewResult Invalid(string error, string? field = null) => new(StepOutcome.Invalid, error, Field: field);
+
+    /// <summary>The request field a reviewer's comment comes in, named in the problem when it is missing or too long.</summary>
+    private const string CommentField = "comment";
 
     /// <summary>What a review says of the kind of item it is about (ADR 0074).</summary>
     private sealed record ReviewTexts(string CannotEdit, string NotRequired, string Empty, string ChooseEditors, Func<string, string> CannotReview, string SameMoment);

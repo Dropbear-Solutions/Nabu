@@ -1,6 +1,6 @@
 # 58. Approvals and published versions
 
-- Status: Accepted
+- Status: Accepted; amended 2026-12-10 (asking for changes needs a comment)
 - Date: 2026-12-08
 - Requirement: COL-04; LIB-10 (statuses); v1.0 acceptance criterion 5; conflict C11 of the gap report
 - Builds on: ADR 0020 (feature flags), ADR 0024 to 0026 (permissions, folders), ADR 0041 (notifications), ADR 0043
@@ -35,7 +35,8 @@ M2, unused, and the `Features:Approvals` flag has kept this feature hidden while
   meanwhile. Sending again replaces an open review (its approvals were for another version). The guide's status
   becomes In review.
 - **Deciding.** Each named reviewer approves or asks for changes, with an optional comment, in the editor's Review
-  panel (a notification opens it). The approval that brings the count to what the review needs publishes its version:
+  panel (a notification opens it). *Amended 2026-12-10: the comment is optional only with an approval; see the
+  amendment below.* The approval that brings the count to what the review needs publishes its version:
   the guide's `PublishedVersionNumber` and `PublishedUtc` are set and its status becomes Published, in the same
   transaction, under a lock on the review, so two last approvals at once publish once. One request for changes closes
   the review; so does withdrawing it. Then the status goes back to Published if an earlier version is published, or
@@ -71,3 +72,13 @@ M2, unused, and the `Features:Approvals` flag has kept this feature hidden while
   has cannot add to it.
 - Every reader request in a folder that requires approvals reads the published snapshot; it is small, and the images
   are renditions made once.
+
+## Amendment (2026-12-10): asking for changes needs a comment
+
+COL-04 says reviewers "approve, or reject with a comment", and a request for changes that does not say what should
+change leaves the person who sent the item guessing. So asking for changes now needs a comment: without one (or with
+only spaces) `POST …/reviews/{id}/request-changes` answers 400 with a validation problem on the `comment` field ("Say
+what should change before you ask for changes."), and the review stays open. Approving still takes an optional
+comment. The rule is in `ReviewService`, which guides and pages share (ADR 0074), so it holds for both. The Review
+panel says the comment is required to ask for changes, and marks the field invalid, with the message under it, before
+sending a request without one. Reviews closed before this change may have a request for changes without a comment.

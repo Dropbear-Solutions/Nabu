@@ -214,10 +214,31 @@
       .finally(function () { $button.prop('disabled', false); });
   });
 
+  // COL-04: asking for changes needs a comment saying what should change; approving does not. The field is marked
+  // invalid (and the API's answer shown under it) rather than the request being sent without one.
+  function commentInvalid(text) {
+    $('#review-comment').addClass('is-invalid').attr('aria-invalid', 'true').trigger('focus');
+    $('#review-comment-feedback').text(text);
+  }
+
+  function commentValid() {
+    $('#review-comment').removeClass('is-invalid').removeAttr('aria-invalid');
+    $('#review-comment-feedback').text('');
+  }
+
+  $('#review-comment').on('input', commentValid);
+
   $('#review-decision').on('click', '[data-decision]', function () {
     const action = $(this).attr('data-decision');
+    const comment = $('#review-comment').val();
+    commentValid();
+    if (action === 'request-changes' && !comment.trim()) {
+      commentInvalid(t('Say what should change before you ask for changes.'));
+      return;
+    }
+
     const $buttons = $('#review-decision button').prop('disabled', true);
-    window.nabu.api('POST', base + '/' + state.open.id + '/' + action, { comment: $('#review-comment').val() })
+    window.nabu.api('POST', base + '/' + state.open.id + '/' + action, { comment: comment })
       .done(function (result) {
         guideChanged(result);
         $('#review-comment').val('');
@@ -226,7 +247,16 @@
           : action === 'approve' ? t('Approved.') : t('You asked for changes.'));
         load();
       })
-      .fail(function (xhr) { announce(problemText(xhr)); window.nabu.toast(problemText(xhr)); })
+      .fail(function (xhr) {
+        const problem = xhr && xhr.responseJSON;
+        if (xhr && xhr.status === 400 && problem && problem.errors && problem.errors.comment) {
+          commentInvalid(problemText(xhr));
+          return;
+        }
+
+        announce(problemText(xhr));
+        window.nabu.toast(problemText(xhr));
+      })
       .always(function () { $buttons.prop('disabled', false); });
   });
 
