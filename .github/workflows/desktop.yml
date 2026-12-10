@@ -76,7 +76,8 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Check the PowerShell scripts parse
+      # DSK-11: administrators run Install-NabuRecorder.ps1 as it is, so it is checked as deploy/windows is.
+      - name: Check the PowerShell scripts (parser and PSScriptAnalyzer)
         shell: pwsh
         run: |
           foreach ($script in Get-ChildItem desktop -Recurse -Filter *.ps1) {
@@ -84,6 +85,10 @@ jobs:
             [System.Management.Automation.Language.Parser]::ParseFile($script.FullName, [ref] $null, [ref] $errors) | Out-Null
             if ($errors) { $errors | Format-List; exit 1 }
           }
+          if (-not (Get-Module -ListAvailable -Name PSScriptAnalyzer)) { Install-Module -Name PSScriptAnalyzer -Force -Scope CurrentUser }
+          $findings = Invoke-ScriptAnalyzer -Path desktop/packaging -Recurse -Severity Error, Warning -ExcludeRule PSAvoidUsingWriteHost
+          $findings | Format-Table -AutoSize -Wrap
+          if ($findings) { exit 1 }
 
       - name: Build everything but the DevExpress app (warnings are errors)
         run: dotnet build desktop/Nabu.Recorder.Oss.slnf -c Release

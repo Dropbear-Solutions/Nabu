@@ -103,13 +103,38 @@ recording policy and redaction rules (control-name rules are made for the deskto
 
 ### Deploy
 
-Each GitHub release of Nabu has the recorder as a signed MSIX package, `Nabu.Recorder_1.0.0.0_x64.msix`, and an App
-Installer file, `Nabu.Recorder.appinstaller` (when the release was built with a signing certificate; see
-[ci-secrets.md](ci-secrets.md)):
+Each GitHub release of Nabu has the recorder as a signed MSIX package, `Nabu.Recorder_1.0.0.0_x64.msix`, an App
+Installer file, `Nabu.Recorder.appinstaller`, and the install script `Install-NabuRecorder.ps1` (when the release was
+built with a signing certificate; see [ci-secrets.md](ci-secrets.md)):
 
-- **Intune**: Apps > Windows > Add > **Line-of-business app**, select the `.msix`. Assign it to users or devices.
-- **Configuration Manager**: create an application of type **Windows app package (.msix)**.
-- **By hand or script**: `Add-AppxPackage Nabu.Recorder_1.0.0.0_x64.msix`, or for every new user of a computer
+- **Silent install with the server set** (DSK-11): `Install-NabuRecorder.ps1`, run as an administrator, writes the
+  policy values you give and installs the package for every person who signs in to the computer:
+
+  ```powershell
+  .\Install-NabuRecorder.ps1 -ServerUrl https://nabu.example.com -LockServerUrl 1 -StrictMode 1
+  ```
+
+  It takes the `.msix` beside it (or `-PackagePath`). `-Scope CurrentUser` installs for the person running it only
+  (no administrator rights needed when no policy value is given). `-WhatIf` shows what it would do. Tools set up for an
+  MSI can pass the values as properties instead: `SERVERURL=https://nabu.example.com LOCKSERVERURL=1 STRICTMODE=1`.
+  A value you leave out is not changed. It stops with a clear message, and exit code 1, when a value is wrong, it is
+  not run as an administrator, or Windows does not trust the package's certificate. The script has no dynamic code, so
+  you can sign it (`Set-AuthenticodeSignature`) where the execution policy is `AllSigned`.
+- **Intune**: as a **Windows app (Win32)**: put the script and the `.msix` in a folder, wrap it with the Microsoft
+  Win32 Content Prep Tool, and use this install command (64-bit PowerShell, which installing for every person needs):
+
+  ```
+  %windir%\sysnative\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File Install-NabuRecorder.ps1 SERVERURL=https://nabu.example.com LOCKSERVERURL=1
+  ```
+
+  Install it for the system, and detect it with the MSIX's package family name. Or, without the script, add the
+  `.msix` under Apps > Windows > Add > **Line-of-business app**, assign it to users or devices, and set the policy as
+  below.
+- **Configuration Manager**: a script deployment of `Install-NabuRecorder.ps1` with the `.msix` as content, or an
+  application of type **Windows app package (.msix)** with the policy set by Group Policy.
+- **Group Policy**: the script as a computer start-up script (it does nothing new when run again with the same
+  package and values), or the ADMX template for the policy (below) with the package deployed another way.
+- **By hand**: `Add-AppxPackage Nabu.Recorder_1.0.0.0_x64.msix`, or for every new user of a computer
   `Add-AppxProvisionedPackage -Online -PackagePath Nabu.Recorder_1.0.0.0_x64.msix -SkipLicense`.
 - **App Installer, with automatic updates**: people download `Nabu.Recorder.appinstaller` and open it. Windows
   installs the recorder, then checks for a newer version once a day and when the recorder starts, and updates it in the
@@ -146,8 +171,9 @@ settings. Lists only add, and strict mode only turns on.
 appear under **Administrative Templates > Nabu > Desktop recorder**, in Computer and User Configuration.
 
 **Intune.** Devices > Configuration > **Import ADMX**: upload `Nabu.Recorder.admx` and `Nabu.Recorder.adml`, then
-create a profile from **Imported Administrative templates** and set the policies. Alternatively, a PowerShell script or
-a Win32 app can write the registry values above.
+create a profile from **Imported Administrative templates** and set the policies. Alternatively, the install script
+(above) writes `ServerUrl`, `LockServerUrl` and `StrictMode` as it installs; a PowerShell script of your own can write
+the other values.
 
 A policy change applies the next time the recorder starts.
 

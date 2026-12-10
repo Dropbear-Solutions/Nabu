@@ -153,12 +153,14 @@ jobs:
         shell: pwsh
         run: Remove-Item (Join-Path $env:RUNNER_TEMP 'signing.pfx') -Force -ErrorAction SilentlyContinue
 
-      - name: Attach the package and the .appinstaller to the release
+      # DSK-11 (ADR 0085): the silent install script goes with the package, for Intune and Configuration Manager.
+      - name: Attach the package, the .appinstaller and the install script to the release
         if: env.HAS_DESKTOP == 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $files = @(Get-ChildItem out/msix -File | ForEach-Object FullName)
+          $files += (Resolve-Path desktop/packaging/Install-NabuRecorder.ps1).Path
           gh release upload $env:GITHUB_REF_NAME @files --clobber
           if ($LASTEXITCODE -ne 0) { throw "gh release upload failed ($LASTEXITCODE)." }

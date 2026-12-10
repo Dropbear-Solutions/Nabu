@@ -2,10 +2,11 @@
 
 - Status: Accepted
 - Date: 2026-12-10
-- Requirement: DSK-01, DSK-02, DSK-07, PRV-01, CAP-13, L10N-01
+- Requirement: DSK-01, DSK-02, DSK-07, DSK-11, PRV-01, CAP-13, L10N-01
 - Builds on: ADR 0068 (desktop recorder architecture), ADR 0029 (localisation)
 - Amends: ADR 0068 (when a typed value is read; what a password control's step is; which program a window
-  belongs to; excluded apps in screenshots of the screen), ADR 0029 (the desktop recorder's texts)
+  belongs to; excluded apps in screenshots of the screen), ADR 0029 (the desktop recorder's texts), ADR 0069 (a silent
+  install script)
 
 ## The keyboard focus and Tab, Shift+Tab and Enter (DSK-02)
 
@@ -134,6 +135,25 @@ by Windows' display language, and are listed in `crowdin.yml`. The sign-in page 
 language in `lang` and encodes every text. `StringsTests` fails on text written in a window's XAML or the app's code,
 on a text nothing uses, and on a translation that loses a placeholder.
 
+## A silent install script (DSK-11)
+
+### Context
+
+ADR 0069 ships an MSIX, not an MSI, and takes the server from policy. Deploying it with the server set took two steps
+an administrator had to put together: install or provision the package, and write the policy values. The v1.0
+acceptance criterion was written for an MSI with `SERVERURL`.
+
+### Decision
+
+`desktop/packaging/Install-NabuRecorder.ps1` does both, silently: it checks every value first (an https address; 0 or
+1), writes the values given under `HKEY_LOCAL_MACHINE\Software\Policies\Nabu\Recorder` before installing, so the
+first start reads them, then provisions the package for every person (`Add-AppxProvisionedPackage -Online
+-SkipLicense`) or installs it for the current one (`Add-AppxPackage`). Values come as parameters or as MSI-style
+properties (`SERVERURL=… LOCKSERVERURL=1 STRICTMODE=1`). It supports `-WhatIf`, stops with a message and exit code 1
+on any problem (not elevated, 32-bit PowerShell, an untrusted certificate), contacts nothing, and has no dynamic code,
+so it can be signed. It works in Windows PowerShell 5.1, which Intune and Configuration Manager run. The release
+attaches it beside the package; CI parses it and runs PSScriptAnalyzer on it.
+
 ## Consequences
 
 - A form filled in with the keyboard gives the same steps as one filled in with the mouse.
@@ -144,6 +164,8 @@ on a text nothing uses, and on a translation that loses a placeholder.
 - A monitor or region screenshot never shows an excluded app's window; where one covers part of the step, that part
   is black.
 - No screenshot shows the recorder's menus, and opening its menu from the tray adds no step.
+- One command installs the recorder for a whole computer with its server set; it is not an MSI, so tools that only
+  deploy MSIs need the script wrapped (Intune's Win32 app does this).
 - The recorder can be translated like the server, with Crowdin, Weblate or by hand. Its name and description in
   Windows' list of apps come from the MSIX manifest and stay English.
 
