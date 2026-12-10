@@ -505,6 +505,88 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
     }
 
     /// <summary>
+    /// EDT-07 (ADR 0077): callouts inside a step's text. With the callout picker of the text's toolbar a person makes the
+    /// line a tip, a note, a warning or a danger; Enter goes on in the callout, and Enter on its empty line ends it, as
+    /// it ends a list. Saved, a reload brings each callout back with its style and text, and readers see each one
+    /// labelled with its style.
+    /// </summary>
+    [Fact]
+    public async Task EDT07_callouts_in_a_step_s_text_are_picked_ended_with_Enter_and_shown_to_readers()
+    {
+        var server = fixture.Server;
+        var page = await _browser.Context.NewPageAsync();
+        await WebFlows.CreateOwnerOrSignInAsync(page, server, TestAccount.Owner);
+        var guide = await SeedGuideAsync(server, TestAccount.Owner.Email);
+        await page.GotoAsync($"{server.BaseUrl}/guides/{guide.Id}/edit");
+        await Assertions.Expect(page.Locator(".step-card")).ToHaveCountAsync(4);
+        var text = Card(page, guide.Steps[1]).Locator(".ql-editor");
+        var picker = Card(page, guide.Steps[1]).Locator(".ql-picker.ql-callout");
+        var label = picker.Locator(".ql-picker-label");
+        (string Style, string Name, string Words)[] callouts =
+        [
+            ("tip", "Tip", "Keep the receipt until the claim is paid."),
+            ("note", "Note", "Claims are checked within a day."),
+            ("warning", "Warning", "Claims over 500 need a manager."),
+            ("danger", "Danger", "Never send a card number."),
+        ];
+
+        // A new line after the text, then each style in turn.
+        await text.ClickAsync();
+        await page.Keyboard.PressAsync("End");
+        await page.Keyboard.PressAsync("Enter");
+        foreach (var (style, name, words) in callouts)
+        {
+            await Assertions.Expect(label).ToHaveAttributeAsync("aria-label", "Callout");
+            await label.ClickAsync();
+            await picker.GetByRole(AriaRole.Button, new() { Name = name, Exact = true }).ClickAsync();
+            await Assertions.Expect(label).ToHaveAttributeAsync("aria-label", $"Callout: {name}");
+            await Assertions.Expect(text).ToBeFocusedAsync();
+            await page.Keyboard.TypeAsync(words);
+
+            // Enter: a second line of the callout. Enter on that empty line: the callout ends there.
+            var lines = text.Locator($".nabu-callout[data-callout='{style}']");
+            await page.Keyboard.PressAsync("Enter");
+            await Assertions.Expect(lines).ToHaveCountAsync(2);
+            await page.Keyboard.PressAsync("Enter");
+            await Assertions.Expect(lines).ToHaveTextAsync([words]);
+            await Assertions.Expect(label).ToHaveAttributeAsync("aria-label", "Callout");
+        }
+
+        await page.Keyboard.TypeAsync("Then close the window.");
+        await Browser.CaptureAsync(page, "editor-callouts-in-text");
+        await page.Keyboard.PressAsync("Tab");
+        await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
+        (await StepHtmlAsync(page, guide.Steps[1])).Should().Be(
+            "<p>Wait for the receipt to upload.</p>"
+            + string.Concat(callouts.Select(c => $"<div class=\"nabu-callout\" data-callout=\"{c.Style}\"><p>{c.Words}</p></div>"))
+            + "<p>Then close the window.</p>");
+
+        // A reload brings the callouts back, and the picker shows the style of the line the cursor is on.
+        await page.ReloadAsync();
+        (await text.Locator(".nabu-callout").EvaluateAllAsync<string[]>("lines => lines.map(l => l.dataset.callout + ': ' + l.textContent)"))
+            .Should().Equal(callouts.Select(c => $"{c.Style}: {c.Words}"));
+        await Assertions.Expect(text.Locator(":scope > p")).ToHaveTextAsync(["Wait for the receipt to upload.", "Then close the window."]);
+        await text.Locator(".nabu-callout[data-callout='warning']").ClickAsync();
+        await Assertions.Expect(label).ToHaveAttributeAsync("aria-label", "Callout: Warning");
+
+        // Readers: each callout a labelled note in the step's text, between its first and last paragraphs.
+        await page.GotoAsync($"{server.BaseUrl}/guides/{guide.Id}");
+        var step = page.Locator("#step-2 .step-text");
+        var notes = step.GetByRole(AriaRole.Note);
+        await Assertions.Expect(notes).ToHaveCountAsync(4);
+        for (var i = 0; i < callouts.Length; i++)
+        {
+            await Assertions.Expect(notes.Nth(i)).ToHaveClassAsync($"callout callout-{callouts[i].Style}");
+            await Assertions.Expect(notes.Nth(i).Locator(".callout-label")).ToHaveTextAsync(callouts[i].Name);
+            await Assertions.Expect(notes.Nth(i).Locator("p")).ToHaveTextAsync(callouts[i].Words);
+        }
+
+        await Assertions.Expect(step.Locator(":scope > p")).ToHaveTextAsync(["Wait for the receipt to upload.", "Then close the window."]);
+        await Browser.CaptureAsync(page, "viewer-callouts-in-text");
+        _browser.ConsoleErrors.Should().BeEmpty();
+    }
+
+    /// <summary>
     /// EDT-09 to EDT-11: a text step is merged with the screenshot step after it (and the merge undone), a step is split
     /// at the cursor, a step without a screenshot gets one through the browser's screen sharing and loses it again, and
     /// steps of another guide are inserted from the dialog (and that undone too).
