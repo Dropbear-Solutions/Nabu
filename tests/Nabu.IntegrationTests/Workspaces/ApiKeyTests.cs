@@ -279,16 +279,48 @@ public sealed class ApiKeyTests(ApiKeyFixture app) : IClassFixture<ApiKeyFixture
     }
 
     [Fact]
-    public async Task Only_owners_and_admins_manage_keys_and_a_key_is_a_Viewer_or_an_Editor()
+    public async Task Only_owners_and_admins_manage_keys_and_a_key_is_never_an_Owner_SEC_08()
     {
         var (_, editor) = await app.Factory.SignedInMemberAsync(app.AcmeId, "ed@example.com", WorkspaceRole.Editor);
         using var _ = editor;
         TestBrowser.Location(await editor.GetAsync("/w/acme/apikeys")).Should().StartWith("/Account/AccessDenied");
 
-        var response = await app.Owner.PostKeyFormAsync("acme", "Too powerful", WorkspaceRole.Admin, ["guides:read"]);
+        var page = await app.Owner.OpenAsync("/w/acme/apikeys");
+        page.QuerySelectorAll("select[name='Input.Role'] option").Select(o => o.GetAttribute("value")).Should().Equal("Viewer", "Editor", "Admin");
+
+        var response = await app.Owner.PostKeyFormAsync("acme", "Too powerful", WorkspaceRole.Owner, ["guides:read"]);
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await response.Content.ReadAsStringAsync(Ct)).Should().Contain("An API key is a Viewer or an Editor of the workspace.").And.NotContain("new-secret-value");
+        (await response.Content.ReadAsStringAsync(Ct)).Should().Contain("An API key is a Viewer, an Editor or an Admin of the workspace.").And.NotContain("new-secret-value");
         (await app.Factory.QueryAsync(db => db.Users.AnyAsync(u => u.DisplayName == "Too powerful", Ct))).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task An_admin_key_reaches_the_members_and_the_audit_log_with_the_admin_scopes_SEC_08()
+    {
+        var (_, ada) = await app.Factory.SignedInMemberAsync(app.AcmeId, "ada.keys@example.com", WorkspaceRole.Admin);
+        using var _ = ada;
+        var key = await ada.CreateKeyAsync("acme", "Security monitor", WorkspaceRole.Admin, ["audit:read", "workspace:admin"]);
+        var row = await app.Factory.TokenRowAsync(key);
+        (await app.Factory.MembershipAsync(app.AcmeId, row.UserId))!.Role.Should().Be(WorkspaceRole.Admin);
+        (await app.Owner.OpenAsync("/w/acme/apikeys")).QuerySelector($"#key-list tr[data-key-id='{row.Id}']")!.TextContent.Should().Contain("Admin");
+
+        (await app.Factory.ApiGetAsync(key, "/api/v1/workspace/members")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await app.Factory.ApiGetAsync(key, "/api/v1/workspace/teams")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await app.Factory.ApiGetAsync(key, "/api/v1/audit")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // The scopes still decide: an Admin key without them, or an Editor key with them, is refused.
+        var reader = await app.Owner.CreateKeyAsync("acme", "Admin reader", WorkspaceRole.Admin, ["guides:read"]);
+        (await app.Factory.ApiGetAsync(reader, "/api/v1/workspace/members")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await app.Factory.ApiGetAsync(reader, "/api/v1/audit")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var editorKey = await app.Owner.CreateKeyAsync("acme", "Editor monitor", WorkspaceRole.Editor, ["audit:read", "workspace:admin"]);
+        (await app.Factory.ApiGetAsync(editorKey, "/api/v1/workspace/members")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await app.Factory.ApiGetAsync(editorKey, "/api/v1/audit")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // An Admin key cannot make Owners: only an Owner does.
+        var (edId, ed) = await app.Factory.SignedInMemberAsync(app.AcmeId, "ed.keys@example.com", WorkspaceRole.Editor);
+        ed.Dispose();
+        (await app.Factory.ApiAsync(key, HttpMethod.Put, $"/api/v1/workspace/members/{edId}/role", new { role = "Owner" })).StatusCode.Should().NotBe(HttpStatusCode.OK);
+        (await app.Factory.MembershipAsync(app.AcmeId, edId))!.Role.Should().NotBe(WorkspaceRole.Owner);
     }
 
     [Fact]

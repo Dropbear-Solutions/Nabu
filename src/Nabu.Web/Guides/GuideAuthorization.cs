@@ -99,6 +99,16 @@ internal sealed class GuideAuthorizationResultHandler : IAuthorizationMiddleware
             return Task.CompletedTask;
         }
 
+        // USR-07 (ADR 0025): to a Guest, what their role does not reach (the library and its search, the member list,
+        // the admin pages) does not exist, as for anything else not shared with them.
+        if (authorizeResult.Forbidden
+            && policy.Requirements.OfType<Workspaces.WorkspaceRoleRequirement>().Any()
+            && context.RequestServices.GetService<Workspaces.CurrentWorkspace>()?.Resolved is { Role: Core.Workspaces.WorkspaceRole.Guest })
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return Task.CompletedTask;
+        }
+
         return _default.HandleAsync(next, context, policy, authorizeResult);
     }
 }

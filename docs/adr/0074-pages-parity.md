@@ -206,3 +206,13 @@ as each side showed it, as `beforeImage` and `afterImage`; a version's picture i
 place (`VersionComparer.Match`, which the guides' comparison now calls too). Texts are compared word by word by the
 same `VersionComparer`. `PageComparer` adds what only blocks have. Page versions keep their own tables (above);
 only the matching and the word diffs are shared, because a block and a step hold different things.
+
+## Amendment (2026-12-09): an export of a page is served only while its guides are readable
+
+WP-1.1 and SEC-15 serve an export only while its requester can still read what is in it. A page's export also holds
+the steps of the guides on it that the requester could read when it was made. The export job now records those guides
+with the file (`ExportFiles.EmbeddedGuideIds`, and `BulkActionItems.EmbeddedGuideIds` for a page in a bulk export;
+migration `ExportEmbeddedGuides`). The file, or the bulk zip, is served only while the requester can still read the
+page and every one of those guides, and every guide and page in a bulk zip. A guide that showed as "not available"
+when the file was made is not in it and does not count. Losing a guide therefore takes it out of every export, as it
+does from the page.

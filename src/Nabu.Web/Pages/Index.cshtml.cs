@@ -18,7 +18,8 @@ namespace Nabu.Web.Pages;
 /// (LIB-03) or their favourites (LIB-07), with full-text search (LIB-02), filters (LIB-05) and order (LIB-06), all in
 /// the query string so any view can be bookmarked and shared. "New manual guide" (EDT-03) makes the guide in the open
 /// folder when the person may add to it, and "New page" a page from a template (PAG-01, PAG-05); the view's pages are
-/// listed above its guides. Anonymous visitors go to sign-in (or set-up on a new server).
+/// listed above its guides. Anonymous visitors go to sign-in (or set-up on a new server). USR-07 (ADR 0025): a Guest
+/// gets 404 here and has "Shared with you" (<see cref="SharedWithYouModel"/>) instead.
 /// </summary>
 [AllowAnonymous]
 public sealed class IndexModel(
@@ -117,9 +118,6 @@ public sealed class IndexModel(
     /// <summary>Whether any filter beyond the folder or view is on (the filters panel starts open).</summary>
     public bool HasFilters => OwnerId is not null || !string.IsNullOrEmpty(Domain) || TagId is not null || StatusValue != StatusFilter.Active || From is not null || To is not null;
 
-    /// <summary>USR-07: Guests see only what is shared with them, never the folder tree (ADR 0025).</summary>
-    public bool IsGuest => Session?.Role == WorkspaceRole.Guest;
-
     /// <summary>Viewers read guides; everyone else can also create them.</summary>
     public bool CanCreate => Session is not null && WorkspacePermissions.CanRecord(Session.Role);
 
@@ -137,6 +135,12 @@ public sealed class IndexModel(
         if (Session is null)
         {
             return Page();
+        }
+
+        if (Session.Role == WorkspaceRole.Guest)
+        {
+            // USR-07: Guests never browse or search the library.
+            return NotFound();
         }
 
         Order = GuideEndpoints.TryParseSort(Sort, out var order) ? order : LibrarySort.Newest;

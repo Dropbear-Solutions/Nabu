@@ -30,6 +30,8 @@
         "Comment" => L["Comment"].Value,
         "BulkAction" => L["Action on several guides"].Value,
         "RedactionRule" => L["Redaction rule"].Value,
+        "Page" => L["Page"].Value,
+        "PageTemplate" => L["Page template"].Value,
         _ => null,
     };
 }
@@ -50,7 +52,7 @@
             <label class="form-label" for="audit-to">@L["To"]</label>
             <input type="date" class="form-control" id="audit-to" name="to" value="@Model.To?.ToString("O", System.Globalization.CultureInfo.InvariantCulture)" />
         </div>
-        <div class="col-sm-6 col-lg-3">
+        <div class="col-sm-6 col-lg-2">
             <label class="form-label" for="audit-person">@L["Person"]</label>
             <select class="form-select" id="audit-person" name="person">
                 <option value="">@L["Everyone"]</option>
@@ -60,12 +62,28 @@
                 }
             </select>
         </div>
-        <div class="col-sm-6 col-lg-3">
+        <div class="col-sm-6 col-lg-2">
             <label class="form-label" for="audit-category">@L["What"]</label>
             <select class="form-select" id="audit-category" name="category">
                 @foreach (var category in Enum.GetValues<AuditCategory>())
                 {
                     <option value="@category" selected="@(Model.Category == category)">@CategoryName(category)</option>
+                }
+            </select>
+        </div>
+        @* ADM-04: one action, grouped by kind of event. *@
+        <div class="col-sm-6 col-lg-2">
+            <label class="form-label" for="audit-action">@L["Action"]</label>
+            <select class="form-select" id="audit-action" name="action">
+                <option value="">@L["Every action"]</option>
+                @foreach (var group in Model.Actions.GroupBy(a => a.Category))
+                {
+                    <optgroup label="@CategoryName(group.Key)">
+                        @foreach (var choice in group)
+                        {
+                            <option value="@choice.Action" selected="@(string.Equals(Model.Action?.Trim(), choice.Action, StringComparison.Ordinal))">@choice.Description</option>
+                        }
+                    </optgroup>
                 }
             </select>
         </div>

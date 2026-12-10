@@ -24,11 +24,11 @@ public sealed record ErasureCheck(IReadOnlyList<string> Blockers)
 }
 
 /// <summary>
-/// ADM-09 (ADR 0044): a person's own data. <see cref="ExportAsync"/> writes everything Nabu holds about them as a zip of
-/// JSON and their own files (ADR 0075);
-/// <see cref="EraseAsync"/> anonymises the account, which stays because guides, grants and the audit log refer to it,
-/// and deletes or clears everything that is only theirs. A person must not own guides or folders when erased:
-/// deactivating them first hands those to someone else (ADR 0035).
+/// ADM-09 (ADR 0044): a person's own data. <see cref="ExportAsync(Guid, Stream, CancellationToken)"/> writes everything
+/// Nabu holds about them as a zip of JSON and their own files (ADR 0075), for them, for an Owner or Admin of the only
+/// workspace they belong to, or for the server's operator; <see cref="EraseAsync"/> anonymises the account, which stays
+/// because guides, grants, comments and the audit log refer to it, and deletes everything that is only theirs. A
+/// person must not own guides or folders when erased: deactivating them first hands those to someone else (ADR 0035).
 /// </summary>
 public sealed partial class PersonalDataService(
     NabuDbContext db,
@@ -37,6 +37,7 @@ public sealed partial class PersonalDataService(
     IOpenIddictAuthorizationManager authorizations,
     IOpenIddictTokenManager tokens,
     IDomainEvents events,
+    ISignInsEnded signIns,
     IBlobStore blobs,
     TimeProvider time,
     IStringLocalizer l,
@@ -44,7 +45,7 @@ public sealed partial class PersonalDataService(
 {
     public const int FormatVersion = 1;
 
-    /// <summary>The JSON document in the zip <see cref="ExportAsync"/> writes.</summary>
+    /// <summary>The JSON document in the zip <see cref="ExportAsync(Guid, Stream, CancellationToken)"/> writes.</summary>
     public const string DataFileName = "personal-data.json";
 
     /// <summary>What an erased person's mentions in other people's comments become.</summary>
@@ -57,13 +58,20 @@ public sealed partial class PersonalDataService(
     /// <summary>The name an erased person's account is left with: no part of who they were, but the start of their ID.</summary>
     public static string ErasedName(Guid userId) => "Deleted user #" + userId.ToString("N")[..8];
 
+    /// <summary>The person downloads their own data (see the other overload).</summary>
+    public Task ExportAsync(Guid userId, Stream output, CancellationToken cancellationToken) =>
+        ExportAsync(userId, output, userId, UserDataExported.ByThemselves, workspaceId: null, cancellationToken);
+
     /// <summary>
     /// Writes everything Nabu holds about the person as a zip, and audits the download (ADR 0075): the JSON document
     /// (<see cref="DataFileName"/>), their avatar, and the screenshots they uploaded in recordings that never became
     /// guides. Those are the files that are only theirs, the ones erasing them deletes; screenshots in guides and files
     /// on pages belong to the workspace's content and leave it with the guide or the workspace's export.
+    /// <paramref name="actorUserId"/> is who downloads it (null for the operator), <paramref name="by"/> one of the
+    /// <see cref="UserDataExported"/> constants, and <paramref name="workspaceId"/> the workspace whose admin downloads
+    /// it, whose audit log then shows the download.
     /// </summary>
-    public async Task ExportAsync(Guid userId, Stream output, CancellationToken cancellationToken)
+    public async Task ExportAsync(Guid userId, Stream output, Guid? actorUserId, string by, Guid? workspaceId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(output);
         if (!output.CanSeek)
@@ -78,7 +86,7 @@ public sealed partial class PersonalDataService(
                 FileShare.None,
                 bufferSize: 81920,
                 FileOptions.Asynchronous | FileOptions.DeleteOnClose);
-            await ExportAsync(userId, buffer, cancellationToken);
+            await ExportAsync(userId, buffer, actorUserId, by, workspaceId, cancellationToken);
             buffer.Position = 0;
             await buffer.CopyToAsync(output, cancellationToken);
             return;
@@ -108,7 +116,27 @@ public sealed partial class PersonalDataService(
             }
         }
 
-        await events.PublishAsync(new UserDataExported(userId) { ActorUserId = userId }, cancellationToken);
+        // WP-5, ADM-09: the entry names who downloaded the data, which is not always the person it is about.
+        await events.PublishAsync(new UserDataExported(userId, by) { ActorUserId = actorUserId, WorkspaceId = workspaceId }, cancellationToken);
+    }
+
+    /// <summary>
+    /// ADM-09: why an Owner or Admin of <paramref name="workspaceId"/> may not download or erase the person's data, or
+    /// null when they may: the person is a member of that workspace (active or deactivated) and of no other, since their
+    /// data covers every workspace they belong to. An API key's account has no data of a person.
+    /// </summary>
+    public async Task<string?> RefuseForWorkspaceAsync(Guid userId, Guid workspaceId, CancellationToken cancellationToken)
+    {
+        var user = await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => new { u.IsServiceAccount, u.ErasedUtc }).SingleOrDefaultAsync(cancellationToken);
+        var workspaces = await db.WorkspaceMembers.IgnoreQueryFilters().AsNoTracking().Where(m => m.UserId == userId).Select(m => m.WorkspaceId).ToListAsync(cancellationToken);
+        if (user is null || user.ErasedUtc is not null || user.IsServiceAccount || !workspaces.Contains(workspaceId))
+        {
+            return l["That person is not a member of this workspace."].Value;
+        }
+
+        return workspaces.Any(w => w != workspaceId)
+            ? l["They are a member of another workspace too. The server's operator can download or erase their data."].Value
+            : null;
     }
 
     /// <summary>
@@ -419,9 +447,11 @@ public sealed partial class PersonalDataService(
     /// <summary>
     /// What stands in the way of erasing the person: being an API key, owning guides, pages or folders, and (when they erase
     /// themselves) being the only Owner of a workspace with other members. For a workspace's Owner erasing someone,
-    /// the person must be deactivated there and belong to no other workspace.
+    /// the person must be deactivated there and belong to no other workspace. <paramref name="handingOver"/>: the
+    /// Owner deactivates them first, in the same request, which hands their guides, pages and personal space to someone
+    /// else; so neither those nor the deactivation stand in the way (ADM-09).
     /// </summary>
-    public async Task<ErasureCheck> CheckAsync(Guid userId, Guid? byWorkspaceOwnerOf, CancellationToken cancellationToken)
+    public async Task<ErasureCheck> CheckAsync(Guid userId, Guid? byWorkspaceOwnerOf, CancellationToken cancellationToken, bool handingOver = false)
     {
         var blockers = new List<string>();
         var user = await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => new { u.IsServiceAccount, u.ErasedUtc }).SingleOrDefaultAsync(cancellationToken);
@@ -435,7 +465,7 @@ public sealed partial class PersonalDataService(
             blockers.Add(l["This is an API key: delete it on the API keys page."]);
         }
 
-        var guides = await db.Guides.IgnoreQueryFilters().CountAsync(g => g.OwnerId == userId, cancellationToken);
+        var guides = handingOver ? 0 : await db.Guides.IgnoreQueryFilters().CountAsync(g => g.OwnerId == userId, cancellationToken);
         if (guides > 0)
         {
             blockers.Add(guides == 1
@@ -443,7 +473,7 @@ public sealed partial class PersonalDataService(
                 : l["They own {0} guides (in the trash too). Give them to someone else, or deactivate them and choose who receives their guides.", guides]);
         }
 
-        var pages = await db.Pages.IgnoreQueryFilters().CountAsync(p => p.OwnerId == userId, cancellationToken);
+        var pages = handingOver ? 0 : await db.Pages.IgnoreQueryFilters().CountAsync(p => p.OwnerId == userId, cancellationToken);
         if (pages > 0)
         {
             blockers.Add(pages == 1
@@ -451,7 +481,7 @@ public sealed partial class PersonalDataService(
                 : l["They own {0} pages (in the trash too). Deactivate them and choose who receives their guides and pages.", pages]);
         }
 
-        if (await db.Folders.IgnoreQueryFilters().AnyAsync(f => f.OwnerUserId == userId && (db.Folders.IgnoreQueryFilters().Any(c => c.ParentId == f.Id) || db.Guides.IgnoreQueryFilters().Any(g => g.FolderId == f.Id) || db.Pages.IgnoreQueryFilters().Any(p => p.FolderId == f.Id)), cancellationToken))
+        if (!handingOver && await db.Folders.IgnoreQueryFilters().AnyAsync(f => f.OwnerUserId == userId && (db.Folders.IgnoreQueryFilters().Any(c => c.ParentId == f.Id) || db.Guides.IgnoreQueryFilters().Any(g => g.FolderId == f.Id) || db.Pages.IgnoreQueryFilters().Any(p => p.FolderId == f.Id)), cancellationToken))
         {
             blockers.Add(l["Their personal space still holds folders, guides or pages. Deactivate them and choose who receives it."]);
         }
@@ -459,7 +489,7 @@ public sealed partial class PersonalDataService(
         var memberships = await db.WorkspaceMembers.IgnoreQueryFilters().AsNoTracking().Where(m => m.UserId == userId).ToListAsync(cancellationToken);
         if (byWorkspaceOwnerOf is { } workspaceId)
         {
-            if (!memberships.Any(m => m.WorkspaceId == workspaceId && m.DeactivatedUtc != null))
+            if (!memberships.Any(m => m.WorkspaceId == workspaceId && (m.DeactivatedUtc != null || handingOver)))
             {
                 blockers.Add(l["Only members who are deactivated in this workspace can be erased here."]);
             }
@@ -516,16 +546,15 @@ public sealed partial class PersonalDataService(
             {
                 var email = await db.Users.Where(u => u.Id == userId).Select(u => u.NormalizedEmail).SingleAsync(ct);
 
-                // Their comments are cleared as a deletion clears them (ADR 0040); mentions of them become plain text.
-                await db.Comments.Where(c => c.AuthorId == userId)
-                    .ExecuteUpdateAsync(set => set.SetProperty(c => c.Body, string.Empty).SetProperty(c => c.DeletedUtc, c => c.DeletedUtc ?? now), ct);
+                // ADM-09: their comments stay as they are, under the account's new name ("Deleted user #id"), so threads
+                // read as they did. Mentions of them become plain text, in their own comments too.
                 var mentioning = await db.Comments.Where(c => c.Body.Contains("(user:" + idText + ")")).ToListAsync(ct);
                 foreach (var comment in mentioning)
                 {
                     comment.Body = MarkdownLite.Unmention(comment.Body, userId, ErasedMention);
                 }
 
-                await db.CommentMentions.Where(m => m.UserId == userId || db.Comments.Any(c => c.Id == m.CommentId && c.AuthorId == userId)).ExecuteDeleteAsync(ct);
+                await db.CommentMentions.Where(m => m.UserId == userId).ExecuteDeleteAsync(ct);
 
                 await db.Notifications.Where(n => n.UserId == userId).ExecuteDeleteAsync(ct);
                 await db.Notifications.Where(n => n.ActorUserId == userId).ExecuteUpdateAsync(set => set.SetProperty(n => n.ActorUserId, (Guid?)null), ct);
@@ -607,6 +636,7 @@ public sealed partial class PersonalDataService(
         // Extension sign-ins stop at their next use (ADR 0035).
         await authorizations.RevokeBySubjectAsync(subject, cancellationToken);
         await tokens.RevokeBySubjectAsync(subject, cancellationToken);
+        await signIns.EndedAsync(userId, CancellationToken.None);
         LogErased(userId, by);
         return OperationResult.Ok;
     }

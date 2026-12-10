@@ -8,6 +8,7 @@ using Nabu.Core.Events;
 using Nabu.Core.Workspaces;
 using Nabu.Infrastructure.Identity;
 using Nabu.Infrastructure.Workspaces;
+using Nabu.Web.Accounts;
 using Nabu.Web.Security;
 using Nabu.Web.Workspaces;
 
@@ -15,13 +16,15 @@ namespace Nabu.Web.Pages.Workspace;
 
 /// <summary>
 /// USR-02 to USR-04: members, roles and invitations (Owners and Admins; see the /Workspace folder policy). USR-08:
-/// deactivating a member, with their content given to someone else, and reactivating them.
+/// deactivating a member, with their content given to someone else, and reactivating them. ADM-09: downloading a
+/// member's data, and erasing it (Owners), for someone who belongs to this workspace only.
 /// </summary>
 [EnableRateLimiting(RateLimits.Email)]
 public sealed class MembersModel(
     WorkspaceService workspaces,
     MemberDeactivationService deactivation,
     PersonalDataService personalData,
+    RecentSignIn recent,
     CurrentWorkspace current,
     IStringLocalizer<SharedResource> l) : PageModel
 {
@@ -91,12 +94,36 @@ public sealed class MembersModel(
         return Done(await workspaces.RemoveMemberAsync(Session.WorkspaceId, Session.UserId, userId, cancellationToken), l["Member removed."]);
     }
 
-    /// <summary>USR-08 (ADR 0035): deactivates a member and gives their content to <paramref name="receiverId"/>.</summary>
-    public async Task<IActionResult> OnPostDeactivateAsync(Guid userId, Guid receiverId, CancellationToken cancellationToken)
+    /// <summary>
+    /// USR-08 (ADR 0035): deactivates a member and gives their content to <paramref name="receiverId"/>. ADM-09: with
+    /// <paramref name="erase"/>, an Owner then erases their data in the same request, after typing their email address
+    /// to confirm; what would stop the erasure is checked first, so nothing is done when it cannot be.
+    /// </summary>
+    public async Task<IActionResult> OnPostDeactivateAsync(Guid userId, Guid receiverId, bool erase, string? confirmEmail, CancellationToken cancellationToken)
     {
         if (!await LoadAsync(cancellationToken))
         {
             return Forbid();
+        }
+
+        if (erase)
+        {
+            var member = Members.SingleOrDefault(m => m.UserId == userId);
+            if (Session.Role != WorkspaceRole.Owner || member is null)
+            {
+                return Done(OperationResult.Fail(l["Only a workspace's owners can erase a member's data."]), string.Empty);
+            }
+
+            if (!string.Equals(confirmEmail?.Trim(), member.Email, StringComparison.OrdinalIgnoreCase))
+            {
+                return Done(OperationResult.Fail(l["Type {0}'s email address to confirm.", member.DisplayName]), string.Empty);
+            }
+
+            var check = await personalData.CheckAsync(userId, Session.WorkspaceId, cancellationToken, handingOver: true);
+            if (!check.CanErase)
+            {
+                return Done(OperationResult.Fail(string.Join(" ", check.Blockers)), string.Empty);
+            }
         }
 
         var result = await deactivation.DeactivateAsync(Session.WorkspaceId, Session.UserId, userId, receiverId, cancellationToken);
@@ -106,9 +133,52 @@ public sealed class MembersModel(
         }
 
         var done = result.Value!;
+        if (erase)
+        {
+            var erased = await personalData.EraseAsync(userId, Session.UserId, UserErased.ByWorkspaceOwner, Session.WorkspaceId, cancellationToken);
+            return erased.Succeeded
+                ? Done(OperationResult.Ok, l["{0} was deactivated and their data erased. {1} now has their guides and personal space.", done.DisplayName, done.ReceiverName])
+                : Done(OperationResult.Fail(l["{0} was deactivated, but their data could not be erased: {1}", done.DisplayName, erased.Error!]), string.Empty);
+        }
+
         return Done(OperationResult.Ok, done.AccountDeactivated
             ? l["{0} was deactivated and can no longer sign in, as this was their only workspace. {1} now has their guides and personal space.", done.DisplayName, done.ReceiverName]
             : l["{0} was deactivated. {1} now has their guides and personal space.", done.DisplayName, done.ReceiverName]);
+    }
+
+    /// <summary>
+    /// ADM-09 (ADR 0044): an Owner or Admin downloads the data of a member they manage (active or deactivated) who
+    /// belongs to this workspace only, as the zip the person would download themselves. The audit entry names who
+    /// downloaded it. NFR-09 (ADR 0073): this needs a recent sign-in.
+    /// </summary>
+    public async Task<IActionResult> OnGetDownloadDataAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        if (!await LoadAsync(cancellationToken))
+        {
+            return Forbid();
+        }
+
+        if (!await recent.IsRecentAsync(HttpContext))
+        {
+            return RecentSignIn.SignInAgain(this, Url.Page("/Workspace/Members"));
+        }
+
+        var manageable = Members.Where(CanManage).Select(m => m.UserId).Concat(DeactivatedMembers.Where(CanManage).Select(m => m.UserId));
+        if (!manageable.Contains(userId))
+        {
+            return Done(OperationResult.Fail(l["You can download the data of members you manage only."]), string.Empty);
+        }
+
+        if (await personalData.RefuseForWorkspaceAsync(userId, Session.WorkspaceId, cancellationToken) is { } refusal)
+        {
+            return Done(OperationResult.Fail(refusal), string.Empty);
+        }
+
+        Response.ContentType = "application/zip";
+        Response.Headers.ContentDisposition = $"attachment; filename=\"nabu-member-data-{DateTime.UtcNow:yyyyMMdd}.zip\"";
+        Response.Headers.CacheControl = "no-store";
+        await personalData.ExportAsync(userId, Response.Body, Session.UserId, UserDataExported.ByWorkspaceAdmin, Session.WorkspaceId, cancellationToken);
+        return new EmptyResult();
     }
 
     /// <summary>SEC-12 (ADR 0075): signs a member out of every browser and browser extension without deactivating them.</summary>

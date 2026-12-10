@@ -11,7 +11,8 @@
     {
         @if (session.All.Count > 1)
         {
-            @* USR-11 (ADR 0034): the person's workspaces; choosing one opens its library, which makes it their current one. *@
+            @* USR-11 (ADR 0034): the person's workspaces; choosing one opens its library, which makes it their current one
+               (USR-07: for a Guest, the link opens "Shared with you" instead; see WorkspaceLinks). *@
             <li class="nav-item dropdown" id="workspace-switcher">
                 <button class="nav-link dropdown-toggle" type="button" id="workspace-switcher-button" data-bs-toggle="dropdown" aria-expanded="false"
                         aria-label="@L["Workspace: {0}", session.Current.WorkspaceName]">
@@ -31,7 +32,15 @@
                 </ul>
             </li>
         }
-        <li class="nav-item"><a class="nav-link @(Active("/Index") ?? Active("/Guides/Viewer") ?? Active("/Guides/Editor"))" aria-current="@AriaCurrent("/Index")" asp-page="/Index">@L["Guides"]</a></li>
+        @if (session.Role == WorkspaceRole.Guest)
+        {
+            @* USR-07 (ADR 0025): a Guest has no library, only what is shared with them. *@
+            <li class="nav-item"><a class="nav-link @(Active(WorkspaceRoutes.SharedPage) ?? Active("/Guides/Viewer") ?? Active("/Pages/Viewer"))" aria-current="@AriaCurrent(WorkspaceRoutes.SharedPage)" asp-page="@WorkspaceRoutes.SharedPage" id="nav-shared">@L["Shared with you"]</a></li>
+        }
+        else
+        {
+            <li class="nav-item"><a class="nav-link @(Active("/Index") ?? Active("/Guides/Viewer") ?? Active("/Guides/Editor"))" aria-current="@AriaCurrent("/Index")" asp-page="/Index">@L["Guides"]</a></li>
+        }
         @if (session.IsAdmin)
         {
             @* ADM-04 (ADR 0044): the workspace's admin pages in one menu, so the navbar stays short however many there are. *@

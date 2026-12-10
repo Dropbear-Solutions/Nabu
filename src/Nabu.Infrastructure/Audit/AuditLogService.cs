@@ -1,8 +1,10 @@
-﻿using System.Runtime.CompilerServices;
+﻿using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
+using Nabu.Core.Events;
 using Nabu.Infrastructure.Data;
 
 namespace Nabu.Infrastructure.Audit;
@@ -21,14 +23,21 @@ public enum AuditCategory
     Settings,
 }
 
-/// <summary>ADM-04: what to show of a workspace's audit log. Times are UTC; the end is exclusive.</summary>
+/// <summary>
+/// ADM-04: what to show of a workspace's audit log. Times are UTC; the end is exclusive. <see cref="Action"/> is one
+/// event name (<c>guide.deleted</c>), when only that action is wanted.
+/// </summary>
 public sealed record AuditFilter(
     Guid WorkspaceId,
     DateTime? FromUtc = null,
     DateTime? ToUtc = null,
     Guid? PersonId = null,
     AuditCategory Category = AuditCategory.All,
-    Guid? TargetId = null);
+    Guid? TargetId = null,
+    string? Action = null);
+
+/// <summary>ADM-04: an action the log can be filtered by, described in the reader's language.</summary>
+public sealed record AuditActionChoice(string Action, string Description, AuditCategory Category);
 
 /// <summary>
 /// ADM-04: an audit entry as people read it. <see cref="ActorName"/> and the target's current name come from the main
@@ -70,6 +79,9 @@ public sealed class AuditLogService(AuditDbContext audit, NabuDbContext db, IOpt
     public const int DefaultPageSize = 50;
     public const int MaxPageSize = 200;
 
+    /// <summary>The longest action name a filter takes; longer ones match nothing.</summary>
+    public const int MaxActionLength = 100;
+
     /// <summary>The batch the CSV export reads at a time.</summary>
     private const int ExportBatch = 1000;
 
@@ -78,12 +90,35 @@ public sealed class AuditLogService(AuditDbContext audit, NabuDbContext db, IOpt
         [AuditCategory.Account] = ["user.", "token."],
         [AuditCategory.Members] = ["member.", "invitation.", "team."],
         [AuditCategory.Sharing] = ["access.", "share.", "link.", "item.ownership_transferred"],
-        [AuditCategory.Content] = ["guide.", "folder.", "tag.", "page."],
+        [AuditCategory.Content] = ["guide.", "folder.", "tag.", "page.", "page_template.", "bulk."],
         [AuditCategory.Comments] = ["comment."],
         [AuditCategory.Exports] = ["export.", "import.", "audit.exported"],
         [AuditCategory.Privacy] = ["image.original_viewed", "redaction.", "redaction_rule.", "workspace.redaction_settings_changed"],
         [AuditCategory.Settings] = ["workspace.", "api_key.", "webhook."],
     };
+
+    /// <summary>
+    /// ADM-04: the name of every event the audit log records (each event that is <see cref="IAuditedEvent"/>), in order.
+    /// Read from the events themselves, so a new audited event can be filtered by without a list to keep up to date.
+    /// </summary>
+    public static IReadOnlyList<string> AuditedActions { get; } =
+    [
+        .. typeof(DomainEvent).Assembly.GetTypes()
+            .Where(t => !t.IsAbstract && typeof(IAuditedEvent).IsAssignableFrom(t))
+            .Select(t => t.GetCustomAttribute<EventNameAttribute>()?.Name)
+            .OfType<string>()
+            .Distinct()
+            .Order(StringComparer.Ordinal),
+    ];
+
+    /// <summary>ADM-04: the actions the log can be filtered by, by category, then by description in the reader's language.</summary>
+    public IReadOnlyList<AuditActionChoice> ActionChoices() =>
+    [
+        .. AuditedActions
+            .Select(a => new AuditActionChoice(a, Describe(a), CategoryOf(a)))
+            .OrderBy(c => c.Category)
+            .ThenBy(c => c.Description, StringComparer.CurrentCultureIgnoreCase),
+    ];
 
     /// <summary>A page of entries, newest first, older than <paramref name="before"/> when it is given.</summary>
     public async Task<AuditLogPage> ListAsync(AuditFilter filter, long? before, int pageSize, CancellationToken cancellationToken)
@@ -136,7 +171,10 @@ public sealed class AuditLogService(AuditDbContext audit, NabuDbContext db, IOpt
     }
 
     /// <summary>What an action means, in the current language; an action this version does not know reads as its name.</summary>
-    public string Describe(string action) => action switch
+    public string Describe(string action) => Describe(action, l);
+
+    /// <summary>What an action means, in <paramref name="l"/>'s language; an action this version does not know reads as its name.</summary>
+    public static string Describe(string action, IStringLocalizer l) => action switch
     {
         "access.granted" => l["Access given"],
         "access.removed" => l["Access removed"],
@@ -144,6 +182,7 @@ public sealed class AuditLogService(AuditDbContext audit, NabuDbContext db, IOpt
         "api_key.deleted" => l["API key deleted"],
         "api_key.revoked" => l["API key revoked"],
         "audit.exported" => l["Audit log downloaded"],
+        "bulk.finished" => l["Action on several guides finished"],
         "comment.deleted" => l["Comment deleted"],
         "export.requested" => l["Guide exported"],
         "export.workspace" => l["Workspace exported"],
@@ -165,8 +204,16 @@ public sealed class AuditLogService(AuditDbContext audit, NabuDbContext db, IOpt
         "guide.version_restored" => l["Guide restored to an older version"],
         "image.original_viewed" => l["Original screenshot opened"],
         "page.deleted" => l["Page moved to the trash"],
+        "page.moved" => l["Page moved"],
         "page.purged" => l["Page deleted for good"],
         "page.restored" => l["Page restored from the trash"],
+        "page.review_decided" => l["Page review decided"],
+        "page.review_requested" => l["Page sent for review"],
+        "page.review_withdrawn" => l["Page review withdrawn"],
+        "page.status_changed" => l["Page status changed"],
+        "page.version_restored" => l["Page restored to an older version"],
+        "page_template.deleted" => l["Page template deleted"],
+        "page_template.saved" => l["Page template saved"],
         "invitation.revoked" => l["Invitation withdrawn"],
         "item.ownership_transferred" => l["Guide given to someone else"],
         "link.changed" => l["Share link changed"],
@@ -271,6 +318,12 @@ public sealed class AuditLogService(AuditDbContext audit, NabuDbContext db, IOpt
         if (filter.TargetId is { } target)
         {
             query = query.Where(e => e.TargetId == target);
+        }
+
+        // ADM-04: one action, by its exact name.
+        if (filter.Action is { Length: > 0 } action)
+        {
+            query = action.Length > MaxActionLength ? query.Where(e => false) : query.Where(e => e.Action == action);
         }
 
         if (filter.Category != AuditCategory.All && Prefixes.TryGetValue(filter.Category, out var prefixes))

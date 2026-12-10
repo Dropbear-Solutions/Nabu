@@ -316,6 +316,9 @@ public static class DependencyInjection
         services.AddScoped<NotificationService>();
         services.AddScoped<NotificationMail>();
         services.TryAddSingleton<INotificationNotifier, NullNotificationNotifier>();
+
+        // SEC-12, USR-08: the web app closes connections that outlive their request when a sign-in ends.
+        services.TryAddSingleton<ISignInsEnded, NullSignInsEnded>();
         services.AddScoped<IOutboxSubscriber, NotificationSubscriber>();
         services.AddJobHandler<NotificationEmailJob, NotificationEmailJobHandler>();
         services.AddJobHandler<NotificationDigestJob, NotificationDigestJobHandler>();

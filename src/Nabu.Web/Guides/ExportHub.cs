@@ -14,9 +14,11 @@ namespace Nabu.Web.Guides;
 /// <summary>
 /// EXP-01, EXP-02 and EXP-09: export progress, pushed to the person who asked for the export. This is the only use
 /// of SignalR in v0.1. Clients only listen; the page falls back to polling the export's status if it cannot connect.
+/// Like every hub it has no groups and no methods to call: messages go to one person, about what they asked for, so
+/// there is no workspace to check. The connection closes when the person's sign-in ends (<see cref="LiveConnections"/>).
 /// </summary>
 [Authorize]
-internal sealed class ExportHub : Hub
+internal sealed class ExportHub(LiveConnections connections) : NabuHub(connections)
 {
     public const string Path = "/hubs/exports";
 

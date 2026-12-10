@@ -1,0 +1,109 @@
+@page "/shared"
+@model SharedWithYouModel
+@using System.Globalization
+@using Nabu.Core.Guides
+@using Nabu.Web.Endpoints
+@{
+    ViewData["Title"] = L["Shared with you"];
+    var guides = Model.Guides!;
+    var pages = Model.Pages!;
+}
+@* USR-07 (ADR 0025): a Guest's home. No folder tree, search or filters: only what is shared with them. *@
+<div class="container-xxl py-4">
+    <partial name="_StatusMessage" />
+    <h1 class="h3 mb-0" id="shared-heading"><i class="bi bi-people me-2 text-body-secondary" aria-hidden="true"></i>@L["Shared with you"]</h1>
+    <p class="small text-body-secondary mb-1">@L["Signed in as {0} ({1})", User.GetDisplayName(), L.Role(Model.Session!.Role)]</p>
+    <p class="text-body-secondary mb-4" id="guest-note">@L["You are a guest in {0}: you see the guides and pages shared with you.", Model.Session.Current.WorkspaceName]</p>
+
+    @if (guides.Total == 0 && pages.Total == 0)
+    {
+        <div class="card" id="shared-empty">
+            <div class="card-body">
+                <h2 class="h5">@L["Nothing is shared with you yet"]</h2>
+                <p class="mb-0">@L["When someone shares a guide, a page or a folder with you, it appears here."]</p>
+            </div>
+        </div>
+    }
+
+    @if (pages.Total > 0)
+    {
+        <section class="mb-4" aria-labelledby="shared-pages-heading" id="shared-pages">
+            <h2 class="h5 mb-2" id="shared-pages-heading">@L["Pages"] <span class="badge text-bg-secondary align-middle">@pages.Total.ToString("N0", CultureInfo.CurrentCulture)</span></h2>
+            <ul class="list-group" id="shared-page-list">
+                @foreach (var item in pages.Items)
+                {
+                    <li class="list-group-item d-flex flex-wrap align-items-center column-gap-3 row-gap-1" data-page-id="@item.Id">
+                        <i class="bi bi-journal-richtext text-body-secondary" aria-hidden="true"></i>
+                        <a class="text-decoration-none flex-grow-1 text-break" asp-page="/Pages/Viewer" asp-route-pageId="@item.Id">@item.Title</a>
+                        <span class="small text-body-secondary">@item.OwnerName · <time datetime="@item.UpdatedUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)">@L["Updated {0}", Dates.Medium(User.ToUserTime(item.UpdatedUtc))]</time></span>
+                    </li>
+                }
+            </ul>
+            @if (pages.PageCount > 1)
+            {
+                <nav class="mt-2" aria-label="@L["Pages of the list of pages"]">
+                    <ul class="pagination pagination-sm flex-wrap mb-0">
+                        @for (var number = Math.Max(1, pages.Page - 3); number <= Math.Min(pages.PageCount, pages.Page + 3); number++)
+                        {
+                            <li class="page-item @(number == pages.Page ? "active" : null)">
+                                <a class="page-link" href="@Model.PagesPageUrl(number)" aria-current="@(number == pages.Page ? "page" : null)">@number</a>
+                            </li>
+                        }
+                    </ul>
+                </nav>
+            }
+        </section>
+    }
+
+    @if (guides.Total > 0)
+    {
+        <section aria-labelledby="shared-guides-heading" id="shared-guides">
+            <h2 class="h5 mb-2" id="shared-guides-heading">@L["Guides"] <span class="badge text-bg-secondary align-middle">@guides.Total.ToString("N0", CultureInfo.CurrentCulture)</span></h2>
+            <ul class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xxl-4 g-3 list-unstyled" id="guide-list">
+                @foreach (var item in guides.Items)
+                {
+                    <li class="col">
+                        <article class="card h-100 guide-card" data-guide-id="@item.Id">
+                            @if (item.HasImage)
+                            {
+                                <img src="@GuideImageEndpoints.ThumbnailPath(item.Id)" class="card-img-top guide-thumb" alt="" loading="lazy" decoding="async" width="400" height="250" />
+                            }
+                            else
+                            {
+                                <div class="card-img-top guide-thumb guide-thumb-empty" aria-hidden="true"><i class="bi bi-card-text"></i></div>
+                            }
+                            <div class="card-body">
+                                <h3 class="h6 card-title mb-1">
+                                    <a class="stretched-link text-decoration-none" asp-page="/Guides/Viewer" asp-route-guideId="@item.Id">@item.Title</a>
+                                </h3>
+                                <p class="card-text small text-body-secondary mb-0">
+                                    @(item.StepCount == 1 ? L["1 step"] : L["{0} steps", item.StepCount.ToString("N0", CultureInfo.CurrentCulture)]) · @item.OwnerName
+                                </p>
+                            </div>
+                            <div class="card-footer small text-body-secondary d-flex flex-wrap gap-2 align-items-center">
+                                <time class="me-auto" datetime="@item.UpdatedUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)">@L["Updated {0}", Dates.Medium(User.ToUserTime(item.UpdatedUtc))]</time>
+                                @if (item.Status != GuideStatus.Published)
+                                {
+                                    <span class="badge @(item.Status == GuideStatus.InReview ? "text-bg-info" : item.Status == GuideStatus.Archived ? "text-bg-dark" : "bg-body-tertiary text-body border")" data-status="@item.Status">@L.Status(item.Status)</span>
+                                }
+                            </div>
+                        </article>
+                    </li>
+                }
+            </ul>
+            @if (guides.PageCount > 1)
+            {
+                <nav class="mt-4" aria-label="@L["Pages of guides"]">
+                    <ul class="pagination flex-wrap">
+                        @for (var number = Math.Max(1, guides.Page - 3); number <= Math.Min(guides.PageCount, guides.Page + 3); number++)
+                        {
+                            <li class="page-item @(number == guides.Page ? "active" : null)">
+                                <a class="page-link" href="@Model.GuidesPageUrl(number)" aria-current="@(number == guides.Page ? "page" : null)">@number</a>
+                            </li>
+                        }
+                    </ul>
+                </nav>
+            }
+        </section>
+    }
+</div>

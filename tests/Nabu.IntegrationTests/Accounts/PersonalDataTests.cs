@@ -17,15 +17,18 @@ using Nabu.IntegrationTests.Infrastructure;
 using Nabu.IntegrationTests.Library;
 using Nabu.IntegrationTests.Pages;
 using Nabu.IntegrationTests.Recordings;
+using Nabu.IntegrationTests.Workspaces;
 using Nabu.Web.Accounts;
 
 namespace Nabu.IntegrationTests.Accounts;
 
 /// <summary>
-/// ADM-09 (ADR 0044): people download their own data, and their data is erased by themselves, by the Owner of the
-/// workspace they were deactivated in, or by the server's operator. Erasure anonymises the account (which stays, as
-/// guides and the audit log refer to it), deletes what is only theirs, clears their comments and the personal data of
-/// their audit entries, and turns mentions of them into plain text; it refuses while they own guides.
+/// ADM-09 (ADR 0044): people download their own data, and so do the Owners and Admins of the only workspace they belong
+/// to, and the server's operator; the audit log names who downloaded it. Their data is erased by themselves, by the
+/// Owner of the workspace they were deactivated in (or are deactivated in, in the same step), or by the server's
+/// operator. Erasure anonymises the account (which stays, as guides, comments and the audit log refer to it), deletes
+/// what is only theirs and the personal data of their audit entries, keeps their comments under "Deleted user #id",
+/// and turns mentions of them into plain text; it refuses while they own guides.
 /// </summary>
 public sealed class PersonalDataTests(SqlServerFixture sql) : IAsyncLifetime
 {
@@ -131,6 +134,9 @@ public sealed class PersonalDataTests(SqlServerFixture sql) : IAsyncLifetime
         await _factory.RunJobsAsync();
         (await _factory.EventsAsync("user.data_exported")).Should().ContainSingle().Which.Should().Contain(_edId.ToString());
 
+        (await _factory.AuditAsync(_edId)).Where(a => a.Action == "user.data_exported").Select(a => (a.ActorUserId, a.Details["by"]))
+            .Should().Equal([(_edId, "self")], "the entry names who downloaded the data");
+
         // The operator's command writes the same zip, to a file or to the standard output, and never over a file.
         var folder = Directory.CreateTempSubdirectory("nabu-test-");
         try
@@ -153,6 +159,92 @@ public sealed class PersonalDataTests(SqlServerFixture sql) : IAsyncLifetime
         using var written = new MemoryStream();
         (await PersonalDataCommands.ExportAsync(_factory.Services, Ed, file: null, written, TextWriter.Null)).Should().Be(PersonalDataCommands.Done);
         PersonalDataExport.Json(written.ToArray()).RootElement.GetProperty("profile").GetProperty("email").GetString().Should().Be(Ed);
+        (await _factory.AuditAsync(_edId)).Where(a => a.Action == "user.data_exported").Select(a => (a.ActorUserId, a.Details["by"]))
+            .Should().Equal([(_edId, "self"), (null, "operator"), (null, "operator")]);
+    }
+
+    [Fact]
+    public async Task Owners_and_admins_download_the_data_of_a_member_of_this_workspace_only_and_the_log_names_them_ADM_09()
+    {
+        var adaId = await _factory.AddMemberAsync(_acme, "ada@example.com", WorkspaceRole.Admin);
+        using var ada = await SignInAsync("ada@example.com");
+        (await _ed.SendJsonAsync(HttpMethod.Post, $"/api/v1/guides/{_guide.Id}/comments", new { body = "Remember the paper size." })).StatusCode.Should().Be(HttpStatusCode.Created);
+
+        var members = await ada.OpenAsync("/w/acme/members");
+        members.QuerySelectorAll("a.member-data").Select(a => a.GetAttribute("href")).Should().Contain(h => h!.Contains(_edId.ToString()))
+            .And.NotContain(h => h!.Contains(_oliveId.ToString()), "an Admin manages no Owner");
+
+        var response = await ada.GetAsync($"/w/acme/members?handler=DownloadData&userId={_edId}");
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Content.Headers.ContentType!.MediaType.Should().Be("application/zip");
+        response.Content.Headers.ContentDisposition!.FileName!.Trim('"').Should().StartWith("nabu-member-data-");
+        using (var zip = new ZipArchive(new MemoryStream(await response.Content.ReadAsByteArrayAsync(Ct))))
+        {
+            var data = JsonDocument.Parse(await ReadAsync(zip.GetEntry(PersonalDataService.DataFileName)!)).RootElement;
+            data.GetProperty("profile").GetProperty("email").GetString().Should().Be(Ed);
+            data.GetProperty("comments").EnumerateArray().Select(c => c.GetProperty("text").GetString()).Should().Equal("Remember the paper size.");
+        }
+
+        var exported = (await _factory.AuditAsync(_edId)).Should().ContainSingle(a => a.Action == "user.data_exported").Subject;
+        (exported.ActorUserId, exported.WorkspaceId, exported.Details["by"]).Should().Be((adaId, _acme, "workspace_admin"));
+
+        // Not an Owner's data for an Admin; and not the data of someone who belongs to another workspace too, which
+        // covers that workspace as well: the server's operator downloads that.
+        TestBrowser.IsRedirect((await ada.GetAsync($"/w/acme/members?handler=DownloadData&userId={_oliveId}")).StatusCode).Should().BeTrue();
+        await _factory.CreateOwnerOfNewWorkspaceAsync("mallory@globex.example", "Globex");
+        var globex = await _factory.WorkspaceIdAsync("Globex");
+        await GuideData.ExecuteAsync(_factory, db =>
+        {
+            db.WorkspaceMembers.Add(new WorkspaceMember { WorkspaceId = globex, UserId = _vicId, Role = WorkspaceRole.Viewer, JoinedUtc = DateTime.UtcNow });
+            return Task.CompletedTask;
+        });
+        TestBrowser.IsRedirect((await _olive.GetAsync($"/w/acme/members?handler=DownloadData&userId={_vicId}")).StatusCode).Should().BeTrue();
+        (await _factory.AuditAsync(_oliveId)).Should().NotContain(a => a.Action == "user.data_exported");
+        (await _factory.AuditAsync(_vicId)).Should().NotContain(a => a.Action == "user.data_exported");
+        (await _vic.GetAsync($"/w/acme/members?handler=DownloadData&userId={_edId}")).StatusCode.Should().NotBe(HttpStatusCode.OK, "only Owners and Admins open the members page");
+    }
+
+    [Fact]
+    public async Task An_owner_deactivates_a_member_and_erases_their_data_in_one_go_and_their_comments_stay_ADM_09()
+    {
+        var comment = await (await _ed.SendJsonAsync(HttpMethod.Post, $"/api/v1/guides/{_guide.Id}/comments", new { body = "Remember the paper size." })).Content.ReadFromJsonAsync<JsonElement>(Ct);
+        var threadId = comment.GetProperty("comment").GetProperty("id").GetGuid();
+        var form = new Dictionary<string, string?> { ["userId"] = _edId.ToString(), ["receiverId"] = _oliveId.ToString(), ["erase"] = "true", ["confirmEmail"] = "someone-else@example.com" };
+
+        // An Admin may deactivate, but not erase; a wrong email confirms nothing. Neither does anything.
+        await _factory.AddMemberAsync(_acme, "ada@example.com", WorkspaceRole.Admin);
+        using var ada = await SignInAsync("ada@example.com");
+        (await ada.OpenAsync("/w/acme/members")).QuerySelector("#deactivate-erase").Should().BeNull("only Owners erase");
+        TestBrowser.IsRedirect((await ada.PostAsync("/w/acme/members?handler=Deactivate", new Dictionary<string, string?>(form) { ["confirmEmail"] = Ed })).StatusCode).Should().BeTrue();
+        (await _olive.OpenAsync("/w/acme/members")).QuerySelector("#deactivate-erase").Should().NotBeNull();
+        TestBrowser.IsRedirect((await _olive.PostAsync("/w/acme/members?handler=Deactivate", form)).StatusCode).Should().BeTrue();
+        (await Users(db => db.WorkspaceMembers.AnyAsync(m => m.UserId == _edId && m.WorkspaceId == _acme, Ct))).Should().BeTrue("Ed is still an active member");
+        (await Users<NabuUser>(db => db.Users.SingleAsync(u => u.Id == _edId, Ct))).ErasedUtc.Should().BeNull();
+
+        await _olive.OpenAsync("/w/acme/members");
+        var done = await _olive.PostAsync("/w/acme/members?handler=Deactivate", new Dictionary<string, string?>(form) { ["confirmEmail"] = Ed });
+        TestBrowser.IsRedirect(done.StatusCode).Should().BeTrue();
+
+        // His guide and page went to Olive first, then his data was erased.
+        var user = await Users<NabuUser>(db => db.Users.SingleAsync(u => u.Id == _edId, Ct));
+        user.ErasedUtc.Should().NotBeNull();
+        user.DisplayName.Should().Be(PersonalDataService.ErasedName(_edId));
+        (await Users<Nabu.Core.Guides.Guide>(db => db.Guides.SingleAsync(g => g.Id == _guide.Id, Ct))).OwnerId.Should().Be(_oliveId);
+        (await Users(db => db.Pages.Where(p => p.Id == _edsPage).Select(p => p.OwnerId).SingleAsync(Ct))).Should().Be(_oliveId);
+        (await Users(db => db.WorkspaceMembers.IgnoreQueryFilters().AnyAsync(m => m.UserId == _edId, Ct))).Should().BeFalse();
+
+        // His comment stays, as he wrote it, under "Deleted user #id".
+        var kept = await Users<Comment>(db => db.Comments.SingleAsync(c => c.Id == threadId, Ct));
+        (kept.Body, kept.DeletedUtc).Should().Be(("Remember the paper size.", (DateTime?)null));
+        var threads = (await (await _olive.SendJsonAsync(HttpMethod.Get, $"/api/v1/guides/{_guide.Id}/comments")).Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("threads");
+        var first = threads.EnumerateArray().Single(t => t.GetProperty("first").GetProperty("id").GetGuid() == threadId).GetProperty("first");
+        first.GetProperty("author").GetProperty("displayName").GetString().Should().Be("Deleted user #" + _edId.ToString("N")[..8]);
+        first.GetProperty("html").GetString().Should().Contain("Remember the paper size.");
+
+        var audit = await _factory.AuditAsync(_edId);
+        audit.Should().Contain(a => a.Action == "member.deactivated" && a.ActorUserId == _oliveId);
+        var erased = audit.Should().ContainSingle(a => a.Action == "user.erased").Subject;
+        (erased.ActorUserId, erased.Details["by"]).Should().Be((_oliveId, "workspace_owner"));
     }
 
     /// <summary>The person's avatar and the recording's screenshots, as the zip names them, with what the store holds.</summary>
@@ -216,7 +308,8 @@ public sealed class PersonalDataTests(SqlServerFixture sql) : IAsyncLifetime
         (await Users(db => db.WorkspaceMembers.IgnoreQueryFilters().AnyAsync(m => m.UserId == _vicId, Ct))).Should().BeFalse();
         (await Users(db => db.Grants.AnyAsync(g => g.PrincipalId == _vicId, Ct))).Should().BeFalse();
         (await Users(db => db.UserSessions.AnyAsync(s => s.UserId == _vicId, Ct))).Should().BeFalse();
-        (await Users<Comment>(db => db.Comments.SingleAsync(c => c.Id == threadId, Ct))).Body.Should().BeEmpty("their comments are cleared, so the thread still reads");
+        var kept = await Users<Comment>(db => db.Comments.SingleAsync(c => c.Id == threadId, Ct));
+        (kept.Body, kept.DeletedUtc).Should().Be(("Which supplier?", (DateTime?)null), "ADM-09: their comments stay, under the account's new name");
         (await Users<Comment>(db => db.Comments.SingleAsync(c => c.ThreadId == threadId, Ct))).Body.Should().Be("The usual one, " + PersonalDataService.ErasedMention);
 
         using var again = new TestBrowser(_factory);

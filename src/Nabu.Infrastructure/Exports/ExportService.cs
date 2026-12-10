@@ -30,7 +30,7 @@ public sealed record ExportRequestResult(ExportFile? Export, string? Error, bool
 /// the person who asked for it, who alone can see its progress and download it, for a day (ADR 0017). ADR 0074: the
 /// same for pages, as PDF, Word or HTML (Markdown and the guide file carry one guide's steps to other tools).
 /// </summary>
-public sealed class ExportService(NabuDbContext db, IJobQueue jobs, IBlobStore blobs, IDomainEvents events, IOptions<ExportOptions> options, TimeProvider time, IStringLocalizer l)
+public sealed class ExportService(NabuDbContext db, IPermissionService permissions, IJobQueue jobs, IBlobStore blobs, IDomainEvents events, IOptions<ExportOptions> options, TimeProvider time, IStringLocalizer l)
 {
     public const string ChooseFormat = "Choose PDF, Word, HTML, Markdown or Nabu guide file.";
 
@@ -94,11 +94,20 @@ public sealed class ExportService(NabuDbContext db, IJobQueue jobs, IBlobStore b
         return exports.SingleOrDefaultAsync(cancellationToken);
     }
 
-    /// <summary>The finished file of an export that has not expired, if <paramref name="userId"/> asked for it.</summary>
+    /// <summary>
+    /// The finished file of an export that has not expired, if <paramref name="userId"/> asked for it. The caller has
+    /// checked that they can still read the guide or page (SEC-15); for a page, they must also still read every guide
+    /// whose steps the file holds (WP-1.1), since losing a guide takes it out of every export as from the page itself.
+    /// </summary>
     public async Task<(ExportFile Export, Stream Content)?> OpenAsync(ItemRef item, Guid exportId, Guid userId, CancellationToken cancellationToken)
     {
         var export = await FindAsync(item, exportId, userId, cancellationToken);
         if (export is not { Status: ExportStatus.Succeeded, BlobKey: { } key, ExpiresUtc: { } expires } || expires <= time.GetUtcNow().UtcDateTime)
+        {
+            return null;
+        }
+
+        if (export.EmbeddedGuides is { Count: > 0 } embedded && !await Library.BulkActionService.CanReadAllAsync(permissions, userId, embedded, [], cancellationToken))
         {
             return null;
         }

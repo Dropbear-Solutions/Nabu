@@ -177,7 +177,10 @@ storage clean-up only sweeps files. Archived guides are left out of the library 
 `/hubs/bulk-actions`; the reverse-proxy examples in `docs/install.md` already pass WebSockets on every path, but a
 proxy set up to upgrade only `/hubs/exports` must add it (pages fall back to polling otherwise). Bulk export zips are
 kept under `exports/bulk/` for a day. Two new settings limit how often one person starts bulk actions:
-`RateLimiting:BulkActionPermitLimit` (20) per `RateLimiting:BulkActionWindow` (10 minutes).
+`RateLimiting:BulkActionPermitLimit` (20) per `RateLimiting:BulkActionWindow` (10 minutes). In v1.0 the library's
+**Access** button replaces **Share**: it gives a person or a team View, Comment, Edit or Manage on the selected
+guides, pages and folders, or takes it away (`GiveAccess` and `RemoveAccess` in the API; `Share` and `Unshare` still
+work). The migration `BulkAccessChanges` adds two empty columns to `BulkActions`.
 
 **Auto zoom and sections in new guides (ADR 0033).** Workspaces that already exist keep making guides as before:
 an admin turns on auto zoom under Workspace settings → New guides, after which each screenshot of a newly recorded
@@ -189,9 +192,10 @@ before keep their views and have no suggestion; no migration.
 
 **Teams, access levels and guests (ADR 0025).** Nothing to do. Admins find a new Teams page; people who manage a
 folder or a guide give people and teams View, Comment, Edit or Manage through its share dialog, and Guests can now be
-invited. Shares made before keep their level. Admins should know that a Guest can now open the guide list, the tag
-list and the favourites routes of the API: what they return is limited to what is shared with the guest, as it is in
-the library.
+invited. Shares made before keep their level. A Guest's home is **Shared with you** (`/w/{slug}/shared`), the guides
+and pages shared with them; the library, its search, the folder tree, the trash and the member list answer 404 to
+them, in the browser and in the API (`GET /api/v1/guides`, `/api/v1/pages` and `/api/v1/folders` included). The tag
+list and the favourites routes of the API stay open to them, limited to what is shared with them.
 
 **Workspace addresses (ADR 0034).** Nothing to do. The library moves from `/` to `/w/{slug}`, the trash to
 `/w/{slug}/trash`, and the members, teams, settings and tags pages to `/w/{slug}/members`, `/w/{slug}/teams`,
@@ -300,7 +304,9 @@ recent activity) and the **Audit log**, which reads the audit database set up by
 dates, person and kind of event, and downloaded as CSV. A workspace's log includes its members' sign-ins and account
 changes. The workspace settings gain **Sharing outside the workspace**: links that anyone can open, and guests, can each
 be turned off; both stay on after the upgrade. Turning either off keeps the links and the guests' access, which come
-back when it is turned on again.
+back when it is turned on again. In v1.0 the log can also be filtered by one action (on the page, and with `action`,
+an event name such as `guide.deleted`, in the API), and saving or deleting a workspace page template is in it
+(`page_template.saved`, `page_template.deleted`).
 
 **People's data (ADR 0044).** Nothing to do. Everyone can download their own data, and delete their account once they
 own no guides, from their profile. A workspace's owner can erase the data of a member who was deactivated there and
@@ -308,7 +314,9 @@ belongs to no other workspace. The server's operator can do both from the comman
 `dotnet Nabu.Web.dll user export someone@example.com data.zip` and
 `dotnet Nabu.Web.dll user erase someone@example.com --yes` (with Docker Compose, `docker compose exec web dotnet
 Nabu.Web.dll ...`). Erasing cannot be undone: the account is kept, anonymised and locked, because guides and the audit
-log refer to it.
+log refer to it. In v1.0 an erased person's comments stay, under "Deleted user #id", instead of being cleared; owners
+and admins can download a member's data from the Members page (for someone in no other workspace); an owner can
+deactivate and erase a member in one step; and the audit log names who downloaded someone's data.
 
 **Storage, backups and monitoring (ADRs 0050, 0051, 0053).** Nothing to do; each is there when you want it.
 
@@ -502,8 +510,8 @@ gains `reviewDueUtc`; a client that saves a view must send the redactions back, 
 marking kept those it keeps (detected regions cannot be added or moved). An editor's step image is now
 `/guides/{id}/steps/{stepId}/editable` (blurs drawn in); `/guides/{id}/steps/{stepId}/original` answers only for the
 workspace's owners and admins. `POST /api/v1/guides/{id}/redactions/finish` ends the review of a guide's screenshots
-(`guides:write`). The audit log is at `GET /api/v1/audit` (`from`, `to`, `person`, `category`, `before`,
-`pageSize` up to 200) and `GET /api/v1/audit/csv`, for workspace owners and admins, with the new `audit:read` scope.
+(`guides:write`). The audit log is at `GET /api/v1/audit` (`from`, `to`, `person`, `category`, `action` (v1.0),
+`before`, `pageSize` up to 200) and `GET /api/v1/audit/csv`, for workspace owners and admins, with the new `audit:read` scope.
 `PUT /api/v1/guides/{id}/link` refuses `Anyone` with 400 in a workspace that does not allow such links. Recording API
 v1.1 (see `docs/extension.md`): `POST /api/v1/recordings` takes an optional `{source, clientId}` (the same `clientId`
 returns the same recording with 200) and its response gains `source`; `PUT /api/v1/recordings/{id}/steps/{stepId}`

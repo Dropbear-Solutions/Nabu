@@ -128,7 +128,10 @@ internal sealed class GenerateGuideJobHandler(
             WorkspaceId = recording.WorkspaceId,
             OwnerId = recording.UserId,
             FolderId = await folders.EnsurePersonalFolderAsync(recording.WorkspaceId, recording.UserId, cancellationToken),
-            Title = plan.Title,
+
+            // PRV-06: the title is made from what was clicked (GEN-04), so it is masked like the steps' text, before it
+            // reaches the GuideCreated event, the audit log and webhooks.
+            Title = MaskTitle(plan.Title, redaction),
             Language = GuideLanguages.For(culture),
             DescriptionHtml = string.Empty,
             DescriptionText = string.Empty,
@@ -185,6 +188,13 @@ internal sealed class GenerateGuideJobHandler(
         return null;
     }
 
+    /// <summary>PRV-06: the planned title with what the detectors find masked, within <see cref="Guide.TitleMaxLength"/>.</summary>
+    private static string MaskTitle(string title, Privacy.WorkspaceRedaction redaction)
+    {
+        var masked = redaction.Mask(title) ?? title;
+        return masked.Length <= Guide.TitleMaxLength ? masked : masked[..Guide.TitleMaxLength];
+    }
+
     /// <summary>
     /// GEN-06 (ADR 0033): a section heading. Its title (a page title or site name from the recording) is the row's
     /// instruction, encoded and sanitised like any step text; it has no image, view, target or typed value.
@@ -226,7 +236,9 @@ internal sealed class GenerateGuideJobHandler(
             ActionType = planned.ActionType,
             InstructionHtml = instruction.Html,
             InstructionText = instruction.Text,
-            TargetJson = planned.TargetJson is { Length: <= Step.TargetJsonMaxLength } target ? target : null,
+            // PRV-06: the target keeps the element's label, text and selector (a desktop control's name): masked too, as
+            // it is copied into versions and workspace files.
+            TargetJson = StepTarget.Mask(planned.TargetJson, text => redaction.Mask(text) ?? text) is { Length: <= Step.TargetJsonMaxLength } target ? target : null,
             PageUrl = redaction.Mask(planned.PageUrl),
             PageTitle = redaction.Mask(planned.PageTitle),
             TypedValue = redaction.Mask(planned.TypedValue),

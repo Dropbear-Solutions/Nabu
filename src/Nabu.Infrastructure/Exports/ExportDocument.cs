@@ -40,6 +40,12 @@ public sealed record ExportDocument(
     /// <summary>BRD-02 (ADR 0061): the workspace's logo, colour and footer text, for the formats people read.</summary>
     public ExportBranding Branding { get; init; } = ExportBranding.None;
 
+    /// <summary>
+    /// WP-1.1, SEC-15: for a page, the guides whose steps it holds (those the requester could read). The file is served
+    /// only while the requester can still read each of them (<see cref="Nabu.Core.Guides.ExportFile.EmbeddedGuideIds"/>).
+    /// </summary>
+    public IReadOnlyList<Guid> EmbeddedGuides { get; init; } = [];
+
     /// <summary>The full path of a step's image file.</summary>
     public string ImagePath(ExportImage image)
     {

@@ -111,6 +111,7 @@ internal sealed partial class ExportGuideJobHandler(
             export.Progress = 100;
             export.BlobKey = key;
             export.FileName = ExportFileNames.For(document.Title, export.Format);
+            export.EmbeddedGuideIds = ExportFile.JoinGuideIds(document.EmbeddedGuides);
             export.CompletedUtc = now;
             export.ExpiresUtc = now + ExportFile.Lifetime;
             await db.SaveChangesAsync(cancellationToken);

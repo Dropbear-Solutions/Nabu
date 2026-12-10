@@ -4,14 +4,15 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Nabu.IntegrationTests.Guides;
 using Nabu.IntegrationTests.Infrastructure;
+using Nabu.IntegrationTests.Workspaces;
 
 namespace Nabu.IntegrationTests.Pages;
 
 /// <summary>
 /// PAG-05 (ADR 0074): admins save any page as a template of the workspace; members see the workspace's templates next
 /// to the six built-in ones and start pages from them; admins delete them. A template keeps the page as it was saved and
-/// shares its stored files, and never shows a guide to someone who cannot see it. Its own fixture, so the templates it
-/// adds do not show in the built-in template tests.
+/// shares its stored files, and never shows a guide to someone who cannot see it. Saving and deleting one is in the
+/// workspace's audit log (ADM-04). Its own fixture, so the templates it adds do not show in the built-in template tests.
 /// </summary>
 public sealed class PageTemplateTests(PageFixture app) : IClassFixture<PageFixture>
 {
@@ -99,6 +100,17 @@ public sealed class PageTemplateTests(PageFixture app) : IClassFixture<PageFixtu
         (await Nia.GetPageAsync(made.Id())).Kinds().Should().Equal("Heading", "Callout", "Guide");
         (await Nia.SendJsonAsync(HttpMethod.Post, "/api/v1/pages", new { template = key }).RefusedAsync()).Should().Contain("Choose one of the page templates.");
         (await Ada.SendJsonAsync(HttpMethod.Delete, $"/api/v1/pages/templates/{key}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // ADM-04: saving and deleting it are in Acme's audit log, by Ada, once each (the refused delete is not).
+        var ada = await app.Factory.UserIdAsync(GuideFixture.Ada);
+        var acme = await app.Factory.WorkspaceIdAsync("Acme");
+        var audit = await app.Factory.AuditAsync(Guid.Parse(key));
+        audit.Select(a => (a.Action, a.WorkspaceId, a.ActorUserId, a.TargetType)).Should().Equal(
+            ("page_template.saved", acme, ada, "PageTemplate"),
+            ("page_template.deleted", acme, ada, "PageTemplate"));
+        audit[0].Details.Should().Equal(new Dictionary<string, string> { ["pageId"] = id.ToString() });
+        var log = await Ada.OpenAsync("/w/acme/audit?action=page_template.deleted");
+        log.QuerySelectorAll("#audit-log tbody tr").Should().ContainSingle().Which.TextContent.Should().Contain("Page template deleted").And.Contain("Team onboarding");
     }
 
     private static async Task<List<JsonElement>> TemplatesAsync(TestBrowser browser)

@@ -23,7 +23,8 @@
         <a href="@Model.ViewUrl(keepFilters: false)" class="ms-2" id="clear-filters">@L["Clear filters"]</a>
     }
 </p>
-@* LIB-03: the folders in the open folder, when browsing it. *@
+@* LIB-03: the folders in the open folder, when browsing it. LIB-09: a folder the person manages can be selected, to
+   change its access with other items. *@
 @if (Model.Subfolders.Count > 0)
 {
     <h2 class="visually-hidden">@L["Folders"]</h2>
@@ -31,10 +32,14 @@
         @foreach (var sub in Model.Subfolders)
         {
             <li class="col">
-                <a class="card card-body py-2 px-3 text-decoration-none folder-card h-100" href="@Model.FolderUrl(sub.Id)">
-                    <span class="text-truncate"><i class="bi @(sub.IsRestricted ? "bi-folder-x" : "bi-folder") me-2" aria-hidden="true"></i>@Model.FolderName(sub)@if (sub.IsRestricted)
-                    {<span class="visually-hidden"> @L["(restricted)"]</span>}</span>
-                </a>
+                <div class="card card-body py-2 px-3 folder-card h-100 d-flex flex-row align-items-center gap-2">
+                    @if (Model.CanCreate && sub.Kind == FolderKind.Shared && sub.Level >= AccessLevel.Manage)
+                    {
+                        <input type="checkbox" class="form-check-input folder-select d-print-none mt-0 flex-shrink-0" value="@sub.Id" aria-label="@L["Select {0}", Model.FolderName(sub)]" />
+                    }
+                    <a class="text-decoration-none text-reset text-truncate stretched-link" href="@Model.FolderUrl(sub.Id)"><i class="bi @(sub.IsRestricted ? "bi-folder-x" : "bi-folder") me-2" aria-hidden="true"></i>@Model.FolderName(sub)@if (sub.IsRestricted)
+                    {<span class="visually-hidden"> @L["(restricted)"]</span>}</a>
+                </div>
             </li>
         }
     </ul>
@@ -118,11 +123,6 @@
             {
                 <h2 class="h5">@L["No favourites yet"]</h2>
                 <p class="mb-0">@L["Mark a guide with its star to find it here."]</p>
-            }
-            else if (Model.IsGuest)
-            {
-                <h2 class="h5">@L["Nothing is shared with you yet"]</h2>
-                <p class="mb-0">@L["When someone shares a guide or a folder with you, its guides appear here."]</p>
             }
             else if (Model.CurrentFolder is not null)
             {

@@ -24,6 +24,9 @@
   <data name="1 call" xml:space="preserve">
     <value>1 call</value>
   </data>
+  <data name="1 folder selected" xml:space="preserve">
+    <value>1 folder selected</value>
+  </data>
   <data name="1 guide selected" xml:space="preserve">
     <value>1 guide selected</value>
   </data>
@@ -69,6 +72,9 @@
   <data name="A file can be at most {0} MB." xml:space="preserve">
     <value>A file can be at most {0} MB.</value>
   </data>
+  <data name="A folder you cannot see" xml:space="preserve">
+    <value>A folder you cannot see</value>
+  </data>
   <data name="A guide can have at most {0} steps." xml:space="preserve">
     <value>A guide can have at most {0} steps.</value>
   </data>
@@ -80,6 +86,9 @@
   </data>
   <data name="A page has at most {0} blocks." xml:space="preserve">
     <value>A page has at most {0} blocks.</value>
+  </data>
+  <data name="A page you cannot see" xml:space="preserve">
+    <value>A page you cannot see</value>
   </data>
   <data name="A reviewer" xml:space="preserve">
     <value>A reviewer</value>
@@ -108,8 +117,14 @@
   <data name="Accept" xml:space="preserve">
     <value>Accept</value>
   </data>
+  <data name="Access changed." xml:space="preserve">
+    <value>Access changed.</value>
+  </data>
   <data name="Access for {0}" xml:space="preserve">
     <value>Access for {0}</value>
+  </data>
+  <data name="Access removed." xml:space="preserve">
+    <value>Access removed.</value>
   </data>
   <data name="Actions for version {0}" xml:space="preserve">
     <value>Actions for version {0}</value>
@@ -270,6 +285,9 @@
   <data name="Card number" xml:space="preserve">
     <value>Card number</value>
   </data>
+  <data name="Change access" xml:space="preserve">
+    <value>Change access</value>
+  </data>
   <data name="Change password" xml:space="preserve">
     <value>Change password</value>
   </data>
@@ -281,6 +299,9 @@
   </data>
   <data name="Changed" xml:space="preserve">
     <value>Changed</value>
+  </data>
+  <data name="Changing access…" xml:space="preserve">
+    <value>Changing access…</value>
   </data>
   <data name="Choose a PNG, JPEG or WebP image." xml:space="preserve">
     <value>Choose a PNG, JPEG or WebP image.</value>
@@ -921,6 +942,9 @@
   <data name="Removed" xml:space="preserve">
     <value>Removed</value>
   </data>
+  <data name="Removing access…" xml:space="preserve">
+    <value>Removing access…</value>
+  </data>
   <data name="Rename" xml:space="preserve">
     <value>Rename</value>
   </data>
@@ -1010,9 +1034,6 @@
   </data>
   <data name="Set password" xml:space="preserve">
     <value>Set password</value>
-  </data>
-  <data name="Share guides" xml:space="preserve">
-    <value>Share guides</value>
   </data>
   <data name="Shared with {0}." xml:space="preserve">
     <value>Shared with {0}.</value>
@@ -1422,8 +1443,8 @@
   <data name="Who can see the folder has changed." xml:space="preserve">
     <value>Who can see the folder has changed.</value>
   </data>
-  <data name="Why guides were skipped" xml:space="preserve">
-    <value>Why guides were skipped</value>
+  <data name="Why items were skipped" xml:space="preserve">
+    <value>Why items were skipped</value>
   </data>
   <data name="Word" xml:space="preserve">
     <value>Word</value>
@@ -1539,6 +1560,9 @@
   <data name="{0} export progress" xml:space="preserve">
     <value>{0} export progress</value>
   </data>
+  <data name="{0} folders selected" xml:space="preserve">
+    <value>{0} folders selected</value>
+  </data>
   <data name="{0} guides selected" xml:space="preserve">
     <value>{0} guides selected</value>
   </data>
@@ -1569,8 +1593,8 @@
   <data name="{0} of {1} AI tokens used this month." xml:space="preserve">
     <value>{0} of {1} AI tokens used this month.</value>
   </data>
-  <data name="{0} of {1} guides" xml:space="preserve">
-    <value>{0} of {1} guides</value>
+  <data name="{0} of {1} items" xml:space="preserve">
+    <value>{0} of {1} items</value>
   </data>
   <data name="{0} pages selected" xml:space="preserve">
     <value>{0} pages selected</value>

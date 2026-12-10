@@ -6,6 +6,7 @@ using Nabu.Core.Privacy;
 using Nabu.Infrastructure.Privacy;
 using Nabu.IntegrationTests.Guides;
 using Nabu.IntegrationTests.Infrastructure;
+using Nabu.IntegrationTests.Library;
 using static Nabu.IntegrationTests.Recordings.Recorder;
 
 namespace Nabu.IntegrationTests.Privacy;
@@ -65,5 +66,30 @@ public sealed class RedactionPipelineTests(GuideFixture app) : IClassFixture<Gui
         steps[1].InstructionText.Should().Contain(SensitiveText.Mask).And.NotContain("anna@example.com");
         steps[0].PageTitle.Should().Be("Settings for " + SensitiveText.Mask);
         steps.Should().AllSatisfy(s => s.FlattenDueUtc.Should().BeCloseTo(DateTime.UtcNow.AddDays(Core.Workspaces.Workspace.DefaultRedactionReviewDays), TimeSpan.FromMinutes(5), "what was detected can be reviewed for the workspace's review time (PRV-07)"));
+    }
+
+    [Fact]
+    public async Task PRV_06_the_generated_title_and_the_recorded_target_are_masked_too()
+    {
+        using var ed = await app.BearerAsync(GuideFixture.Ed);
+        var acme = await app.Factory.WorkspaceIdAsync(GuideFixture.Acme);
+        var id = await StartAsync(ed, acme);
+        (await UploadAsync(ed, id, Navigate(1), Screenshot())).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await UploadAsync(ed, id, Click(2, "Send to anna@example.com", "[title='anna@example.com']"), Screenshot())).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await CompleteAsync(ed, id, 2)).StatusCode.Should().Be(HttpStatusCode.Accepted);
+        await app.Factory.RunJobsAsync();
+
+        // The title is made from the label of what was clicked (GEN-04): it reaches guide.created and webhooks.
+        var guide = await GuideData.QueryAsync(app.Factory, db => db.Guides.AsNoTracking().SingleAsync(g => g.Id == id, Ct));
+        guide.Title.Should().Contain(SensitiveText.Mask).And.NotContain("anna@example.com");
+        (await app.Factory.EventsAsync("guide.created")).Where(e => e.Contains(id.ToString(), StringComparison.OrdinalIgnoreCase))
+            .Should().ContainSingle().Which.Should().NotContain("anna@example.com");
+
+        var click = await GuideData.QueryAsync(app.Factory, db => db.Steps.AsNoTracking().Where(s => s.GuideId == id && s.Kind == StepKind.Step).OrderBy(s => s.SortOrder).Skip(1).FirstAsync(Ct));
+        click.TargetJson.Should().NotBeNull().And.NotContain("anna@example.com");
+        using var target = System.Text.Json.JsonDocument.Parse(click.TargetJson!);
+        target.RootElement.GetProperty("label").GetString().Should().Be("Send to " + SensitiveText.Mask);
+        target.RootElement.GetProperty("selector").GetString().Should().Be($"[title='{SensitiveText.Mask}']");
+        click.InstructionText.Should().NotContain("anna@example.com");
     }
 }

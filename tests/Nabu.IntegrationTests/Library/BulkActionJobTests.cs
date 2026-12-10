@@ -224,6 +224,48 @@ public sealed class BulkActionJobTests(BulkActionFixture app) : IClassFixture<Bu
     }
 
     [Fact]
+    public async Task A_zip_with_a_page_is_served_only_while_Ed_can_read_the_page_and_every_guide_shown_on_it_WP_1_1()
+    {
+        // Eve's page, in her personal space, shows a guide of hers shared with Ed and one Ed never reads.
+        var shown = await app.Factory.CreateGuideAsync(Eve, "Shown to Ed on the page");
+        await app.Factory.ShareAsync(shown.Id, Ed, SharePermission.View);
+        var never = await app.Factory.CreateGuideAsync(Eve, "Never Ed's");
+        var page = await Pages.PageData.CreatePageAsync(app.Factory, app.Acme, app.EveId, "Binder for Ed");
+        await GuideData.ExecuteAsync(app.Factory, db =>
+        {
+            db.PageBlocks.AddRange(new[] { shown.Id, never.Id }.Select((id, i) => new Core.Pages.PageBlock
+            {
+                PageId = page,
+                SortOrder = 1000 + i,
+                Kind = Core.Pages.PageBlockKind.Guide,
+                GuideId = id,
+                CreatedUtc = DateTime.UtcNow,
+                UpdatedUtc = DateTime.UtcNow,
+            }));
+            return Task.CompletedTask;
+        });
+        await app.Factory.GrantAsync(app.Acme, Core.Permissions.ItemRef.Page(page), app.EdId, Core.Permissions.AccessLevel.View, app.EveId);
+        var mine = await app.Factory.CreateGuideAsync(Ed, "Ed's own, beside the page");
+
+        var result = await EdBrowser.RunBulkAsync(app.Factory, new { action = "export", guideIds = new[] { mine.Id }, pageIds = new[] { page }, format = "Html" });
+        result.Done.Should().Be(2);
+        var file = $"{BulkActions.StatusPath(result.Id)}/file";
+        var html = Encoding.UTF8.GetString(Exports.ZipEntries(await DownloadAsync(EdBrowser, result)).Single(e => e.Key.StartsWith("Binder for Ed", StringComparison.Ordinal)).Value);
+        html.Should().Contain("Shown to Ed on the page").And.NotContain("Never Ed's");
+
+        // Losing the guide shown on the page takes the zip away, as losing the page does; the guide Ed never read does not.
+        await app.Factory.UnshareAsync(shown.Id, Ed);
+        (await EdBrowser.GetAsync(file)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await EdBrowser.BulkStatusAsync(result.Id)).DownloadUrl.Should().BeNull();
+        await app.Factory.ShareAsync(shown.Id, Ed, SharePermission.View);
+        (await EdBrowser.GetAsync(file)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        await GuideData.ExecuteAsync(app.Factory, db => db.Grants.Where(g => g.ItemId == page && g.PrincipalId == app.EdId).ExecuteDeleteAsync(Ct));
+        (await EdBrowser.GetAsync(file)).StatusCode.Should().Be(HttpStatusCode.NotFound, "Ed can no longer read the page in the zip");
+        (await EdBrowser.BulkStatusAsync(result.Id)).DownloadUrl.Should().BeNull();
+    }
+
+    [Fact]
     public async Task A_bulk_action_and_its_zip_are_deleted_a_day_after_it_finished()
     {
         var mine = await app.Factory.CreateTextGuideAsync(Ed, "Kept for a day");

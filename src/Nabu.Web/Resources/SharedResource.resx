@@ -378,6 +378,9 @@
   <data name="Action on several guides" xml:space="preserve">
     <value>Action on several guides</value>
   </data>
+  <data name="Action on several guides finished" xml:space="preserve">
+    <value>Action on several guides finished</value>
+  </data>
   <data name="Actions" xml:space="preserve">
     <value>Actions</value>
   </data>
@@ -567,14 +570,17 @@
   <data name="Already have an account? &lt;a href=&quot;{0}&quot;&gt;Sign in&lt;/a&gt;" xml:space="preserve">
     <value>Already have an account? &lt;a href="{0}"&gt;Sign in&lt;/a&gt;</value>
   </data>
+  <data name="Also erase their data" xml:space="preserve">
+    <value>Also erase their data</value>
+  </data>
   <data name="Alt" xml:space="preserve">
     <value>Alt</value>
   </data>
   <data name="Alternative text" xml:space="preserve">
     <value>Alternative text</value>
   </data>
-  <data name="An API key is a Viewer or an Editor of the workspace." xml:space="preserve">
-    <value>An API key is a Viewer or an Editor of the workspace.</value>
+  <data name="An API key is a Viewer, an Editor or an Admin of the workspace." xml:space="preserve">
+    <value>An API key is a Viewer, an Editor or an Admin of the workspace.</value>
   </data>
   <data name="An API key lets another system use the Nabu API in this workspace. It acts as a member of its own, with the role you choose, and keeps working when people leave. Give it access to Restricted folders and guides from their share dialogs, as you would a person." xml:space="preserve">
     <value>An API key lets another system use the Nabu API in this workspace. It acts as a member of its own, with the role you choose, and keeps working when people leave. Give it access to Restricted folders and guides from their share dialogs, as you would a person.</value>
@@ -953,6 +959,12 @@
   </data>
   <data name="Choose a new password" xml:space="preserve">
     <value>Choose a new password</value>
+  </data>
+  <data name="Choose a person or a team, not both." xml:space="preserve">
+    <value>Choose a person or a team, not both.</value>
+  </data>
+  <data name="Choose a person or a team." xml:space="preserve">
+    <value>Choose a person or a team.</value>
   </data>
   <data name="Choose a person." xml:space="preserve">
     <value>Choose a person.</value>
@@ -1494,11 +1506,17 @@
   <data name="Download CSV" xml:space="preserve">
     <value>Download CSV</value>
   </data>
+  <data name="Download data" xml:space="preserve">
+    <value>Download data</value>
+  </data>
   <data name="Download everything Nabu holds about you as a zip file: your profile, workspaces, the guides and pages you own, your comments, notifications, signed-in devices, tokens and what you did, with your profile picture and the screenshots of recordings that did not become guides." xml:space="preserve">
     <value>Download everything Nabu holds about you as a zip file: your profile, workspaces, the guides and pages you own, your comments, notifications, signed-in devices, tokens and what you did, with your profile picture and the screenshots of recordings that did not become guides.</value>
   </data>
   <data name="Download your data" xml:space="preserve">
     <value>Download your data</value>
+  </data>
+  <data name="Download {0}'s data" xml:space="preserve">
+    <value>Download {0}'s data</value>
   </data>
   <data name="Draft" xml:space="preserve">
     <value>Draft</value>
@@ -1734,6 +1752,9 @@
   <data name="Events" xml:space="preserve">
     <value>Events</value>
   </data>
+  <data name="Every action" xml:space="preserve">
+    <value>Every action</value>
+  </data>
   <data name="Every area in that screenshot stays blurred." xml:space="preserve">
     <value>Every area in that screenshot stays blurred.</value>
   </data>
@@ -1812,8 +1833,8 @@
   <data name="Find a guide" xml:space="preserve">
     <value>Find a guide</value>
   </data>
-  <data name="Find a person by name or email" xml:space="preserve">
-    <value>Find a person by name or email</value>
+  <data name="Find a person or a team" xml:space="preserve">
+    <value>Find a person or a team</value>
   </data>
   <data name="Find and hide sensitive data automatically" xml:space="preserve">
     <value>Find and hide sensitive data automatically</value>
@@ -3042,6 +3063,12 @@
   <data name="Only a workspace's owners can erase a deactivated member's data." xml:space="preserve">
     <value>Only a workspace's owners can erase a deactivated member's data.</value>
   </data>
+  <data name="Only a workspace's owners can erase a member's data." xml:space="preserve">
+    <value>Only a workspace's owners can erase a member's data.</value>
+  </data>
+  <data name="Only access can be changed on many folders at once." xml:space="preserve">
+    <value>Only access can be changed on many folders at once.</value>
+  </data>
   <data name="Only admins can delete templates." xml:space="preserve">
     <value>Only admins can delete templates.</value>
   </data>
@@ -3243,6 +3270,9 @@
   <data name="Page media ({0})" xml:space="preserve">
     <value>Page media ({0})</value>
   </data>
+  <data name="Page moved" xml:space="preserve">
+    <value>Page moved</value>
+  </data>
   <data name="Page moved to the trash" xml:space="preserve">
     <value>Page moved to the trash</value>
   </data>
@@ -3251,6 +3281,30 @@
   </data>
   <data name="Page restored from the trash" xml:space="preserve">
     <value>Page restored from the trash</value>
+  </data>
+  <data name="Page restored to an older version" xml:space="preserve">
+    <value>Page restored to an older version</value>
+  </data>
+  <data name="Page review decided" xml:space="preserve">
+    <value>Page review decided</value>
+  </data>
+  <data name="Page review withdrawn" xml:space="preserve">
+    <value>Page review withdrawn</value>
+  </data>
+  <data name="Page sent for review" xml:space="preserve">
+    <value>Page sent for review</value>
+  </data>
+  <data name="Page status changed" xml:space="preserve">
+    <value>Page status changed</value>
+  </data>
+  <data name="Page template" xml:space="preserve">
+    <value>Page template</value>
+  </data>
+  <data name="Page template deleted" xml:space="preserve">
+    <value>Page template deleted</value>
+  </data>
+  <data name="Page template saved" xml:space="preserve">
+    <value>Page template saved</value>
   </data>
   <data name="Page templates" xml:space="preserve">
     <value>Page templates</value>
@@ -3362,6 +3416,9 @@
   </data>
   <data name="Person ID" xml:space="preserve">
     <value>Person ID</value>
+  </data>
+  <data name="Person or team" xml:space="preserve">
+    <value>Person or team</value>
   </data>
   <data name="Personal access token" xml:space="preserve">
     <value>Personal access token</value>
@@ -3593,6 +3650,9 @@
   </data>
   <data name="Remove section heading" xml:space="preserve">
     <value>Remove section heading</value>
+  </data>
+  <data name="Remove the access given to them" xml:space="preserve">
+    <value>Remove the access given to them</value>
   </data>
   <data name="Remove the heading (its steps stay)" xml:space="preserve">
     <value>Remove the heading (its steps stay)</value>
@@ -4095,12 +4155,6 @@
   <data name="Share “{0}”" xml:space="preserve">
     <value>Share “{0}”</value>
   </data>
-  <data name="Share: can edit" xml:space="preserve">
-    <value>Share: can edit</value>
-  </data>
-  <data name="Share: can view" xml:space="preserve">
-    <value>Share: can view</value>
-  </data>
   <data name="Share: see and change who can open guides and folders, and share links." xml:space="preserve">
     <value>Share: see and change who can open guides and folders, and share links.</value>
   </data>
@@ -4430,9 +4484,6 @@
   </data>
   <data name="Stop restricting “{0}”? People who can see the folders above it will see what is in it again." xml:space="preserve">
     <value>Stop restricting “{0}”? People who can see the folders above it will see what is in it again.</value>
-  </data>
-  <data name="Stop sharing with them" xml:space="preserve">
-    <value>Stop sharing with them</value>
   </data>
   <data name="Subheading" xml:space="preserve">
     <value>Subheading</value>
@@ -4935,6 +4986,9 @@
   <data name="The review is finished: what was blurred becomes part of the screenshots in a moment." xml:space="preserve">
     <value>The review is finished: what was blurred becomes part of the screenshots in a moment.</value>
   </data>
+  <data name="The scopes audit:read and workspace:admin work only for an Admin key." xml:space="preserve">
+    <value>The scopes audit:read and workspace:admin work only for an Admin key.</value>
+  </data>
   <data name="The screenshot continues from byte {0}." xml:space="preserve">
     <value>The screenshot continues from byte {0}.</value>
   </data>
@@ -5034,8 +5088,8 @@
   <data name="Their guides and their personal space go to the person you choose. Their shares and team memberships here end." xml:space="preserve">
     <value>Their guides and their personal space go to the person you choose. Their shares and team memberships here end.</value>
   </data>
-  <data name="Their name, email and everything that is only theirs are deleted for good; their comments are cleared. This cannot be undone." xml:space="preserve">
-    <value>Their name, email and everything that is only theirs are deleted for good; their comments are cleared. This cannot be undone.</value>
+  <data name="Their name, email and everything that is only theirs are deleted for good. Their comments stay, under “Deleted user”. This cannot be undone." xml:space="preserve">
+    <value>Their name, email and everything that is only theirs are deleted for good. Their comments stay, under “Deleted user”. This cannot be undone.</value>
   </data>
   <data name="Their personal space still holds folders, guides or pages. Deactivate them and choose who receives it." xml:space="preserve">
     <value>Their personal space still holds folders, guides or pages. Deactivate them and choose who receives it.</value>
@@ -5057,6 +5111,9 @@
   </data>
   <data name="These areas look like personal data, so they are blurred for everyone. Keep the ones that are, and remove the others: a removed area shows again once you apply." xml:space="preserve">
     <value>These areas look like personal data, so they are blurred for everyone. Keep the ones that are, and remove the others: a removed area shows again once you apply.</value>
+  </data>
+  <data name="They are a member of another workspace too. The server's operator can download or erase their data." xml:space="preserve">
+    <value>They are a member of another workspace too. The server's operator can download or erase their data.</value>
   </data>
   <data name="They are a member of another workspace too. The server's operator can erase them." xml:space="preserve">
     <value>They are a member of another workspace too. The server's operator can erase them.</value>
@@ -5838,8 +5895,8 @@
   <data name="When" xml:space="preserve">
     <value>When</value>
   </data>
-  <data name="When someone shares a guide or a folder with you, its guides appear here." xml:space="preserve">
-    <value>When someone shares a guide or a folder with you, its guides appear here.</value>
+  <data name="When someone shares a guide, a page or a folder with you, it appears here." xml:space="preserve">
+    <value>When someone shares a guide, a page or a folder with you, it appears here.</value>
   </data>
   <data name="When to use this runbook" xml:space="preserve">
     <value>When to use this runbook</value>
@@ -5997,8 +6054,8 @@
   <data name="You already have {0} working tokens, the most you can have. Revoke one you no longer use first." xml:space="preserve">
     <value>You already have {0} working tokens, the most you can have. Revoke one you no longer use first.</value>
   </data>
-  <data name="You are a guest in this workspace: you see the guides shared with you." xml:space="preserve">
-    <value>You are a guest in this workspace: you see the guides shared with you.</value>
+  <data name="You are a guest in {0}: you see the guides and pages shared with you." xml:space="preserve">
+    <value>You are a guest in {0}: you see the guides and pages shared with you.</value>
   </data>
   <data name="You are its owner now: you can edit it, share it, move it and delete it." xml:space="preserve">
     <value>You are its owner now: you can edit it, share it, move it and delete it.</value>
@@ -6011,6 +6068,9 @@
   </data>
   <data name="You can also paste or drop an image on the step, or take a new screenshot with your browser's screen sharing." xml:space="preserve">
     <value>You can also paste or drop an image on the step, or take a new screenshot with your browser's screen sharing.</value>
+  </data>
+  <data name="You can download the data of members you manage only." xml:space="preserve">
+    <value>You can download the data of members you manage only.</value>
   </data>
   <data name="You can no longer create guides in this workspace." xml:space="preserve">
     <value>You can no longer create guides in this workspace.</value>
@@ -6129,6 +6189,9 @@
   <data name="You need Manage access to change who can open this." xml:space="preserve">
     <value>You need Manage access to change who can open this.</value>
   </data>
+  <data name="You need Manage access to each item: the others are skipped. A person's role still limits what they can do." xml:space="preserve">
+    <value>You need Manage access to each item: the others are skipped. A person's role still limits what they can do.</value>
+  </data>
   <data name="You need Manage access to this folder to change what it requires." xml:space="preserve">
     <value>You need Manage access to this folder to change what it requires.</value>
   </data>
@@ -6246,8 +6309,8 @@
   <data name="Your name" xml:space="preserve">
     <value>Your name</value>
   </data>
-  <data name="Your name, email and everything that is only yours are deleted, and you can no longer sign in. Guides and comments others rely on stay: your comments are cleared, and guides must first be given to someone else. This cannot be undone." xml:space="preserve">
-    <value>Your name, email and everything that is only yours are deleted, and you can no longer sign in. Guides and comments others rely on stay: your comments are cleared, and guides must first be given to someone else. This cannot be undone.</value>
+  <data name="Your name, email and everything that is only yours are deleted, and you can no longer sign in. Guides and comments others rely on stay: your comments stay under “Deleted user”, and guides must first be given to someone else. This cannot be undone." xml:space="preserve">
+    <value>Your name, email and everything that is only yours are deleted, and you can no longer sign in. Guides and comments others rely on stay: your comments stay under “Deleted user”, and guides must first be given to someone else. This cannot be undone.</value>
   </data>
   <data name="Your new API key “{0}”" xml:space="preserve">
     <value>Your new API key “{0}”</value>
@@ -6617,6 +6680,12 @@
   </data>
   <data name="{0} was deactivated and can no longer sign in, as this was their only workspace. {1} now has their guides and personal space." xml:space="preserve">
     <value>{0} was deactivated and can no longer sign in, as this was their only workspace. {1} now has their guides and personal space.</value>
+  </data>
+  <data name="{0} was deactivated and their data erased. {1} now has their guides and personal space." xml:space="preserve">
+    <value>{0} was deactivated and their data erased. {1} now has their guides and personal space.</value>
+  </data>
+  <data name="{0} was deactivated, but their data could not be erased: {1}" xml:space="preserve">
+    <value>{0} was deactivated, but their data could not be erased: {1}</value>
   </data>
   <data name="{0} was deactivated. {1} now has their guides and personal space." xml:space="preserve">
     <value>{0} was deactivated. {1} now has their guides and personal space.</value>

@@ -11,9 +11,9 @@ public sealed record UserSessionView(Guid Id, DateTime CreatedUtc, DateTime Last
 /// <summary>
 /// SEC-12 (ADR 0038): a person's server-side sign-in sessions (the sign-in cookie holds only a session's ID). Ending a
 /// session deletes it, so that browser's next request is not signed in. Only the person's own sessions can be listed
-/// or ended; any other ID is "not found".
+/// or ended; any other ID is "not found". Connections opened with an ended session close too (<see cref="ISignInsEnded"/>).
 /// </summary>
-public sealed partial class UserSessionService(NabuDbContext db, TimeProvider time, ILogger<UserSessionService> logger)
+public sealed partial class UserSessionService(NabuDbContext db, ISignInsEnded signIns, TimeProvider time, ILogger<UserSessionService> logger)
 {
     /// <summary>The person's sessions that have not expired, the most recently used first.</summary>
     public async Task<IReadOnlyList<UserSessionView>> ListAsync(Guid userId, CancellationToken cancellationToken)
@@ -34,6 +34,7 @@ public sealed partial class UserSessionService(NabuDbContext db, TimeProvider ti
         if (ended)
         {
             LogEnded(sessionId, userId);
+            await signIns.EndedAsync(userId, CancellationToken.None);
         }
 
         return ended;
@@ -44,6 +45,11 @@ public sealed partial class UserSessionService(NabuDbContext db, TimeProvider ti
     {
         var ended = await EndAllAsync(db, userId, keep, cancellationToken);
         LogEndedOthers(ended, userId);
+        if (ended > 0)
+        {
+            await signIns.EndedAsync(userId, CancellationToken.None);
+        }
+
         return ended;
     }
 

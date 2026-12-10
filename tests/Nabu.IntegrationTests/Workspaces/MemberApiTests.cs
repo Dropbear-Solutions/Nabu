@@ -66,12 +66,14 @@ public sealed class MemberApiTests(ApiKeyFixture app) : IClassFixture<ApiKeyFixt
         using var editor = await app.Owner.AddMemberAsync(app.Factory, "api-editor@example.com", WorkspaceRole.Editor);
         var editorToken = await editor.CreateTokenAsync("Editor's script", ["workspace:admin"]);
         var key = await app.Owner.CreateKeyAsync("acme", "Directory sync", WorkspaceRole.Editor, ["workspace:admin"]);
+        var adminKey = await app.Owner.CreateKeyAsync("acme", "Directory admin", WorkspaceRole.Admin, ["workspace:admin"]);
 
         foreach (var url in urls)
         {
             (await app.Factory.ApiGetAsync(guidesOnly, url)).StatusCode.Should().Be(HttpStatusCode.Forbidden, $"{url} needs the workspace:admin scope");
             (await app.Factory.ApiGetAsync(editorToken, url)).StatusCode.Should().Be(HttpStatusCode.Forbidden, $"{url} is for owners and admins");
-            (await app.Factory.ApiGetAsync(key, url)).StatusCode.Should().Be(HttpStatusCode.Forbidden, "a key is a Viewer or an Editor, whatever its scopes");
+            (await app.Factory.ApiGetAsync(key, url)).StatusCode.Should().Be(HttpStatusCode.Forbidden, "an Editor key, whatever its scopes");
+            (await app.Factory.ApiGetAsync(adminKey, url)).StatusCode.Should().Be(HttpStatusCode.OK, "SEC-08: an Admin key with the scope");
             (await app.Owner.ApiGetAsync(url, app.AcmeId)).StatusCode.Should().Be(HttpStatusCode.OK, "the site's own pages are not limited by scopes");
         }
 

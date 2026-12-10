@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authentication;
+using Nabu.Core.Workspaces;
 using Nabu.Web.Accounts;
 
 namespace Nabu.Web.Workspaces;
@@ -39,8 +40,11 @@ internal sealed class WorkspaceAddressMiddleware(RequestDelegate next)
         var session = await current.GetAsync(context.RequestAborted);
         if (address.Legacy)
         {
+            // USR-07: a Guest's home is "Shared with you" (signing in ends at /, so this is where they land).
+            var values = new RouteValueDictionary(context.Request.RouteValues) { [WorkspaceRoutes.Slug] = session?.Slug };
+            values["page"] = WorkspaceRoutes.HomeFor(values.GetValueOrDefault("page") as string, session?.Role ?? WorkspaceRole.Viewer);
             if (session is not null
-                && links.GetPathByRouteValues(context, routeName: null, new RouteValueDictionary(context.Request.RouteValues) { [WorkspaceRoutes.Slug] = session.Slug }) is { } path)
+                && links.GetPathByRouteValues(context, routeName: null, values) is { } path)
             {
                 // Temporary: where it leads depends on the person's current workspace.
                 context.Response.Headers.CacheControl = "no-store";

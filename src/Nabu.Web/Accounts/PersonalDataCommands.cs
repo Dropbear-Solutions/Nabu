@@ -50,7 +50,7 @@ public static class PersonalDataCommands
         var personalData = scope.ServiceProvider.GetRequiredService<PersonalDataService>();
         if (path is null)
         {
-            await personalData.ExportAsync(user.Id, output, CancellationToken.None);
+            await personalData.ExportAsync(user.Id, output, actorUserId: null, UserDataExported.ByOperator, workspaceId: null, CancellationToken.None);
             return Done;
         }
 
@@ -60,7 +60,7 @@ public static class PersonalDataCommands
         {
             await using (var stream = new FileStream(partial, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
             {
-                await personalData.ExportAsync(user.Id, stream, CancellationToken.None);
+                await personalData.ExportAsync(user.Id, stream, actorUserId: null, UserDataExported.ByOperator, workspaceId: null, CancellationToken.None);
             }
 
             File.Move(partial, path);

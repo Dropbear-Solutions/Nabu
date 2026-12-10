@@ -21,14 +21,7 @@
             <aside class="col-lg-3 d-print-none library-sidebar" aria-label="@L["Library"]">
                 <nav class="list-group list-group-flush mb-3" aria-label="@L["Views"]">
                     <a asp-page="/Index" class="list-group-item list-group-item-action @(folder is null && !Model.IsFavourites ? "active" : null)" aria-current="@(folder is null && !Model.IsFavourites ? "page" : null)" id="all-guides-view">
-                        @if (Model.IsGuest)
-                        {
-                            <i class="bi bi-people me-2" aria-hidden="true"></i>@L["Shared with you"]
-                        }
-                        else
-                        {
-                            <i class="bi bi-collection me-2" aria-hidden="true"></i>@L["All guides"]
-                        }
+                        <i class="bi bi-collection me-2" aria-hidden="true"></i>@L["All guides"]
                     </a>
                     <a asp-page="/Index" asp-route-view="@IndexModel.FavouritesView" class="list-group-item list-group-item-action @(Model.IsFavourites ? "active" : null)" aria-current="@(Model.IsFavourites ? "page" : null)" id="favourites-view">
                         <i class="bi bi-star me-2" aria-hidden="true"></i>@L["Favourites"]
@@ -38,34 +31,26 @@
                         <a asp-page="/Trash" class="list-group-item list-group-item-action" id="open-trash"><i class="bi bi-trash me-2" aria-hidden="true"></i>@L["Trash"]</a>
                     }
                 </nav>
-                @if (Model.IsGuest)
+                <div class="d-flex align-items-center justify-content-between mb-1">
+                    <h2 class="h6 mb-0" id="folders-heading">@L["Folders"]</h2>
+                    @if (Model.CanCreate)
+                    {
+                        <button type="button" class="btn btn-sm btn-link" data-folder-action="create" data-parent-id="" title="@L["New folder"]" aria-label="@L["New folder at the top level"]">
+                            <i class="bi bi-folder-plus" aria-hidden="true"></i>
+                        </button>
+                    }
+                </div>
+                @if (Model.Folders.Count == 0)
                 {
-                    @* USR-07: Guests never see the folder tree. *@
-                    <p class="small text-body-secondary" id="guest-note">@L["You are a guest in this workspace: you see the guides shared with you."]</p>
+                    <p class="small text-body-secondary" id="no-folders">@L["No folders yet."]</p>
                 }
                 else
                 {
-                    <div class="d-flex align-items-center justify-content-between mb-1">
-                        <h2 class="h6 mb-0" id="folders-heading">@L["Folders"]</h2>
-                        @if (Model.CanCreate)
-                        {
-                            <button type="button" class="btn btn-sm btn-link" data-folder-action="create" data-parent-id="" title="@L["New folder"]" aria-label="@L["New folder at the top level"]">
-                                <i class="bi bi-folder-plus" aria-hidden="true"></i>
-                            </button>
-                        }
+                    <div id="folder-tree" class="folder-tree" aria-labelledby="folders-heading" data-selected="@folder?.Id">
+                        <ul>
+                            @{ RenderFolders(null); }
+                        </ul>
                     </div>
-                    @if (Model.Folders.Count == 0)
-                    {
-                        <p class="small text-body-secondary" id="no-folders">@L["No folders yet."]</p>
-                    }
-                    else
-                    {
-                        <div id="folder-tree" class="folder-tree" aria-labelledby="folders-heading" data-selected="@folder?.Id">
-                            <ul>
-                                @{ RenderFolders(null); }
-                            </ul>
-                        </div>
-                    }
                 }
             </aside>
 

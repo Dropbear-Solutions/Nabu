@@ -64,6 +64,11 @@ internal static class NabuWebSetup
 
         // COL-06 (ADR 0041): the notification bell is told of changes over SignalR.
         services.Replace(ServiceDescriptor.Singleton<Nabu.Infrastructure.Notifications.INotificationNotifier, Notifications.SignalRNotificationNotifier>());
+
+        // SEC-12, USR-08: a hub connection closes when the sign-in it was opened with ends.
+        services.AddSingleton<LiveConnections>();
+        services.Replace(ServiceDescriptor.Singleton<Nabu.Infrastructure.Identity.ISignInsEnded>(provider => provider.GetRequiredService<LiveConnections>()));
+        services.AddHostedService<LiveConnectionSweep>();
         services.Replace(ServiceDescriptor.Scoped<IRequestInfo, HttpRequestInfo>());
         services.AddNabuLocalization();
         services.AddSingleton<ClientStrings>();

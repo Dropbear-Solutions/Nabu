@@ -1,8 +1,8 @@
 @model IndexModel
 @using Nabu.Core.Permissions
-@* LIB-09: what can be done with the selected guides. bulk-actions.js shows the bar while guides are selected, asks
-   for what an action needs, starts it and follows its progress. Each guide is checked again when it is processed;
-   the result lists the guides that were skipped and why. *@
+@* LIB-09: what can be done with the selected guides, pages and folders. bulk-actions.js shows the bar while items are
+   selected, asks for what an action needs, starts it and follows its progress. Each item is checked again when it is
+   processed; the result lists the items that were skipped and why. Folders can only have their access changed. *@
 <section id="bulk-bar" class="card card-body py-2 px-3 mb-3 d-print-none bulk-bar" aria-labelledby="bulk-count" hidden>
     <div class="d-flex flex-wrap align-items-center gap-2">
         <h2 class="h6 mb-0 me-2" id="bulk-count" aria-live="polite"></h2>
@@ -13,7 +13,7 @@
         {
             <button type="button" class="btn btn-sm btn-outline-secondary" data-bulk-action="move"><i class="bi bi-folder-symlink me-1" aria-hidden="true"></i>@L["Move"]</button>
             <button type="button" class="btn btn-sm btn-outline-secondary" data-bulk-action="tag"><i class="bi bi-tag me-1" aria-hidden="true"></i>@L["Tag"]</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" data-bulk-action="share"><i class="bi bi-people me-1" aria-hidden="true"></i>@L["Share"]</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-bulk-action="access"><i class="bi bi-people me-1" aria-hidden="true"></i>@L["Access"]</button>
         }
         <button type="button" class="btn btn-sm btn-outline-secondary" data-bulk-action="export"><i class="bi bi-download me-1" aria-hidden="true"></i>@L["Export"]</button>
         @if (Model.ShowAiDocument)
@@ -70,28 +70,30 @@
                         }
                     </datalist>
                 </div>
-                <div data-bulk-field="share">
-                    <label for="bulk-person-search" class="form-label">@L["Find a person by name or email"]</label>
+                @* LIB-09 (USR-05, USR-06): give a person or a team a level on every selected item, or take away what they
+                   were given there. Each item needs Manage when its turn comes; the others are skipped. *@
+                <div data-bulk-field="access">
+                    <label for="bulk-person-search" class="form-label">@L["Find a person or a team"]</label>
                     <input type="search" class="form-control" id="bulk-person-search" autocomplete="off" aria-controls="bulk-people" />
                     <fieldset class="mt-2 mb-3">
-                        <legend class="visually-hidden">@L["Person"]</legend>
+                        <legend class="visually-hidden">@L["Person or team"]</legend>
                         <div id="bulk-people" class="vstack gap-1" aria-live="polite"></div>
                     </fieldset>
-                    <fieldset>
+                    <fieldset aria-describedby="bulk-access-help">
                         <legend class="form-label fs-6">@L["Access"]</legend>
+                        @foreach (var (level, label) in new[] { (AccessLevel.View, L["Can view"]), (AccessLevel.Comment, L["Can comment"]), (AccessLevel.Edit, L["Can edit"]), (AccessLevel.Manage, L["Can manage"]) })
+                        {
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="bulk-level" id="bulk-level-@level.ToString().ToLowerInvariant()" value="@level" checked="@(level == AccessLevel.View)" />
+                                <label class="form-check-label" for="bulk-level-@level.ToString().ToLowerInvariant()">@label</label>
+                            </div>
+                        }
                         <div class="form-check">
-                            <input class="form-check-input" type="radio" name="bulk-share" id="bulk-share-view" value="View" checked />
-                            <label class="form-check-label" for="bulk-share-view">@L["Share: can view"]</label>
-                        </div>
-                        <div class="form-check">
-                            <input class="form-check-input" type="radio" name="bulk-share" id="bulk-share-edit" value="Edit" />
-                            <label class="form-check-label" for="bulk-share-edit">@L["Share: can edit"]</label>
-                        </div>
-                        <div class="form-check">
-                            <input class="form-check-input" type="radio" name="bulk-share" id="bulk-share-none" value="" />
-                            <label class="form-check-label" for="bulk-share-none">@L["Stop sharing with them"]</label>
+                            <input class="form-check-input" type="radio" name="bulk-level" id="bulk-level-none" value="" />
+                            <label class="form-check-label" for="bulk-level-none">@L["Remove the access given to them"]</label>
                         </div>
                     </fieldset>
+                    <div class="form-text" id="bulk-access-help">@L["You need Manage access to each item: the others are skipped. A person's role still limits what they can do."]</div>
                 </div>
                 <div data-bulk-field="export">
                     <label for="bulk-format" class="form-label">@L["Format"]</label>
