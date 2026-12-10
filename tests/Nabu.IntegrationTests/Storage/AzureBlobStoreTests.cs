@@ -107,9 +107,17 @@ public sealed class AzureBlobStoreTests(AzuriteFixture azurite, SqlServerFixture
             .Should().Equal(await ReadBytesAsync(disk, guide.ImageKey), "the copy is byte for byte");
         (await container.GetBlobClient("exports/old/report.zip").ExistsAsync(Ct)).Value.Should().BeTrue();
 
+        // A file already in the target is compared too: a stale or foreign copy is replaced from the source.
+        await container.GetBlobClient("exports/old/report.zip").UploadAsync(BinaryData.FromString("tampered"), overwrite: true, Ct);
         using var again = new StringWriter();
         (await StorageCommands.MigrateAsync(factory.Services, ["storage", "migrate", "--to", "AzureBlob"], again)).Should().Be(StorageCommands.Done);
-        again.ToString().Should().Contain("Copied 0 files", "everything was there already");
+        again.ToString().Should().Contain("Copied 0 files", "everything was there already")
+            .And.Contain("1 were there with different contents and were copied again").And.Contain("0 failed");
+        (await container.GetBlobClient("exports/old/report.zip").DownloadContentAsync(Ct)).Value.Content.ToString().Should().Be("an export");
+
+        using var third = new StringWriter();
+        (await StorageCommands.MigrateAsync(factory.Services, ["storage", "migrate", "--to", "AzureBlob"], third)).Should().Be(StorageCommands.Done);
+        third.ToString().Should().Contain("Copied 0 files").And.Contain("0 were there with different contents");
         (await StorageCommands.MigrateAsync(factory.Services, ["storage", "migrate", "--to", "LocalDisk"], TextWriter.Null)).Should().Be(StorageCommands.Usage, "the server already uses the local disk");
     }
 

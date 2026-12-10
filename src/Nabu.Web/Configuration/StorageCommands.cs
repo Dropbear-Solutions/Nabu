@@ -41,7 +41,7 @@ public static class StorageCommands
         try
         {
             var result = await migration.CopyAsync(source, target, progress, CancellationToken.None);
-            await output.WriteLineAsync($"Copied {result.Copied} files to {target}; {result.AlreadyThere} were there already; {result.Failed} failed.");
+            await output.WriteLineAsync($"Copied {result.Copied} files to {target}; {result.AlreadyThere} were there already and the same; {result.Replaced} were there with different contents and were copied again; {result.Failed} failed.");
             if (result.Failed > 0)
             {
                 await output.WriteLineAsync("Run the command again to retry those that failed (see the log).");

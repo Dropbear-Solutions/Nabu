@@ -34,8 +34,9 @@ Without Docker, `Storage__LocalDisk__RootPath` names the folder (`/data/blobs` u
 ## Moving files to Azure, or back
 
 `storage migrate` copies every file from the store the server uses to the other one, byte for byte. Encrypted files
-stay sealed, as the same key opens them wherever they are. Each copy is read back and its SHA-256 compared, and
-nothing is deleted from the old store.
+stay sealed, as the same key opens them wherever they are. Each copy is read back and its SHA-256 compared; a file
+the new store already has is compared the same way and copied again if it differs; and nothing is deleted from the
+old store.
 
 1. Add the Azure settings above, but leave `Storage__Provider` as it is, and restart.
 2. Copy while the server runs (it copies almost everything):
