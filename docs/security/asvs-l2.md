@@ -433,7 +433,7 @@ uploads recordings through the recording API, so the server's rows for sign-in, 
 uploads apply to it as they do to the extension; its client exists only while `Features:DesktopUpload` is on
 (`OpenIdServer.IsClientEnabled`). The rows below are the requirements that apply on the computer, or apply to the
 recorder differently. Paths are under `desktop/src/Nabu.Recorder.Core` or `desktop/src/Nabu.Recorder.Windows`; tests
-under `desktop/tests`, or `tests` for the server's. Of the 51 rows counted, 43 are met, 5 partly met and 3 are N/A.
+under `desktop/tests`, or `tests` for the server's. Of the 51 rows counted, 44 are met, 4 partly met and 3 are N/A.
 
 | ID | L | Requirement | Status | How |
 |---|---|---|---|---|
@@ -481,8 +481,8 @@ under `desktop/tests`, or `tests` for the server's. Of the 51 rows counted, 43 a
 | 14.2.3 | 2 | Not sent to untrusted parties | Met | Steps and screenshots go only to the signed-in server. Excluded apps are never captured or read, and strict mode blurs on the computer before anything is saved (`RecorderSession`; `DSK_07_…` UI tests). |
 | 14.2.4 | 2 | Controls per level | Partly | Screenshots are redacted before they are written, and passwords are never kept (`RecorderSession`, `StepBuilder`). The queue (`%LOCALAPPDATA%\Nabu\Recorder\recordings`, inside the package's private folder) is protected by the Windows account's profile, not encrypted by the recorder; it is deleted once the server has the guide. |
 | 14.3.1 | 1 | Client data cleared at sign-out | Partly | Sign-out deletes the tokens. Recordings waiting to upload stay, by design: they are the person's own work and upload after the next sign-in (**Delete** removes a step; uninstalling removes everything). The last recording policy read for each server stays too, so offline recordings keep the workspace's redaction. |
-| 15.1.2 | 2 | Inventory of components | Partly | The packages are pinned in `desktop/Directory.Packages.props`; the release has no SBOM of the recorder yet. |
-| 15.2.1 | 1 | Components within their time frames | Met | NuGet's audit runs at every restore of `desktop/Nabu.Recorder.sln` and, with warnings as errors, fails the build on a known advisory. The release's dependency gate (ADR 0072) covers `Nabu.sln` only. |
+| 15.1.2 | 2 | Inventory of components | Met | The packages are pinned in `desktop/Directory.Packages.props`, and the release carries the recorder's CycloneDX SBOM, `nabu-{version}-desktop-recorder.cdx.json`, beside its package (ADR 0072). |
+| 15.2.1 | 1 | Components within their time frames | Met | NuGet's audit runs at every restore of `desktop/Nabu.Recorder.sln` and, with warnings as errors, fails the build on a known advisory. The dependency check (ADR 0072) covers `desktop/Nabu.Recorder.sln` as well as `Nabu.sln`: on every push, every Monday and before each release. |
 | 16.1.1 | 2 | Logging inventory | Partly | The recorder writes no log on the computer (`App.xaml.cs` gives it no logger), so nothing sensitive can reach one; the server logs sign-ins, refreshes and uploads. A failure on the computer is shown to the person but not recorded. |
 | 16.3.4 | 2 | Unexpected errors | Partly | As 16.1.1: a step that could not be made is skipped and a failed upload retried, without a log entry on the computer. |
 | 16.5.1 | 2 | Generic error messages | Met | Plain sentences in the recorder's window; an upload the server refuses shows the server's reason (Problem Details without internals). |
@@ -506,7 +506,6 @@ under `desktop/tests`, or `tests` for the server's. Of the 51 rows counted, 43 a
 | 16.3.2, 16.3.3 | Partly | Authorization refusals and antiforgery failures in the audit log. |
 | Desktop 14.2.4 | Partly | Encrypting the recorder's queue on the computer (with DPAPI, as the refresh token is). |
 | Desktop 14.3.1 | Partly | By design: recordings waiting to upload, and the last recording policy, stay after sign-out. |
-| Desktop 15.1.2 | Partly | An SBOM of the desktop recorder attached to each release. |
 | Desktop 16.1.1, 16.3.4 | Partly | A diagnostic log on the computer of the recorder's failures, without recorded content. |
 | 6.3.3 | Configure | Require two-factor sign-in, or sign in through a provider that does. |
 | 6.2.12 | Configure | Turn on `Identity:Password:BreachedPasswordCheck:Enabled` (it sends a hash prefix to Have I Been Pwned), or load a breached-password list with `Identity:Password:BlockListPath`. |

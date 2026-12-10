@@ -62,6 +62,32 @@ class FindingTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             d.nuget_findings(lambda *a, **k: completed("", returncode=1))
 
+    # NFR-12 (ADR 0072, amended 2026-12-10): the desktop recorder's solution is checked as Nabu.sln is.
+    def test_every_solution_is_checked_the_desktop_recorders_too(self):
+        self.assertIn(d.ROOT / "desktop" / "Nabu.Recorder.sln", d.SOLUTIONS)
+        self.assertTrue(all(solution.exists() for solution in d.SOLUTIONS), "a solution listed is in the repository")
+        asked = []
+        reports = {
+            "Nabu.sln": {"projects": [{"path": "/r/src/A.csproj", "frameworks": [{"topLevelPackages": [{"id": "Foo", "resolvedVersion": "1.0.0", "vulnerabilities": [{"severity": "High", "advisoryurl": "https://github.com/advisories/GHSA-cccc"}]}]}]}]},
+            "Nabu.Recorder.sln": {"projects": [
+                {"path": "/r/desktop/src/App.csproj", "frameworks": [{"topLevelPackages": [], "transitivePackages": [{"id": "Bar", "resolvedVersion": "2.0.0", "vulnerabilities": [{"severity": "Moderate", "advisoryurl": "https://github.com/advisories/GHSA-eeee"}]}]}]},
+                {"path": "/r/desktop/src/Core.csproj", "frameworks": [{"topLevelPackages": [{"id": "Foo", "resolvedVersion": "1.0.0", "vulnerabilities": [{"severity": "High", "advisoryurl": "https://github.com/advisories/GHSA-cccc"}]}]}]},
+            ]},
+        }
+
+        def run(command, **kwargs):
+            asked.append(pathlib.Path(command[2]).name)
+            return completed(json.dumps(reports[asked[-1]]))
+
+        findings = d.nuget_findings(run, d.SOLUTIONS)
+        self.assertEqual(asked, ["Nabu.sln", "Nabu.Recorder.sln"])
+        self.assertEqual([f.advisory for f in findings], ["GHSA-eeee", "GHSA-cccc"], "the desktop's own advisory, and one shared, once")
+
+    def test_a_desktop_solution_that_cannot_be_listed_fails_the_check(self):
+        answers = iter([completed(json.dumps({"projects": []})), completed("", returncode=1)])
+        with self.assertRaisesRegex(RuntimeError, "Nabu.Recorder.sln"):
+            d.nuget_findings(lambda *a, **k: next(answers), d.SOLUTIONS)
+
     def test_npm_audit_advisories_are_findings_and_packages_affected_through_others_are_not_repeated(self):
         report = {"vulnerabilities": {
             "vite": {"severity": "moderate", "range": "<5.4.1", "via": [{"url": "https://github.com/advisories/GHSA-dddd"}]},

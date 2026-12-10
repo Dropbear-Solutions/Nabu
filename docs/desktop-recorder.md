@@ -254,4 +254,6 @@ dotnet publish desktop/src/Nabu.Recorder.App -c Release -o out/publish
 `-UpdateBaseUrl` (where the `.appinstaller` file is published) also writes the `.appinstaller`; `-PackageBaseUrl` is
 where the `.msix` is published, when not in the same folder. The "Desktop recorder" workflow packs an MSIX on every
 build, as an artifact. The Release workflow packs the release's: version `1.2.3.0` for tag `v1.2.3`, signed, with the
-`.appinstaller` pointing at the latest release, and attaches both to the GitHub release (DSK-10, ADR 0082).
+`.appinstaller` pointing at the latest release, and attaches both to the GitHub release (DSK-10, ADR 0082), with
+the install script and a CycloneDX SBOM of the recorder's packages, `nabu-{version}-desktop-recorder.cdx.json`
+(NFR-12, ADR 0072). The dependency check, on every push and every Monday, covers the recorder's solution too.

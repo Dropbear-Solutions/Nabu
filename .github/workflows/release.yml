@@ -2,8 +2,9 @@
 # previous release, and the browser extension packages and the Windows Server package (DEP-02) with its install
 # script attached. The Docker image is published by docker-publish.yml. DSK-10 (ADR 0082): when the DevExpress
 # licence and the signing secrets are set, the signed desktop recorder and its .appinstaller are attached too.
-# NFR-12 (ADR 0072): no release with a dependency that has an unchecked advisory; each release carries CycloneDX SBOMs
-# of the server, the extension and the libraries in wwwroot/lib.
+# NFR-12 (ADR 0072): no release with a dependency that has an unchecked advisory (the desktop recorder's included);
+# each release carries CycloneDX SBOMs of the server, the extension and the libraries in wwwroot/lib, and of the desktop
+# recorder with its package.
 name: Release
 
 on:
@@ -44,8 +45,10 @@ jobs:
           dotnet publish src/Nabu.Web -c Release -r win-x64 --self-contained false -p:PlaywrightPlatform=win -o "$RUNNER_TEMP/nabu-win-x64"
           (cd "$RUNNER_TEMP/nabu-win-x64" && zip -qr "$RUNNER_TEMP/nabu-${GITHUB_REF_NAME#v}-win-x64.zip" .)
           cp deploy/windows/Install-Nabu.ps1 deploy/windows/Invoke-NabuCommand.ps1 "$RUNNER_TEMP/"
-      - name: No dependency with an unchecked advisory (NFR-12)
-        run: python3 eng/dependencies.py check
+      - name: No dependency with an unchecked advisory (NFR-12), in Nabu.sln and the desktop recorder's solution
+        run: |
+          dotnet restore desktop/Nabu.Recorder.sln
+          python3 eng/dependencies.py check
       - name: SBOMs of the server, the extension and the web libraries (NFR-12, CycloneDX)
         run: |
           version="${GITHUB_REF_NAME#v}"
@@ -148,13 +151,26 @@ jobs:
             -Publisher $env:PUBLISHER -CertificatePath (Join-Path $env:RUNNER_TEMP 'signing.pfx') `
             -UpdateBaseUrl $update -PackageBaseUrl $packages
 
+      # NFR-12 (ADR 0072): the recorder's NuGet packages, transitive ones included and the test projects left out, as
+      # for the server's SBOM.
+      - name: SBOM of the desktop recorder (NFR-12, CycloneDX)
+        if: env.HAS_DESKTOP == 'true'
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          dotnet tool restore
+          dotnet CycloneDX desktop/src/Nabu.Recorder.App/Nabu.Recorder.App.csproj --recursive --exclude-test-projects -F Json `
+            -sn 'Nabu desktop recorder' -sv $version -o out/sbom -fn "nabu-$version-desktop-recorder.cdx.json"
+          if ($LASTEXITCODE -ne 0) { throw "CycloneDX failed ($LASTEXITCODE)." }
+
       - name: Remove the signing certificate
         if: always()
         shell: pwsh
         run: Remove-Item (Join-Path $env:RUNNER_TEMP 'signing.pfx') -Force -ErrorAction SilentlyContinue
 
-      # DSK-11 (ADR 0085): the silent install script goes with the package, for Intune and Configuration Manager.
-      - name: Attach the package, the .appinstaller and the install script to the release
+      # DSK-11 (ADR 0085): the silent install script goes with the package, for Intune and Configuration Manager; and
+      # NFR-12: the recorder's SBOM.
+      - name: Attach the package, the .appinstaller, the install script and the SBOM to the release
         if: env.HAS_DESKTOP == 'true'
         shell: pwsh
         env:
@@ -162,5 +178,6 @@ jobs:
         run: |
           $files = @(Get-ChildItem out/msix -File | ForEach-Object FullName)
           $files += (Resolve-Path desktop/packaging/Install-NabuRecorder.ps1).Path
+          $files += @(Get-ChildItem out/sbom -Filter *.cdx.json -File | ForEach-Object FullName)
           gh release upload $env:GITHUB_REF_NAME @files --clobber
           if ($LASTEXITCODE -ne 0) { throw "gh release upload failed ($LASTEXITCODE)." }
