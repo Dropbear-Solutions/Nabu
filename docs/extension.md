@@ -492,7 +492,9 @@ How the page and the extension talk:
 ## Language and colours
 
 The extension shows its text in the browser's language when it has it, and in English otherwise (only English so
-far). Its pages are light or dark as you chose in the web app (**Light**, **Dark**, or **System** to follow your
+far): its popup, settings and side panel, the countdown and recording indicator in the page you record, the last step
+in the popup, and its error messages. What your server says (why it refused an upload, for example) is shown as the
+server said it. Its pages are light or dark as you chose in the web app (**Light**, **Dark**, or **System** to follow your
 device), and follow the device until you sign in.
 
 ## What the extension sees and keeps (PRV-01)

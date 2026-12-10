@@ -1,3 +1,4 @@
+import type { Wording } from '../shared/i18n';
 import type { CapturedEvent, RecordingPhase } from '../shared/protocol';
 import type { RecordingRules } from './policy';
 
@@ -24,7 +25,8 @@ export interface LocalRecording {
   stoppedAt?: string;
   nextSequence: number;
   steps: number;
-  lastAction?: string;
+  /** What the newest step did, for the popup (a string in recordings kept before L10N-01). */
+  lastAction?: Wording;
   /** The newest event's type and time, to skip screenshots of navigations a click caused. */
   lastType?: string;
   lastAt?: number;
@@ -56,7 +58,8 @@ export interface LocalRecording {
   nextAttemptAt?: number;
   /** The upload is waiting for the person to sign in to the server again; it continues by itself afterwards. */
   needsSignIn?: boolean;
-  error?: string;
+  /** Why the last attempt failed (a string when the server said why, or in recordings kept before L10N-01). */
+  error?: Wording;
 }
 
 export interface StoredEvent {

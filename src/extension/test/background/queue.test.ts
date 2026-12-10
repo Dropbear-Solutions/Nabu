@@ -189,6 +189,8 @@ group('the upload queue (CAP-09, NFR-06)', () => {
     t.server.failures['serverInfo'] = [new NotSignedInError()];
     await t.queue.kick();
     expect(await t.store.get('a')).toMatchObject({ phase: 'failed', needsSignIn: true });
+    // L10N-01: kept as the message, which the popup puts into words in the browser's language when it shows it.
+    expect(await t.queue.statuses()).toEqual([expect.objectContaining({ id: 'a', phase: 'failed', error: { key: 'errorSignInToUpload' } })]);
 
     await t.queue.signedIn('https://other.example.com');
     expect((await t.store.get('a'))!.phase).toBe('failed');

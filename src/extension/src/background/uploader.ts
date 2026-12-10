@@ -1,3 +1,4 @@
+import { msg, type Wording } from '../shared/i18n';
 import type { RecordedEvent, RecordedEventV2 } from '../shared/protocol';
 import { EVENT_VERSION, EVENT_VERSION_2, VERSION_1_TYPES } from '../shared/protocol';
 import { ApiError, UploadAborted, type NabuApi } from './api';
@@ -18,7 +19,7 @@ export interface UploadOptions {
 }
 
 /** The server finished: the guide exists (editorUrl) or generation failed for a reason the person should see. */
-export type UploadResult = { kind: 'guide'; editorUrl: string } | { kind: 'failed'; reason: string };
+export type UploadResult = { kind: 'guide'; editorUrl: string } | { kind: 'failed'; reason: Wording };
 
 /** NFR-07: the brief's threshold. Screenshots of a large or high-density screen are often bigger. */
 export const CHUNK_THRESHOLD = 2 * 1024 * 1024;
@@ -103,13 +104,13 @@ export async function uploadRecording(recording: LocalRecording, store: Recordin
     }
 
     if (state.status === 'Failed') {
-      return { kind: 'failed', reason: state.failureReason ?? 'The server could not create the guide.' };
+      return { kind: 'failed', reason: state.failureReason ?? msg('errorGuideNotCreated') };
     }
 
     await sleep(options.pollIntervalMs ?? 1000);
   }
 
-  throw new ApiError(0, 'The server is taking a long time to create the guide. Nabu will check again.');
+  throw new ApiError(0, msg('errorGuideTakingLong'));
 }
 
 type Retry = <T>(action: () => Promise<T>) => Promise<T>;
@@ -138,7 +139,7 @@ async function uploadV11(recording: LocalRecording, events: StoredEvent[], api: 
     const most = 3 * Math.ceil(image.size / chunkSize) + 3;
     for (let sent = 0; received < image.size; sent++) {
       if (sent > most) {
-        throw new ApiError(0, 'A screenshot could not be uploaded. Nabu will try again.');
+        throw new ApiError(0, msg('errorScreenshotNotUploaded'));
       }
 
       await progress({ imageOffset: received, imageTotal: image.size });
@@ -176,7 +177,7 @@ async function uploadV11(recording: LocalRecording, events: StoredEvent[], api: 
     }
 
     if (round >= 2) {
-      throw new ApiError(409, 'Some steps could not be uploaded. Try again.');
+      throw new ApiError(409, msg('errorStepsNotUploaded'));
     }
 
     const again = new Set([...missing.stepIds, ...missing.imageStepIds]);
@@ -191,7 +192,7 @@ async function uploadV10(recording: LocalRecording, all: StoredEvent[], api: Nab
   const serverId = recording.serverId!;
   const events = all.filter((e) => VERSION_1_TYPES.has(e.event.type));
   if (events.length === 0) {
-    throw new ApiError(400, 'This server is too old for this recording: it only has key presses, tab switches or screenshots. Ask your administrator to upgrade Nabu.');
+    throw new ApiError(400, msg('errorServerTooOld'));
   }
 
   const send = (index: number): Promise<void> => retry(() => api.uploadStep(recording.origin, serverId, toUpload(events[index]!, index + 1), events[index]!.image, signal));
@@ -207,7 +208,7 @@ async function uploadV10(recording: LocalRecording, all: StoredEvent[], api: Nab
     }
 
     if (round >= 2) {
-      throw new ApiError(409, 'Some steps could not be uploaded. Try again.');
+      throw new ApiError(409, msg('errorStepsNotUploaded'));
     }
 
     for (const sequence of missing) {

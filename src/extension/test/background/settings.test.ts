@@ -2,6 +2,8 @@
 // The service worker has no DOM: test it with the platform fetch, FormData and Blob.
 import { describe as group, expect, it } from 'vitest';
 import { describeAction } from '../../src/background/describe';
+import type { CapturedEvent } from '../../src/shared/protocol';
+import { useMessages, words } from '../../src/shared/i18n';
 import { normaliseServer, Settings } from '../../src/background/settings';
 import { MemoryStore } from '../helpers';
 
@@ -55,14 +57,26 @@ group('Settings (CAP-25)', () => {
 
 group('describeAction', () => {
   const base = { timestamp: 't', devicePixelRatio: 1 };
+  /** What the popup shows for a step: the wording the service worker sent, in the browser's language. */
+  const said = (event: CapturedEvent): string => words(describeAction(event)!);
 
   it('summarises steps for the popup without typed values', () => {
-    expect(describeAction({ ...base, type: 'click', target: { tag: 'button', label: 'Save' } })).toBe('Click “Save”');
-    expect(describeAction({ ...base, type: 'input', value: 'Coffee', target: { tag: 'input', label: 'Merchant' } })).toBe('Type in “Merchant”');
-    expect(describeAction({ ...base, type: 'input', masked: true, target: { tag: 'input' } })).toBe('Enter password in a field');
-    expect(describeAction({ ...base, type: 'select', option: 'Travel' })).toBe('Select “Travel”');
-    expect(describeAction({ ...base, type: 'check', checked: false, target: { tag: 'input', label: 'Billable' } })).toBe('Uncheck “Billable”');
-    expect(describeAction({ ...base, type: 'navigate', url: 'https://app.example.com/x' })).toBe('Go to app.example.com');
+    expect(said({ ...base, type: 'click', target: { tag: 'button', label: 'Save' } })).toBe('Click “Save”');
+    expect(said({ ...base, type: 'input', value: 'Coffee', target: { tag: 'input', label: 'Merchant' } })).toBe('Type in “Merchant”');
+    expect(said({ ...base, type: 'input', masked: true, target: { tag: 'input' } })).toBe('Enter password in a field');
+    expect(said({ ...base, type: 'select', option: 'Travel' })).toBe('Select “Travel”');
+    expect(said({ ...base, type: 'check', checked: false, target: { tag: 'input', label: 'Billable' } })).toBe('Uncheck “Billable”');
+    expect(said({ ...base, type: 'navigate', url: 'https://app.example.com/x' })).toBe('Go to app.example.com');
+    expect(said({ ...base, type: 'keyPress', keys: { key: 'PageDown', ctrl: true, alt: true, shift: false, meta: false }, platform: 'mac' })).toBe('Press Ctrl+Option+Page Down');
+    expect(said({ ...base, type: 'switchTab' })).toBe('Switch to another tab');
     expect(describeAction(undefined)).toBeUndefined();
+  });
+
+  it('names the step with a message the popup puts into words (L10N-01)', () => {
+    // The popup asks the browser for the message in its own language; here a stand-in language marks each one.
+    useMessages((key, substitutions) => `⟦${key}:${[substitutions ?? []].flat().join('|')}⟧`);
+    expect(describeAction({ ...base, type: 'click', target: { tag: 'button', label: 'Save' } })).toEqual({ key: 'lastClickOn', substitutions: ['Save'] });
+    expect(said({ ...base, type: 'click', target: { tag: 'button', label: 'Save' } })).toBe('⟦lastClickOn:Save⟧');
+    expect(said({ ...base, type: 'keyPress', keys: { key: 'S', ctrl: true, alt: false, shift: false, meta: false } })).toBe('⟦lastPress:⟦keyCtrl:⟧+S⟧');
   });
 });

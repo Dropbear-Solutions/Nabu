@@ -34,8 +34,22 @@ export interface CaptureApi {
   redact?(image: string, measurement: TabMeasurement): Promise<string>;
 }
 
-/** The recorded tab was not the one on screen, so no screenshot was taken. */
-export class CaptureSkipped extends Error {}
+/**
+ * Why a screenshot was not taken: nothing was being recorded, the recorded tab was not on screen, or its page could not
+ * be recorded safely.
+ */
+export type SkipReason = 'not-recording' | 'not-showing' | 'not-recorded' | 'minimised' | 'not-measured' | 'not-blurred';
+
+/**
+ * The recorded tab was not the one on screen (or its page could not be checked or blurred), so no screenshot was
+ * taken. Never shown to a person: the step is kept without a picture, and a screenshot taken on request says why in
+ * the recorder's own words. So it carries a reason, not text (L10N-01).
+ */
+export class CaptureSkipped extends Error {
+  constructor(readonly reason: SkipReason) {
+    super(reason);
+  }
+}
 
 /**
  * PRV-01: captureVisibleTab takes whatever tab is in front of the window, which is not always the recorded one (the
@@ -56,23 +70,23 @@ export function guardedCapture(api: CaptureApi): CaptureFn {
   async function ensureShowing({ tabId, windowId, rules }: CaptureTarget): Promise<void> {
     const tab = await api.getTab(tabId);
     if (!tab.active || tab.windowId !== windowId) {
-      throw new CaptureSkipped('The recorded tab is not the one showing.');
+      throw new CaptureSkipped('not-showing');
     }
 
     if (!isRecordable(tab.url, rules?.sites)) {
-      throw new CaptureSkipped('The tab shows a page Nabu does not record.');
+      throw new CaptureSkipped('not-recorded');
     }
 
     const window = await api.getWindow(windowId);
     if (window.state === 'minimized') {
-      throw new CaptureSkipped('The window is minimised.');
+      throw new CaptureSkipped('minimised');
     }
   }
 
   async function measure(target: CaptureTarget): Promise<TabMeasurement | 'none'> {
     const measurement = api.measure ? await api.measure(target).catch(() => undefined) : 'none';
     if (measurement === undefined) {
-      throw new CaptureSkipped('The page could not be checked for what must be blurred.');
+      throw new CaptureSkipped('not-measured');
     }
 
     return measurement;
@@ -84,7 +98,7 @@ export function guardedCapture(api: CaptureApi): CaptureFn {
       await api.conceal(target.tabId);
     } catch {
       // Not CaptureSkipped: a page swapping for the next one cannot answer, and the newest screenshot of the same page
-      // (taken with the overlay hidden too) may stand in.
+      // (taken with the overlay hidden too) may stand in. Never shown to a person, like CaptureSkipped.
       api.reveal(target.tabId);
       throw new Error('The page did not hide the recording indicator.');
     }
@@ -101,7 +115,7 @@ export function guardedCapture(api: CaptureApi): CaptureFn {
       }
 
       if (!api.redact) {
-        throw new CaptureSkipped('The screenshot could not be blurred.');
+        throw new CaptureSkipped('not-blurred');
       }
 
       return await api.redact(image, { rects, viewport: measured.at(-1)!.viewport });

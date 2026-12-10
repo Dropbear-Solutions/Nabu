@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe as group, expect, it } from 'vitest';
 import { Overlay, type OverlayAction } from '../../src/content/overlay';
+import { useMessages } from '../../src/shared/i18n';
 
 let actions: OverlayAction[];
 let overlay: Overlay;
@@ -114,5 +115,21 @@ group('the recording indicator and countdown (CAP-13)', () => {
     overlay.show({ kind: 'nabu/indicator', phase: 'recording', steps: 1 });
     overlay.show({ kind: 'nabu/indicator', phase: 'none' });
     expect(host()).toBeNull();
+  });
+  it('speaks the browser’s language (L10N-01)', () => {
+    // A stand-in language that marks every message: no text of the overlay is left in English.
+    useMessages((key, substitutions) => `⟦${key}${[substitutions ?? []].flat().map((s) => ` ${s}`).join('')}⟧`);
+    overlay.show({ kind: 'nabu/indicator', phase: 'countdown', seconds: 3 });
+    expect(root().querySelector('.count')!.textContent).toBe('3⟦overlayCountdownHint⟧');
+
+    overlay.show({ kind: 'nabu/indicator', phase: 'paused', steps: 4 });
+    const indicator = root().querySelector('.indicator')!;
+    expect(indicator.getAttribute('aria-label')).toBe('⟦overlayPausedLabel⟧');
+    expect(indicator.textContent).toBe('⟦statePaused⟧⟦manySteps 4⟧⟦resume⟧⟦stop⟧');
+    expect(root().querySelector<HTMLElement>('button.stop')!.title).toBe('⟦stopAndUpload⟧');
+
+    overlay.show({ kind: 'nabu/indicator', phase: 'recording', steps: 1 });
+    expect(root().querySelector('.indicator')!.getAttribute('aria-label')).toBe('⟦overlayRecordingLabel⟧');
+    expect(root().querySelector('.indicator')!.textContent).toBe('⟦stateRecording⟧⟦oneStep⟧⟦pause⟧⟦stop⟧');
   });
 });

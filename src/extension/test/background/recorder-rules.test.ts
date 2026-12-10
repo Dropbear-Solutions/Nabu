@@ -175,7 +175,7 @@ group('pausing on a blocked site (CAP-16, ADR 0076)', () => {
   it('resumes by itself when the person leaves the blocked site, and records the page they go to', async () => {
     await goTo(1, bank, 'Bank');
     await goTo(1, 'https://app.example.com/reports', 'Reports');
-    expect(await t.recorder.status()).toEqual({ phase: 'recording', steps: 2, lastAction: expect.any(String) });
+    expect(await t.recorder.status()).toEqual({ phase: 'recording', steps: 2, lastAction: expect.objectContaining({ key: expect.any(String) }) });
     expect(t.banners).toEqual([[1, true], [1, false]]);
     expect((await t.events()).map((e) => [e.event.type, e.event.url])).toEqual([
       ['navigate', 'https://app.example.com/expenses'],
@@ -239,7 +239,7 @@ group('pausing on a blocked site (CAP-16, ADR 0076)', () => {
     await t.recorder.pause();
     await t.recorder.onTabActivated(2);
     await t.recorder.onTabActivated(1);
-    expect(await t.recorder.status()).toEqual({ phase: 'paused', steps: 1, lastAction: expect.any(String) });
+    expect(await t.recorder.status()).toEqual({ phase: 'paused', steps: 1, lastAction: expect.objectContaining({ key: expect.any(String) }) });
     expect(t.banners).toEqual([]);
   });
 

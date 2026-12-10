@@ -95,6 +95,38 @@
   "workspaceLabel": {
     "message": "Record into workspace"
   },
+  "workspaceWithRole": {
+    "message": "$P1$ ($P2$)",
+    "description": "A workspace to record into, and the person’s role in it.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      },
+      "p2": {
+        "content": "$2"
+      }
+    }
+  },
+  "roleOwner": {
+    "message": "Owner",
+    "description": "A person’s role in a workspace, as the web app names it."
+  },
+  "roleAdmin": {
+    "message": "Admin",
+    "description": "A person’s role in a workspace, as the web app names it."
+  },
+  "roleEditor": {
+    "message": "Editor",
+    "description": "A person’s role in a workspace, as the web app names it."
+  },
+  "roleViewer": {
+    "message": "Viewer",
+    "description": "A person’s role in a workspace, as the web app names it."
+  },
+  "roleGuest": {
+    "message": "Guest",
+    "description": "A person’s role in a workspace, as the web app names it."
+  },
   "signOut": {
     "message": "Sign out"
   },
@@ -319,11 +351,280 @@
   "stopAndUpload": {
     "message": "Stop and upload"
   },
+  "stop": {
+    "message": "Stop",
+    "description": "A button. On the recording indicator in the page being recorded. It stops recording and uploads."
+  },
+  "overlayCountdownHint": {
+    "message": "Nabu starts recording. Press Esc to cancel.",
+    "description": "Under the 3-2-1 countdown in the page, before recording starts."
+  },
+  "overlayRecordingLabel": {
+    "message": "Nabu is recording",
+    "description": "Read by screen readers. On the recording indicator in the page being recorded."
+  },
+  "overlayPausedLabel": {
+    "message": "Nabu recording paused",
+    "description": "Read by screen readers. On the recording indicator in the page being recorded."
+  },
+  "badgeRecording": {
+    "message": "REC",
+    "description": "On the toolbar button while recording. At most 4 characters."
+  },
+  "badgeUploading": {
+    "message": "UP",
+    "description": "On the toolbar button while a recording uploads. At most 4 characters."
+  },
   "takeScreenshot": {
     "message": "Take screenshot"
   },
   "deleteLastStep": {
     "message": "Delete last step"
+  },
+  "lastClick": {
+    "message": "Click",
+    "description": "The newest step of the recording, in the popup. A click on something without a name."
+  },
+  "lastClickOn": {
+    "message": "Click “$P1$”",
+    "description": "The newest step of the recording, in the popup. A click.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "lastDoubleClick": {
+    "message": "Double-click",
+    "description": "The newest step of the recording, in the popup. A double-click on something without a name."
+  },
+  "lastDoubleClickOn": {
+    "message": "Double-click “$P1$”",
+    "description": "The newest step of the recording, in the popup. A double-click.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "lastPasswordInField": {
+    "message": "Enter password in a field",
+    "description": "The newest step of the recording, in the popup. A password typed into a field without a name (the password is not recorded)."
+  },
+  "lastPasswordIn": {
+    "message": "Enter password in “$P1$”",
+    "description": "The newest step of the recording, in the popup. A password typed into the field named (the password is not recorded).",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "lastTypeInField": {
+    "message": "Type in a field",
+    "description": "The newest step of the recording, in the popup. Text typed into a field without a name."
+  },
+  "lastTypeIn": {
+    "message": "Type in “$P1$”",
+    "description": "The newest step of the recording, in the popup. Text typed into the field named.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "lastSelect": {
+    "message": "Select “$P1$”",
+    "description": "The newest step of the recording, in the popup. The option chosen from a list.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "lastChooseFrom": {
+    "message": "Choose from",
+    "description": "The newest step of the recording, in the popup. A choice from a list without a name."
+  },
+  "lastChooseFromIn": {
+    "message": "Choose from “$P1$”",
+    "description": "The newest step of the recording, in the popup. A choice from the list named.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "lastCheck": {
+    "message": "Check",
+    "description": "The newest step of the recording, in the popup. A checkbox without a name, ticked."
+  },
+  "lastCheckOn": {
+    "message": "Check “$P1$”",
+    "description": "The newest step of the recording, in the popup. The checkbox named, ticked.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "lastUncheck": {
+    "message": "Uncheck",
+    "description": "The newest step of the recording, in the popup. A checkbox without a name, cleared."
+  },
+  "lastUncheckOn": {
+    "message": "Uncheck “$P1$”",
+    "description": "The newest step of the recording, in the popup. The checkbox named, cleared.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "lastGoTo": {
+    "message": "Go to $P1$",
+    "description": "The newest step of the recording, in the popup. A page that opened: its title or its site.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "lastGoToPage": {
+    "message": "Go to a page",
+    "description": "The newest step of the recording, in the popup. A page without a title that opened."
+  },
+  "lastPress": {
+    "message": "Press $P1$",
+    "description": "The newest step of the recording, in the popup. A key combination, such as Ctrl+S.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "lastPressToSubmit": {
+    "message": "Press $P1$ to submit",
+    "description": "The newest step of the recording, in the popup. A key combination that sent a form, such as Enter.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "lastPressKey": {
+    "message": "Press a key",
+    "description": "The newest step of the recording, in the popup. A key press."
+  },
+  "lastSwitchTo": {
+    "message": "Switch to $P1$",
+    "description": "The newest step of the recording, in the popup. A move to another tab: its title or its site.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "lastSwitchToTab": {
+    "message": "Switch to another tab",
+    "description": "The newest step of the recording, in the popup. A move to another tab without a title."
+  },
+  "lastScreenshotOf": {
+    "message": "Screenshot of $P1$",
+    "description": "The newest step of the recording, in the popup. A screenshot taken on request: the page’s title or its site.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "lastScreenshotOfPage": {
+    "message": "Screenshot of the page",
+    "description": "The newest step of the recording, in the popup. A screenshot taken on request."
+  },
+  "keyCtrl": {
+    "message": "Ctrl",
+    "description": "A key on the keyboard, written in a key combination such as Ctrl+S."
+  },
+  "keyAlt": {
+    "message": "Alt",
+    "description": "A key on the keyboard, written in a key combination such as Ctrl+S."
+  },
+  "keyOption": {
+    "message": "Option",
+    "description": "A key on the keyboard, written in a key combination such as Ctrl+S. The Alt key of a Mac."
+  },
+  "keyShift": {
+    "message": "Shift",
+    "description": "A key on the keyboard, written in a key combination such as Ctrl+S."
+  },
+  "keyCmd": {
+    "message": "Cmd",
+    "description": "A key on the keyboard, written in a key combination such as Ctrl+S. The Command key of a Mac."
+  },
+  "keyWin": {
+    "message": "Win",
+    "description": "A key on the keyboard, written in a key combination such as Ctrl+S. The Windows key."
+  },
+  "keyMeta": {
+    "message": "Meta",
+    "description": "A key on the keyboard, written in a key combination such as Ctrl+S. The Windows or Command key, on other computers."
+  },
+  "keyEsc": {
+    "message": "Esc",
+    "description": "A key on the keyboard, written in a key combination such as Ctrl+S."
+  },
+  "keyUp": {
+    "message": "Up",
+    "description": "A key on the keyboard, written in a key combination such as Ctrl+S. The up arrow."
+  },
+  "keyDown": {
+    "message": "Down",
+    "description": "A key on the keyboard, written in a key combination such as Ctrl+S. The down arrow."
+  },
+  "keyLeft": {
+    "message": "Left",
+    "description": "A key on the keyboard, written in a key combination such as Ctrl+S. The left arrow."
+  },
+  "keyRight": {
+    "message": "Right",
+    "description": "A key on the keyboard, written in a key combination such as Ctrl+S. The right arrow."
+  },
+  "keyPageUp": {
+    "message": "Page Up",
+    "description": "A key on the keyboard, written in a key combination such as Ctrl+S."
+  },
+  "keyPageDown": {
+    "message": "Page Down",
+    "description": "A key on the keyboard, written in a key combination such as Ctrl+S."
+  },
+  "keyEnter": {
+    "message": "Enter",
+    "description": "A key on the keyboard, written in a key combination such as Ctrl+S."
+  },
+  "keyTab": {
+    "message": "Tab",
+    "description": "A key on the keyboard, written in a key combination such as Ctrl+S."
+  },
+  "keyBackspace": {
+    "message": "Backspace",
+    "description": "A key on the keyboard, written in a key combination such as Ctrl+S."
+  },
+  "keyDelete": {
+    "message": "Delete",
+    "description": "A key on the keyboard, written in a key combination such as Ctrl+S."
+  },
+  "keyInsert": {
+    "message": "Insert",
+    "description": "A key on the keyboard, written in a key combination such as Ctrl+S."
+  },
+  "keyHome": {
+    "message": "Home",
+    "description": "A key on the keyboard, written in a key combination such as Ctrl+S."
+  },
+  "keyEnd": {
+    "message": "End",
+    "description": "A key on the keyboard, written in a key combination such as Ctrl+S."
   },
   "pendingUploads": {
     "message": "Pending uploads"
@@ -532,6 +833,215 @@
   "openSettings": {
     "message": "Open settings"
   },
+  "errorNoAnswer": {
+    "message": "The extension did not answer. Reload it and try again.",
+    "description": "An error, shown in the popup, the settings or the side panel."
+  },
+  "errorSomethingWentWrong": {
+    "message": "Something went wrong.",
+    "description": "An error, shown in the popup, the settings or the side panel. Used when nothing more is known."
+  },
+  "errorAlreadyRecording": {
+    "message": "A recording is already in progress.",
+    "description": "An error, shown in the popup, the settings or the side panel."
+  },
+  "errorChooseServer": {
+    "message": "Choose your Nabu server in the extension options first.",
+    "description": "An error, shown in the popup, the settings or the side panel."
+  },
+  "errorSignInFirst": {
+    "message": "Sign in to your Nabu server first.",
+    "description": "An error, shown in the popup, the settings or the side panel."
+  },
+  "errorChooseWorkspace": {
+    "message": "Choose a workspace in the extension options first.",
+    "description": "An error, shown in the popup, the settings or the side panel."
+  },
+  "errorNotWebPage": {
+    "message": "Open the web page you want to record (http or https) and start again.",
+    "description": "An error, shown in the popup, the settings or the side panel."
+  },
+  "errorOpenPage": {
+    "message": "Open the page you want to record first.",
+    "description": "An error, shown in the popup, the settings or the side panel."
+  },
+  "errorSiteNotRecorded": {
+    "message": "Nabu does not record on this site: it is on a list of sites never recorded, or not on a list of the only sites recorded.",
+    "description": "An error, shown in the popup, the settings or the side panel."
+  },
+  "errorPausedOnSite": {
+    "message": "Nabu does not record on this site.",
+    "description": "An error, shown in the popup, the settings or the side panel. Recording is paused by itself on a site that is never recorded."
+  },
+  "errorPausedOnSiteResume": {
+    "message": "Nabu does not record on this site. Recording carries on by itself when you go back to the page you were recording, or on to a site Nabu may record.",
+    "description": "An error, shown in the popup, when Resume is clicked while recording is paused by itself on a site that is never recorded (CAP-16)."
+  },
+  "errorProtectedPage": {
+    "message": "This page cannot be recorded. Browser pages and extension stores are protected.",
+    "description": "An error, shown in the popup, the settings or the side panel."
+  },
+  "errorResumeToScreenshot": {
+    "message": "Resume recording to take a screenshot.",
+    "description": "An error, shown in the popup, the settings or the side panel."
+  },
+  "errorNotRecording": {
+    "message": "Nothing is being recorded.",
+    "description": "An error, shown in the popup, the settings or the side panel."
+  },
+  "errorScreenshotOtherPage": {
+    "message": "Go back to the page you are recording to take a screenshot of it.",
+    "description": "An error, shown in the popup, the settings or the side panel."
+  },
+  "errorCaptureFailed": {
+    "message": "The page could not be captured. Keep the recorded tab in front and try again.",
+    "description": "An error, shown in the popup, the settings or the side panel."
+  },
+  "errorNoUploadToRetry": {
+    "message": "There is no upload to retry.",
+    "description": "An error, shown in the popup, the settings or the side panel."
+  },
+  "errorManagedServer": {
+    "message": "Your organisation set the Nabu server this extension uses.",
+    "description": "An error, shown in the popup, the settings or the side panel."
+  },
+  "errorServerPermission": {
+    "message": "Allow the extension to reach this server, then try again.",
+    "description": "An error, shown in the popup, the settings or the side panel."
+  },
+  "errorNotNabuServer": {
+    "message": "This address is not a Nabu server.",
+    "description": "An error, shown in the popup, the settings or the side panel."
+  },
+  "errorNotNabuServerHttp": {
+    "message": "This address did not answer like a Nabu server (HTTP $P1$).",
+    "description": "An error, shown in the popup, the settings or the side panel. An HTTP status code, such as 404.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "errorAccountNotLoaded": {
+    "message": "Signed in, but your account could not be loaded.",
+    "description": "An error, shown in the popup, the settings or the side panel."
+  },
+  "errorNotMember": {
+    "message": "You are not a member of that workspace.",
+    "description": "An error, shown in the popup, the settings or the side panel."
+  },
+  "errorAddServer": {
+    "message": "Add your Nabu server first.",
+    "description": "An error, shown in the popup, the settings or the side panel."
+  },
+  "errorServerNotReached": {
+    "message": "The server could not be reached.",
+    "description": "An error, shown in the popup, the settings or the side panel. Instead of the account’s name."
+  },
+  "errorServerUnreachable": {
+    "message": "The Nabu server could not be reached. Check your connection.",
+    "description": "An error, shown in the popup, the settings or the side panel."
+  },
+  "errorSignInAgain": {
+    "message": "Sign in to your Nabu server again.",
+    "description": "An error, shown in the popup, the settings or the side panel."
+  },
+  "errorHttpStatus": {
+    "message": "The server answered HTTP $P1$.",
+    "description": "An error, shown in the popup, the settings or the side panel. An HTTP status code, such as 500.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "errorGuideNotCreated": {
+    "message": "The server could not create the guide.",
+    "description": "Why a recording has not uploaded yet, in the popup’s list of pending uploads."
+  },
+  "errorGuideTakingLong": {
+    "message": "The server is taking a long time to create the guide. Nabu will check again.",
+    "description": "Why a recording has not uploaded yet, in the popup’s list of pending uploads."
+  },
+  "errorScreenshotNotUploaded": {
+    "message": "A screenshot could not be uploaded. Nabu will try again.",
+    "description": "Why a recording has not uploaded yet, in the popup’s list of pending uploads."
+  },
+  "errorStepsNotUploaded": {
+    "message": "Some steps could not be uploaded. Try again.",
+    "description": "Why a recording has not uploaded yet, in the popup’s list of pending uploads."
+  },
+  "errorServerTooOld": {
+    "message": "This server is too old for this recording: it only has key presses, tab switches or screenshots. Ask your administrator to upgrade Nabu.",
+    "description": "Why a recording has not uploaded yet, in the popup’s list of pending uploads."
+  },
+  "errorSignInToUpload": {
+    "message": "Sign in to your Nabu server again. The upload continues by itself afterwards.",
+    "description": "Why a recording has not uploaded yet, in the popup’s list of pending uploads."
+  },
+  "errorUploadWillRetry": {
+    "message": "The upload failed. Nabu will try again.",
+    "description": "Why a recording has not uploaded yet, in the popup’s list of pending uploads."
+  },
+  "errorSignInWrongAddress": {
+    "message": "The sign-in came back to an unexpected address.",
+    "description": "An error when signing in, in the settings."
+  },
+  "errorSignInMismatch": {
+    "message": "The sign-in response did not match the request. Try again.",
+    "description": "An error when signing in, in the settings."
+  },
+  "errorSignInFailed": {
+    "message": "Sign-in failed ($P1$).",
+    "description": "An error when signing in, in the settings. The server’s error code, such as access_denied.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "errorSignInNoCode": {
+    "message": "The server did not return a sign-in code.",
+    "description": "An error when signing in, in the settings."
+  },
+  "errorSignInCancelledOrUnreachable": {
+    "message": "Sign-in was cancelled or the server could not be reached ($P1$).",
+    "description": "An error when signing in, in the settings. The browser’s own explanation, which may be in English.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "errorSignInCancelled": {
+    "message": "Sign-in was cancelled.",
+    "description": "An error when signing in, in the settings."
+  },
+  "errorSignInNoTokens": {
+    "message": "The server did not issue tokens.",
+    "description": "An error when signing in, in the settings."
+  },
+  "errorSignInServer": {
+    "message": "The server could not sign you in (HTTP $P1$). Try again later.",
+    "description": "An error when signing in, in the settings. An HTTP status code, such as 503.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "errorNotAddress": {
+    "message": "This is not a web address.",
+    "description": "An error about the server address typed in the settings."
+  },
+  "errorHttpsOnly": {
+    "message": "Use an https:// address (http:// is only allowed for localhost).",
+    "description": "An error about the server address typed in the settings."
+  },
+  "errorAddressWithPassword": {
+    "message": "Leave the user name and password out of the address.",
+    "description": "An error about the server address typed in the settings."
+  },
   "siteBannerTitle": {
     "message": "Nabu paused recording",
     "description": "CAP-16: the banner in a page of a site Nabu never records, while recording."
@@ -551,6 +1061,10 @@
   "captureWindowTitle": {
     "message": "Nabu: choose a tab",
     "description": "EDT-10: the title of the window in which the person chooses the tab to capture for a step."
+  },
+  "captureHeadingAnyStep": {
+    "message": "Capture for a step",
+    "description": "EDT-10: the heading of the window that lists the tabs, until it knows which step."
   },
   "captureHeading": {
     "message": "Capture for step $P1$",
@@ -596,5 +1110,42 @@
   },
   "captureChooseTab": {
     "message": "Choose a tab first."
+  },
+  "errorCaptureNotAllowed": {
+    "message": "This page cannot ask the extension for a screenshot.",
+    "description": "EDT-10: an error when the guide editor asks for a step’s screenshot, shown in the editor or in the window that lists the tabs."
+  },
+  "errorCaptureSignIn": {
+    "message": "Sign in to $P1$ in the Nabu extension's settings first.",
+    "description": "EDT-10: an error when the guide editor asks for a step’s screenshot, shown in the editor or in the window that lists the tabs. The Nabu server’s host.",
+    "placeholders": {
+      "p1": {
+        "content": "$1"
+      }
+    }
+  },
+  "errorCaptureWhileRecording": {
+    "message": "Finish the recording you are making first.",
+    "description": "EDT-10: an error when the guide editor asks for a step’s screenshot, shown in the editor or in the window that lists the tabs."
+  },
+  "errorCaptureNoWindow": {
+    "message": "The extension could not open its window.",
+    "description": "EDT-10: an error when the guide editor asks for a step’s screenshot, shown in the editor or in the window that lists the tabs."
+  },
+  "errorCaptureOtherTab": {
+    "message": "That tab cannot be captured. Choose another one.",
+    "description": "EDT-10: an error when the guide editor asks for a step’s screenshot, shown in the editor or in the window that lists the tabs."
+  },
+  "errorCaptureSiteNotRecorded": {
+    "message": "Nabu does not take screenshots of this site: it is on a list of sites never recorded, or not on a list of the only sites recorded.",
+    "description": "EDT-10: an error when the guide editor asks for a step’s screenshot, shown in the editor or in the window that lists the tabs."
+  },
+  "errorCaptureFailedTab": {
+    "message": "The tab could not be captured. Keep it open and try again.",
+    "description": "EDT-10: an error when the guide editor asks for a step’s screenshot, shown in the editor or in the window that lists the tabs."
+  },
+  "errorCaptureEnded": {
+    "message": "This request has ended. Ask again from the guide editor.",
+    "description": "EDT-10: an error when the guide editor asks for a step’s screenshot, shown in the editor or in the window that lists the tabs."
   }
 }
