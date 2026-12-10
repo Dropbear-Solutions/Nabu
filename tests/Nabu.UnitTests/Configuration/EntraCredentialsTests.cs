@@ -72,6 +72,53 @@ public sealed class EntraCredentialsTests : IDisposable
         Problem(new EntraCertificateOptions { Path = WritePfx(elliptic, string.Empty) }).Should().Contain("RSA");
     }
 
+    [Fact]
+    public void A_certificate_in_the_current_users_store_loads_by_its_thumbprint_SEC_19()
+    {
+        using var original = Rsa(Now.AddDays(-1), Now.AddYears(1));
+        using var stored = new StoredCertificate(original);
+        // As copied from the certificate's details in Windows: lower case, in pairs.
+        var copied = string.Join(' ', original.Thumbprint.ToLowerInvariant().Chunk(2).Select(pair => new string(pair)));
+
+        using var loaded = EntraCredentials.Load(new EntraCertificateOptions { Thumbprint = copied, StoreLocation = "CurrentUser" });
+
+        loaded.Thumbprint.Should().Be(original.Thumbprint);
+        loaded.GetRSAPrivateKey().Should().NotBeNull("Entra ID needs the certificate's private key to sign with");
+
+        // As the server loads it from its settings: once, then kept; its expiry is the certificate's.
+        var options = new MicrosoftAuthenticationOptions
+        {
+            TenantId = "organizations",
+            ClientId = ClientId,
+            Certificate = new EntraCertificateOptions { Thumbprint = original.Thumbprint },
+        };
+        using var credentials = Credentials(options);
+        credentials.Kind.Should().Be(EntraCredentialKind.Certificate);
+        credentials.Certificate!.Thumbprint.Should().Be(original.Thumbprint);
+        credentials.Certificate.Should().BeSameAs(credentials.Certificate);
+        var status = credentials.Status()!;
+        (status.Kind, status.Thumbprint, status.Urgency).Should().Be((EntraCredentialKind.Certificate, original.Thumbprint, EntraCredentialUrgency.None));
+    }
+
+    [Fact]
+    public void A_thumbprint_the_store_does_not_have_with_a_key_is_explained_SEC_19()
+    {
+        // Something is in the store, so it exists, but not the certificate asked for.
+        using var other = Rsa(Now.AddDays(-1), Now.AddYears(1));
+        using var stored = new StoredCertificate(other);
+        var missing = Convert.ToHexString(RandomNumberGenerator.GetBytes(20));
+
+        Problem(new EntraCertificateOptions { Thumbprint = missing })
+            .Should().Be($"No certificate with the thumbprint {missing} is in the CurrentUser 'Personal' (My) store.");
+
+        // There, but without its private key: Nabu could not sign with it.
+        using var withKey = Rsa(Now.AddDays(-1), Now.AddYears(1));
+        using var publicOnly = X509CertificateLoader.LoadCertificate(withKey.RawData);
+        using var storedPublic = new StoredCertificate(publicOnly);
+        Problem(new EntraCertificateOptions { Thumbprint = withKey.Thumbprint })
+            .Should().Be($"The certificate {withKey.Thumbprint} in the CurrentUser store has no private key that Nabu can use: give the account Nabu runs as access to it.");
+    }
+
     [Theory]
     [InlineData("AB CD:ef 01", "ABCDEF01")]
     [InlineData("‎ab12", "AB12")]
@@ -365,5 +412,36 @@ public sealed class EntraCredentialsTests : IDisposable
     {
         var load = () => EntraCredentials.Load(options);
         return load.Should().Throw<EntraCertificateException>().Which.Message;
+    }
+
+    /// <summary>
+    /// SEC-19: a certificate in the current user's "Personal" (My) store for the life of a test. On Linux .NET keeps that
+    /// store as files under the home folder, so the test runs there too; the certificate is removed again afterwards.
+    /// </summary>
+    private sealed class StoredCertificate : IDisposable
+    {
+        private readonly X509Certificate2 _certificate;
+
+        public StoredCertificate(X509Certificate2 certificate)
+        {
+            // The store keeps its own copy, so the key must be one it can export and keep.
+            _certificate = certificate.HasPrivateKey
+                ? X509CertificateLoader.LoadPkcs12(certificate.Export(X509ContentType.Pfx), null, X509KeyStorageFlags.Exportable | X509KeyStorageFlags.PersistKeySet)
+                : X509CertificateLoader.LoadCertificate(certificate.RawData);
+            using var store = new X509Store(StoreName.My, StoreLocation.CurrentUser);
+            store.Open(OpenFlags.ReadWrite);
+            store.Add(_certificate);
+        }
+
+        public void Dispose()
+        {
+            using (var store = new X509Store(StoreName.My, StoreLocation.CurrentUser))
+            {
+                store.Open(OpenFlags.ReadWrite);
+                store.Remove(_certificate);
+            }
+
+            _certificate.Dispose();
+        }
     }
 }
