@@ -84,8 +84,8 @@ public sealed class FirefoxExtensionTests(FirefoxServerFixture fixture) : IClass
         await Firefox.WaitAsync(() => driver.FindElement(By.Id("message")).Text.StartsWith("Saved.", StringComparison.Ordinal), "the saved settings");
 
         // Record: started as the popup does, then the person works in the page.
-        Command(driver, "nabu/start", tabUrl: pages.Url("/")).Should().BeNull();
-        await WaitForStepsAsync(driver, extension, 1);
+        FirefoxFlows.Command(driver, "nabu/start", tabUrl: pages.Url("/")).Should().BeNull();
+        await FirefoxFlows.WaitForStepsAsync(driver, extension, 1);
         driver.SwitchTo().Window(page);
         await Task.Delay(700, TestContext.Current.CancellationToken);
         driver.FindElement(By.Id("new")).Click();
@@ -93,9 +93,9 @@ public sealed class FirefoxExtensionTests(FirefoxServerFixture fixture) : IClass
         driver.FindElement(By.Id("merchant")).SendKeys("Coffee shop" + Keys.Tab);
         await Task.Delay(700, TestContext.Current.CancellationToken);
         driver.FindElement(By.Id("save")).Click();
-        await WaitForStepsAsync(driver, extension, 4);
+        await FirefoxFlows.WaitForStepsAsync(driver, extension, 4);
         driver.SwitchTo().Window(extension);
-        Command(driver, "nabu/stop").Should().BeNull();
+        FirefoxFlows.Command(driver, "nabu/stop").Should().BeNull();
 
         // The guide is made from the upload.
         Guid guideId = Guid.Empty;
@@ -129,37 +129,6 @@ public sealed class FirefoxExtensionTests(FirefoxServerFixture fixture) : IClass
     /// <summary>Every run of 8 letters and digits of a value: reading any of them would give part of it away.</summary>
     private static IEnumerable<string> Windows(string normalised) =>
         Enumerable.Range(0, normalised.Length - 7).Select(i => normalised.Substring(i, 8));
-
-    /// <summary>Sends a command to the extension from its page, as the popup does; returns the error, if any.</summary>
-    private static string? Command(OpenQA.Selenium.Firefox.FirefoxDriver driver, string kind, string? tabUrl = null) => (string?)driver.ExecuteAsyncScript(
-        """
-        const [kind, url, done] = arguments;
-        (async () => {
-          const message = { kind };
-          if (url) {
-            // Firefox's match patterns take no port: find the tab by its address.
-            const tab = (await browser.tabs.query({})).find((t) => (t.url || '').startsWith(url));
-            message.tabId = tab.id;
-          }
-
-          const reply = await browser.runtime.sendMessage(message);
-          return reply.ok ? null : reply.error;
-        })().then(done, (error) => done(String(error)));
-        """,
-        kind,
-        tabUrl);
-
-    private static async Task WaitForStepsAsync(OpenQA.Selenium.Firefox.FirefoxDriver driver, string extension, int count)
-    {
-        var current = driver.CurrentWindowHandle;
-        driver.SwitchTo().Window(extension);
-        await Firefox.WaitAsync(
-            () => Convert.ToInt64(driver.ExecuteAsyncScript(
-                "const done = arguments[0]; browser.runtime.sendMessage({ kind: 'nabu/status' }).then((r) => done(r.value.recording ? r.value.recording.steps : 0), () => done(0));"),
-                System.Globalization.CultureInfo.InvariantCulture) >= count,
-            $"{count} steps");
-        driver.SwitchTo().Window(current);
-    }
 
     private static async Task<Guid> GuideIdAsync(NabuServer server)
     {

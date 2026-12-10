@@ -16,6 +16,7 @@ import { UploadQueue } from './queue';
 import { Recorder, RecorderError, type BrowserPort, type TabInfo } from './recorder';
 import { RulesSource } from './rules';
 import { Settings, normaliseServer } from './settings';
+import { runShortcut } from './shortcuts';
 import { StepCapture } from './stepcapture';
 
 /*
@@ -735,40 +736,13 @@ async function command(message: CommandMessage): Promise<unknown> {
   }
 }
 
-/**
- * CAP-12 and CAP-17: the keyboard shortcuts (chrome://extensions/shortcuts). Start (with the countdown) or stop, a
- * screenshot step, and deleting the last step. When one cannot be done (not set up, nothing recording), the popup
- * opens to say why, where the browser allows it.
- */
+/** CAP-12 and CAP-17: the keyboard shortcuts (chrome://extensions/shortcuts, about:addons in Firefox). */
 async function shortcut(name: string, tab: chrome.tabs.Tab | undefined): Promise<void> {
-  const r = await recorder();
-  try {
-    switch (name) {
-      case 'toggle-recording': {
-        const current = await r.status();
-        if (current?.phase === 'countdown') {
-          await r.cancelCountdown();
-        } else if (current) {
-          await r.stop();
-        } else if (tab?.id !== undefined && (await chrome.permissions.contains({ origins: ALL_SITES }))) {
-          await r.start(tab.id, { countdown: true });
-        } else {
-          // The first recording asks for access to the pages it records, which only the popup can do.
-          await openPopup();
-        }
-
-        return;
-      }
-      case 'take-screenshot':
-        await r.takeScreenshot();
-        return;
-      case 'delete-last-step':
-        await r.deleteLast();
-        return;
-    }
-  } catch {
-    await openPopup();
-  }
+  await runShortcut(name, tab?.id, {
+    recorder: await recorder(),
+    mayRecordPages: () => chrome.permissions.contains({ origins: ALL_SITES }),
+    openPopup,
+  });
 }
 
 async function openPopup(): Promise<void> {
