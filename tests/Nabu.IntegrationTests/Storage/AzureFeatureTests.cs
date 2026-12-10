@@ -34,6 +34,14 @@ public sealed class AzureFeatureTests(AzuriteFixture azurite, SqlServerFixture s
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    /// <summary>A page's file: its address checks access and redirects to a signed /media URL (ADR 0080), followed here.</summary>
+    private async Task<HttpResponseMessage> FollowAsync(string url)
+    {
+        var redirect = await _owner.GetAsync(url);
+        redirect.StatusCode.Should().Be(HttpStatusCode.Redirect, url);
+        return await _owner.GetAsync(TestBrowser.Location(redirect));
+    }
+
     public async ValueTask InitializeAsync()
     {
         Directory.CreateDirectory(_folder);
@@ -157,11 +165,12 @@ public sealed class AzureFeatureTests(AzuriteFixture azurite, SqlServerFixture s
             (await azure.GetBlobClient(key).ExistsAsync(Ct)).Value.Should().BeTrue("a page's files are kept in Azure");
         }
 
+        // A page's files are served from signed /media URLs (ADR 0080), read from Azure.
         var imageUrl = image.GetProperty("fileUrl").GetString()!;
-        var picture = await _owner.GetAsync(imageUrl);
+        var picture = await FollowAsync(imageUrl);
         picture.StatusCode.Should().Be(HttpStatusCode.OK);
         picture.Content.Headers.ContentType!.MediaType.Should().Be("image/webp");
-        (await _owner.GetAsync(imageUrl + "&w=400")).StatusCode.Should().Be(HttpStatusCode.OK, "a rendition 400 pixels wide is made");
+        (await FollowAsync(imageUrl + "&w=400")).StatusCode.Should().Be(HttpStatusCode.OK, "a rendition 400 pixels wide is made");
         var renditions = await GuideData.QueryAsync(_factory, db => db.ImageRenditions.Select(r => r.BlobKey).ToListAsync(Ct));
         renditions.Should().NotBeEmpty();
         foreach (var key in renditions)
@@ -169,8 +178,8 @@ public sealed class AzureFeatureTests(AzuriteFixture azurite, SqlServerFixture s
             (await azure.GetBlobClient(key).ExistsAsync(Ct)).Value.Should().BeTrue("renditions are kept in Azure");
         }
 
-        (await (await _owner.GetAsync(video.GetProperty("fileUrl").GetString()!)).Content.ReadAsByteArrayAsync(Ct)).Should().Equal(PageApi.Mp4);
-        (await (await _owner.GetAsync(file.GetProperty("fileUrl").GetString()!)).Content.ReadAsStringAsync(Ct)).Should().Be("Claim within 30 days.");
+        (await (await FollowAsync(video.GetProperty("fileUrl").GetString()!)).Content.ReadAsByteArrayAsync(Ct)).Should().Equal(PageApi.Mp4);
+        (await (await FollowAsync(file.GetProperty("fileUrl").GetString()!)).Content.ReadAsStringAsync(Ct)).Should().Be("Claim within 30 days.");
 
         // BRD-01, BRD-02: the workspace's logo is kept in Azure, and heads the Word and HTML exports, which are written to
         // Azure with the screenshots and the page's image read from it (EXP-03, EXP-06, ADR 0074).

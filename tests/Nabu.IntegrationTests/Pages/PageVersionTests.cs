@@ -225,7 +225,10 @@ public sealed class PageVersionTests(PageVersionFixture app) : IClassFixture<Pag
         var before = await Ed.GetAsync(rows[2].GetProperty("beforeImage").GetString()!);
         before.StatusCode.Should().Be(HttpStatusCode.OK);
         before.Content.Headers.ContentType!.MediaType.Should().Be("image/webp");
-        (await Ed.GetAsync(rows[2].GetProperty("afterImage").GetString()!)).StatusCode.Should().Be(HttpStatusCode.OK);
+        // The image on the page now: through a signed /media URL, as every current file of a page (ADR 0080).
+        var after = await Ed.GetAsync(rows[2].GetProperty("afterImage").GetString()!);
+        after.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        (await Ed.GetAsync(TestBrowser.Location(after))).StatusCode.Should().Be(HttpStatusCode.OK);
         (await Vic.GetAsync(rows[2].GetProperty("beforeImage").GetString()!)).StatusCode.Should().NotBe(HttpStatusCode.OK);
         (await Ed.GetAsync($"/pages/{id}/versions/{first}/blocks/{heading.Id()}/image")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await Ed.GetAsync($"/pages/{id}/versions/99/blocks/{image.Id()}/image")).StatusCode.Should().Be(HttpStatusCode.NotFound);

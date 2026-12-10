@@ -52,11 +52,13 @@ public sealed class TelemetryTests(SqlServerFixture sql) : IAsyncLifetime
         await _factory.RunJobsAsync();
         Flush();
 
-        var request = _spans.Should().Contain(s => s.GetTagItem("http.route") as string == "s/{token}").Subject;
+        // Copies: the exporters go on adding spans from work still running in the background (the outbox, analytics).
+        var spans = _spans.ToArray();
+        var request = spans.Should().Contain(s => s.GetTagItem("http.route") as string == "s/{token}").Subject;
         request.GetTagItem("url.path").Should().Be("/s/{token}", "the token stays on the server");
-        _spans.Should().NotContain(s => (s.GetTagItem("url.path") as string ?? string.Empty).Contains(url.Split('/')[2], StringComparison.Ordinal));
-        _spans.Should().Contain(s => s.Source.Name == "Nabu" && s.DisplayName.StartsWith("job ", StringComparison.Ordinal) && s.GetTagItem("nabu.job.outcome") as string == "succeeded");
-        _metrics.Select(m => m.Name).Should().Contain("nabu.jobs.finished").And.Contain("http.server.request.duration");
+        spans.Should().NotContain(s => (s.GetTagItem("url.path") as string ?? string.Empty).Contains(url.Split('/')[2], StringComparison.Ordinal));
+        spans.Should().Contain(s => s.Source.Name == "Nabu" && s.DisplayName.StartsWith("job ", StringComparison.Ordinal) && s.GetTagItem("nabu.job.outcome") as string == "succeeded");
+        _metrics.ToArray().Select(m => m.Name).Should().Contain("nabu.jobs.finished").And.Contain("http.server.request.duration");
     }
 
     private void Flush()
