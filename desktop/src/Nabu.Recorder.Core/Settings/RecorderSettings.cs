@@ -50,6 +50,12 @@ public enum SettingSource
 /// <summary>DSK-11: the settings the recorder runs with, and which of them an organisation locked.</summary>
 public sealed record RecorderSettings
 {
+    /// <summary>
+    /// DSK-11: the server the recorder uses when neither a policy nor the person names one. The person may change it, and
+    /// a policy replaces it (locked, or as the starting value with <see cref="SettingValues.LockServerUrl"/> false).
+    /// </summary>
+    public static readonly Uri DefaultServerUrl = new("https://nabu.here/");
+
     public Uri? ServerUrl { get; init; }
 
     public bool ServerUrlLocked { get; init; }
@@ -86,7 +92,7 @@ public sealed record RecorderSettings
 
 /// <summary>
 /// DSK-11 (ADR 0069): how the places combine: the computer's policy, then the person's policy, then the person's own
-/// settings, then the defaults. A value a policy sets is locked. Lists only add, and strict mode only turns on, as for
+/// settings, then the defaults (the server <see cref="RecorderSettings.DefaultServerUrl"/>). A value a policy sets is locked. Lists only add, and strict mode only turns on, as for
 /// the extension's managed configuration (ADR 0047). A value that is not valid (a server address that is not HTTPS, a
 /// hotkey without Ctrl, Alt or Windows) is ignored, so the next place decides.
 /// </summary>
@@ -116,8 +122,8 @@ public static class SettingsMerge
 
         return new RecorderSettings
         {
-            ServerUrl = server,
-            ServerUrlLocked = IsPolicy(serverSource),
+            ServerUrl = server ?? RecorderSettings.DefaultServerUrl,
+            ServerUrlLocked = server is not null && IsPolicy(serverSource),
             ExcludedApps = ExcludedApps.WithDefaults(policyExcluded.Concat(userExcluded)),
             UserExcludedApps = userExcluded,
             StrictMode = policyStrict || user?.StrictMode == true,

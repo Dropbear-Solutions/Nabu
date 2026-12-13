@@ -13,7 +13,7 @@
 
 If "Do not let people change it" is selected (the default), people cannot choose another server. Otherwise the address is only the starting value, and people may change it in the recorder's settings.
 
-If this policy is not configured, people enter the address themselves.</string>
+If this policy is not configured, the recorder starts with https://nabu.here, and people may enter another address themselves.</string>
       <string id="ExcludedApps">Apps never recorded</string>
       <string id="ExcludedApps_Explain">Process names of apps the recorder never records, such as Payroll or Payroll.exe. A name ending in * matches every process name that starts with it (Contoso*). While one of these apps is in front, the recorder takes no screenshot and reads nothing from it: the guide says only that the app was used.
 

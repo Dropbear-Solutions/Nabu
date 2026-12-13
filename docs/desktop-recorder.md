@@ -20,8 +20,8 @@ feed).
 1. Install the recorder from the link or package your organisation gives you (`Nabu.Recorder.appinstaller` or
    `Nabu.Recorder_….msix`). It needs Windows 10 version 2004 or later, or Windows 11, and no administrator rights.
 2. Start **Nabu recorder**. Its icon appears in the notification area, next to the clock.
-3. If your organisation has not set the server, open **Settings** and enter your Nabu address, such as
-   `https://nabu.example.com`.
+3. The recorder starts with the server `https://nabu.here`. If yours is another and your organisation has not set it,
+   open **Settings** and enter your Nabu address, such as `https://nabu.example.com`.
 4. Select **Sign in**. Your browser opens Nabu's sign-in page; sign in as usual (Microsoft sign-in and two-factor
    codes work). The browser then says you can close the tab.
 
@@ -159,7 +159,7 @@ settings. Lists only add, and strict mode only turns on.
 
 | Value | Type | Example | Effect |
 |---|---|---|---|
-| `ServerUrl` | REG_SZ | `https://nabu.example.com` | The server. Must be https. |
+| `ServerUrl` | REG_SZ | `https://nabu.example.com` | The server. Must be https. Without it (and without a choice of the person's), `https://nabu.here`. |
 | `LockServerUrl` | REG_DWORD | `0` | 0 lets people change the server (the policy's is only the starting value). Not set or 1: locked. |
 | `ExcludedApps` | subkey with one REG_SZ value per app (any value names), or REG_MULTI_SZ | `Payroll`, `Contoso*` | Process names never recorded, with or without `.exe`; `*` at the end matches the start of a name. Up to 200. |
 | `StrictMode` | REG_DWORD | `1` | Every recording in strict mode. |

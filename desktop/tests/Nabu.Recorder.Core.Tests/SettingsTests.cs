@@ -14,11 +14,23 @@ public sealed class SettingsTests
     {
         var settings = SettingsMerge.Merge(null, null, null);
 
-        settings.ServerUrl.Should().BeNull();
+        settings.ServerUrl.Should().Be(new Uri("https://nabu.here/"));
         (settings.ServerUrlLocked, settings.StrictMode, settings.StrictModeLocked, settings.HotkeysLocked, settings.CaptureModeLocked).Should().Be((false, false, false, false, false));
         settings.CaptureMode.Should().Be(CaptureMode.Window);
         settings.StartStopHotkey.ToString().Should().Be("Ctrl+Shift+F9");
         settings.ExcludedApps.IsExcluded("KeePassXC").Should().BeTrue();
+    }
+
+    [Fact]
+    public void The_default_server_gives_way_to_the_persons_choice_and_to_a_policys_starting_value()
+    {
+        var mine = SettingsMerge.Merge(null, null, new SettingValues { ServerUrl = "https://mine.example" });
+        var starting = SettingsMerge.Merge(new SettingValues { ServerUrl = "https://nabu.contoso.example", LockServerUrl = false }, null, null);
+        var invalid = SettingsMerge.Merge(null, null, new SettingValues { ServerUrl = "http://not-secure.example" });
+
+        (mine.ServerUrl, mine.ServerUrlLocked).Should().Be((new Uri("https://mine.example/"), false));
+        (starting.ServerUrl, starting.ServerUrlLocked).Should().Be((new Uri("https://nabu.contoso.example/"), false));
+        (invalid.ServerUrl, invalid.ServerUrlLocked).Should().Be((RecorderSettings.DefaultServerUrl, false), "a value that is not valid leaves the default");
     }
 
     [Fact]

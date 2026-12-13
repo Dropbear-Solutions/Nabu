@@ -14,12 +14,16 @@ public sealed class SettingsViewModel : ViewModelBase
 {
     private readonly RecorderHost _host;
 
+    /// <summary>The server the person was given rather than chose, when they have not chosen one.</summary>
+    private readonly Uri? _givenServer;
+
     public SettingsViewModel(RecorderHost host)
     {
         _host = host;
         var settings = host.Settings;
         var user = host.UserSettings;
         ServerUrl = settings.ServerUrl?.AbsoluteUri ?? user.ServerUrl ?? string.Empty;
+        _givenServer = user.ServerUrl is null ? settings.ServerUrl : null;
         ServerUrlLocked = settings.ServerUrlLocked;
         StrictMode = settings.StrictMode;
         StrictModeLocked = settings.StrictModeLocked;
@@ -90,7 +94,7 @@ public sealed class SettingsViewModel : ViewModelBase
         var user = _host.UserSettings;
         _host.SaveUserSettings(user with
         {
-            ServerUrl = ServerUrlLocked ? user.ServerUrl : ServerUrl.Trim(),
+            ServerUrl = ServerUrlLocked ? user.ServerUrl : OwnServer(ServerUrl),
             StrictMode = StrictModeLocked ? user.StrictMode : StrictMode,
             CaptureMode = CaptureModeLocked ? user.CaptureMode : CaptureMode,
             StartStopHotkey = HotkeysLocked ? user.StartStopHotkey : StartStopHotkey,
@@ -101,4 +105,12 @@ public sealed class SettingsViewModel : ViewModelBase
         _host.OpenGuideWhenReady = OpenGuide;
         window?.Close();
     }
+
+    /// <summary>
+    /// DSK-11: the server the person chose, or null when they left the one they were given (the built-in default,
+    /// <see cref="RecorderSettings.DefaultServerUrl"/>, or a policy's starting value) as it was, so that it is not saved as
+    /// their choice and a later default still reaches them.
+    /// </summary>
+    private string? OwnServer(string text) =>
+        string.IsNullOrWhiteSpace(text) || (_givenServer is not null && SettingsMerge.ServerUri(text) == _givenServer) ? null : text.Trim();
 }
