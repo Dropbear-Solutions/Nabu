@@ -137,7 +137,7 @@ public static class DependencyInjection
         return services;
     }
 
-    /// <summary>Guides, their permissions (SEC-15), step images (IMG-08, PRV-02) and generation from recordings.</summary>
+    /// <summary>Guides, their permissions (SEC-15), step images (IMG-08, PRV-02), generation from recordings and imports (EXP-10).</summary>
     private static void AddGuides(IServiceCollection services)
     {
         services.AddSingleton<RichTextSanitizer>();
@@ -148,6 +148,7 @@ public static class DependencyInjection
         services.AddScoped<GuideLibrary>();
         services.AddScoped<GuideService>();
         services.AddScoped<StepService>();
+        services.AddScoped<Imports.GuideImportService>();
         services.AddSingleton<StepImageTokens>(); // EDT-06 (ADR 0056): undoing a replaced or removed screenshot
 
         // EDT-12 (ADR 0057): versions of guides.

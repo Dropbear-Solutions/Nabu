@@ -17,7 +17,8 @@ namespace Nabu.Web.Pages;
 /// Home: the library of the signed-in user's workspace (LIB-01): every guide they can see, one folder of the tree
 /// (LIB-03) or their favourites (LIB-07), with full-text search (LIB-02), filters (LIB-05) and order (LIB-06), all in
 /// the query string so any view can be bookmarked and shared. "New manual guide" (EDT-03) makes the guide in the open
-/// folder when the person may add to it, and "New page" a page from a template (PAG-01, PAG-05); the view's pages are
+/// folder when the person may add to it, "Import from Scribe" (EXP-10) makes it from a Scribe export there through the
+/// import API, and "New page" a page from a template (PAG-01, PAG-05); the view's pages are
 /// listed above its guides. Anonymous visitors go to sign-in (or set-up on a new server). USR-07 (ADR 0025): a Guest
 /// gets 404 here and has "Shared with you" (<see cref="SharedWithYouModel"/>) instead.
 /// </summary>

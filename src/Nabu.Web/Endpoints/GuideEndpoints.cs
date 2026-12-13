@@ -9,6 +9,7 @@ using Nabu.Core.Permissions;
 using Nabu.Infrastructure.Data;
 using Nabu.Infrastructure.Guides;
 using Nabu.Infrastructure.Identity;
+using Nabu.Infrastructure.Imports;
 using Nabu.Infrastructure.Library;
 using Nabu.Infrastructure.Permissions;
 using Nabu.Infrastructure.Media;
@@ -39,6 +40,14 @@ internal static class GuideEndpoints
             .RequireApiScope(ApiScopes.GuidesWrite)
             .WithName("CreateGuide")
             .WithSummary("Creates an empty draft guide owned by the caller, in folderId if given (LIB-03), otherwise in their personal space.");
+        guides.MapPost("/import", ImportAsync)
+            .RequireAuthorization(Policies.WorkspaceEditor)
+            .RequireApiScope(ApiScopes.GuidesWrite)
+            .RequireRateLimiting(Security.RateLimits.Upload)
+            .WithMetadata(new RequestSizeLimitAttribute(MaxImportRequestBytes))
+            .Accepts<IFormFile>("multipart/form-data")
+            .WithName("ImportGuide")
+            .WithSummary("EXP-10: makes a draft guide owned by the caller from a guide exported from Scribe (form part 'file': the PDF of Export to PDF, or the .docx of Export to Microsoft Word; at most 90 MB), in folderId if given (a form field), otherwise in their personal space. Each numbered step becomes a step with its screenshot, checked for sensitive text like a recorded one; the title and description come with it. Answers 201 with the guide's id, title, number of steps and how many screenshots could not be read (those steps have none), and its editor's address.");
         guides.MapGet("/{guideId:guid}", GetAsync)
             .RequireAuthorization(Policies.GuideView)
             .RequireApiScope(ApiScopes.GuidesRead)
@@ -214,6 +223,61 @@ internal static class GuideEndpoints
         }
 
         return !value.All(char.IsDigit) && Enum.TryParse(value, ignoreCase: true, out sort) && Enum.IsDefined(sort);
+    }
+
+    /// <summary>EXP-10: the file part of an import, the folder field, and the largest request (the file and the form around it).</summary>
+    public const string ImportFilePart = "file";
+
+    public const string ImportFolderPart = "folderId";
+
+    public const long MaxImportRequestBytes = GuideImportService.MaxFileBytes + (1024 * 1024);
+
+    /// <summary>EXP-10 (ADR 0090): a guide from a Scribe export, as a PDF or a Word document.</summary>
+    private static async Task<Results<Created<ImportedGuideResponse>, ValidationProblem, ForbidHttpResult>> ImportAsync(
+        HttpContext context,
+        CurrentWorkspace current,
+        GuideImportService imports,
+        IStringLocalizer<SharedResource> l,
+        CancellationToken cancellationToken)
+    {
+        if (await current.GetAsync(cancellationToken) is not { } session)
+        {
+            return TypedResults.Forbid();
+        }
+
+        if (!context.Request.HasFormContentType)
+        {
+            return Invalid(l["Send the file as multipart/form-data, in the part named file."], ImportFilePart);
+        }
+
+        var form = await context.Request.ReadFormAsync(new Microsoft.AspNetCore.Http.Features.FormOptions { MultipartBodyLengthLimit = MaxImportRequestBytes }, cancellationToken);
+        if (form.Files.GetFile(ImportFilePart) is not { Length: > 0 } file)
+        {
+            return Invalid(l["Choose a PDF or Word file exported from Scribe."], ImportFilePart);
+        }
+
+        Guid? folderId = null;
+        if (!string.IsNullOrWhiteSpace(form[ImportFolderPart]))
+        {
+            if (!Guid.TryParse(form[ImportFolderPart], out var folder))
+            {
+                return Invalid(l["You cannot add guides to this folder."], ImportFolderPart);
+            }
+
+            folderId = folder;
+        }
+
+        await using var stream = file.OpenReadStream();
+        var result = await imports.ImportAsync(session.WorkspaceId, session.UserId, session.Role, stream, file.FileName, folderId, cancellationToken);
+        if (!result.Succeeded)
+        {
+            return Invalid(result.Error!, ImportFilePart);
+        }
+
+        var imported = result.Value!;
+        return TypedResults.Created(
+            $"/api/v1/guides/{imported.GuideId}",
+            new ImportedGuideResponse(imported.GuideId, imported.Title, imported.Steps, imported.ScreenshotsNotImported, $"/guides/{imported.GuideId}/edit"));
     }
 
     private static async Task<Results<Created<GuideResponse>, ValidationProblem, ForbidHttpResult>> CreateAsync(
@@ -476,6 +540,12 @@ internal sealed record GuideResponse(
 internal sealed record GuideSavedResponse(string RowVersion, DateTime UpdatedUtc, string Title, string DescriptionHtml, GuideStatus Status, string Language);
 
 internal sealed record CreateGuideRequest(string? Title, string? DescriptionHtml, Guid? FolderId = null);
+
+/// <summary>
+/// EXP-10: the guide an import made. <paramref name="ScreenshotsNotImported"/> counts the screenshots that could not be
+/// read (their steps have none); <paramref name="EditorPath"/> opens the guide in the editor, on this server.
+/// </summary>
+internal sealed record ImportedGuideResponse(Guid Id, string Title, int StepCount, int ScreenshotsNotImported, string EditorPath);
 
 /// <param name="Language">L10N-03: the guide's language as a culture name, such as <c>fr</c> or <c>pt-BR</c>.</param>
 internal sealed record UpdateGuideRequest(string? RowVersion, string? Title, string? DescriptionHtml, GuideStatus? Status, string? Language = null);

@@ -31,4 +31,7 @@ public static class NabuTelemetry
 
     /// <summary>Guides made from recordings.</summary>
     public static Counter<long> GuidesGenerated { get; } = Meter.CreateCounter<long>("nabu.guides.generated", unit: "{guide}", description: "Guides made from recordings.");
+
+    /// <summary>EXP-10: guides imported from another tool's export, by <c>nabu.import.format</c> (pdf or word).</summary>
+    public static Counter<long> GuidesImported { get; } = Meter.CreateCounter<long>("nabu.guides.imported", unit: "{guide}", description: "Guides imported from another tool's export.");
 }

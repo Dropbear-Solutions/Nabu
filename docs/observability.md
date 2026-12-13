@@ -27,7 +27,7 @@ Telemetry__OtlpEndpoint=http://otel-collector:4317
 | Kind | What |
 |---|---|
 | Traces | Every request (not `/health`), outgoing HTTP calls (Microsoft Graph, identity providers, AI), SQL Server calls, and each attempt of each background job (`job guide.generate`, with its type, attempt and outcome). |
-| Metrics | ASP.NET Core and HTTP client metrics, the .NET runtime (GC, thread pool), and Nabu's own: `nabu.jobs.finished` (by type and outcome; `failed` is a job that failed for good, listed by `jobs list`, see [install.md](install.md#background-work-that-failed-nfr-08)), `nabu.jobs.duration`, `nabu.ocr.duration` and `nabu.guides.generated`. |
+| Metrics | ASP.NET Core and HTTP client metrics, the .NET runtime (GC, thread pool), and Nabu's own: `nabu.jobs.finished` (by type and outcome; `failed` is a job that failed for good, listed by `jobs list`, see [install.md](install.md#background-work-that-failed-nfr-08)), `nabu.jobs.duration`, `nabu.ocr.duration`, `nabu.guides.generated` and `nabu.guides.imported` (by `nabu.import.format`: `pdf` or `word`). |
 | Logs | The same log lines as the console, with their structured values. |
 
 ## What is never sent

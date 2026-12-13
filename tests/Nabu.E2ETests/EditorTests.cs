@@ -41,6 +41,7 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
         await Assertions.Expect(Status(page)).ToHaveAttributeAsync("data-state", "saved");
         // Images load lazily; the first one is on screen, so it loads straight away.
         await Images.ExpectWidthAsync(Card(page, guide.Steps[0]).Locator("img.step-original"), ImageWidth);
+        await Images.ExpectProportionsAsync(Card(page, guide.Steps[0]).Locator("img.step-original"), ImageWidth, ImageHeight);
         await Browser.CaptureAsync(page, "editor-opened");
 
         // EDT-04: the title.
@@ -119,6 +120,7 @@ public sealed class EditorTests(ServerFixture fixture) : IClassFixture<ServerFix
         var view = (await EditorDataAsync(page)).GetProperty("steps")[0].GetProperty("view");
         Rect(view.GetProperty("highlight")).Should().BeEquivalentTo(new { X = 700, Y = 350, Width = 160, Height = 60 }, o => o.Using<int>(c => c.Subject.Should().BeCloseTo(c.Expectation, 3u)).WhenTypeIs<int>());
         Rect(view.GetProperty("crop")).Should().Be(new ImageRect(100, 60, 800, 480));
+        await Images.ExpectProportionsAsync(first.Locator("img.step-original"), ImageWidth, ImageHeight);
         view.GetProperty("blurs").EnumerateArray().Select(Rect).Should().Equal(new ImageRect(375, 276, 250, 48));
         await Assertions.Expect(first.Locator(".step-layer-highlight")).ToHaveCountAsync(1);
         await Assertions.Expect(first.Locator(".step-layer-blur")).ToHaveCountAsync(1);

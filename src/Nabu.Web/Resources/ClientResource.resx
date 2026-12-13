@@ -303,6 +303,9 @@
   <data name="Changing access…" xml:space="preserve">
     <value>Changing access…</value>
   </data>
+  <data name="Choose a PDF or Word file exported from Scribe." xml:space="preserve">
+    <value>Choose a PDF or Word file exported from Scribe.</value>
+  </data>
   <data name="Choose a PNG, JPEG or WebP image." xml:space="preserve">
     <value>Choose a PNG, JPEG or WebP image.</value>
   </data>
@@ -590,6 +593,9 @@
   </data>
   <data name="Image" xml:space="preserve">
     <value>Image</value>
+  </data>
+  <data name="Importing… A long guide can take a minute." xml:space="preserve">
+    <value>Importing… A long guide can take a minute.</value>
   </data>
   <data name="In step text:" xml:space="preserve">
     <value>In step text:</value>
@@ -1176,6 +1182,12 @@
   <data name="The extension could not take the screenshot." xml:space="preserve">
     <value>The extension could not take the screenshot.</value>
   </data>
+  <data name="The file could not be imported. Check your connection and try again." xml:space="preserve">
+    <value>The file could not be imported. Check your connection and try again.</value>
+  </data>
+  <data name="The file is too large: import a file of at most {0} MB." xml:space="preserve">
+    <value>The file is too large: import a file of at most {0} MB.</value>
+  </data>
   <data name="The file was replaced." xml:space="preserve">
     <value>The file was replaced.</value>
   </data>
@@ -1202,6 +1214,12 @@
   </data>
   <data name="The guide could not be moved." xml:space="preserve">
     <value>The guide could not be moved.</value>
+  </data>
+  <data name="The guide was imported, but 1 screenshot could not be read: its step has none. You can add it in the editor." xml:space="preserve">
+    <value>The guide was imported, but 1 screenshot could not be read: its step has none. You can add it in the editor.</value>
+  </data>
+  <data name="The guide was imported, but {0} screenshots could not be read: their steps have none. You can add them in the editor." xml:space="preserve">
+    <value>The guide was imported, but {0} screenshots could not be read: their steps have none. You can add them in the editor.</value>
   </data>
   <data name="The guide was sent for review." xml:space="preserve">
     <value>The guide was sent for review.</value>
@@ -1337,6 +1355,9 @@
   </data>
   <data name="Too many test emails. Wait a few minutes." xml:space="preserve">
     <value>Too many test emails. Wait a few minutes.</value>
+  </data>
+  <data name="Too many uploads in a short time. Wait a minute and try again." xml:space="preserve">
+    <value>Too many uploads in a short time. Wait a minute and try again.</value>
   </data>
   <data name="Transfer ownership" xml:space="preserve">
     <value>Transfer ownership</value>
