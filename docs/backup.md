@@ -9,6 +9,9 @@ A backup holds everything Nabu keeps (DEP-09, ADR 0051):
 - A `manifest.json` that says what is in the backup: the version of Nabu that made it, its last database change, and
   the SHA-256 checksum of every file, the two database backups included.
 
+With the databases on Azure SQL Database, Azure backs them up and a backup holds the files and the time to restore the
+databases to: see [Azure SQL Database](#azure-sql-database).
+
 To move one workspace to another server, or keep a copy of one workspace, use a workspace file instead
 ([workspace-export.md](workspace-export.md)): a backup always restores the whole server.
 
@@ -127,6 +130,49 @@ Restore another backup, or copy this one again from where you keep its copies.
 **How the database backups are checked.** SQL Server writes the database backups, and in Docker only SQL Server may
 read them, so SQL Server works out their SHA-256 too, as it reads them in full. It cannot for a backup larger than
 2 GB: the backup command then says so, and that database backup is checked by SQL Server's own checksums only.
+
+## Azure SQL Database
+
+With the databases on Azure SQL Database ([install.md](install.md#azure-sql-database), ADR 0086), Azure backs
+them up itself and keeps every point in time for the retention you set on the server (7 days by default, up to 35;
+longer with long-term retention). SQL Server's `BACKUP DATABASE` does not exist there. So on Azure SQL:
+
+- **`backup`** copies the stored files, with their checksums, as everywhere else, and records in the manifest the time
+  to restore the databases to (`azurePointInTimeUtc`, taken just before the files are copied, so the databases never
+  name a file the backup lacks). The backup has no `.bak` files. Its last line says the time:
+
+  ```text
+  To restore it: restore Nabu and NabuAudit with Azure's point-in-time restore to 2026-12-13T02:00:04Z, then: restore nabu-20261213-020000 --files-only --yes (docs/backup.md).
+  ```
+
+- **Restoring** is two steps, with the web server stopped (`docker compose stop web`):
+  1. Restore both databases to that time with Azure's point-in-time restore. Azure restores to a new database, so
+     restore each under a new name, then swap the names:
+
+     ```bash
+     az sql db restore --resource-group nabu --server nabu-sql --name Nabu --dest-name Nabu-restored --time 2026-12-13T02:00:04Z
+     ```
+
+     ```bash
+     az sql db restore --resource-group nabu --server nabu-sql --name NabuAudit --dest-name NabuAudit-restored --time 2026-12-13T02:00:04Z
+     ```
+
+     Then rename `Nabu` to `Nabu-old` and `Nabu-restored` to `Nabu` (Azure portal, or `ALTER DATABASE ... MODIFY
+     NAME` in `master`), the same for `NabuAudit`, and delete the old ones when all is well.
+  2. Put the files back:
+
+     ```bash
+     docker compose --profile tools run --rm tools restore nabu-20261213-020000 --files-only --yes
+     ```
+
+     It checks every file against the manifest first, as above, and links Nabu's login to the restored databases'
+     users again. Then `docker compose up -d`.
+
+- A plain `restore <name> --yes` of such a backup, or of a SQL Server backup onto Azure SQL, changes nothing and prints
+  these steps. To move from SQL Server to Azure SQL, move the databases with a BACPAC (`SqlPackage /Action:Export`
+  and `/Action:Import`), then restore the files with `--files-only`.
+- Keep Azure's retention at least as long as you keep Nabu's backups: a backup's files are no use once its point in
+  time is gone.
 
 ## Without Docker
 

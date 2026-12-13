@@ -280,3 +280,30 @@ jobs:
           if docker compose -f cloudflare.rendered.yml config --format json | jq -e '.services | to_entries[] | select(.key != "provision" and .key != "sqlserver") | .value.environment | tostring | test("User Id=sa;")'; then
             echo "::error::A service other than provision signs in to SQL Server as sa (ADR 0023)"; exit 1
           fi
+      - name: Validate the Azure SQL Compose file (ADR 0086)
+        working-directory: deploy
+        run: |
+          cp .env.example .env
+          sed -i 's/^NABU_DB_PASSWORD=.*/NABU_DB_PASSWORD=Ci_Only_App_Passw0rd/; s/^TUNNEL_TOKEN=.*/TUNNEL_TOKEN=ci/; s/^#AZURE_SQL_SERVER=/AZURE_SQL_SERVER=/' .env
+          printf 'AZURE_SQL_ADMIN_USER=ci_admin\nAZURE_SQL_ADMIN_PASSWORD=Ci_Only_Admin_Passw0rd\n' >> .env
+          touch entra-certificate.pfx
+          COMPOSE_FILE=docker-compose.azure-sql.yml:docker-compose.cloudflare.yml docker compose --profile cloudflare config > azure-cloudflare.rendered.yml
+          PROXY_NETWORK=ci_proxy COMPOSE_FILE=docker-compose.azure-sql.yml:docker-compose.nginx.yml docker compose --profile nginx config > azure-nginx.rendered.yml
+          COMPOSE_FILE=docker-compose.azure-sql.yml:docker-compose.cloudflare.yml:docker-compose.entra-certificate.yml docker compose --profile cloudflare config > azure-certificate.rendered.yml
+          grep -q 'Authentication__Microsoft__Certificate__Path: /run/secrets/entra_certificate.pfx' azure-certificate.rendered.yml
+          if grep -nE '^\s+(ports|published):' azure-cloudflare.rendered.yml azure-nginx.rendered.yml azure-certificate.rendered.yml; then
+            echo "::error::A service publishes a host port (DEP-15)"; exit 1
+          fi
+          if grep -q 'sqlserver' azure-cloudflare.rendered.yml; then
+            echo "::error::The Azure SQL file still runs or points at the SQL Server container"; exit 1
+          fi
+          # ADR 0023: only provision (and the tools service, started by hand) gets the Azure SQL administrator.
+          if docker compose -f azure-cloudflare.rendered.yml config --format json | jq -e '.services | to_entries[] | select(.key != "provision") | .value.environment | tostring | test("ci_admin|Ci_Only_Admin_Passw0rd")'; then
+            echo "::error::A service other than provision signs in to Azure SQL as the administrator (ADR 0023)"; exit 1
+          fi
+          # The web service is the same in both files apart from where its databases are (keep them in step).
+          docker compose -f cloudflare.rendered.yml config --format json | jq -S '.services.web | del(.depends_on) | .environment |= with_entries(select(.key | startswith("ConnectionStrings__") | not))' > web.bundled.json
+          docker compose -f azure-cloudflare.rendered.yml config --format json | jq -S '.services.web | del(.depends_on) | .environment |= with_entries(select(.key | startswith("ConnectionStrings__") | not))' > web.azure.json
+          diff -u web.bundled.json web.azure.json || { echo "::error::docker-compose.azure-sql.yml's web service differs from docker-compose.yml's: keep them in step"; exit 1; }
+          diff <(docker compose -f cloudflare.rendered.yml config --format json | jq -r '.services.web.environment | keys[]') \
+               <(docker compose -f azure-cloudflare.rendered.yml config --format json | jq -r '.services.web.environment | keys[]')

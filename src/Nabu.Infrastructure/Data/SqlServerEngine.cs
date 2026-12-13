@@ -2,7 +2,7 @@ using Microsoft.Data.SqlClient;
 
 namespace Nabu.Infrastructure.Data;
 
-/// <summary>DEP-04 (ADR 0086): the kinds of SQL Server Nabu runs on, which differ in what an administrator may do.</summary>
+/// <summary>ADR 0086: the kinds of SQL Server Nabu runs on, which differ in what an administrator may do.</summary>
 public enum SqlEngineKind
 {
     /// <summary>SQL Server on a computer or in a container (any edition, Express included).</summary>
@@ -19,7 +19,7 @@ public enum SqlEngineKind
 }
 
 /// <summary>
-/// DEP-04 (ADR 0086): tells which kind of SQL Server a connection reaches, from <c>SERVERPROPERTY('EngineEdition')</c>
+/// ADR 0086: tells which kind of SQL Server a connection reaches, from <c>SERVERPROPERTY('EngineEdition')</c>
 /// (5 Azure SQL Database, 8 Managed Instance). Tests replace it to take the Azure paths on a SQL Server container.
 /// </summary>
 public class SqlServerEngine

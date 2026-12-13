@@ -13,7 +13,7 @@ using Nabu.Web.Configuration;
 namespace Nabu.IntegrationTests.Platform;
 
 /// <summary>
-/// DEP-04 (ADR 0086): on Azure SQL, which keeps the databases' backups itself and cannot write one to a folder, a
+/// ADR 0086: on Azure SQL, which keeps the databases' backups itself and cannot write one to a folder, a
 /// backup holds every stored file and the time to restore the databases to. A plain restore refuses and says what to do;
 /// <c>restore --files-only</c> checks the files and puts them back, leaving the databases (restored with Azure's
 /// point-in-time restore) as they are. Taken here on the SQL Server container, told it is Azure SQL Database.

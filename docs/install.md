@@ -6,7 +6,8 @@ This guide takes a Linux server with Docker to a working Nabu at your own HTTPS 
 the time your network takes to download about 2 GB of images.
 
 Nabu runs as two containers: the web server and SQL Server (with Full-Text Search). A third, short-lived container
-("provision") prepares the databases before each start and exits. None publishes a port on the host. People reach
+("provision") prepares the databases before each start and exits. To keep the databases on **Azure SQL Database**
+instead of the SQL Server container, see [Azure SQL Database](#azure-sql-database) below. None publishes a port on the host. People reach
 Nabu through **one** of:
 
 - **Cloudflare Tunnel**: no open ports, no certificate to manage. Needs a free Cloudflare account and a domain on
@@ -103,6 +104,9 @@ Open `deploy/.env` in an editor. It is the only file you change, and it holds se
    signs in to SQL Server with its own login, `nabu_app`, never as `sa`: the provision container creates that login,
    Nabu's database and a separate audit database, which Nabu can add to and read but never change (ADM-04). Only the
    provision container is given the `sa` password.
+
+   With Azure SQL Database, fill in the Azure lines of section 2 instead of the `MSSQL_` ones: see
+   [Azure SQL Database](#azure-sql-database).
 3. **Sign-in.** To use local accounts only for now, set `Authentication__Microsoft__Enabled=false`. To add "Sign in
    with Microsoft" later, follow [microsoft-setup.md](microsoft-setup.md).
 4. **Email.** For SMTP, set:
@@ -287,6 +291,73 @@ workspace. You are the workspace owner.
   all** (optional): see [sign-in.md](sign-in.md).
 - **Choose what is hidden in guides** (email addresses, card numbers, your own patterns...) and whether original
   screenshots are kept: open **Redaction** in the top bar, and see [redaction.md](redaction.md).
+
+## Azure SQL Database
+
+Nabu's two databases can be on Azure SQL Database rather than in the SQL Server container (ADR 0086). Everything else
+is the same: the web server, its files, the proxy and the commands. Azure SQL keeps the databases' backups itself.
+
+**1. Make the server and the two databases.** Nabu does not create databases on Azure SQL Database, because a
+database's service tier sets its price, and that is your choice. With the Azure CLI (or the same in the Azure portal):
+
+```bash
+az sql server create --name nabu-sql --resource-group nabu --location westeurope --admin-user nabuadmin --admin-password '<a strong password>'
+```
+
+```bash
+az sql db create --server nabu-sql --resource-group nabu --name Nabu --edition GeneralPurpose --compute-model Serverless --family Gen5 --capacity 2 --auto-pause-delay 60 --backup-storage-redundancy Local
+```
+
+```bash
+az sql db create --server nabu-sql --resource-group nabu --name NabuAudit --edition Basic --backup-storage-redundancy Local
+```
+
+The tiers above are examples (a serverless database that pauses when unused, and the cheapest tier for the audit log,
+which only grows): choose the ones that suit you. Full-Text Search is part of every tier. Keep the names `Nabu` and
+`NabuAudit`, or set `NABU_DB_NAME` and `NABU_AUDIT_DB_NAME` in `.env`.
+
+**2. Let the server in.** Allow your Docker host's public address through the Azure SQL server's firewall:
+
+```bash
+az sql server firewall-rule create --server nabu-sql --resource-group nabu --name nabu-docker-host --start-ip-address 203.0.113.10 --end-ip-address 203.0.113.10
+```
+
+or, better, reach the server through a private endpoint in the host's virtual network.
+
+**3. Fill in `.env`.** In section 1, put `docker-compose.azure-sql.yml` in place of `docker-compose.yml`:
+
+```dotenv
+COMPOSE_FILE=docker-compose.azure-sql.yml:docker-compose.cloudflare.yml
+```
+
+(`docker-compose.azure-sql.yml:docker-compose.nginx.yml` for Nginx, and add `docker-compose.entra-certificate.yml` as
+before.) In section 2, set `AZURE_SQL_SERVER=nabu-sql.database.windows.net`, `AZURE_SQL_ADMIN_USER` and
+`AZURE_SQL_ADMIN_PASSWORD` (the server admin you chose above) and a new `NABU_DB_PASSWORD`. Leave the `MSSQL_` lines
+empty: they are not used.
+
+**4. Start Nabu** as in [step 4](#4-start-nabu). The provision container signs in as the server admin, creates Nabu's
+own login (`nabu_app`) on the server and its users in both databases, with the same rights as on SQL Server: Nabu can
+add to the audit log and read it, never change it. Only the provision and tools containers are given the admin's
+password. Nabu connects with encryption on and Azure's certificate checked, and retries when Azure moves a database.
+
+**Microsoft Entra identities.** Nabu can also sign in to Azure SQL as a managed identity or an app registration,
+with no password. Give the settings as [Docker secrets](#secrets-in-files-docker-secrets), which win over the Compose
+file's: one file per setting in `deploy/secrets`, given to the provision, web and tools services under these names:
+
+| Secret | Holds |
+|---|---|
+| `ConnectionStrings__Default` | `Server=tcp:nabu-sql.database.windows.net,1433;Database=Nabu;Authentication=Active Directory Managed Identity;Encrypt=True` (a user-assigned identity adds `User Id=<its client ID>`) |
+| `ConnectionStrings__Audit` | the same with `Database=NabuAudit` |
+| `Database__AppLogin` | the identity's name as Entra ID shows it |
+| `ConnectionStrings__Admin` (provision and tools only) | an Entra administrator of the server, for example `Server=tcp:nabu-sql.database.windows.net,1433;Database=master;Authentication=Active Directory Service Principal;User Id=<app ID>;Password=<secret>;Encrypt=True` |
+
+Only an Entra sign-in can add Entra users, so the administrator must be one. The provision container then creates the
+identity's users in both databases (`CREATE USER ... FROM EXTERNAL PROVIDER`), with the same rights, and no SQL login.
+Compose still wants `NABU_DB_PASSWORD`, `AZURE_SQL_ADMIN_USER` and `AZURE_SQL_ADMIN_PASSWORD` filled in; with these
+secrets they are not used.
+
+**Backups** keep the files and record the time to restore the databases to: see
+[backup.md](backup.md#azure-sql-database).
 
 ## Backups and upgrades
 

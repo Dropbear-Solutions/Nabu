@@ -7,7 +7,7 @@ namespace Nabu.Web.Configuration;
 /// DEP-09 (ADR 0051): <c>dotnet Nabu.Web.dll backup</c> writes a backup (both databases and every stored file) to the
 /// backup folder; <c>dotnet Nabu.Web.dll restore nabu-20261207-120000 --yes</c> puts one back, with the server
 /// stopped. Both need the administrator's connection (<c>ConnectionStrings:Admin</c>), as <c>db provision</c> does;
-/// Docker Compose runs them in the <c>tools</c> service (see docs/backup.md). DEP-04 (ADR 0086): on Azure SQL a backup
+/// Docker Compose runs them in the <c>tools</c> service (see docs/backup.md). ADR 0086: on Azure SQL a backup
 /// holds the files and the time to restore the databases to, and <c>restore ... --files-only --yes</c> puts the files back.
 /// </summary>
 public static class BackupCommands
@@ -26,7 +26,7 @@ public static class BackupCommands
             var (name, manifest) = await scope.ServiceProvider.GetRequiredService<BackupService>().BackupAsync(CancellationToken.None);
             if (manifest.AzurePointInTimeUtc is { } pointInTime)
             {
-                // DEP-04 (ADR 0086): Azure SQL keeps the databases' backups; this one holds the files and when to restore them to.
+                // ADR 0086: Azure SQL keeps the databases' backups; this one holds the files and when to restore them to.
                 await output.WriteLineAsync($"Backup {name} written: {manifest.Files} files ({manifest.FileBytes:N0} bytes). The databases are on Azure SQL, which keeps their backups itself.");
                 await output.WriteLineAsync($"To restore it: restore {manifest.Database} and {manifest.AuditDatabase} with Azure's point-in-time restore to {pointInTime:yyyy-MM-dd'T'HH:mm:ss'Z'}, then: restore {name} --files-only --yes (docs/backup.md).");
                 return Done;

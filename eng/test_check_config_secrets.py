@@ -56,6 +56,24 @@ class CheckConfigSecretsTests(unittest.TestCase):
         self.assertTrue(any(f.startswith("line 9 Storage__AzureBlob__ConnectionString") for f in found), found)
         self.assertTrue(any(f.startswith("line 10 TUNNEL_TOKEN") for f in found), "a non-empty default is a literal")
 
+    def test_the_azure_sql_administrators_password_must_be_empty(self):
+        # ADR 0086: AZURE_SQL_ADMIN_PASSWORD in an .env file, and a literal one in the Admin connection.
+        env = "#AZURE_SQL_ADMIN_PASSWORD=commented-out\nAZURE_SQL_SERVER=nabu-sql.database.windows.net\nAZURE_SQL_ADMIN_USER=sqladmin\nAZURE_SQL_ADMIN_PASSWORD=Hunter2!\n"
+        compose = """services:
+  provision:
+    environment:
+      ConnectionStrings__Admin: Server=tcp:${AZURE_SQL_SERVER},1433;Database=master;User Id=${AZURE_SQL_ADMIN_USER};Password=${AZURE_SQL_ADMIN_PASSWORD:?Set it}
+      ConnectionStrings__Default: Server=tcp:nabu-sql.database.windows.net,1433;User Id=nabu_app;Password=Hunter2!
+"""
+        with tempfile.TemporaryDirectory() as folder:
+            env_path = pathlib.Path(folder, ".env.example")
+            env_path.write_text(env, encoding="utf-8")
+            compose_path = pathlib.Path(folder, "docker-compose.azure-sql.yml")
+            compose_path.write_text(compose, encoding="utf-8")
+            self.assertEqual(["line 4 AZURE_SQL_ADMIN_PASSWORD must be empty in a committed file (secret values come from environment variables or Docker secrets)"],
+                             c.check_env(str(env_path)))
+            self.assertEqual(["line 5 connection string contains a literal password or key"], c.check_compose(str(compose_path)))
+
     def test_a_literal_secret_in_a_powershell_script_is_found(self):
         script = """param([string]$SmtpPassword)
 $settings = @{ ClientSecret = 'abc123'; Password = $SmtpPassword; ClientSecretExpiresUtc = '' }

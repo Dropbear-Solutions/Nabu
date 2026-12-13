@@ -17,7 +17,7 @@ namespace Nabu.Infrastructure.Data;
 /// </list>
 /// Every step is idempotent, so it runs before each start (the Docker Compose file does that).
 /// <para>
-/// DEP-04 (ADR 0086): on Azure SQL Database it does not create the databases, whose service tier (and so their price)
+/// ADR 0086: on Azure SQL Database it does not create the databases, whose service tier (and so their price)
 /// is chosen when they are made: it asks for them to be made first. Its logins take only a password there. Nabu may also
 /// sign in as a Microsoft Entra identity (a managed identity, for example) rather than a SQL login: the connection string
 /// says <c>Authentication=Active Directory ...</c>, <c>Database:AppLogin</c> names the identity, and the identity becomes
@@ -128,7 +128,7 @@ public sealed class DatabaseProvisioner(ILogger<DatabaseProvisioner> logger, Sql
     private static string Database(SqlConnectionStringBuilder builder, string setting) =>
         builder.InitialCatalog is { Length: > 0 } name ? name : throw new InvalidOperationException($"{setting} must name a database (Database=...).");
 
-    /// <summary>DEP-04 (ADR 0086): whether a connection signs in with Microsoft Entra ID (<c>Authentication=Active Directory ...</c>).</summary>
+    /// <summary>ADR 0086: whether a connection signs in with Microsoft Entra ID (<c>Authentication=Active Directory ...</c>).</summary>
     internal static bool IsEntra(SqlConnectionStringBuilder builder) =>
         builder.Authentication is not (SqlAuthenticationMethod.NotSpecified or SqlAuthenticationMethod.SqlPassword);
 
@@ -166,7 +166,7 @@ public sealed class DatabaseProvisioner(ILogger<DatabaseProvisioner> logger, Sql
     }
 
     /// <summary>
-    /// DEP-04 (ADR 0086): on Azure SQL Database, CREATE DATABASE with no options makes a General Purpose database with
+    /// ADR 0086: on Azure SQL Database, CREATE DATABASE with no options makes a General Purpose database with
     /// two vCores, at a price nobody chose: the databases are made first, at the tier the organisation wants.
     /// </summary>
     private static async Task RequireDatabaseAsync(SqlConnection master, string name, CancellationToken cancellationToken)

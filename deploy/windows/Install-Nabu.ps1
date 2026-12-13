@@ -10,10 +10,12 @@
 
       1. turns on the IIS features Nabu needs (WebSockets for live updates, Application Initialization);
       2. checks the ASP.NET Core 10 Hosting Bundle (and installs it from -HostingBundlePath when it is missing);
-      3. checks SQL Server, with Full-Text Search;
+      3. checks SQL Server, with Full-Text Search, or Azure SQL Database (ADR 0086);
       4. copies the application from the package into -AppPath, with the site stopped;
       5. creates Nabu's databases and gives the site's own Windows identity (IIS APPPOOL\<SiteName>) its login, with
-         no password anywhere (ADR 0023: the site may only add to the audit log, never change it);
+         no password anywhere (ADR 0023: the site may only add to the audit log, never change it); with
+         -SqlAuthentication SqlPassword, as on Azure SQL Database, the site has a SQL login of its own instead, whose
+         password is kept only as the pool's environment variable;
       6. creates the application pool and the HTTPS site, writes Nabu's settings to appsettings.Production.json in
          -AppPath and keeps the secrets (the SMTP password, the encryption key) only as the pool's environment
          variables; IIS answers Nabu's name only on -BindingAddress, this computer (127.0.0.1) unless you give another;
@@ -35,6 +37,12 @@
         -SqlServer 'localhost\SQLEXPRESS' -HostingBundlePath .\dotnet-hosting-10.0.0-win.exe -EncryptFiles `
         -BindingAddress 10.0.0.5 -ProxyMode Nginx -ProxyNetworks 10.0.0.10/32 `
         -EntraTenantId 72f9... -EntraClientId 0b3c... -EntraCertificateThumbprint 9D1E... -EmailFrom nabu@example.com
+
+.EXAMPLE
+    # Azure SQL Database (ADR 0086): make the server and both databases first (docs/install.md, "Azure SQL Database").
+    .\Install-Nabu.ps1 -PackagePath .\nabu-0.5.0-win-x64.zip -HostName nabu.example.com -CertificateThumbprint 3F2A... `
+        -SqlServer nabu-sql.database.windows.net -SqlAdminCredential (Get-Credential -Message 'Azure SQL server admin') `
+        -SmtpHost smtp.example.com -EmailFrom nabu@example.com
 #>
 [CmdletBinding()]
 param(
@@ -78,8 +86,20 @@ param(
 
     [string] $DataPath = 'C:\Nabu\data',
 
-    # The SQL Server instance, for example localhost, localhost\SQLEXPRESS or sql01.example.com,1433.
+    # The SQL Server instance, for example localhost, localhost\SQLEXPRESS or sql01.example.com,1433, or an Azure SQL
+    # server, for example nabu-sql.database.windows.net.
     [string] $SqlServer = 'localhost',
+
+    # ADR 0086: the SQL login this script signs in to SQL Server as, to check it and to create Nabu's databases and login:
+    # Azure SQL's server admin, for example. Without it, Windows authentication as you. Never stored.
+    [PSCredential] $SqlAdminCredential,
+
+    # How the site signs in to SQL Server: Windows (the site's own Windows identity, no password anywhere) or
+    # SqlPassword (a SQL login of its own, which SQL Server must allow: always so on Azure SQL Database, where Windows
+    # authentication does not exist). The default is Windows, SqlPassword on Azure SQL Database; an upgrade keeps how
+    # the site signs in unless you give this.
+    [ValidateSet('Windows', 'SqlPassword')]
+    [string] $SqlAuthentication,
 
     [ValidatePattern('^[A-Za-z0-9_]{1,100}$')]
     [string] $Database = 'Nabu',
@@ -89,9 +109,16 @@ param(
 
     # The Windows login the site signs in to SQL Server with. The default, the site's own identity, works when SQL
     # Server runs on this computer; for another computer use this computer's account (DOMAIN\NAME$) or a gMSA.
+    # With -SqlAuthentication SqlPassword, the name of the site's SQL login: nabu_app unless you give another.
     [string] $SqlLogin = '',
 
+    # With -SqlAuthentication SqlPassword, the SQL login's password. A new one is made on the first install when not
+    # given, and an upgrade keeps the one the site has; giving one changes the login's password. A SecureString:
+    # -SqlPassword (Read-Host -AsSecureString).
+    [SecureString] $SqlPassword,
+
     # Trust SQL Server's certificate without checking it: right for SQL Server on this computer, which makes its own.
+    # Not trusted unchecked by default for Azure SQL (*.database.windows.net), whose certificates are publicly trusted.
     [bool] $TrustServerCertificate = $true,
 
     # The ASP.NET Core 10 Hosting Bundle installer (dotnet-hosting-10.x.x-win.exe), used when it is not installed yet.
@@ -138,9 +165,20 @@ param(
 
 Set-StrictMode -Version 3.0
 $ErrorActionPreference = 'Stop'
+
+function Test-AzureSqlName([string] $Server) {
+    # Azure SQL Database and Managed Instance names, in Azure's public, US Government and China clouds.
+    $name = ($Server -replace '^tcp:', '' -split ',')[0]
+    return $name -match '\.database\.(windows\.net|usgovcloudapi\.net|chinacloudapi\.cn)$'
+}
 $ProgressPreference = 'SilentlyContinue'
 # Read by Get-ConnectionString.
 $script:TrustSqlCertificate = $TrustServerCertificate
+if (-not $PSBoundParameters.ContainsKey('TrustServerCertificate') -and (Test-AzureSqlName $SqlServer)) { $script:TrustSqlCertificate = $false }
+# How the site signs in, and with what (decided below, after the site's settings are read); read by Get-ConnectionString.
+$script:SiteSqlAuthentication = 'Windows'
+$script:SiteSqlLogin = ''
+$script:SiteSqlPassword = ''
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
 function Write-Step([string] $Message) {
@@ -162,18 +200,40 @@ function Test-HostingBundle {
     return [bool]($runtimes | Where-Object { $_ -match '^Microsoft\.AspNetCore\.App 10\.' })
 }
 
-function Get-ConnectionString([string] $Catalog) {
+function Get-ConnectionString([string] $Catalog, [switch] $Admin) {
+    # The site's connection (-Admin: this script's, as you or -SqlAdminCredential), to $Catalog.
     $builder = New-Object System.Data.SqlClient.SqlConnectionStringBuilder
     $builder['Data Source'] = $SqlServer
     $builder['Initial Catalog'] = $Catalog
-    $builder['Integrated Security'] = $true
+    if ($Admin -and $SqlAdminCredential) {
+        $builder['User ID'] = $SqlAdminCredential.UserName
+        $builder['Password'] = $SqlAdminCredential.GetNetworkCredential().Password
+    }
+    elseif (-not $Admin -and $script:SiteSqlAuthentication -eq 'SqlPassword') {
+        $builder['User ID'] = $script:SiteSqlLogin
+        $builder['Password'] = $script:SiteSqlPassword
+    }
+    else {
+        $builder['Integrated Security'] = $true
+    }
     $builder['Encrypt'] = $true
     $builder['TrustServerCertificate'] = $script:TrustSqlCertificate
+    # Azure SQL can take a while to wake a serverless database, and moves databases between machines (ADR 0086).
+    if (Test-AzureSqlName $SqlServer) { $builder['Connect Timeout'] = 60 }
     return $builder.ConnectionString
 }
 
+function New-SqlPassword {
+    # 32 random characters of letters, digits, "-" and "_", none of which a connection string has to quote, with
+    # upper and lower case letters and digits always among them (SQL Server's and Azure SQL's password policy).
+    $bytes = New-Object byte[] 24
+    $random = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $random.GetBytes($bytes) } finally { $random.Dispose() }
+    return 'Nb7' + ([Convert]::ToBase64String($bytes) -replace '\+', '-' -replace '/', '_')
+}
+
 function Invoke-Sql([string] $Query) {
-    $connection = New-Object System.Data.SqlClient.SqlConnection (Get-ConnectionString 'master')
+    $connection = New-Object System.Data.SqlClient.SqlConnection (Get-ConnectionString 'master' -Admin)
     try {
         $connection.Open()
         $command = $connection.CreateCommand()
@@ -399,14 +459,26 @@ $dotnet = Get-DotNet
 
 Write-Step "Checking SQL Server ($SqlServer)"
 try {
+    # ADR 0086: 5 is Azure SQL Database and 8 Azure SQL Managed Instance, always the newest engine, with Full-Text Search.
+    $engineEdition = [int] (Invoke-Sql "SELECT CAST(SERVERPROPERTY('EngineEdition') AS int)")
     $version = [string] (Invoke-Sql "SELECT CAST(SERVERPROPERTY('ProductMajorVersion') AS nvarchar(10))")
-    $fullText = [int] (Invoke-Sql "SELECT CAST(FULLTEXTSERVICEPROPERTY('IsFullTextInstalled') AS int)")
+    $fullText = if ($engineEdition -in 5, 8) { 1 } else { [int] (Invoke-Sql "SELECT CAST(FULLTEXTSERVICEPROPERTY('IsFullTextInstalled') AS int)") }
 }
 catch {
-    throw "SQL Server $SqlServer cannot be reached as $env:USERDOMAIN\$env:USERNAME with Windows authentication: $($_.Exception.Message). Run this script as a SQL Server administrator."
+    $who = if ($SqlAdminCredential) { "the SQL login $($SqlAdminCredential.UserName)" } else { "$env:USERDOMAIN\$env:USERNAME with Windows authentication" }
+    throw "SQL Server $SqlServer cannot be reached as ${who}: $($_.Exception.Message). Run this script as a SQL Server administrator, or give an administrator's SQL login with -SqlAdminCredential."
 }
-if ([int] $version -lt 15) { throw "Nabu needs SQL Server 2019 or later; $SqlServer is version $version." }
+$azureSqlDatabase = $engineEdition -eq 5
+if ($engineEdition -notin 5, 8 -and [int] $version -lt 15) { throw "Nabu needs SQL Server 2019 or later; $SqlServer is version $version." }
 if ($fullText -ne 1) { throw "Full-Text Search is not installed on $SqlServer. Add the 'Full-Text and Semantic Extractions for Search' feature (SQL Server Express: the 'Express with Advanced Services' edition)." }
+if ($azureSqlDatabase) {
+    # Nabu does not create the databases on Azure SQL Database: their service tier sets their price (ADR 0086).
+    foreach ($name in $Database, $AuditDatabase) {
+        if ([int] (Invoke-Sql "SELECT COUNT(*) FROM sys.databases WHERE name = N'$name'") -eq 0) {
+            throw "The database $name does not exist on the Azure SQL server $SqlServer. Create $Database and $AuditDatabase first, with the service tier you choose (docs/install.md, 'Azure SQL Database'), and run this script again."
+        }
+    }
+}
 
 Add-Type -Path (Join-Path $env:windir 'System32\inetsrv\Microsoft.Web.Administration.dll')
 $manager = New-Object Microsoft.Web.Administration.ServerManager
@@ -421,6 +493,33 @@ $existing = [ordered] @{}
 foreach ($name in $fileSettings.Keys) { $existing[$name] = $fileSettings[$name] }
 if ($upgrade) {
     foreach ($variable in @($pool.GetCollection('environmentVariables'))) { $existing[[string] $variable['name']] = [string] $variable['value'] }
+}
+
+# ADR 0086: how the site signs in to SQL Server. An upgrade keeps how it signs in, its SQL login and the login's password,
+# unless told otherwise; Azure SQL Database has no Windows authentication.
+$siteConnection = $null
+# A site set up by hand to sign in with Microsoft Entra (a managed identity, install-windows.md) keeps its connection
+# strings: this script does not sign in with Entra, so its database users are made with db provision, not here.
+$keptEntra = [string] $existing['ConnectionStrings__Default'] -match '(?i)(^|;)\s*Authentication\s*=\s*"?Active\s*Directory'
+if ($existing['ConnectionStrings__Default'] -and -not $keptEntra) {
+    try { $siteConnection = New-Object System.Data.SqlClient.SqlConnectionStringBuilder ([string] $existing['ConnectionStrings__Default']) }
+    catch { $siteConnection = $null }
+}
+$keptSqlLogin = $null -ne $siteConnection -and -not $siteConnection.IntegratedSecurity -and $siteConnection.UserID -and $siteConnection.Password
+if ($SqlAuthentication) { $script:SiteSqlAuthentication = $SqlAuthentication }
+elseif ($keptEntra) { $script:SiteSqlAuthentication = 'Entra' }
+elseif ($keptSqlLogin -or $azureSqlDatabase) { $script:SiteSqlAuthentication = 'SqlPassword' }
+if ($azureSqlDatabase -and $script:SiteSqlAuthentication -eq 'Windows') {
+    throw 'Azure SQL Database has no Windows authentication: use -SqlAuthentication SqlPassword (the default there).'
+}
+if ($script:SiteSqlAuthentication -eq 'SqlPassword') {
+    $script:SiteSqlLogin = if ($PSBoundParameters['SqlLogin']) { $SqlLogin } elseif ($keptSqlLogin) { $siteConnection.UserID } else { 'nabu_app' }
+    if ($script:SiteSqlLogin -notmatch '^[A-Za-z_][A-Za-z0-9_]{0,127}$') { throw "-SqlLogin '$($script:SiteSqlLogin)' is not a SQL login name Nabu can use (letters, digits and _)." }
+    if ($SqlAdminCredential -and $SqlAdminCredential.UserName -eq $script:SiteSqlLogin) { throw "The site must not sign in as SQL Server's administrator ($($script:SiteSqlLogin)): give -SqlLogin another name (ADR 0023)." }
+    $script:SiteSqlPassword = if ($SqlPassword) { [Net.NetworkCredential]::new('', $SqlPassword).Password }
+        elseif ($keptSqlLogin -and $siteConnection.UserID -eq $script:SiteSqlLogin) { $siteConnection.Password }
+        else { New-SqlPassword }
+    if ($script:SiteSqlPassword -match "[;'`"]") { throw '-SqlPassword must not contain ";" or quotes.' }
 }
 
 # Nabu checks its email settings when it starts, and does not start without a way to send email; say so now rather
@@ -484,8 +583,8 @@ if ($EncryptFiles -and -not $encryptionKey) {
 $publicUrl = if ($Port -eq 443) { "https://$HostName" } else { "https://${HostName}:$Port" }
 $settings = [ordered] @{
     'ASPNETCORE_ENVIRONMENT'          = 'Production'
-    'ConnectionStrings__Default'      = Get-ConnectionString $Database
-    'ConnectionStrings__Audit'        = Get-ConnectionString $AuditDatabase
+    'ConnectionStrings__Default'      = if ($script:SiteSqlAuthentication -eq 'Entra') { [string] $existing['ConnectionStrings__Default'] } else { Get-ConnectionString $Database }
+    'ConnectionStrings__Audit'        = if ($script:SiteSqlAuthentication -eq 'Entra') { [string] $existing['ConnectionStrings__Audit'] } else { Get-ConnectionString $AuditDatabase }
     'PublicBaseUrl'                   = $publicUrl
     'Storage__LocalDisk__RootPath'    = Join-Path $DataPath 'blobs'
     'Backup__Path'                    = Join-Path $DataPath 'backups'
@@ -586,6 +685,8 @@ foreach ($name in @($fileSettings.Keys)) {
 foreach ($name in $settings.Keys) {
     if (Test-PoolOnlySetting $name $settings[$name]) {
         Save-PoolVariable $pool $name $settings[$name]
+        # Such as the connection strings, from the file to the pool, when the site moves to a SQL login of its own.
+        $fileSettings.Remove($name)
     }
     else {
         $fileSettings[$name] = $settings[$name]
@@ -636,8 +737,9 @@ if ($playwrightChromium) {
 if ($entraCertificate) { Grant-PrivateKey $entraCertificate $identity }
 
 # DEP-09: SQL Server writes its own part of a backup, so its service needs the backup folder when it runs here.
+# (Azure SQL keeps its own backups: Nabu's backup records the time to restore them to, docs/backup.md.)
 $sqlHost = ($SqlServer -split '[\\,]')[0]
-if (@('localhost', '.', '(local)', '127.0.0.1', $env:COMPUTERNAME) -contains $sqlHost) {
+if ($engineEdition -notin 5, 8 -and @('localhost', '.', '(local)', '127.0.0.1', $env:COMPUTERNAME) -contains $sqlHost) {
     $sqlService = [string] (Invoke-Sql "SELECT TOP (1) service_account FROM sys.dm_server_services WHERE filename LIKE '%sqlservr.exe%'")
     if ($sqlService) {
         & icacls.exe (Join-Path $DataPath 'backups') /grant "${sqlService}:(OI)(CI)M" /Q | Out-Null
@@ -645,13 +747,18 @@ if (@('localhost', '.', '(local)', '127.0.0.1', $env:COMPUTERNAME) -contains $sq
     }
 }
 
+if ($script:SiteSqlAuthentication -eq 'Entra') {
+    Write-Step "The site signs in to SQL with Microsoft Entra: its connection strings are kept, and its database users were made with db provision (docs/install-windows.md)"
+}
+else {
 Write-Step "Creating Nabu's databases and the site's database login"
 $provision = @{
-    'ConnectionStrings__Admin'   = Get-ConnectionString 'master'
+    'ConnectionStrings__Admin'   = Get-ConnectionString 'master' -Admin
     'ConnectionStrings__Default' = $settings['ConnectionStrings__Default']
     'ConnectionStrings__Audit'   = $settings['ConnectionStrings__Audit']
-    'Database__AppLogin'         = $SqlLogin
 }
+# With Windows authentication, the Windows login the site signs in as; a SQL login's name is in its connection string.
+if ($script:SiteSqlAuthentication -eq 'Windows') { $provision['Database__AppLogin'] = $SqlLogin }
 foreach ($name in $provision.Keys) { [Environment]::SetEnvironmentVariable($name, $provision[$name], 'Process') }
 Push-Location $AppPath
 try {
@@ -661,6 +768,7 @@ try {
 finally {
     Pop-Location
     foreach ($name in $provision.Keys) { [Environment]::SetEnvironmentVariable($name, $null, 'Process') }
+}
 }
 
 Write-Step 'Applying the database changes (--migrate-only)'

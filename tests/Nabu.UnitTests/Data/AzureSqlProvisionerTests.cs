@@ -5,7 +5,7 @@ using Nabu.Infrastructure.Data;
 namespace Nabu.UnitTests.Data;
 
 /// <summary>
-/// DEP-04 (ADR 0086): Nabu may sign in to Azure SQL as a Microsoft Entra identity (a managed identity, for example). The
+/// ADR 0086: Nabu may sign in to Azure SQL as a Microsoft Entra identity (a managed identity, for example). The
 /// provisioner needs the identity's name for that, and both of Nabu's connections must use the same identity: it says so
 /// before it connects anywhere.
 /// </summary>

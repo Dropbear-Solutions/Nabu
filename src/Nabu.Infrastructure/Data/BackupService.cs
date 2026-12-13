@@ -46,7 +46,7 @@ public sealed record BackupManifest(
     DateTime? AzurePointInTimeUtc = null)
 {
     /// <summary>
-    /// DEP-04 (ADR 0086): the backup holds no database backups, because the databases are on Azure SQL, which keeps
+    /// ADR 0086: the backup holds no database backups, because the databases are on Azure SQL, which keeps
     /// their backups itself (<see cref="AzurePointInTimeUtc"/> is set): they are restored with Azure's point-in-time
     /// restore to that time, then the files with <c>restore --files-only</c>.
     /// </summary>
@@ -80,7 +80,7 @@ public sealed record BackupChecksums(
 /// file byte for byte (encrypted ones stay sealed), and a manifest. Restoring puts both databases and the files back,
 /// with the server stopped, then provisions again so Nabu's login matches the restored databases on any server.
 /// <para>
-/// DEP-04 (ADR 0086): Azure SQL cannot write a backup to a folder; it keeps point-in-time backups of its own instead. On
+/// ADR 0086: Azure SQL cannot write a backup to a folder; it keeps point-in-time backups of its own instead. On
 /// Azure a backup holds the files and the time to restore the databases to; <c>restore --files-only</c> puts the files
 /// back after the databases were restored with Azure's point-in-time restore.
 /// </para>
@@ -113,7 +113,7 @@ public sealed partial class BackupService(
             await master.OpenAsync(cancellationToken);
             if (SqlServerEngine.KeepsItsOwnBackups(await engine.DetectAsync(master, cancellationToken)))
             {
-                // DEP-04 (ADR 0086): Azure keeps the databases' backups. The time is taken before the files are copied,
+                // ADR 0086: Azure keeps the databases' backups. The time is taken before the files are copied,
                 // so the databases restored to it refer to no file the backup lacks.
                 azurePointInTime = DateTime.UtcNow;
                 LogAzureDatabases(main, audit, azurePointInTime.Value);
@@ -158,7 +158,7 @@ public sealed partial class BackupService(
     /// before changing anything, a backup whose files do not match its manifest's checksums (DEP-09) or whose database
     /// backups SQL Server finds damaged (<c>RESTORE VERIFYONLY ... WITH CHECKSUM</c>).
     /// <para>
-    /// DEP-04 (ADR 0086): with <c>filesOnly</c>, the databases are left as they are and only the files are
+    /// ADR 0086: with <c>filesOnly</c>, the databases are left as they are and only the files are
     /// checked and put back (after provisioning). That is the only way on Azure SQL, and for a backup made there: the
     /// databases are restored first with Azure's point-in-time restore, to <see cref="BackupManifest.AzurePointInTimeUtc"/>.
     /// </para>
@@ -349,7 +349,7 @@ public sealed partial class BackupService(
 
     private string Root => System.IO.Path.GetFullPath(backupOptions.Value.Path);
 
-    /// <summary>DEP-04 (ADR 0086): what to do instead of a full restore when the databases are Azure SQL's.</summary>
+    /// <summary>ADR 0086: what to do instead of a full restore when the databases are Azure SQL's.</summary>
     private static string AzureRestoreSteps(string name, BackupManifest manifest, string main, string audit, bool azureTarget)
     {
         var when = manifest.AzurePointInTimeUtc is { } time

@@ -28,7 +28,7 @@ so the script works on a server without internet access: install Edge there, or 
 | | |
 |---|---|
 | Server | Windows Server 2019, 2022 or 2025 (Desktop Experience or Server Core), 2 CPU cores, 4 GB RAM, 20 GB disk plus room for screenshots |
-| SQL Server | SQL Server 2019 or later with **Full-Text Search**, on this server or another one. The free Express edition is enough: SQL Server 2025 Express includes Full-Text Search; for 2022 or earlier download "Express with Advanced Services". Either way, choose the "Full-Text and Semantic Extractions for Search" feature. You need to be a SQL Server administrator (sysadmin) to install Nabu. |
+| SQL Server | SQL Server 2019 or later with **Full-Text Search**, on this server or another one, or Azure SQL Database ([below](#azure-sql-database)). The free Express edition is enough: SQL Server 2025 Express includes Full-Text Search; for 2022 or earlier download "Express with Advanced Services". Either way, choose the "Full-Text and Semantic Extractions for Search" feature. You need to be a SQL Server administrator (sysadmin) to install Nabu. |
 | .NET | The ASP.NET Core 10 Hosting Bundle (`dotnet-hosting-10.x.x-win.exe`) from <https://dotnet.microsoft.com/download/dotnet/10.0>, installed or downloaded for the script to install |
 | Address | A domain name for Nabu, for example `nabu.example.com`. People reach it through Cloudflare Tunnel or your reverse proxy ([section 3](#3-how-people-reach-nabu)). |
 | Certificate | A TLS certificate for that name, with its private key, in the computer's Personal store (`Cert:\LocalMachine\My`). Note its thumbprint. Only Cloudflare or your proxy sees it, so a [Cloudflare origin certificate](https://developers.cloudflare.com/ssl/origin-configuration/origin-ca/) or one from your own certificate authority is enough. |
@@ -84,10 +84,13 @@ anything if they are missing.
 | `-SiteName` | `Nabu` | The IIS site and application pool. The site signs in to SQL Server as `IIS APPPOOL\<SiteName>`. |
 | `-AppPath` | `C:\Nabu\app` | The application. Replaced on every upgrade: keep nothing of yours in it. |
 | `-DataPath` | `C:\Nabu\data` | Screenshots (`blobs`) and backups. Never touched by an upgrade. |
-| `-SqlServer` | `localhost` | The SQL Server instance, such as `localhost\SQLEXPRESS` or `sql01.example.com,1433`. |
+| `-SqlServer` | `localhost` | The SQL Server instance, such as `localhost\SQLEXPRESS` or `sql01.example.com,1433`, or an Azure SQL server, such as `nabu-sql.database.windows.net`. |
+| `-SqlAdminCredential` | you, with Windows authentication | A SQL login the script signs in as to check SQL Server and create Nabu's databases and login, such as Azure SQL's server admin: `-SqlAdminCredential (Get-Credential)`. Used only while the script runs, never stored. |
+| `-SqlAuthentication` | `Windows` (`SqlPassword` on Azure SQL Database) | How the site signs in: `Windows`, as its own Windows identity with no password anywhere, or `SqlPassword`, with a SQL login of its own (SQL Server must allow SQL logins, "mixed mode"). An upgrade keeps how the site signs in unless you give this. |
 | `-Database`, `-AuditDatabase` | `Nabu`, `NabuAudit` | The two databases. |
-| `-SqlLogin` | `IIS APPPOOL\<SiteName>` | The Windows login the site uses. For SQL Server on another computer, use this computer's account (`DOMAIN\SERVER$`) or a group managed service account that runs the application pool. |
-| `-TrustServerCertificate` | `$true` | Trust SQL Server's certificate without checking it, right for SQL Server on this computer. Pass `$false` when it has a certificate this server trusts. |
+| `-SqlLogin` | `IIS APPPOOL\<SiteName>` (`nabu_app` with `SqlPassword`) | The Windows login the site uses. For SQL Server on another computer, use this computer's account (`DOMAIN\SERVER$`) or a group managed service account that runs the application pool. With `-SqlAuthentication SqlPassword`, the name of the site's SQL login. |
+| `-SqlPassword` | made on the first install | With `-SqlAuthentication SqlPassword`, the SQL login's password, a `SecureString`. Without it a new install makes a long random one and an upgrade keeps the one the site has; giving one changes it. It is kept only in the application pool's environment variables, in the connection strings. |
+| `-TrustServerCertificate` | `$true` (`$false` for Azure SQL) | Trust SQL Server's certificate without checking it, right for SQL Server on this computer. Pass `$false` when it has a certificate this server trusts. Azure SQL's (`*.database.windows.net`) are checked unless you pass `$true`. |
 | `-HostingBundlePath` | | The Hosting Bundle installer, used only if it is not installed yet. |
 | `-EncryptFiles` | off | Encrypt stored files at rest (SEC-10) with a key made on the first install. |
 | `-EntraTenantId`, `-EntraClientId`, `-EntraCertificateThumbprint` | | "Sign in with Microsoft" with a certificate instead of a client secret (SEC-19); see [microsoft-setup.md](microsoft-setup.md). The certificate goes in `Cert:\LocalMachine\My`; the script gives the site read access to its private key. Without `-SmtpHost`, email goes through Microsoft Graph with the same app registration. |
@@ -108,6 +111,39 @@ At the end the script prints Nabu's address and, on a new install, the one-time 
 `https://nabu.example.com/Setup` and enter the code to create the first account, which owns the first workspace. The
 code is also in the Application event log (Event Viewer), and a new one is made each time Nabu starts until the first
 account exists.
+
+### Azure SQL Database
+
+Nabu's databases can be on Azure SQL Database (ADR 0086). Create the Azure SQL server and the two databases
+`Nabu` and `NabuAudit` first, with the service tier you choose, and let this server through its firewall: see
+[install.md, "Azure SQL Database"](install.md#azure-sql-database). Then give the server and its admin:
+
+```powershell
+.\Install-Nabu.ps1 -PackagePath .\nabu-1.0.0-win-x64.zip -HostName nabu.example.com -CertificateThumbprint 3F2A9C... -SqlServer nabu-sql.database.windows.net -SqlAdminCredential (Get-Credential -Message 'Azure SQL server admin') -EncryptFiles -ProxyMode Cloudflare -SmtpHost smtp.example.com -EmailFrom nabu@example.com
+```
+
+The script checks that both databases exist (it does not create them on Azure: their tier sets their price), creates
+the SQL login `nabu_app` with a long random password and its users in both databases, and keeps the connection strings
+with that password only in the application pool's environment variables. Give `-SqlAdminCredential` again on each
+upgrade. Azure keeps the databases' backups: Nabu's backups hold the files and the time to restore the databases to
+([backup.md](backup.md#azure-sql-database)).
+
+Give the admin to `Invoke-NabuCommand.ps1` too, for the commands that need one:
+`.\Invoke-NabuCommand.ps1 -SqlAdminCredential (Get-Credential) backup`.
+
+**With the server's managed identity instead** (an Azure VM, no password anywhere): make an Entra user an
+administrator of the Azure SQL server, then in the application pool's environment variables set
+`ConnectionStrings__Default` and `ConnectionStrings__Audit` to
+`Server=tcp:nabu-sql.database.windows.net,1433;Database=Nabu;Authentication=Active Directory Managed Identity;Encrypt=True`
+(and `Database=NabuAudit`), and `Database__AppLogin` to the identity's name (for a VM's own identity, the VM's name).
+Then, signed in as that Entra administrator:
+
+```powershell
+.\Invoke-NabuCommand.ps1 -SqlAdminAuthentication ActiveDirectoryInteractive db provision
+```
+
+creates the identity's users in both databases (only an Entra sign-in can add Entra users). `Install-Nabu.ps1` keeps
+such connection strings on an upgrade and leaves the users alone.
 
 ## 3. How people reach Nabu
 

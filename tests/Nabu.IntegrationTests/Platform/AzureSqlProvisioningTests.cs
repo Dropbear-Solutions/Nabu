@@ -6,7 +6,7 @@ using Nabu.IntegrationTests.Infrastructure;
 namespace Nabu.IntegrationTests.Platform;
 
 /// <summary>
-/// DEP-04 (ADR 0086): <c>db provision</c> on Azure SQL Database, taken here on the SQL Server container by telling the
+/// ADR 0086: <c>db provision</c> on Azure SQL Database, taken here on the SQL Server container by telling the
 /// provisioner it is Azure: everything it does there (a login with only a password, no CREATE DATABASE) is also valid on
 /// SQL Server. It never creates a database, and says so when one is missing; with the databases made first, it gives
 /// Nabu its login and the same rights as anywhere else.
