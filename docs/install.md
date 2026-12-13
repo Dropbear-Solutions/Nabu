@@ -369,6 +369,7 @@ docker compose exec web nabu storage migrate --from LocalDisk --to AzureBlob
 | `workspace export`, `workspace import` | Workspace files ([workspace-export.md](workspace-export.md)) | `docker compose exec web nabu ...` |
 | `user export`, `user erase`, `user reset-2fa`, `user sign-out` | People's data and sign-ins ([upgrading.md](upgrading.md), [sign-in.md](sign-in.md)) | `docker compose exec web nabu ...` |
 | `jobs list [--all]`, `jobs retry <ID>`, `jobs retry --failed --yes` | Background work that failed, and trying it again ([below](#background-work-that-failed-nfr-08)) | `docker compose exec web nabu ...` |
+| `keys new-ml-kem <private-key-file> <public-key-file>` | Makes an ML-KEM key pair, to seal stored files post-quantum as well ([post-quantum.md](post-quantum.md)) | `docker compose run --rm --no-deps -v "$PWD/secrets:/keys" web keys new-ml-kem /keys/...` |
 
 `nabu <command>` is the same as `dotnet Nabu.Web.dll <command>`, the image's entry point, so
 `docker compose run --rm web <command>` runs a command in a new container when the server is stopped. On Windows
