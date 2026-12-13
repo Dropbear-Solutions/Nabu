@@ -280,3 +280,33 @@ jobs:
           if docker compose -f cloudflare.rendered.yml config --format json | jq -e '.services | to_entries[] | select(.key != "provision" and .key != "sqlserver") | .value.environment | tostring | test("User Id=sa;")'; then
             echo "::error::A service other than provision signs in to SQL Server as sa (ADR 0023)"; exit 1
           fi
+      - name: "The image can do post-quantum ML-KEM (NFR-09, ADR 0087): Ubuntu 26.04 with OpenSSL 3.5"
+        run: docker run --rm nabu:ci --post-quantum-check
+
+  post-quantum:
+    # NFR-09 (ADR 0087): GitHub's Ubuntu runner has OpenSSL 3.0, which has no ML-KEM, so .NET's MLKem is not supported
+    # there and the post-quantum tests skip. Here they run in the SDK image the Docker image is built from (Ubuntu 26.04,
+    # OpenSSL 3.5), where none may skip.
+    name: Post-quantum (ML-KEM) unit tests on Ubuntu 26.04 with OpenSSL 3.5
+    runs-on: ubuntu-latest
+    container: mcr.microsoft.com/dotnet/sdk:10.0-resolute
+    steps:
+      - uses: actions/checkout@v7
+      - name: OpenSSL in the image
+        run: openssl version
+      - name: Build the unit tests
+        run: dotnet build tests/Nabu.UnitTests -c Release
+      - name: ML-KEM and post-quantum unit tests, none skipped
+        shell: bash
+        run: |
+          dotnet test --project tests/Nabu.UnitTests --no-build -c Release --filter "FullyQualifiedName~MlKem|FullyQualifiedName~PostQuantum" --report-xunit-trx --report-xunit-trx-filename post-quantum.trx | tee "$RUNNER_TEMP/post-quantum.txt"
+          if ! grep -qE '^\s*skipped: 0$' "$RUNNER_TEMP/post-quantum.txt"; then
+            echo "::error::A post-quantum test was skipped: ML-KEM is not available in this image"; exit 1
+          fi
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: post-quantum-test-results
+          path: "**/TestResults/*.trx"
+          if-no-files-found: ignore
