@@ -12,7 +12,7 @@
     <DevExpressVersion Condition="'$(DevExpressVersion)' == ''">26.1.7</DevExpressVersion>
   </PropertyGroup>
   <ItemGroup Label="Recorder core">
-    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
     <!-- DSK-07: the same blur as the server's (ADR 0011), on the person's computer. MIT. -->
     <PackageVersion Include="SkiaSharp" Version="4.159.0" />
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
@@ -23,7 +23,7 @@
     <!-- DSK-06: OpenID Connect sign-in with PKCE through the system browser (RFC 8252). Apache-2.0. -->
     <PackageVersion Include="Duende.IdentityModel.OidcClient" Version="7.1.1" />
     <!-- DSK-06: the refresh token, encrypted for the Windows account (DPAPI). MIT. -->
-    <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="10.0.15" />
+    <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup Label="User interface (DSK-14): commercial, built only where a DevExpress licence key is configured">
     <PackageVersion Include="DevExpress.Wpf.Core" Version="$(DevExpressVersion)" />
@@ -31,7 +31,7 @@
     <PackageVersion Include="DevExpress.Wpf.Themes.Win11Dark" Version="$(DevExpressVersion)" />
   </ItemGroup>
   <ItemGroup Label="Testing">
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageVersion Include="xunit.v3" Version="3.2.2" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
     <PackageVersion Include="AwesomeAssertions" Version="9.6.0" />
