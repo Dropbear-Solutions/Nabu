@@ -152,7 +152,9 @@ public static class MlKemKeys
         var text = File.ReadAllText(path);
         if (!PemEncoding.TryFind(text, out var fields) || !text.AsSpan()[fields.Label].SequenceEqual(PublicKeyLabel))
         {
-            throw new CryptographicException($"{path} is not an ML-KEM public key (-----BEGIN {PublicKeyLabel}-----).");
+            throw new CryptographicException(text.AsSpan()[fields.Label].SequenceEqual(PrivateKeyLabel)
+                ? $"{path} holds an ML-KEM private key. Give the public key (-----BEGIN {PublicKeyLabel}-----) instead, and keep the private key off this server."
+                : $"{path} is not an ML-KEM public key (-----BEGIN {PublicKeyLabel}-----).");
         }
 
         MLKem key;
@@ -166,6 +168,17 @@ public static class MlKemKeys
         }
 
         return CheckAlgorithm(key, path);
+    }
+
+    /// <summary>
+    /// The SHA-256 of the key's public key (SubjectPublicKeyInfo DER), in lower-case hex: names a key pair without
+    /// revealing anything, so a sealed file can say which private key opens it. The same for the private key and its
+    /// public key.
+    /// </summary>
+    public static string PublicKeySha256(MLKem key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        return Convert.ToHexStringLower(SHA256.HashData(ExportSubjectPublicKeyInfo(key)));
     }
 
     private static MLKem CheckAlgorithm(MLKem key, string what)

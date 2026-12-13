@@ -9,6 +9,8 @@ namespace Nabu.Web.Configuration;
 /// stopped. Both need the administrator's connection (<c>ConnectionStrings:Admin</c>), as <c>db provision</c> does;
 /// Docker Compose runs them in the <c>tools</c> service (see docs/backup.md). ADR 0086: on Azure SQL a backup
 /// holds the files and the time to restore the databases to, and <c>restore ... --files-only --yes</c> puts the files back.
+/// ADR 0087: with <c>Backup:MlKemPublicKeyPath</c> set, a backup is sealed to that ML-KEM public key, and
+/// <c>restore ... --ml-kem-private-key &lt;file&gt;</c> opens it.
 /// </summary>
 public static class BackupCommands
 {
@@ -23,13 +25,15 @@ public static class BackupCommands
         await using var scope = services.CreateAsyncScope();
         try
         {
-            var (name, manifest) = await scope.ServiceProvider.GetRequiredService<BackupService>().BackupAsync(CancellationToken.None);
+            var (name, manifest, leftovers) = await scope.ServiceProvider.GetRequiredService<BackupService>().BackupAsync(CancellationToken.None);
+            var keyOption = manifest.Sealed is null ? string.Empty : " --ml-kem-private-key <private key file>";
             if (manifest.AzurePointInTimeUtc is { } pointInTime)
             {
                 // ADR 0086: Azure SQL keeps the databases' backups; this one holds the files and when to restore them to.
                 await output.WriteLineAsync($"Backup {name} written: {manifest.Files} files ({manifest.FileBytes:N0} bytes). The databases are on Azure SQL, which keeps their backups itself.");
-                await output.WriteLineAsync($"To restore it: restore {manifest.Database} and {manifest.AuditDatabase} with Azure's point-in-time restore to {pointInTime:yyyy-MM-dd'T'HH:mm:ss'Z'}, then: restore {name} --files-only --yes (docs/backup.md).");
-                return Done;
+                await WriteSealAsync(manifest, output);
+                await output.WriteLineAsync($"To restore it: restore {manifest.Database} and {manifest.AuditDatabase} with Azure's point-in-time restore to {pointInTime:yyyy-MM-dd'T'HH:mm:ss'Z'}, then: restore {name} --files-only{keyOption} --yes (docs/backup.md).");
+                return await WriteLeftoversAsync(leftovers, output);
             }
 
             await output.WriteLineAsync($"Backup {name} written: databases {manifest.Database} and {manifest.AuditDatabase}, and {manifest.Files} files ({manifest.FileBytes:N0} bytes).");
@@ -39,8 +43,9 @@ public static class BackupCommands
             }
 
             await output.WriteLineAsync("The manifest holds the SHA-256 of every file; a restore checks them all before it changes anything.");
-            await output.WriteLineAsync($"Restore it with: restore {name} --yes");
-            return Done;
+            await WriteSealAsync(manifest, output);
+            await output.WriteLineAsync($"Restore it with: restore {name}{keyOption} --yes");
+            return await WriteLeftoversAsync(leftovers, output);
         }
         catch (Exception ex) when (ex is InvalidOperationException or SqlException or IOException)
         {
@@ -56,18 +61,21 @@ public static class BackupCommands
         ArgumentNullException.ThrowIfNull(output);
         var name = args.Length >= 2 && !args[1].StartsWith("--", StringComparison.Ordinal) ? args[1] : null;
         var filesOnly = args.Contains("--files-only");
-        if (name is null || !args.Contains("--yes"))
+        var keyIndex = Array.IndexOf(args, "--ml-kem-private-key");
+        var keyPath = keyIndex >= 0 && keyIndex + 1 < args.Length && !args[keyIndex + 1].StartsWith("--", StringComparison.Ordinal) ? args[keyIndex + 1] : null;
+        if (name is null || !args.Contains("--yes") || (keyIndex >= 0 && keyPath is null))
         {
-            await output.WriteLineAsync("Usage: restore <backup name> [--files-only] --yes");
+            await output.WriteLineAsync("Usage: restore <backup name> [--files-only] [--ml-kem-private-key <file>] --yes");
             await output.WriteLineAsync("Restoring replaces both databases and puts the backup's files back: stop the server first. --yes confirms it.");
             await output.WriteLineAsync("--files-only leaves the databases as they are and puts back only the files: on Azure SQL, after restoring the databases with Azure's point-in-time restore.");
+            await output.WriteLineAsync("--ml-kem-private-key opens a backup sealed to an ML-KEM public key (Backup:MlKemPublicKeyPath), with its private key.");
             return Usage;
         }
 
         await using var scope = services.CreateAsyncScope();
         try
         {
-            var manifest = await scope.ServiceProvider.GetRequiredService<BackupService>().RestoreAsync(name, filesOnly, CancellationToken.None);
+            var manifest = await scope.ServiceProvider.GetRequiredService<BackupService>().RestoreAsync(name, filesOnly, keyPath, CancellationToken.None);
             if (filesOnly)
             {
                 await output.WriteLineAsync($"Backup {name}'s {manifest.Files} files match its manifest and are back; the databases were left as they are. Start the server: it applies any newer migrations as it starts.");
@@ -85,5 +93,33 @@ public static class BackupCommands
             await output.WriteLineAsync("The restore failed: " + ex.Message);
             return Failed;
         }
+    }
+
+    /// <summary>ADR 0087: which key a sealed backup needs.</summary>
+    private static async Task WriteSealAsync(BackupManifest manifest, TextWriter output)
+    {
+        if (manifest.Sealed is { } seal)
+        {
+            await output.WriteLineAsync($"It is sealed with {seal.Kem} to the public key with SHA-256 {seal.PublicKeySha256}: only its private key restores it.");
+        }
+    }
+
+    /// <summary>
+    /// ADR 0087: unsealed files a sealed backup could not delete. One emptied is a warning; one left whole fails the
+    /// command, as the backup is then not only sealed.
+    /// </summary>
+    private static async Task<int> WriteLeftoversAsync(PlaintextLeftovers leftovers, TextWriter output)
+    {
+        foreach (var path in leftovers.Emptied)
+        {
+            await output.WriteLineAsync($"Warning: {path} could not be deleted once it was sealed, so it was emptied (0 bytes): delete it.");
+        }
+
+        foreach (var path in leftovers.Left)
+        {
+            await output.WriteLineAsync($"Warning: {path} could not be deleted or emptied once it was sealed, so it is still there unsealed: delete it yourself.");
+        }
+
+        return leftovers.Left.Count > 0 ? Failed : Done;
     }
 }

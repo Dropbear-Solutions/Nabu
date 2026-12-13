@@ -38,6 +38,7 @@ KNOWN_SECRETS = [
     "Authentication:OidcProviders:0:ClientSecret",
     "Storage:Encryption:Key",
     "Storage:Encryption:MlKemPrivateKey",
+    "Backup:MlKemPrivateKey",
     "Storage:AzureBlob:ConnectionString",
     "Email:Smtp:Password",
     "AI:Default:ApiKey",

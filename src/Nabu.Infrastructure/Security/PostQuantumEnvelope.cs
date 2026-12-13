@@ -71,6 +71,12 @@ public static class PostQuantumEnvelope
     /// </summary>
     public static bool IsSupported => MLKem.IsSupported;
 
+    /// <summary>The bytes every envelope starts with, so a sealed file can be told from another before opening it.</summary>
+    public const int MagicSize = 4;
+
+    /// <summary>Whether <paramref name="start"/> (at least <see cref="MagicSize"/> bytes) begins like an envelope.</summary>
+    public static bool StartsLikeEnvelope(ReadOnlySpan<byte> start) => start.StartsWith(Magic);
+
     /// <summary>The size of a one-shot envelope holding <paramref name="plaintextLength"/> bytes.</summary>
     public static int SealedLength(int plaintextLength)
     {

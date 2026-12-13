@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Nabu.Infrastructure.Security;
 using Nabu.Infrastructure.Storage;
 
 namespace Nabu.Infrastructure.Data;
@@ -24,7 +25,106 @@ public sealed class BackupOptions
     /// mounted at both paths. Empty means the same as <see cref="Path"/> (SQL Server on this machine).
     /// </summary>
     public string SqlServerPath { get; set; } = string.Empty;
+
+    /// <summary>
+    /// NFR-09 (ADR 0087): an ML-KEM-768 public key (PEM, from <c>nabu keys new-ml-kem</c>). When set, every backup is
+    /// sealed to it once written: each file, the database backups included, becomes <c>&lt;file&gt;.npqe</c>, and only
+    /// the private key opens them. Not a secret; the private key belongs somewhere else.
+    /// </summary>
+    public string MlKemPublicKeyPath { get; set; } = string.Empty;
+
+    /// <summary>The private key that opens sealed backups for <c>restore</c>, unless <c>--ml-kem-private-key</c> names one.</summary>
+    public string MlKemPrivateKeyPath { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The same private key as text: the PEM, or the base64 between its BEGIN and END lines on one line. Secret:
+    /// supply it as the environment variable Backup__MlKemPrivateKey or a secret file of that name, only when restoring.
+    /// </summary>
+    public string MlKemPrivateKey { get; set; } = string.Empty;
+
+    /// <summary>Whether backups are sealed to an ML-KEM public key.</summary>
+    public bool SealsBackups => !string.IsNullOrWhiteSpace(MlKemPublicKeyPath);
+
+    /// <summary>
+    /// Reads <see cref="MlKemPublicKeyPath"/>. Throws an <see cref="InvalidOperationException"/> that says what is wrong
+    /// when ML-KEM is not supported here or the file is missing, unreadable or not an ML-KEM-768 public key.
+    /// </summary>
+    public MLKem LoadPublicKey()
+    {
+        var path = MlKemPublicKeyPath;
+        if (!MLKem.IsSupported)
+        {
+            throw new InvalidOperationException($"Backup:MlKemPublicKeyPath is set, but {MlKemKeys.NotSupportedMessage}");
+        }
+
+        try
+        {
+            return MlKemKeys.ReadPublicKey(path);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            throw new InvalidOperationException($"Backup:MlKemPublicKeyPath is '{path}', but there is no such file.", ex);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+        {
+            throw new InvalidOperationException($"Backup:MlKemPublicKeyPath is '{path}', but the file cannot be read: {ex.Message}", ex);
+        }
+        catch (CryptographicException ex)
+        {
+            throw new InvalidOperationException($"Backup:MlKemPublicKeyPath is not usable: {ex.Message}", ex);
+        }
+    }
+
+    /// <summary>
+    /// Reads the private key that opens sealed backups: <paramref name="path"/> (from <c>--ml-kem-private-key</c>) when
+    /// given, else <see cref="MlKemPrivateKeyPath"/> or <see cref="MlKemPrivateKey"/>; null when none is. Throws an
+    /// <see cref="InvalidOperationException"/> that never repeats the key when it cannot be used.
+    /// </summary>
+    public MLKem? LoadPrivateKey(string? path)
+    {
+        var (setting, filePath) = !string.IsNullOrWhiteSpace(path) ? ("--ml-kem-private-key", path)
+            : !string.IsNullOrWhiteSpace(MlKemPrivateKeyPath) ? ("Backup:MlKemPrivateKeyPath", MlKemPrivateKeyPath)
+            : ("Backup:MlKemPrivateKey", null);
+        if (filePath is null && string.IsNullOrWhiteSpace(MlKemPrivateKey))
+        {
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(path) && !string.IsNullOrWhiteSpace(MlKemPrivateKeyPath) && !string.IsNullOrWhiteSpace(MlKemPrivateKey))
+        {
+            throw new InvalidOperationException("Set Backup:MlKemPrivateKeyPath or Backup:MlKemPrivateKey, not both.");
+        }
+
+        if (!MLKem.IsSupported)
+        {
+            throw new InvalidOperationException($"{setting} is set, but {MlKemKeys.NotSupportedMessage}");
+        }
+
+        try
+        {
+            return filePath is null ? MlKemKeys.ImportPrivateKey(MlKemPrivateKey) : MlKemKeys.ReadPrivateKey(filePath);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            throw new InvalidOperationException($"{setting} is '{filePath}', but there is no such file.", ex);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+        {
+            throw new InvalidOperationException($"{setting} is '{filePath}', but the file cannot be read: {ex.Message}", ex);
+        }
+        catch (CryptographicException ex)
+        {
+            throw new InvalidOperationException($"{setting} is not usable: {ex.Message}", ex);
+        }
+    }
 }
+
+/// <summary>
+/// NFR-09 (ADR 0087): in the manifest of a sealed backup, what it is sealed to: the KEM, the SHA-256 of the public key
+/// (SubjectPublicKeyInfo), so a restore can say which private key it needs, and the backup's name as sealed, which every
+/// file's envelope is bound to.
+/// </summary>
+public sealed record BackupSeal(string Kem, string PublicKeySha256, string Backup);
 
 /// <summary>
 /// DEP-09: what a backup holds, written next to it as <c>manifest.json</c>: the version of Nabu that made it, its last
@@ -43,7 +143,8 @@ public sealed record BackupManifest(
     int Files,
     long FileBytes,
     BackupChecksums? Checksums = null,
-    DateTime? AzurePointInTimeUtc = null)
+    DateTime? AzurePointInTimeUtc = null,
+    BackupSeal? Sealed = null)
 {
     /// <summary>
     /// ADR 0086: the backup holds no database backups, because the databases are on Azure SQL, which keeps
@@ -54,8 +155,17 @@ public sealed record BackupManifest(
 
     public const string FormatName = "nabu-backup";
 
-    /// <summary>The format's version: 1, which only gains properties (older Nabu versions ignore the checksums).</summary>
-    public const int CurrentVersion = 1;
+    /// <summary>
+    /// The newest version of the format this Nabu reads: 2. Version 1 only gains properties (older Nabu versions ignore
+    /// the checksums); a sealed backup (<see cref="Sealed"/>) is version 2, so a Nabu that cannot open it refuses it.
+    /// </summary>
+    public const int CurrentVersion = SealedVersion;
+
+    /// <summary>The version of a backup that is not sealed, which every Nabu since v0.5 reads.</summary>
+    public const int PlainVersion = 1;
+
+    /// <summary>The version of a sealed backup (ADR 0087).</summary>
+    public const int SealedVersion = 2;
 
     public const string FileName = "manifest.json";
 }
@@ -98,10 +208,16 @@ public sealed partial class BackupService(
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
-    /// <summary>Writes a backup and returns its name (<c>nabu-yyyyMMdd-HHmmss</c>).</summary>
-    public async Task<(string Name, BackupManifest Manifest)> BackupAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Writes a backup and returns its name (<c>nabu-yyyyMMdd-HHmmss</c>), and for a sealed backup (ADR 0087) the
+    /// unsealed files it could not delete.
+    /// </summary>
+    public async Task<(string Name, BackupManifest Manifest, PlaintextLeftovers Leftovers)> BackupAsync(CancellationToken cancellationToken)
     {
         var (admin, main, audit) = Connections();
+
+        // ADR 0087: a key that cannot be used stops the backup before anything is written.
+        using var sealTo = backupOptions.Value.SealsBackups ? backupOptions.Value.LoadPublicKey() : null;
         var name = "nabu-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
         var folder = System.IO.Path.Combine(Root, name);
         Directory.CreateDirectory(folder);
@@ -135,7 +251,7 @@ public sealed partial class BackupService(
         var storage = storageOptions.Value;
         var manifest = new BackupManifest(
             BackupManifest.FormatName,
-            BackupManifest.CurrentVersion,
+            BackupManifest.PlainVersion,
             AppVersion,
             DateTime.UtcNow,
             lastMigration,
@@ -147,10 +263,104 @@ public sealed partial class BackupService(
             bytes,
             new BackupChecksums(BackupChecksums.Sha256, fileChecksums, databaseChecksums),
             azurePointInTime);
+        var leftovers = new PlaintextLeftovers([], []);
+        if (sealTo is not null)
+        {
+            var databases = azurePointInTime is null ? new[] { main, audit } : [];
+            leftovers = await SealAsync(sealTo, admin, name, folder, databases, cancellationToken);
+            manifest = manifest with
+            {
+                Version = BackupManifest.SealedVersion,
+                Sealed = new BackupSeal(PostQuantumEnvelope.Algorithm.Name, MlKemKeys.PublicKeySha256(sealTo), name),
+            };
+        }
+
         await File.WriteAllTextAsync(System.IO.Path.Combine(folder, BackupManifest.FileName), JsonSerializer.Serialize(manifest, Json), cancellationToken);
         LogDone(name, files);
-        return (name, manifest);
+        return (name, manifest, leftovers);
     }
+
+    /// <summary>
+    /// ADR 0087: seals the backup's files and SQL Server's backups beside its folder to <paramref name="key"/>, each
+    /// bound to its name, removing the plaintext. SQL Server's backups are removed through SQL Server when this process
+    /// may not delete them (in Docker the backup volume is sticky, and they are SQL Server's).
+    /// </summary>
+    private async Task<PlaintextLeftovers> SealAsync(MLKem key, string admin, string name, string folder, string[] databases, CancellationToken cancellationToken)
+    {
+        var sealedFiles = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+            .Select(path => new BackupSealedFile(path, name + "/" + System.IO.Path.GetRelativePath(folder, path).Replace(System.IO.Path.DirectorySeparatorChar, '/')))
+            .ToList();
+        var sqlServerFiles = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var database in databases)
+        {
+            var local = LocalDatabaseBackup(name, database);
+            if (!File.Exists(local))
+            {
+                throw new InvalidOperationException(
+                    $"Backup:MlKemPublicKeyPath is set, so the database backups are sealed too, but {local} is not there to seal (SQL Server wrote " +
+                    $"{SqlServerFile(name, database)}). Backup:Path and Backup:SqlServerPath must be the same folder, as Nabu and as SQL Server see it.");
+            }
+
+            sqlServerFiles[local] = SqlServerFile(name, database);
+            sealedFiles.Add(new BackupSealedFile(local, System.IO.Path.GetFileName(local)));
+        }
+
+        Task RemoveOtherwise(string path, CancellationToken ct) => DeleteThroughSqlServerAsync(admin, sqlServerFiles, path, ct);
+        if (sqlServerFiles.Keys.FirstOrDefault(path => !CanRead(path)) is { } unreadable)
+        {
+            // Nothing is sealed yet: the backup is removed rather than kept unsealed.
+            var leftovers = await BackupSealing.RemovePlaintextAsync(sqlServerFiles.Keys, RemoveOtherwise, cancellationToken);
+            Directory.Delete(folder, recursive: true);
+            throw new InvalidOperationException(
+                $"Backup:MlKemPublicKeyPath is set, but Nabu cannot read SQL Server's backup {unreadable} to seal it, so the backup was " +
+                "removed. In Docker Compose the tools service needs group_add: [\"10001\"] (SQL Server's group) to read SQL Server's " +
+                "backups: see deploy/docker-compose.yml. Elsewhere, let the user Nabu runs as read the files SQL Server writes in Backup:Path." +
+                (leftovers.Any ? $" Delete what is left of it: {string.Join(", ", leftovers.Emptied.Concat(leftovers.Left))}." : string.Empty));
+        }
+
+        var result = await BackupSealing.SealAsync(key, sealedFiles, RemoveOtherwise, cancellationToken);
+        LogSealed(name, sealedFiles.Count, MlKemKeys.PublicKeySha256(key));
+        return result;
+    }
+
+    private static bool CanRead(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Asks SQL Server to delete one of its backup files (<c>xp_delete_file</c>, which deletes only SQL Server backups).
+    /// A failure is logged: the caller then empties the file instead.
+    /// </summary>
+    private async Task DeleteThroughSqlServerAsync(string admin, Dictionary<string, string> sqlServerFiles, string path, CancellationToken cancellationToken)
+    {
+        if (!sqlServerFiles.TryGetValue(path, out var file))
+        {
+            return;
+        }
+
+        try
+        {
+            await using var master = new SqlConnection(admin);
+            await master.OpenAsync(cancellationToken);
+            await ExecuteAsync(master, "EXEC master.sys.xp_delete_file 0, @file", cancellationToken, ("@file", file));
+        }
+        catch (SqlException ex)
+        {
+            LogNotDeleted(file, ex.Message);
+        }
+    }
+
+    /// <summary>A database's backup file as this process sees it: beside the backup's folder.</summary>
+    private string LocalDatabaseBackup(string name, string database) => System.IO.Path.Combine(Root, name + "-" + database + ".bak");
 
     /// <summary>
     /// Restores the backup <paramref name="name"/>: both databases (replaced), then provisioning, then the files. The
@@ -163,10 +373,18 @@ public sealed partial class BackupService(
     /// databases are restored first with Azure's point-in-time restore, to <see cref="BackupManifest.AzurePointInTimeUtc"/>.
     /// </para>
     /// </summary>
-    public Task<BackupManifest> RestoreAsync(string name, CancellationToken cancellationToken) => RestoreAsync(name, filesOnly: false, cancellationToken);
+    public Task<BackupManifest> RestoreAsync(string name, CancellationToken cancellationToken) => RestoreAsync(name, filesOnly: false, null, cancellationToken);
 
     /// <inheritdoc cref="RestoreAsync(string, CancellationToken)"/>
-    public async Task<BackupManifest> RestoreAsync(string name, bool filesOnly, CancellationToken cancellationToken)
+    public Task<BackupManifest> RestoreAsync(string name, bool filesOnly, CancellationToken cancellationToken) => RestoreAsync(name, filesOnly, null, cancellationToken);
+
+    /// <summary>
+    /// As <see cref="RestoreAsync(string, CancellationToken)"/>. ADR 0087: a sealed backup is opened first with the
+    /// private key at <paramref name="mlKemPrivateKeyPath"/> (or <c>Backup:MlKemPrivateKeyPath</c> or
+    /// <c>Backup:MlKemPrivateKey</c>): every file must open, or nothing is restored. The plaintext copies are removed
+    /// again when the restore ends, whether it worked or not.
+    /// </summary>
+    public async Task<BackupManifest> RestoreAsync(string name, bool filesOnly, string? mlKemPrivateKeyPath, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(name) || name.IndexOfAny(['/', '\\']) >= 0 || name.Contains("..", StringComparison.Ordinal))
         {
@@ -182,7 +400,8 @@ public sealed partial class BackupService(
 
         var manifest = JsonSerializer.Deserialize<BackupManifest>(await File.ReadAllTextAsync(manifestPath, cancellationToken), Json)
             ?? throw new InvalidOperationException("The backup's manifest cannot be read.");
-        if (manifest.Format != BackupManifest.FormatName || manifest.Version > BackupManifest.CurrentVersion)
+        if (manifest.Format != BackupManifest.FormatName || manifest.Version > BackupManifest.CurrentVersion
+            || (manifest.Sealed is { } seal && seal.Kem != PostQuantumEnvelope.Algorithm.Name))
         {
             throw new InvalidOperationException("This is not a Nabu backup this version can read.");
         }
@@ -194,44 +413,120 @@ public sealed partial class BackupService(
         }
 
         var (admin, main, audit) = Connections();
-        await using (var master = new SqlConnection(admin))
+        using var privateKey = manifest.Sealed is { } sealedTo ? OpenKey(name, sealedTo, mlKemPrivateKeyPath) : null;
+        var sqlServerFiles = new Dictionary<string, string>(StringComparer.Ordinal);
+        Task RemoveOtherwise(string path, CancellationToken ct) => DeleteThroughSqlServerAsync(admin, sqlServerFiles, path, ct);
+        IReadOnlyList<string> opened = [];
+        try
         {
-            await master.OpenAsync(cancellationToken);
-            var azure = SqlServerEngine.KeepsItsOwnBackups(await engine.DetectAsync(master, cancellationToken));
-            if (!filesOnly && (azure || manifest.DatabasesKeptByAzure))
+            await using (var master = new SqlConnection(admin))
             {
-                throw new InvalidOperationException(AzureRestoreSteps(name, manifest, main, audit, azure));
+                await master.OpenAsync(cancellationToken);
+                var azure = SqlServerEngine.KeepsItsOwnBackups(await engine.DetectAsync(master, cancellationToken));
+                if (!filesOnly && (azure || manifest.DatabasesKeptByAzure))
+                {
+                    throw new InvalidOperationException(AzureRestoreSteps(name, manifest, main, audit, azure));
+                }
+
+                if (privateKey is not null)
+                {
+                    // ADR 0087: every sealed file is opened first; one that does not open, and nothing is restored.
+                    var result = await BackupSealing.OpenAsync(privateKey, SealedFiles(name, folder, manifest, filesOnly, sqlServerFiles), RemoveOtherwise, cancellationToken);
+                    if (result.Problems.Count > 0)
+                    {
+                        LogNotOpened(name, result.Problems.Count);
+                        throw new InvalidOperationException(
+                            $"Backup {name} is sealed, and not every file opens with this key, so nothing was restored:{Environment.NewLine}" +
+                            string.Join(Environment.NewLine, result.Problems.Take(10).Select(p => "- " + p)) +
+                            (result.Problems.Count > 10 ? $"{Environment.NewLine}- and {result.Problems.Count - 10} more" : string.Empty) +
+                            $"{Environment.NewLine}Restore another backup, or copy this one again from where you keep its copies.");
+                    }
+
+                    opened = result.Written;
+                }
+
+                // DEP-09: everything is checked before anything is changed.
+                var problems = await VerifyFilesAsync(folder, manifest, cancellationToken);
+                foreach (var database in filesOnly ? [] : new[] { manifest.Database, manifest.AuditDatabase })
+                {
+                    problems.AddRange(await VerifyDatabaseBackupAsync(master, database, SqlServerFile(name, database), manifest.Checksums, cancellationToken));
+                }
+
+                if (problems.Count > 0)
+                {
+                    LogRefused(name, problems.Count);
+                    throw new InvalidOperationException(
+                        $"Backup {name} does not match its manifest, so nothing was restored:{Environment.NewLine}" +
+                        string.Join(Environment.NewLine, problems.Take(10).Select(p => "- " + p)) +
+                        (problems.Count > 10 ? $"{Environment.NewLine}- and {problems.Count - 10} more" : string.Empty) +
+                        $"{Environment.NewLine}Restore another backup, or copy this one again from where you keep its copies.");
+                }
+
+                if (!filesOnly)
+                {
+                    await RestoreDatabaseAsync(master, main, SqlServerFile(name, manifest.Database), cancellationToken);
+                    await RestoreDatabaseAsync(master, audit, SqlServerFile(name, manifest.AuditDatabase), cancellationToken);
+                }
             }
 
-            // DEP-09: everything is checked before anything is changed.
-            var problems = await VerifyFilesAsync(folder, manifest, cancellationToken);
-            foreach (var database in filesOnly ? [] : new[] { manifest.Database, manifest.AuditDatabase })
+            // The restored databases' users may belong to another server's login: provisioning links them again.
+            await new DatabaseProvisioner(loggers.CreateLogger<DatabaseProvisioner>(), engine).ProvisionAsync(configuration, cancellationToken);
+            await CopyFilesInAsync(System.IO.Path.Combine(folder, "files"), manifest.Checksums?.Files.Keys, cancellationToken);
+            LogRestored(name);
+            return manifest;
+        }
+        finally
+        {
+            if (opened.Count > 0)
             {
-                problems.AddRange(await VerifyDatabaseBackupAsync(master, database, SqlServerFile(name, database), manifest.Checksums, cancellationToken));
-            }
-
-            if (problems.Count > 0)
-            {
-                LogRefused(name, problems.Count);
-                throw new InvalidOperationException(
-                    $"Backup {name} does not match its manifest, so nothing was restored:{Environment.NewLine}" +
-                    string.Join(Environment.NewLine, problems.Take(10).Select(p => "- " + p)) +
-                    (problems.Count > 10 ? $"{Environment.NewLine}- and {problems.Count - 10} more" : string.Empty) +
-                    $"{Environment.NewLine}Restore another backup, or copy this one again from where you keep its copies.");
-            }
-
-            if (!filesOnly)
-            {
-                await RestoreDatabaseAsync(master, main, SqlServerFile(name, manifest.Database), cancellationToken);
-                await RestoreDatabaseAsync(master, audit, SqlServerFile(name, manifest.AuditDatabase), cancellationToken);
+                // Not cancelled with the restore: the plaintext copies go in any case.
+                var leftovers = await BackupSealing.RemovePlaintextAsync(opened, RemoveOtherwise, CancellationToken.None);
+                foreach (var path in leftovers.Emptied.Concat(leftovers.Left))
+                {
+                    LogPlaintextLeft(path);
+                }
             }
         }
+    }
 
-        // The restored databases' users may belong to another server's login: provisioning links them again.
-        await new DatabaseProvisioner(loggers.CreateLogger<DatabaseProvisioner>(), engine).ProvisionAsync(configuration, cancellationToken);
-        await CopyFilesInAsync(System.IO.Path.Combine(folder, "files"), manifest.Checksums?.Files.Keys, cancellationToken);
-        LogRestored(name);
-        return manifest;
+    /// <summary>ADR 0087: the private key that opens a sealed backup, checked against the key it was sealed to.</summary>
+    private MLKem OpenKey(string name, BackupSeal seal, string? path)
+    {
+        var key = backupOptions.Value.LoadPrivateKey(path) ?? throw new InvalidOperationException(
+            $"Backup {name} is sealed with {seal.Kem} (ADR 0087) to the public key with SHA-256 {seal.PublicKeySha256}. Give its " +
+            "private key: restore ... --ml-kem-private-key <file>, or set Backup:MlKemPrivateKeyPath. Nothing was restored.");
+        var actual = MlKemKeys.PublicKeySha256(key);
+        if (!string.Equals(actual, seal.PublicKeySha256, StringComparison.OrdinalIgnoreCase))
+        {
+            key.Dispose();
+            throw new InvalidOperationException(
+                $"Backup {name} is sealed to the ML-KEM public key with SHA-256 {seal.PublicKeySha256}, but the private key given " +
+                $"belongs to the public key with SHA-256 {actual}. Give the private key it was sealed to. Nothing was restored.");
+        }
+
+        return key;
+    }
+
+    /// <summary>
+    /// ADR 0087: the files of a sealed backup a restore needs: those its manifest lists, and the database backups unless
+    /// only the files are restored. Each is bound to its name in the backup as it was sealed.
+    /// </summary>
+    private List<BackupSealedFile> SealedFiles(string name, string folder, BackupManifest manifest, bool filesOnly, Dictionary<string, string> sqlServerFiles)
+    {
+        var seal = manifest.Sealed!;
+        var files = (manifest.Checksums?.Files.Keys ?? [])
+            .Where(Nabu.Core.Storage.BlobKeys.IsValid)
+            .Select(key => new BackupSealedFile(
+                System.IO.Path.Combine(folder, "files", key.Replace('/', System.IO.Path.DirectorySeparatorChar)), seal.Backup + "/files/" + key))
+            .ToList();
+        foreach (var database in filesOnly || manifest.DatabasesKeptByAzure ? [] : new[] { manifest.Database, manifest.AuditDatabase })
+        {
+            var local = LocalDatabaseBackup(name, database);
+            sqlServerFiles[local] = SqlServerFile(name, database);
+            files.Add(new BackupSealedFile(local, seal.Backup + "-" + database + ".bak"));
+        }
+
+        return files;
     }
 
     /// <summary>
@@ -537,6 +832,18 @@ public sealed partial class BackupService(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Backup {Name} does not match its manifest ({Problems} problems): nothing was restored.")]
     private partial void LogRefused(string name, int problems);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Backup {Name} sealed: {Files} files, to the ML-KEM public key with SHA-256 {PublicKeySha256}.")]
+    private partial void LogSealed(string name, int files, string publicKeySha256);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Backup {Name} is sealed, and {Problems} of its files do not open with the key given: nothing was restored.")]
+    private partial void LogNotOpened(string name, int problems);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "SQL Server did not delete {File}: {Reason}")]
+    private partial void LogNotDeleted(string file, string reason);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The unsealed copy {Path} could not be deleted after the restore: delete it.")]
+    private partial void LogPlaintextLeft(string path);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "SQL Server could not work out the SHA-256 of {File} ({Reason}); its own checksums will check it.")]
     private partial void LogNoDatabaseChecksum(string file, string reason);
