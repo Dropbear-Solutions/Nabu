@@ -3,7 +3,9 @@
 Screenshots, renditions, exports and recordings in progress are files; everything else is in SQL Server. Nabu keeps
 the files on the local disk (the `blobs` Docker volume) or in Azure Blob storage (DEP-06, ADR 0050). Either way they
 can be encrypted at rest with a key only the server has (`Storage__Encryption__Enabled` and `Storage__Encryption__Key`,
-SEC-10); the storage then holds sealed bytes only.
+SEC-10); the storage then holds sealed bytes only. With an ML-KEM key as well (`Storage__Encryption__MlKemPrivateKeyPath`
+or `Storage__Encryption__MlKemPrivateKey`), new files are sealed with both keys, post-quantum
+([post-quantum.md](post-quantum.md), "Files at rest").
 
 ## Local disk (the default)
 
@@ -34,7 +36,7 @@ Without Docker, `Storage__LocalDisk__RootPath` names the folder (`/data/blobs` u
 ## Moving files to Azure, or back
 
 `storage migrate` copies every file from the store the server uses to the other one, byte for byte. Encrypted files
-stay sealed, as the same key opens them wherever they are. Each copy is read back and its SHA-256 compared; a file
+stay sealed, as the same keys open them wherever they are. Each copy is read back and its SHA-256 compared; a file
 the new store already has is compared the same way and copied again if it differs; and nothing is deleted from the
 old store.
 
