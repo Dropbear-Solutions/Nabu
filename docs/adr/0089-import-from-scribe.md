@@ -66,8 +66,8 @@ Neither export marks which text is a step, so the steps must be read from how th
    it and opens the new guide in the editor. When some screenshots could not be read, the dialog says how many first.
 
 **Synchronous, within limits.** The import runs in the request, as a screenshot upload does. Screenshots are
-processed two or more at a time (half the processor count), and only storing them is one at a time, as it uses the
-database. A Scribe export of 19 steps imports in about two seconds. The file may be up to 90 MB, as for a page's
+processed several at a time (half the processors, at least one), and only storing them is one at a time, as it uses
+the database. A Scribe export of 19 steps imports in about two seconds. The file may be up to 90 MB, as for a page's
 video (ADR 0059): under the 100 MB that Cloudflare Tunnel, Nginx and IIS let through as Nabu sets them up. A PDF may
 have at most 1,000 pages, and a guide at most 500 rows (`Guide.MaxSteps`). A picture may be up to 25 MB, as a recorded
 screenshot may, and no more than 512 MB of pictures are read from one file, because a Word document's pictures are
@@ -76,9 +76,12 @@ image processor checks every picture again.
 
 ## Consequences
 
-- PdfPig moves from a test-only dependency to the server (THIRD-PARTY-NOTICES lists it there). It is pure .NET,
-  reads untrusted PDFs in-process, and is limited by the page count, picture sizes and the request's size. Anything
-  it throws for a malformed file becomes "The file could not be read".
+- PdfPig moves from a test-only dependency to the server (THIRD-PARTY-NOTICES lists it there). It is pure .NET and
+  reads untrusted PDFs in the web server's process, limited by the page count, picture sizes and the request's size.
+  Anything it throws for a malformed file becomes "The file could not be read". A PDF crafted to exhaust the parser
+  (objects nested deeply enough to overflow the stack, or a page that takes very long to read) could still slow or
+  stop the server: cancellation is checked between pages, not within one. Only Editors and above can import, under
+  the upload rate limit; reading PDFs in a separate process is the remedy if that is not enough.
 - The layout rules fit Scribe's exports as they are in December 2026. If Scribe changes its layout, imports may find
   fewer steps or none, and the import then says no numbered steps were found rather than making a wrong guide. The
   readers do not insist on Scribe: a Word document with a numbered list of steps and their pictures imports the same
