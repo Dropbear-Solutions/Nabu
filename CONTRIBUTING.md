@@ -26,7 +26,7 @@ requirements for the full list.
 
 ```bash
 # SQL Server with Full-Text Search, for local development (port 1433 on localhost only)
-docker build -t nabu-sqlserver-fts:2025 deploy/sqlserver
+docker build -t nabu-sqlserver-fts:2025 eng/sqlserver
 docker run -d --name nabu-sql -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD='Dev_Passw0rd!' -p 127.0.0.1:1433:1433 nabu-sqlserver-fts:2025
 
 cd src/Nabu.Web
@@ -122,7 +122,7 @@ anything from `desktop/`.
   configuration adds (a vendor feed, for example), which would otherwise fail the build with NU1507.
 - No secrets in any `appsettings*.json` or `.env.example`: `eng/check-config-secrets.py` fails the build.
 - Front-end libraries are served from the app (LibMan restores them into `wwwroot/lib`), never from a CDN, so
-  air-gapped installs work. No inline `<script>`: the Content Security Policy blocks it.
+  Nabu needs nothing from the internet at runtime. No inline `<script>`: the Content Security Policy blocks it.
 - The browser extension's content scripts have no runtime dependencies (no jQuery, no frameworks).
 - No dependency with an unchecked advisory (NFR-12, ADR 0072): `python3 eng/dependencies.py check` asks about every
   NuGet package, the extension's npm packages and the libraries in `libman.json`, on every push and every Monday.

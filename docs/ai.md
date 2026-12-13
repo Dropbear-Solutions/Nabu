@@ -83,8 +83,8 @@ Nabu asks for its answers in a fixed JSON shape (a JSON schema), which Ollama ho
 gives answers Nabu can read. Every push is tested against a real Ollama server with a very small model (`qwen2.5:0.5b`)
 set up as above (`OllamaTests`); a larger model writes better text.
 
-**Air-gapped servers** (ADR 0054) can use a model on the same network, such as an Ollama server on the same network;
-nothing else is contacted.
+**To keep AI on your own network**, use a model there, such as an Ollama server on the same network; nothing else is
+contacted.
 
 **A workspace's own provider** is reached without the server's proxy, without following redirects, and only on public
 addresses, so a workspace admin cannot point Nabu at something inside your network. List hosts in

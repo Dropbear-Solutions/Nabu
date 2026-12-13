@@ -12,5 +12,7 @@ src/extension/
 tests/
 docs/
 deploy/.env
+deploy/web.env
+deploy/docker-compose.override.yml
 deploy/secrets/
 **/*.local.json

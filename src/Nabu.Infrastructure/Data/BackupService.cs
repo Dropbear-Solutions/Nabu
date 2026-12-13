@@ -307,9 +307,9 @@ public sealed partial class BackupService(
         }
         else if (sqlServerFiles.Keys.FirstOrDefault(path => !CanRead(path)) is { } unreadable)
         {
-            problem = $"Nabu cannot read SQL Server's backup {unreadable} to seal it. In Docker Compose the tools service needs " +
-                "group_add: [\"10001\"] (SQL Server's group) to read SQL Server's backups: see deploy/docker-compose.yml. Elsewhere, " +
-                "let the user Nabu runs as read the files SQL Server writes in Backup:Path.";
+            problem = $"Nabu cannot read SQL Server's backup {unreadable} to seal it. Let the user Nabu runs as read the files " +
+                "SQL Server writes in Backup:Path (in Docker, add SQL Server's group to the tools service with group_add; with SQL " +
+                "Server on another machine, Backup:Path must be a folder both share).";
         }
 
         if (problem is not null)

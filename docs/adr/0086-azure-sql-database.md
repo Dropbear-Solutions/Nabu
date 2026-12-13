@@ -1,6 +1,6 @@
 # 86. Azure SQL Database for Nabu's databases
 
-- Status: Accepted
+- Status: Partly superseded by ADR 0088 (no Azure SQL Compose file or IIS parameters; Azure SQL Database works through the one connection string). Previously: Accepted
 - Date: 2026-12-13
 - Requirement: section 28.2 of the requirements ("SQL Server 2022 Standard, or Azure SQL" as the recommended
   database), DEP-01 and DEP-02 (the Docker and IIS installs), DEP-09 (backups), ADM-04 (the audit database the app

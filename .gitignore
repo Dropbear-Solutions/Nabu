@@ -64,7 +64,9 @@ src/extension/dist/
 deploy/.env
 # Per-install settings for the web container (docs/install.md); may hold a sign-in provider's client secret.
 deploy/web.env
-# SEC-19: certificates and private keys for the Entra app registration are secrets too.
+# Per-install additions to the Compose file, such as Docker secrets (docs/install.md, "Secrets in files").
+deploy/docker-compose.override.yml
+# Certificates and private keys are secrets too.
 *.pfx
 *.p12
 deploy/*.key

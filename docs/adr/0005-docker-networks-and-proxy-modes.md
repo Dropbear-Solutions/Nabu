@@ -1,6 +1,6 @@
 # 5. Docker networks, proxy modes and trusted proxies
 
-- Status: Accepted
+- Status: Partly superseded by ADR 0088 (the Cloudflare Tunnel is the only proxy mode the install offers; no overlays). Previously: Accepted
 - Date: 2026-12-06
 - Requirement: DEP-15, DEP-16, DEP-17, DEP-18
 

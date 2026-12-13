@@ -1,6 +1,6 @@
 # OSS-06: a version tag creates the GitHub release, with notes generated from the Conventional Commits since the
-# previous release, and the browser extension packages and the Windows Server package (DEP-02) with its install
-# script attached. The Docker image is published by docker-publish.yml. DSK-10 (ADR 0082): when the DevExpress
+# previous release, and the browser extension packages attached. The Docker image is published by docker-publish.yml;
+# servers are installed from the repository with Docker Compose (deploy/, ADR 0088). DSK-10 (ADR 0082): when the DevExpress
 # licence and the signing secrets are set, the signed desktop recorder and its .appinstaller are attached too.
 # NFR-12 (ADR 0072): no release with a dependency that has an unchecked advisory (the desktop recorder's included);
 # each release carries CycloneDX SBOMs of the server, the extension and the libraries in wwwroot/lib, and of the desktop
@@ -40,11 +40,6 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - name: Build the Windows Server package (DEP-02)
-        run: |
-          dotnet publish src/Nabu.Web -c Release -r win-x64 --self-contained false -p:PlaywrightPlatform=win -o "$RUNNER_TEMP/nabu-win-x64"
-          (cd "$RUNNER_TEMP/nabu-win-x64" && zip -qr "$RUNNER_TEMP/nabu-${GITHUB_REF_NAME#v}-win-x64.zip" .)
-          cp deploy/windows/Install-Nabu.ps1 deploy/windows/Invoke-NabuCommand.ps1 "$RUNNER_TEMP/"
       - name: No dependency with an unchecked advisory (NFR-12), in Nabu.sln and the desktop recorder's solution
         run: |
           dotnet restore desktop/Nabu.Recorder.sln
@@ -66,7 +61,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: >-
           gh release create "$GITHUB_REF_NAME" --title "Nabu ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/release-notes.md"
-          src/extension/dist/*.zip src/extension/dist/SHA256SUMS "$RUNNER_TEMP/nabu-${GITHUB_REF_NAME#v}-win-x64.zip" "$RUNNER_TEMP/Install-Nabu.ps1" "$RUNNER_TEMP/Invoke-NabuCommand.ps1"
+          src/extension/dist/*.zip src/extension/dist/SHA256SUMS
           "$RUNNER_TEMP"/sbom/*.cdx.json
 
   # DSK-10 (ADR 0069, ADR 0082): the signed desktop recorder, attached to the release made above with an .appinstaller

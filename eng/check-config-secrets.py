@@ -4,11 +4,12 @@
 Checks every appsettings*.json (comments and trailing commas allowed, as in .NET configuration), every
 *.env.example file, any other *.env file that git tracks (deploy/.env and deploy/web.env are ignored, but a
 forced add would publish them), every Docker Compose file (*compose*.yml), whose environment sections set the same
-settings, and every PowerShell script (*.ps1, *.psm1), such as the IIS install script that writes
-appsettings.Production.json. A setting whose name looks secret (password, secret, token, key, ...) must be empty or
+settings, and every PowerShell script (*.ps1, *.psm1), such as the desktop recorder's install script. A setting
+whose name looks secret (password, secret, token, key, credential, ...) must be empty or
 come from a variable (${NAME}, ${NAME:-} or ${NAME:?message} in Compose; $name in PowerShell), and connection strings
 must not contain a literal password, Azure Storage account key or shared access signature (DEP-06: a setting named
-ConnectionString, such as Storage:AzureBlob:ConnectionString, must be empty).
+ConnectionString, such as Storage:AzureBlob:ConnectionString, must be empty). In .env files that holds for every value,
+whatever its name: deploy/.env.example's SQL_SERVER is a connection string without its login (ADR 0088).
 Usage: eng/check-config-secrets.py [root]
 """
 import json
@@ -125,6 +126,8 @@ def check_env(path):
                     problems.append(f"line {number} {name}: {problem}")
             elif is_secret_name(name.split("__")[-1]) and value and not ENV_REFERENCE.match(value):
                 problems.append(f"line {number} {name} must be empty in a committed file (secret values come from environment variables or Docker secrets)")
+            elif connection_string_problem(value):
+                problems.append(f"line {number} {name}: {connection_string_problem(value)}")
     return problems
 
 

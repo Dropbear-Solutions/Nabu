@@ -9,7 +9,7 @@ using Testcontainers.MsSql;
 namespace Nabu.IntegrationTests.Infrastructure;
 
 /// <summary>
-/// One SQL Server container (with Full-Text Search, built from deploy/sqlserver/Dockerfile) for the whole test run.
+/// One SQL Server container (with Full-Text Search, built from eng/sqlserver/Dockerfile) for the whole test run.
 /// Each test class gets its own database. Set NABU_TEST_SQL_IMAGE to use an image that is already built, or
 /// NABU_TEST_SQL_SERVER to the connection string of a server that is already running (with Full-Text Search), which
 /// keeps the databases the run does not drop: the performance tests can then reuse what they seeded.
@@ -31,7 +31,7 @@ public sealed class SqlServerFixture : IAsyncLifetime
         if (string.IsNullOrWhiteSpace(image))
         {
             var built = new ImageFromDockerfileBuilder()
-                .WithDockerfileDirectory(CommonDirectoryPath.GetSolutionDirectory(), "deploy/sqlserver")
+                .WithDockerfileDirectory(CommonDirectoryPath.GetSolutionDirectory(), "eng/sqlserver")
                 .WithName("nabu-sqlserver-fts:2025")
                 .WithCleanUp(false)
                 .WithDeleteIfExists(false)

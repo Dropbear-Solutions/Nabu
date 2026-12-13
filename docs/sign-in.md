@@ -56,7 +56,7 @@ checked. The server must be able to reach `api.pwnedpasswords.com` on port 443 (
 A password in the list is turned down with "This password has appeared in a data breach". If the service does not
 answer within 3 seconds (`Identity__Password__BreachedPasswordCheck__TimeoutSeconds`, 1 to 30) or answers with an
 error, the password is accepted and the web log says the check could not be made; the log never holds the password,
-its hash or the part of it that was sent. Air-gapped servers can run their own copy of the range API (for example
+its hash or the part of it that was sent. To keep the check on your own network, run your own copy of the range API (for example
 from Have I Been Pwned's downloadable list) and name it with
 `Identity__Password__BreachedPasswordCheck__RangeApiUrl=https://pwned.example.com/range/` (https only). The length rules are `Identity__Password__RequiredLength` (at least 8) and
 `Identity__Password__RequiredUniqueChars`. Passwords are stored as PBKDF2-HMAC-SHA512 hashes with 210,000 iterations;
@@ -221,7 +221,7 @@ on without `AllowedEmailDomains`, Nabu refuses to start and the log names the se
 #### The same settings as a list
 
 The providers can also be written as a list under `Authentication:OidcProviders`, one entry per provider, with the
-ID as `Name` (`DisplayName` is the `Name` when left out). In `appsettings.Production.json`:
+ID as `Name` (`DisplayName` is the `Name` when left out). In JSON settings (`appsettings.json`), for example:
 
 ```json
 {
