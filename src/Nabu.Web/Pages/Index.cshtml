@@ -132,7 +132,7 @@
                     {
                         @* PAG-01 and PAG-05 (ADR 0059): a page, from a template. *@
                         <button type="button" class="btn btn-outline-primary d-print-none" data-bs-toggle="modal" data-bs-target="#new-page-dialog" id="new-page"><i class="bi bi-journal-plus me-1" aria-hidden="true"></i>@L["New page"]</button>
-                        @* EXP-10 (ADR 0089): a guide from a Scribe export. *@
+                        @* EXP-10 (ADR 0090): a guide from a Scribe export. *@
                         <button type="button" class="btn btn-outline-primary d-print-none" data-bs-toggle="modal" data-bs-target="#import-guide-dialog" id="import-guide"><i class="bi bi-file-earmark-arrow-up me-1" aria-hidden="true"></i>@L["Import from Scribe"]</button>
                         <form method="post" asp-page-handler="NewGuide" asp-route-folder="@(folder?.CanCreateIn == true ? folder.Id : null)" class="d-print-none">
                             <button type="submit" class="btn btn-primary"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>@L["New manual guide"]</button>
@@ -327,7 +327,7 @@
                 </div>
             </div>
 
-            @* EXP-10 (ADR 0089): guide-import.js sends the file to the import API and opens the new guide in the editor. *@
+            @* EXP-10 (ADR 0090): guide-import.js sends the file to the import API and opens the new guide in the editor. *@
             <div class="modal fade" id="import-guide-dialog" tabindex="-1" aria-labelledby="import-guide-title" aria-hidden="true">
                 <div class="modal-dialog">
                     <form class="modal-content" id="import-guide-form" novalidate

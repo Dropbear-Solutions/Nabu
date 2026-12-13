@@ -82,16 +82,29 @@ internal sealed class GraphEmailSender(IGraphClientFactory clientFactory, IOptio
     {
         ArgumentNullException.ThrowIfNull(message);
         var settings = options.Value;
-        var body = new SendMailPostRequestBody
+        var mail = new Message
         {
-            Message = new Message
-            {
-                Subject = message.Subject,
-                Body = new ItemBody { ContentType = BodyType.Html, Content = message.HtmlBody },
-                ToRecipients = [new Recipient { EmailAddress = new EmailAddress { Address = message.To } }],
-            },
-            SaveToSentItems = settings.Graph.SaveToSentItems,
+            Subject = message.Subject,
+            Body = new ItemBody { ContentType = BodyType.Html, Content = message.HtmlBody },
+            ToRecipients = [new Recipient { EmailAddress = new EmailAddress { Address = message.To } }],
         };
+
+        // The logos the HTML shows (EmailImages), as inline attachments it finds by their Content-ID. Set only when
+        // there are some: the SDK sends a property it was given even when it is null.
+        var images = EmailImages.In(message.HtmlBody);
+        if (images.Count > 0)
+        {
+            mail.Attachments = [.. images.Select(image => new FileAttachment
+            {
+                Name = image.FileName,
+                ContentType = EmailImage.ContentType,
+                ContentBytes = image.Content,
+                ContentId = image.ContentId,
+                IsInline = true,
+            })];
+        }
+
+        var body = new SendMailPostRequestBody { Message = mail, SaveToSentItems = settings.Graph.SaveToSentItems };
 
         await clientFactory.Create().Users[settings.Graph.SenderUserIdOrUpn].SendMail.PostAsync(body, cancellationToken: cancellationToken);
     }

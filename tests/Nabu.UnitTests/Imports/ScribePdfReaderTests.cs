@@ -8,7 +8,7 @@ using UglyToad.PdfPig.Writer;
 namespace Nabu.UnitTests.Imports;
 
 /// <summary>
-/// EXP-10 (ADR 0089): reading a guide from a PDF laid out as Scribe's "Export to PDF" writes it, made here with PdfPig:
+/// EXP-10 (ADR 0090): reading a guide from a PDF laid out as Scribe's "Export to PDF" writes it, made here with PdfPig:
 /// the title, the description, numbered steps with their screenshots (a JPEG and a PNG), and page numbers.
 /// </summary>
 public sealed class ScribePdfReaderTests

@@ -22,7 +22,7 @@ namespace Nabu.Infrastructure.Imports;
 public sealed record GuideImportResult(Guid GuideId, string Title, int Steps, int ScreenshotsNotImported);
 
 /// <summary>
-/// EXP-10 (ADR 0089): makes a guide from a file exported from Scribe, as PDF ("Export to PDF") or as a Word document
+/// EXP-10 (ADR 0090): makes a guide from a file exported from Scribe, as PDF ("Export to PDF") or as a Word document
 /// ("Export to Microsoft Word"). The person importing becomes the guide's owner and it is a draft, in the folder they
 /// chose when they may add guides there, otherwise in their personal space. Each screenshot is checked and re-encoded
 /// like an uploaded one, stored by its content (ADR 0027) and checked for sensitive text before the guide is saved

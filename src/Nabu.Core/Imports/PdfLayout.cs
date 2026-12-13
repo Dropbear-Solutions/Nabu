@@ -24,7 +24,7 @@ public sealed record LayoutImage(double Left, double Top, double Right, double B
 public sealed record LayoutPage(double Width, double Height, IReadOnlyList<LayoutWord> Words, IReadOnlyList<LayoutImage> Images);
 
 /// <summary>
-/// EXP-10 (ADR 0089): reads the blocks of a guide from where its words and pictures are on the pages of a PDF, as Scribe
+/// EXP-10 (ADR 0090): reads the blocks of a guide from where its words and pictures are on the pages of a PDF, as Scribe
 /// lays out its PDF exports: the title in the largest type at the top of the first page, the description under it,
 /// then each step as its number with its text beside it and its screenshot below, and a page number at the foot of
 /// each page. The words are put in lines, the lines in paragraphs, and a line that starts with the next step's number

@@ -1,4 +1,4 @@
-# 89. Import from Scribe: PDF and Word exports read by layout, with PdfPig and the Open XML SDK
+# 90. Import from Scribe: PDF and Word exports read by layout, with PdfPig and the Open XML SDK
 
 - Status: Accepted
 - Date: 2026-12-13

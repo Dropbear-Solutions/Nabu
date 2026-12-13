@@ -3,7 +3,7 @@ using Nabu.Core.Imports;
 
 namespace Nabu.UnitTests.Imports;
 
-/// <summary>EXP-10 (ADR 0089): putting an imported file's blocks together as a guide, and its text as Nabu stores it.</summary>
+/// <summary>EXP-10 (ADR 0090): putting an imported file's blocks together as a guide, and its text as Nabu stores it.</summary>
 public sealed class ImportedGuideTests
 {
     [Fact]

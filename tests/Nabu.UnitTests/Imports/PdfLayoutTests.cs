@@ -4,7 +4,7 @@ using Nabu.Core.Imports;
 namespace Nabu.UnitTests.Imports;
 
 /// <summary>
-/// EXP-10 (ADR 0089): a guide's blocks from where the words and pictures of a PDF are, laid out as Scribe lays out its
+/// EXP-10 (ADR 0090): a guide's blocks from where the words and pictures of a PDF are, laid out as Scribe lays out its
 /// PDF exports (A4, 595 by 842 points: the title at 20 points, the description at 12, each step's number at 14 and its
 /// text at 11, a page number at 10 at the foot of each page).
 /// </summary>

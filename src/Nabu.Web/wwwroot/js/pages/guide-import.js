@@ -1,4 +1,4 @@
-// EXP-10 (ADR 0089): "Import from Scribe" in the library. The chosen PDF or Word file is sent to the guide import API,
+// EXP-10 (ADR 0090): "Import from Scribe" in the library. The chosen PDF or Word file is sent to the guide import API,
 // which reads it, checks its screenshots and makes the guide; the new guide then opens in the editor. When some
 // screenshots could not be read, the dialog says so first and offers to open the guide.
 (function ($) {

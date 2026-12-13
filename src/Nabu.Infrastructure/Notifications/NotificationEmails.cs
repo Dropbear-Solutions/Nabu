@@ -1,14 +1,14 @@
 using System.Globalization;
-using System.Net;
 using System.Text;
 using Microsoft.Extensions.Localization;
 using Nabu.Core.Email;
 using Nabu.Core.Permissions;
+using Nabu.Infrastructure.Email;
 
 namespace Nabu.Infrastructure.Notifications;
 
 /// <summary>
-/// COL-06 (ADR 0041): notification emails, in the look of the other emails (<c>EmailTemplates</c>): one notification
+/// COL-06 (ADR 0041): notification emails, in the look of the other emails (<see cref="EmailLayout"/>): one notification
 /// emailed at once, and the daily digest. Every value is HTML-encoded. Every email ends with a "Manage notifications"
 /// link to the notifications page. L10N-06: the caller renders in the recipient's culture
 /// (<c>using (CultureScope.For(culture))</c>), and times are shown in the recipient's time zone, which is named.
@@ -23,7 +23,7 @@ internal static class NotificationEmails
     {
         ArgumentNullException.ThrowIfNull(l);
         ArgumentNullException.ThrowIfNull(view);
-        var email = new Writer(view.Text, view.Text);
+        var email = new Writer(l, view.Text, view.Text);
         if (view.Excerpt is { } excerpt)
         {
             email.Quote(excerpt);
@@ -75,7 +75,7 @@ internal static class NotificationEmails
         ArgumentNullException.ThrowIfNull(views);
         ArgumentNullException.ThrowIfNull(absolute);
         var subject = views.Count == 1 ? l["1 new notification on Nabu"].Value : l["{0} new notifications on Nabu", views.Count].Value;
-        var email = new Writer(subject, l["Your daily summary"]);
+        var email = new Writer(l, subject, l["Your daily summary"]);
         email.Paragraph(l["Here is what happened on Nabu since we last emailed you."]);
         var (zone, zoneName) = Zone(timeZone);
         email.StartList();
@@ -103,44 +103,37 @@ internal static class NotificationEmails
             ? (zone, timeZone.Replace('_', ' '))
             : (null, "UTC");
 
-    private static string Encode(string text) => WebUtility.HtmlEncode(text);
+    private static string Encode(string text) => EmailLayout.Encode(text);
 
-    /// <summary>Writes the HTML and the plain text of an email side by side.</summary>
-    private sealed class Writer
+    /// <summary>Writes the HTML and the plain text of an email side by side, in the shared look (<see cref="EmailLayout"/>).</summary>
+    private sealed class Writer(IStringLocalizer l, string subject, string heading)
     {
-        private const string Muted = "font-size:13px;color:#59636e";
+        private const string Quoted = "border-left:3px solid #C7D2FE";
 
         private readonly StringBuilder _html = new();
-        private readonly StringBuilder _text = new();
-        private readonly string _subject;
-
-        public Writer(string subject, string heading)
-        {
-            _subject = subject;
-            _html.Append("<!DOCTYPE html><html lang=\"").Append(Encode(CultureInfo.CurrentUICulture.Name)).Append("\"><head><meta charset=\"utf-8\"><title>")
-                .Append(Encode(subject))
-                .Append("</title></head><body style=\"margin:0;padding:24px;background:#f6f7f9;font-family:Segoe UI,Helvetica,Arial,sans-serif;color:#1f2328\">")
-                .Append("<div style=\"max-width:560px;margin:0 auto;background:#ffffff;border-radius:8px;padding:32px\">")
-                .Append("<h1 style=\"font-size:20px;margin:0 0 16px\">").Append(Encode(heading)).Append("</h1>");
-            _text.AppendLine(heading).AppendLine();
-        }
+        private readonly StringBuilder _text = new StringBuilder().AppendLine(heading).AppendLine();
+        private string? _preview;
+        private string? _footer;
 
         public void Paragraph(string text)
         {
-            _html.Append("<p style=\"font-size:15px;line-height:1.5;margin:0 0 16px\">").Append(Encode(text)).Append("</p>");
+            _preview ??= text;
+            EmailLayout.Paragraph(_html, text);
             _text.AppendLine(text).AppendLine();
         }
 
         public void Small(string text)
         {
-            _html.Append("<p style=\"").Append(Muted).Append(";margin:0 0 16px\">").Append(Encode(text)).Append("</p>");
+            EmailLayout.Small(_html, text);
             _text.AppendLine(text).AppendLine();
         }
 
         /// <summary>A comment's text, set off from the rest; its line breaks are kept.</summary>
         public void Quote(string text)
         {
-            _html.Append("<blockquote style=\"margin:0 0 16px;padding:8px 12px;border-left:3px solid #d1d9e0;color:#1f2328;font-size:15px;line-height:1.5\">")
+            _preview ??= text;
+            _html.Append("<blockquote style=\"").Append(EmailLayout.Font).Append(";margin:0 0 16px;padding:10px 14px;").Append(Quoted)
+                .Append(";background-color:#F6F7FB;color:").Append(EmailLayout.Text).Append(";font-size:15px;line-height:24px\">")
                 .Append(Lines(text))
                 .Append("</blockquote>");
             foreach (var line in text.Split('\n'))
@@ -151,28 +144,30 @@ internal static class NotificationEmails
             _text.AppendLine();
         }
 
-        public void StartList() => _html.Append("<ul style=\"list-style:none;padding:0;margin:0 0 16px\">");
+        public void StartList() => _html.Append("<ul style=\"list-style:none;padding:0;margin:0 0 16px;border-bottom:1px solid ").Append(EmailLayout.Rule).Append("\">");
 
         public void EndList() => _html.Append("</ul>");
 
         /// <summary>One notification of a digest: what happened (a link when it can be opened), when, and the comment's text.</summary>
         public void Item(string text, Uri? link, string when, string? excerpt)
         {
-            _html.Append("<li style=\"padding:12px 0;border-top:1px solid #d1d9e0\">");
+            _html.Append("<li style=\"").Append(EmailLayout.Font).Append(";padding:12px 0;border-top:1px solid ").Append(EmailLayout.Rule).Append("\">");
             if (link is null)
             {
-                _html.Append("<span style=\"font-size:15px\">").Append(Encode(text)).Append("</span>");
+                _html.Append("<span style=\"font-size:15px;line-height:22px;color:").Append(EmailLayout.Text).Append("\">").Append(Encode(text)).Append("</span>");
             }
             else
             {
-                _html.Append("<a href=\"").Append(Encode(link.AbsoluteUri)).Append("\" style=\"font-size:15px;color:#0d6efd\">").Append(Encode(text)).Append("</a>");
+                _html.Append("<a href=\"").Append(Encode(link.AbsoluteUri)).Append("\" style=\"font-size:15px;line-height:22px;font-weight:600;")
+                    .Append(EmailLayout.LinkStyle).Append("\">").Append(Encode(text)).Append("</a>");
             }
 
-            _html.Append("<div style=\"").Append(Muted).Append("\">").Append(Encode(when)).Append("</div>");
+            _html.Append("<div style=\"font-size:13px;line-height:20px;color:").Append(EmailLayout.Muted).Append("\">").Append(Encode(when)).Append("</div>");
             _text.Append("- ").Append(text).Append(" (").Append(when).AppendLine(")");
             if (excerpt is not null)
             {
-                _html.Append("<div style=\"margin-top:4px;padding-left:8px;border-left:3px solid #d1d9e0;font-size:14px;line-height:1.5\">").Append(Lines(excerpt)).Append("</div>");
+                _html.Append("<div style=\"margin-top:6px;padding:4px 0 4px 10px;").Append(Quoted).Append(";font-size:14px;line-height:21px;color:").Append(EmailLayout.Text).Append("\">")
+                    .Append(Lines(excerpt)).Append("</div>");
                 foreach (var line in excerpt.Split('\n'))
                 {
                     _text.Append("  > ").AppendLine(line);
@@ -190,26 +185,21 @@ internal static class NotificationEmails
 
         public void Button(string text, Uri url, string fallback)
         {
-            var href = Encode(url.AbsoluteUri);
-            _html.Append("<p style=\"margin:24px 0\"><a href=\"").Append(href)
-                .Append("\" style=\"background:#0d6efd;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:6px;display:inline-block\">")
-                .Append(Encode(text)).Append("</a></p>")
-                .Append("<p style=\"").Append(Muted).Append(";word-break:break-all\">").Append(Encode(fallback)).Append("<br>").Append(href).Append("</p>");
+            EmailLayout.Button(_html, text, url, fallback);
             _text.Append(text).Append(": ").AppendLine(url.AbsoluteUri).AppendLine();
         }
 
-        /// <summary>Why the person gets the email, and the link to change it.</summary>
+        /// <summary>Why the person gets the email, and the link to change it, under the message.</summary>
         public void Footer(string why, string linkText, Uri url)
         {
-            _html.Append("<p style=\"").Append(Muted).Append(";margin-top:24px\">").Append(Encode(why)).Append(' ')
-                .Append("<a href=\"").Append(Encode(url.AbsoluteUri)).Append("\" style=\"color:#59636e\">").Append(Encode(linkText)).Append("</a></p>");
+            _footer = Encode(why) + " <a href=\"" + Encode(url.AbsoluteUri) + "\" style=\"color:" + EmailLayout.Muted + ";text-decoration:underline\">" + Encode(linkText) + "</a>";
             _text.AppendLine(why).Append(linkText).Append(": ").AppendLine(url.AbsoluteUri);
         }
 
         public EmailMessage Build(string to)
         {
-            _html.Append("</div></body></html>");
-            return new EmailMessage(to, _subject, _html.ToString(), _text.ToString());
+            EmailLayout.TextFooter(l, _text);
+            return new EmailMessage(to, subject, EmailLayout.Document(l, subject, heading, _preview, _html.ToString(), _footer), _text.ToString());
         }
 
         /// <summary>Encoded text whose line breaks become <c>&lt;br&gt;</c>.</summary>

@@ -19,7 +19,7 @@ using PIC = DocumentFormat.OpenXml.Drawing.Pictures;
 namespace Nabu.IntegrationTests.Guides;
 
 /// <summary>
-/// EXP-10 (ADR 0089): importing a guide exported from Scribe, as a PDF or a Word document, through
+/// EXP-10 (ADR 0090): importing a guide exported from Scribe, as a PDF or a Word document, through
 /// <c>POST /api/v1/guides/import</c>: the importer owns a new draft with the file's title, description, steps and
 /// screenshots, stored like uploaded ones; people who cannot create guides, folders they cannot add to and files that
 /// are not Scribe exports are refused.

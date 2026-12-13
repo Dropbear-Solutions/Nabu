@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Net;
 using System.Text;
 using Microsoft.Extensions.Localization;
 using Nabu.Core.Email;
@@ -8,9 +7,10 @@ using Nabu.Core.Workspaces;
 namespace Nabu.Infrastructure.Email;
 
 /// <summary>
-/// Plain, accessible HTML + text emails. Every dynamic value is HTML-encoded. L10N-06: every sentence comes from the
-/// localiser in the current culture, so the caller renders an email in its recipient's culture
-/// (<c>using (CultureScope.For(culture))</c>); a time is shown in the recipient's time zone, and the zone is named.
+/// Accessible HTML + text emails in Nabu's look, with its logo and its maker's (<see cref="EmailLayout"/>). Every dynamic
+/// value is HTML-encoded. L10N-06: every sentence comes from the localiser in the current culture, so the caller renders
+/// an email in its recipient's culture (<c>using (CultureScope.For(culture))</c>); a time is shown in the recipient's
+/// time zone, and the zone is named.
 /// </summary>
 public static class EmailTemplates
 {
@@ -163,47 +163,37 @@ public static class EmailTemplates
             l["You get this email every day, because you are an owner or admin of a workspace on this Nabu server, until the credential is renewed."]);
     }
 
+    /// <summary>
+    /// An email in the shared look (<see cref="EmailLayout"/>): <paramref name="heading"/>, the paragraphs, an optional
+    /// button, and an optional closing <paramref name="footer"/> set apart at the foot of the message.
+    /// </summary>
     public static EmailMessage Render(IStringLocalizer l, string to, string subject, string heading, IReadOnlyList<string> paragraphs, (string Text, Uri Url)? button, string? footer = null)
     {
         ArgumentNullException.ThrowIfNull(l);
         ArgumentNullException.ThrowIfNull(paragraphs);
-        var html = new StringBuilder();
-        html.Append("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>")
-            .Append(WebUtility.HtmlEncode(subject))
-            .Append("</title></head><body style=\"margin:0;padding:24px;background:#f6f7f9;font-family:Segoe UI,Helvetica,Arial,sans-serif;color:#1f2328\">")
-            .Append("<div style=\"max-width:560px;margin:0 auto;background:#ffffff;border-radius:8px;padding:32px\">")
-            .Append("<h1 style=\"font-size:20px;margin:0 0 16px\">").Append(WebUtility.HtmlEncode(heading)).Append("</h1>");
-        foreach (var paragraph in paragraphs)
-        {
-            html.Append("<p style=\"font-size:15px;line-height:1.5;margin:0 0 16px\">").Append(WebUtility.HtmlEncode(paragraph)).Append("</p>");
-        }
-
+        var content = new StringBuilder();
         var text = new StringBuilder().AppendLine(heading).AppendLine();
         foreach (var paragraph in paragraphs)
         {
+            EmailLayout.Paragraph(content, paragraph);
             text.AppendLine(paragraph).AppendLine();
         }
 
         if (button is { } link)
         {
-            var url = WebUtility.HtmlEncode(link.Url.AbsoluteUri);
-            html.Append("<p style=\"margin:24px 0\"><a href=\"").Append(url)
-                .Append("\" style=\"background:#0d6efd;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:6px;display:inline-block\">")
-                .Append(WebUtility.HtmlEncode(link.Text)).Append("</a></p>")
-                .Append("<p style=\"font-size:13px;color:#59636e;word-break:break-all\">")
-                .Append(WebUtility.HtmlEncode(l["If the button does not work, copy this link into your browser:"])).Append("<br>")
-                .Append(url).Append("</p>");
+            EmailLayout.Button(content, link.Text, link.Url, l["If the button does not work, copy this link into your browser:"]);
             text.Append(link.Text).Append(": ").AppendLine(link.Url.AbsoluteUri).AppendLine();
         }
 
         if (!string.IsNullOrEmpty(footer))
         {
-            html.Append("<p style=\"font-size:13px;color:#59636e;margin-top:24px\">").Append(WebUtility.HtmlEncode(footer)).Append("</p>");
+            EmailLayout.Note(content, footer);
             text.AppendLine(footer);
         }
 
-        html.Append("</div></body></html>");
-        return new EmailMessage(to, subject, html.ToString(), text.ToString());
+        EmailLayout.TextFooter(l, text);
+        var html = EmailLayout.Document(l, subject, heading, paragraphs.Count > 0 ? paragraphs[0] : null, content.ToString(), footer: null);
+        return new EmailMessage(to, subject, html, text.ToString());
     }
 
     /// <summary>

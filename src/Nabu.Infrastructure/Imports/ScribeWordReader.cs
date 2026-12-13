@@ -10,7 +10,7 @@ using Wp = DocumentFormat.OpenXml.Drawing.Wordprocessing;
 namespace Nabu.Infrastructure.Imports;
 
 /// <summary>
-/// EXP-10 (ADR 0089): reads a guide from a Word document as Scribe exports it ("Export to Microsoft Word"): the title as
+/// EXP-10 (ADR 0090): reads a guide from a Word document as Scribe exports it ("Export to Microsoft Word"): the title as
 /// a heading, the description as text, each step as a paragraph of a numbered list, and its screenshot in the
 /// paragraph after it. Paragraphs are read in order, including those in tables; links keep their addresses.
 /// </summary>

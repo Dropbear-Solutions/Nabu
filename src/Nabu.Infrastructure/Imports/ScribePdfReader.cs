@@ -7,7 +7,7 @@ using UglyToad.PdfPig.DocumentLayoutAnalysis.WordExtractor;
 namespace Nabu.Infrastructure.Imports;
 
 /// <summary>
-/// EXP-10 (ADR 0089): reads a guide from a PDF as Scribe exports it ("Export to PDF"), with PdfPig: the words of each
+/// EXP-10 (ADR 0090): reads a guide from a PDF as Scribe exports it ("Export to PDF"), with PdfPig: the words of each
 /// page with their positions, sizes and links, and its pictures, for <see cref="PdfLayout"/> to put together. A
 /// picture is kept as the file holds it when that is a JPEG, and as a PNG when PdfPig can decode it; other encodings
 /// (JPEG 2000, JBIG2) cannot be read, and their steps are imported without a screenshot.

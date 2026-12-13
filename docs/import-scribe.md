@@ -1,6 +1,6 @@
 # Importing guides from Scribe
 
-Nabu can make a guide from a guide exported from Scribe (EXP-10, [ADR 0089](adr/0089-import-from-scribe.md)). The
+Nabu can make a guide from a guide exported from Scribe (EXP-10, [ADR 0090](adr/0090-import-from-scribe.md)). The
 title, description, steps and screenshots become a new draft guide that you own. You can then edit, share and export
 it like any other guide.
 

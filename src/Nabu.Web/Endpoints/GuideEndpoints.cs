@@ -232,7 +232,7 @@ internal static class GuideEndpoints
 
     public const long MaxImportRequestBytes = GuideImportService.MaxFileBytes + (1024 * 1024);
 
-    /// <summary>EXP-10 (ADR 0089): a guide from a Scribe export, as a PDF or a Word document.</summary>
+    /// <summary>EXP-10 (ADR 0090): a guide from a Scribe export, as a PDF or a Word document.</summary>
     private static async Task<Results<Created<ImportedGuideResponse>, ValidationProblem, ForbidHttpResult>> ImportAsync(
         HttpContext context,
         CurrentWorkspace current,

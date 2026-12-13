@@ -12,7 +12,7 @@ using PIC = DocumentFormat.OpenXml.Drawing.Pictures;
 namespace Nabu.UnitTests.Imports;
 
 /// <summary>
-/// EXP-10 (ADR 0089): reading a guide from a Word document laid out as Scribe's "Export to Microsoft Word" writes it: a
+/// EXP-10 (ADR 0090): reading a guide from a Word document laid out as Scribe's "Export to Microsoft Word" writes it: a
 /// logo, the title in Heading 1, the description, then each step as a paragraph in the List Number style followed by a
 /// paragraph holding its screenshot (none for a typing step).
 /// </summary>

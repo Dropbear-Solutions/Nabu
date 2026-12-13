@@ -57,7 +57,7 @@
   <ItemGroup Label="Word export (EXP-04, ADR 0061): the Open XML SDK, named in section 29 of the requirements">
     <PackageVersion Include="DocumentFormat.OpenXml" Version="3.5.1" />
   </ItemGroup>
-  <ItemGroup Label="Import from Scribe (EXP-10, ADR 0089): reads the text, positions and screenshots of PDF exports; also checks PDF exports in the tests">
+  <ItemGroup Label="Import from Scribe (EXP-10, ADR 0090): reads the text, positions and screenshots of PDF exports; also checks PDF exports in the tests">
     <PackageVersion Include="PdfPig" Version="0.1.16" />
   </ItemGroup>
   <ItemGroup Label="PDF export (EXP-01) with headless Chromium; also drives the end-to-end tests">

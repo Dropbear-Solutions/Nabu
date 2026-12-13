@@ -33,6 +33,9 @@
     <EmbeddedResource Include="Ai/Prompts/*.txt" LogicalName="Nabu.Ai.Prompts.%(Filename).txt" />
     <None Include="Imaging/Fonts/OFL.txt" Link="licenses/Inter-OFL.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup Label="The Nabu and Dropbear Solutions logos sent inline with every email (EmailImages)">
+    <EmbeddedResource Include="Email/Images/*.png" LogicalName="Nabu.Email.%(Filename)%(Extension)" />
+  </ItemGroup>
 
   <ItemGroup Label="OSS-11: licences of the native libraries bundled in libSkiaSharp ship with the app">
     <None Include="$(PkgSkiaSharp_NativeAssets_Linux_NoDependencies)/THIRD-PARTY-NOTICES.txt"
