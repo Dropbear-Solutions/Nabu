@@ -305,7 +305,8 @@ jobs:
         # here: they are left out, so that a skip still means ML-KEM is missing from the image.
         run: |
           dotnet test --project tests/Nabu.UnitTests --no-build -c Release --filter "(FullyQualifiedName~MlKem|FullyQualifiedName~PostQuantum)&FullyQualifiedName!~PostQuantumUnsupportedSystemTests" --report-xunit-trx --report-xunit-trx-filename post-quantum.trx | tee "$RUNNER_TEMP/post-quantum.txt"
-          if ! grep -qE '^\s*skipped: 0$' "$RUNNER_TEMP/post-quantum.txt"; then
+          # In Actions the test runner colours its summary ("\e[m  skipped: 0"): drop the colour codes before matching.
+          if ! sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$RUNNER_TEMP/post-quantum.txt" | grep -qE '^\s*skipped: 0$'; then
             echo "::error::A post-quantum test was skipped: ML-KEM is not available in this image"; exit 1
           fi
       - name: Upload test results
