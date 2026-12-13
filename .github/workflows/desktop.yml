@@ -58,7 +58,7 @@ jobs:
         run: dotnet test --project desktop/tests/Nabu.Recorder.Core.Tests --no-build -c Release --report-xunit-trx --report-xunit-trx-filename desktop-core.trx
       - name: Upload test results
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: desktop-core-test-results
           path: desktop/tests/**/TestResults/*.trx
@@ -122,7 +122,7 @@ jobs:
 
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: desktop-windows-test-results
           path: desktop/tests/**/TestResults/*.trx
@@ -223,7 +223,7 @@ jobs:
 
       - name: Upload the package
         if: env.HAS_DEVEXPRESS == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: nabu-recorder-msix
           path: out/msix/*
