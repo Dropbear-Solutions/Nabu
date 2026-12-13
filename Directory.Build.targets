@@ -10,4 +10,23 @@
       <NativeCopyLocalItems Remove="@(NativeCopyLocalItems)" Condition="'%(Extension)' == '.pdb'" />
     </ItemGroup>
   </Target>
+
+  <!--
+    Two [LoggerMessage] source generators must never run together, or every logging method is implemented twice
+    (CS0757). OpenIddict brings in Microsoft.Extensions.Telemetry.Abstractions, whose generator (Microsoft.Gen.Logging)
+    replaces the shared framework's (Microsoft.Extensions.Logging.Generators). That package removes the framework's
+    generator with a target named _Microsoft_Extensions_Logging_AbstractionsRemoveAnalyzers, but the
+    Microsoft.Extensions.Logging.Abstractions package (11.x, brought in by Microsoft.Extensions.AI) defines a target
+    of the same name that removes only its own copy, and when NuGet imports it later it replaces the first. This
+    restores the intended result: when Microsoft.Gen.Logging is present, every Microsoft.Extensions.Logging.Generators
+    is removed, from the framework or from a package.
+  -->
+  <Target Name="NabuSingleLoggingGenerator" AfterTargets="ResolveReferences">
+    <PropertyGroup>
+      <_NabuHasGenLogging Condition="'@(Analyzer->WithMetadataValue('Filename', 'Microsoft.Gen.Logging'))' != ''">true</_NabuHasGenLogging>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(_NabuHasGenLogging)' == 'true'">
+      <Analyzer Remove="@(Analyzer->WithMetadataValue('Filename', 'Microsoft.Extensions.Logging.Generators'))" />
+    </ItemGroup>
+  </Target>
 </Project>
