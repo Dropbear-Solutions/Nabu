@@ -16,8 +16,15 @@ namespace Nabu.Infrastructure.Data;
 /// <item>the audit database's schema, and the login there with only INSERT and SELECT on the audit tables.</item>
 /// </list>
 /// Every step is idempotent, so it runs before each start (the Docker Compose file does that).
+/// <para>
+/// DEP-04 (ADR 0086): on Azure SQL Database it does not create the databases, whose service tier (and so their price)
+/// is chosen when they are made: it asks for them to be made first. Its logins take only a password there. Nabu may also
+/// sign in as a Microsoft Entra identity (a managed identity, for example) rather than a SQL login: the connection string
+/// says <c>Authentication=Active Directory ...</c>, <c>Database:AppLogin</c> names the identity, and the identity becomes
+/// a user of each database (<c>FROM EXTERNAL PROVIDER</c>), which needs the administrator's connection to be Entra's too.
+/// </para>
 /// </summary>
-public sealed class DatabaseProvisioner(ILogger<DatabaseProvisioner> logger)
+public sealed class DatabaseProvisioner(ILogger<DatabaseProvisioner> logger, SqlServerEngine? engine = null)
 {
     public const string AdminConnectionName = "Admin";
     public const string AuditConnectionName = "Audit";
@@ -37,7 +44,10 @@ public sealed class DatabaseProvisioner(ILogger<DatabaseProvisioner> logger)
     /// <param name="adminConnectionString">An administrator's connection to the server.</param>
     /// <param name="appConnectionString">The application's connection to its main database.</param>
     /// <param name="auditConnectionString">The application's connection to the audit database, with the same login.</param>
-    /// <param name="windowsLogin">For Windows authentication, the login the application runs as (for example <c>IIS APPPOOL\Nabu</c>).</param>
+    /// <param name="windowsLogin">
+    /// For Windows authentication, the login the application runs as (for example <c>IIS APPPOOL\Nabu</c>); for Microsoft
+    /// Entra authentication, the identity's name as Entra ID shows it (<c>Database:AppLogin</c>).
+    /// </param>
     public async Task ProvisionAsync(string adminConnectionString, string appConnectionString, string auditConnectionString, string? windowsLogin, CancellationToken cancellationToken)
     {
         var app = new SqlConnectionStringBuilder(appConnectionString);
@@ -50,13 +60,16 @@ public sealed class DatabaseProvisioner(ILogger<DatabaseProvisioner> logger)
             throw new InvalidOperationException("The audit log needs its own database: ConnectionStrings:Audit must name a different database than ConnectionStrings:Default.");
         }
 
+        var entra = IsEntra(app);
         var login = LoginOf(app, windowsLogin);
-        if (!string.Equals(LoginOf(auditApp, windowsLogin), login, StringComparison.OrdinalIgnoreCase) || (!app.IntegratedSecurity && app.Password != auditApp.Password))
+        if (IsEntra(auditApp) != entra
+            || !string.Equals(LoginOf(auditApp, windowsLogin), login, StringComparison.OrdinalIgnoreCase)
+            || (!app.IntegratedSecurity && !entra && app.Password != auditApp.Password))
         {
             throw new InvalidOperationException("ConnectionStrings:Default and ConnectionStrings:Audit must sign in as the same login with the same password.");
         }
 
-        if (!admin.IntegratedSecurity && string.Equals(admin.UserID, login, StringComparison.OrdinalIgnoreCase))
+        if (!admin.IntegratedSecurity && !IsEntra(admin) && string.Equals(admin.UserID, login, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException("Nabu needs its own login: ConnectionStrings:Default must not sign in as the administrator of ConnectionStrings:Admin.");
         }
@@ -64,17 +77,25 @@ public sealed class DatabaseProvisioner(ILogger<DatabaseProvisioner> logger)
         await using (var master = new SqlConnection(admin.ConnectionString))
         {
             await master.OpenAsync(cancellationToken);
-            await CreateDatabaseAsync(master, main, cancellationToken);
-            await CreateDatabaseAsync(master, audit, cancellationToken);
-            await EnsureLoginAsync(master, login, app.IntegratedSecurity ? null : app.Password, main, cancellationToken);
-            await RefuseAdministratorAsync(master, login, cancellationToken);
+            var azureSqlDatabase = await (engine ?? new SqlServerEngine()).DetectAsync(master, cancellationToken) == SqlEngineKind.AzureSqlDatabase;
+            foreach (var database in new[] { main, audit })
+            {
+                await (azureSqlDatabase ? RequireDatabaseAsync(master, database, cancellationToken) : CreateDatabaseAsync(master, database, cancellationToken));
+            }
+
+            // An Entra identity has no login on the server: it is a user of each database (below).
+            if (!entra)
+            {
+                await EnsureLoginAsync(master, login, app.IntegratedSecurity ? null : app.Password, main, azureSqlDatabase, cancellationToken);
+                await RefuseAdministratorAsync(master, login, cancellationToken);
+            }
         }
 
         admin.InitialCatalog = main;
         await using (var mainDb = new SqlConnection(admin.ConnectionString))
         {
             await mainDb.OpenAsync(cancellationToken);
-            await EnsureUserAsync(mainDb, login, cancellationToken);
+            await EnsureUserAsync(mainDb, login, entra, cancellationToken);
             await ExecuteAsync(mainDb, "IF IS_ROLEMEMBER('db_owner', @user) = 0 BEGIN DECLARE @sql nvarchar(max) = N'ALTER ROLE db_owner ADD MEMBER ' + QUOTENAME(@user); EXEC (@sql); END", cancellationToken, ("@user", login));
         }
 
@@ -92,7 +113,7 @@ public sealed class DatabaseProvisioner(ILogger<DatabaseProvisioner> logger)
         await using (var auditDb = new SqlConnection(admin.ConnectionString))
         {
             await auditDb.OpenAsync(cancellationToken);
-            await EnsureUserAsync(auditDb, login, cancellationToken);
+            await EnsureUserAsync(auditDb, login, entra, cancellationToken);
             await LimitAuditUserAsync(auditDb, login, cancellationToken);
         }
 
@@ -107,6 +128,10 @@ public sealed class DatabaseProvisioner(ILogger<DatabaseProvisioner> logger)
     private static string Database(SqlConnectionStringBuilder builder, string setting) =>
         builder.InitialCatalog is { Length: > 0 } name ? name : throw new InvalidOperationException($"{setting} must name a database (Database=...).");
 
+    /// <summary>DEP-04 (ADR 0086): whether a connection signs in with Microsoft Entra ID (<c>Authentication=Active Directory ...</c>).</summary>
+    internal static bool IsEntra(SqlConnectionStringBuilder builder) =>
+        builder.Authentication is not (SqlAuthenticationMethod.NotSpecified or SqlAuthenticationMethod.SqlPassword);
+
     private static string LoginOf(SqlConnectionStringBuilder builder, string? windowsLogin)
     {
         if (builder.IntegratedSecurity)
@@ -114,6 +139,14 @@ public sealed class DatabaseProvisioner(ILogger<DatabaseProvisioner> logger)
             return windowsLogin is { Length: > 0 } name
                 ? name
                 : throw new InvalidOperationException("With Windows authentication, set Database:AppLogin to the Windows account Nabu runs as, for example IIS APPPOOL\\Nabu.");
+        }
+
+        if (IsEntra(builder))
+        {
+            return windowsLogin is { Length: > 0 } identity
+                ? identity
+                : throw new InvalidOperationException(
+                    "With Microsoft Entra authentication (Authentication=Active Directory ...), set Database:AppLogin to the name of the identity Nabu signs in as, as Entra ID shows it (a managed identity's or an app registration's name).");
         }
 
         if (builder.UserID is not { Length: > 0 } user || builder.Password is not { Length: > 0 })
@@ -132,22 +165,44 @@ public sealed class DatabaseProvisioner(ILogger<DatabaseProvisioner> logger)
         return ExecuteAsync(master, "IF DB_ID(@name) IS NULL BEGIN DECLARE @sql nvarchar(max) = N'CREATE DATABASE ' + QUOTENAME(@name); EXEC (@sql); END", cancellationToken, ("@name", name));
     }
 
-    /// <summary>Creates the login, or sets its password to the configured one (so changing it in the settings is enough).</summary>
-    private static Task EnsureLoginAsync(SqlConnection master, string login, string? password, string defaultDatabase, CancellationToken cancellationToken) =>
+    /// <summary>
+    /// DEP-04 (ADR 0086): on Azure SQL Database, CREATE DATABASE with no options makes a General Purpose database with
+    /// two vCores, at a price nobody chose: the databases are made first, at the tier the organisation wants.
+    /// </summary>
+    private static async Task RequireDatabaseAsync(SqlConnection master, string name, CancellationToken cancellationToken)
+    {
+        await using var command = Command(master, "SELECT CAST(CASE WHEN DB_ID(@name) IS NULL THEN 0 ELSE 1 END AS bit);", ("@name", name));
+        if (!(bool)(await command.ExecuteScalarAsync(cancellationToken))!)
+        {
+            throw new InvalidOperationException(
+                $"The database {name} does not exist on this Azure SQL server. Nabu does not create databases on Azure SQL Database, whose service tier "
+                + $"(and price) is yours to choose: create {name} first, in the Azure portal or with \"az sql db create --name {name} ...\", then run this "
+                + "again. See docs/install.md (Azure SQL Database).");
+        }
+    }
+
+    /// <summary>
+    /// Creates the login, or sets its password to the configured one (so changing it in the settings is enough). On Azure
+    /// SQL Database a login takes only its password: the password policy always applies there, and there is no default
+    /// database to give.
+    /// </summary>
+    private static Task EnsureLoginAsync(SqlConnection master, string login, string? password, string defaultDatabase, bool azureSqlDatabase, CancellationToken cancellationToken) =>
         password is null
             ? ExecuteAsync(master, "IF SUSER_ID(@login) IS NULL BEGIN DECLARE @sql nvarchar(max) = N'CREATE LOGIN ' + QUOTENAME(@login) + N' FROM WINDOWS'; EXEC (@sql); END", cancellationToken, ("@login", login))
             : ExecuteAsync(
                 master,
                 """
                 DECLARE @sql nvarchar(max) = CASE WHEN SUSER_ID(@login) IS NULL
-                    THEN N'CREATE LOGIN ' + QUOTENAME(@login) + N' WITH PASSWORD = ' + QUOTENAME(@password, N'''') + N', CHECK_POLICY = ON, DEFAULT_DATABASE = ' + QUOTENAME(@database)
+                    THEN N'CREATE LOGIN ' + QUOTENAME(@login) + N' WITH PASSWORD = ' + QUOTENAME(@password, N'''')
+                        + CASE WHEN @azure = N'1' THEN N'' ELSE N', CHECK_POLICY = ON, DEFAULT_DATABASE = ' + QUOTENAME(@database) END
                     ELSE N'ALTER LOGIN ' + QUOTENAME(@login) + N' WITH PASSWORD = ' + QUOTENAME(@password, N'''') END;
                 EXEC (@sql);
                 """,
                 cancellationToken,
                 ("@login", login),
                 ("@password", password),
-                ("@database", defaultDatabase));
+                ("@database", defaultDatabase),
+                ("@azure", azureSqlDatabase ? "1" : "0"));
 
     private static async Task RefuseAdministratorAsync(SqlConnection master, string login, CancellationToken cancellationToken)
     {
@@ -158,9 +213,14 @@ public sealed class DatabaseProvisioner(ILogger<DatabaseProvisioner> logger)
         }
     }
 
-    /// <summary>Creates the database user for the login, or maps it again after a restore from another server.</summary>
-    private static Task EnsureUserAsync(SqlConnection database, string login, CancellationToken cancellationToken) =>
-        ExecuteAsync(
+    /// <summary>
+    /// Creates the database user for the login, or maps it again after a restore from another server. An Entra identity
+    /// is a user of its own (<c>FROM EXTERNAL PROVIDER</c>, ADR 0086), which only an Entra administrator may create.
+    /// </summary>
+    private static Task EnsureUserAsync(SqlConnection database, string login, bool entra, CancellationToken cancellationToken) =>
+        entra
+        ? ExecuteAsync(database, "IF USER_ID(@login) IS NULL BEGIN DECLARE @sql nvarchar(max) = N'CREATE USER ' + QUOTENAME(@login) + N' FROM EXTERNAL PROVIDER'; EXEC (@sql); END", cancellationToken, ("@login", login))
+        : ExecuteAsync(
             database,
             """
             DECLARE @sql nvarchar(max) = CASE
