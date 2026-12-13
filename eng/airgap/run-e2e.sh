@@ -38,7 +38,7 @@ if [ "${NABU_E2E_SKIP_BUILD:-}" != "1" ]; then
   build=(docker build)
   [ -n "${NABU_BUILD_NETWORK:-}" ] && build+=(--network "$NABU_BUILD_NETWORK")
   [ -n "${NABU_BUILD_CA:-}" ] && build+=(--secret "id=extra_ca,src=$NABU_BUILD_CA")
-  "${build[@]}" -t nabu-sqlserver-fts:2025 "$root/deploy/sqlserver"
+  "${build[@]}" -t nabu-sqlserver-fts:2025 "$root/eng/sqlserver"
   "${build[@]}" -f "$root/eng/airgap/e2e.Dockerfile" -t "${NABU_E2E_IMAGE:-nabu-e2e:test}" "$root"
 fi
 

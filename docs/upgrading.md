@@ -33,6 +33,66 @@ backup.
    images to new storage keys) continue in the background for a while after the start; the server works normally
    meanwhile.
 
+## Moving to your own SQL Server and a Cloudflare Tunnel (ADR 0088)
+
+The `deploy` folder now installs Nabu one way only: with its databases on **your own SQL Server**, given as a
+connection string, and reached through a **Cloudflare Tunnel** ([install.md](install.md)). The SQL Server container
+(the `sqlserver` service and its `nabu_sqldata` volume), the Nginx option, the Azure SQL Compose file, the Entra
+certificate overlay, the air-gapped Compose file and the Windows Server (IIS) scripts are gone. `git pull` does not
+move your data by itself: an install made with the old files needs these steps, once.
+
+**With the SQL Server container** (the old default):
+
+1. **Back up with the version you run now**, before you pull anything:
+   `docker compose --profile tools run --rm tools backup`. Keep `deploy/.env` too.
+2. **Prepare your SQL Server** ([install.md](install.md#your-sql-server)): 2019 or later, reachable from the Nabu
+   server, with Full-Text Search if you can. A database backup restores only on the same SQL Server version or a newer
+   one, and the container ran SQL Server 2025 (`docker image ls nabu-sqlserver-fts` shows which): restore onto
+   SQL Server 2025 or later. To move to Azure SQL Database instead, use a BACPAC
+   ([backup.md](backup.md#azure-sql-database)).
+3. **Copy the database backups** to a folder on that SQL Server that its service account can read and write, for
+   example `/var/opt/mssql/backup`: the two `.bak` files of your backup are in
+   `/var/lib/docker/volumes/nabu_backups/_data/` (`nabu-<date>-Nabu.bak` and `nabu-<date>-NabuAudit.bak`).
+4. **Get the new version** (`git pull`), then in `deploy`, put the old settings aside and write new ones:
+
+   ```bash
+   mv .env .env.old && ./setup.sh --no-start
+   ```
+
+   Give your SQL Server's administrator connection string and the tunnel's token, and answer **n** to encryption.
+   Then copy from `.env.old` into `.env`: `Storage__Encryption__Enabled` and `Storage__Encryption__Key` (the same key,
+   or the stored files cannot be read), any `Authentication__Microsoft__` and `Email__` settings you had, and add
+   `Backup__SqlServerPath=` with the folder of step 3. `web.env` is kept as it is.
+5. **Restore** onto your SQL Server. The stored files and the backup's folder are still in the `nabu_blobs` and
+   `nabu_backups` volumes, which keep their names:
+
+   ```bash
+   docker compose build && docker compose --profile tools run --rm tools restore nabu-<date> --yes
+   ```
+
+   The restore creates both databases and Nabu's own login on your SQL Server.
+6. **Start Nabu**, which also removes the old SQL Server container:
+
+   ```bash
+   docker compose up -d --remove-orphans
+   ```
+
+   Sign in and check your guides. The old `nabu_sqldata` volume stays until you remove it
+   (`docker volume rm nabu_sqldata`): keep it until you are sure.
+
+**With the Azure SQL Compose file**, the databases are already on your server: in step 4, give the Azure SQL server
+admin's connection string (`Server=tcp:<server>.database.windows.net,1433;User Id=<admin>;Password=...;Encrypt=True`),
+keep `NABU_DB_NAME` and `NABU_AUDIT_DB_NAME` if you set them, and skip the restore: `docker compose up -d --build`.
+
+**With Nginx**, create a Cloudflare Tunnel ([install.md](install.md#2-create-the-cloudflare-tunnel)) for the same
+address and point your DNS at it instead of the proxy. Nabu no longer joins the proxy's Docker network.
+
+**With an Entra certificate** for Microsoft sign-in, create a client secret instead
+([microsoft-setup.md](microsoft-setup.md#2-give-nabu-a-client-secret)) and set it in `.env`.
+
+**On Windows Server (IIS)**, the install keeps running as it is, but there is no script to upgrade it any more: move
+to Docker with a backup and restore ([backup.md](backup.md#restoring), "Another server").
+
 ## Version notes
 
 Read the section for the version you run now: [v0.5 to v1.0](#from-v05-to-v10) or [v0.1 to v1.0](#from-v01-to-v10).
@@ -60,7 +120,7 @@ further down, which give the details.
    to 90 MB. A proxy or firewall that lets only known paths or file types through must also let through `.woff2`
    (the Inter font, which Nabu now serves itself) and `/brand/{colour}.css` (the workspace's colour sheets).
 5. **Windows Server:** run the new `Install-Nabu.ps1` over your install, as for every upgrade
-   ([install-windows.md](install-windows.md#5-upgrade)). It now keeps Nabu's ordinary settings in
+   (the Windows Server guide, since removed: see [Moving to your own SQL Server and a Cloudflare Tunnel](#moving-to-your-own-sql-server-and-a-cloudflare-tunnel-adr-0088)). It now keeps Nabu's ordinary settings in
    `appsettings.Production.json` next to the app and moves them out of the application pool, where only the secrets
    stay, and it installs Playwright's Chromium for PDFs when the server has no Edge (or with `-InstallChromium`).
 
@@ -345,19 +405,19 @@ deactivate and erase a member in one step; and the audit log names who downloade
   `Telemetry__Enabled=true` ([observability.md](observability.md)).
 - The secrets check in CI (and `eng/check-config-secrets.py`) now also refuses a committed storage connection string,
   account key or shared access signature.
-- Nabu installs on Windows Server with IIS from one script, which also upgrades it ([install-windows.md](install-windows.md),
+- Nabu installs on Windows Server with IIS from one script, which also upgrades it (the Windows Server guide, since removed by ADR 0088;
   ADR 0052). The release gains `nabu-<version>-win-x64.zip`, `Install-Nabu.ps1` and `Invoke-NabuCommand.ps1`. A
   workspace can no longer get the address `/w/bin` (IIS never serves it); an existing one keeps it.
 - On Windows, IIS now answers Nabu only on `127.0.0.1` or an internal address (`-BindingAddress`), and people come in
   through `cloudflared` as a Windows service or a reverse proxy, with `-ProxyMode` so that Nabu sees their addresses.
   A site installed with an earlier script keeps answering on every address, with a warning, until you run the script
-  with `-BindingAddress` ([install-windows.md](install-windows.md#3-how-people-reach-nabu)). The script also applies
+  with `-BindingAddress` (the Windows Server guide, since removed). The script also applies
   the database changes itself (`--migrate-only`) before it starts the site.
 - The Windows script now sets up email, which Nabu needs to start: `-SmtpHost` (with `-EmailFrom`, and
   `-SmtpUsername`/`-SmtpPassword` if your mail server needs them), or sign-in with Microsoft with `-EmailFrom` naming
   the mailbox that sends through Microsoft Graph. An upgrade keeps the email settings you added to the application
   pool yourself.
-- On a server without internet access, load the images from a file ([install.md](install.md#servers-without-internet-access-dep-12),
+- On a server without internet access, load the images from a file (the air-gapped install, since removed by ADR 0088;
   ADR 0054); nothing else changes.
 
 **The browser extension records more, and loses nothing (ADR 0045).** The migration `RecordingApiV11` adds columns

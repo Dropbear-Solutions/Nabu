@@ -31,30 +31,23 @@ The screenshots are taken from a real recording by `tests/Nabu.E2ETests/Document
 
 ## Quick start
 
-Nabu runs as two containers (web server and SQL Server) that publish **no host ports**. People reach it through a
-Cloudflare Tunnel or your existing Nginx proxy, which handles TLS. You need a Linux server with Docker, a domain name
+Nabu runs with Docker on a Linux server, keeps its data in **your own SQL Server** (2019 or later, or Azure SQL
+Database), and is reached through a **Cloudflare Tunnel**, which brings HTTPS with no open ports and no certificates
+to manage. You need a Linux server with Docker, a SQL Server administrator's connection string, a domain on Cloudflare
 and an SMTP server.
 
 ```bash
-git clone https://github.com/benringrose/Nabu.git
+git clone https://github.com/Dropbear-Solutions/Nabu.git
 ```
 
 ```bash
-cd Nabu/deploy && cp .env.example .env
+Nabu/deploy/setup.sh
 ```
 
-Fill in `.env` (your address, the SQL Server password, email, and Cloudflare or Nginx), then:
-
-```bash
-docker compose up -d --build
-```
-
-```bash
-docker compose logs web | grep -i "setup code"
-```
-
-Open the address in that log line and create the first account. **[The installation guide](docs/install.md)** walks
-through every step for both proxy options in about 15 minutes, then the browser extension and Microsoft sign-in.
+`setup.sh` asks for your address, the SQL Server connection string, the Cloudflare Tunnel's token and your mail
+server, writes `deploy/.env`, builds and starts Nabu, and shows the setup code for the first account. Open your address
+and create the first account. **[The installation guide](docs/install.md)** walks through every step, including the
+Cloudflare Tunnel, in about 15 minutes, then the browser extension and Microsoft sign-in.
 
 ## Feature status
 
@@ -62,8 +55,8 @@ The IDs are those in [the feature requirements](docs/Feature-Requirements.md), w
 
 | Area | IDs | Status |
 |---|---|---|
-| Docker install, internal networking, Cloudflare / Nginx profiles, health checks, OpenTelemetry (off by default) | DEP-01, DEP-03, DEP-05–08, DEP-10, DEP-15–18 | Done |
-| Windows Server and IIS install script; Azure Blob storage; backup and restore with checksums; air-gapped installs; tested upgrades from v0.1 and v0.5 | DEP-02, DEP-06, DEP-09, DEP-12, DEP-13 | Done |
+| Docker install from the repository with your own SQL Server and a Cloudflare Tunnel, no published ports, health checks, OpenTelemetry (off by default) | DEP-01, DEP-03, DEP-05–08, DEP-10, DEP-15, DEP-16, DEP-18 | Done |
+| Azure Blob storage; backup and restore with checksums; tested upgrades from v0.1 and v0.5 | DEP-06, DEP-09, DEP-13 | Done |
 | Accounts, workspaces and a workspace switcher, invitations, guests, teams, deactivation | USR-01–08, USR-11, ADM-02, ADM-10 | Done |
 | Sign-in: Microsoft (secret or certificate), other OpenID Connect providers, two-factor codes, Microsoft-only mode, sessions you can see and revoke, rate limits | SEC-01–04, SEC-10–12, SEC-14, SEC-16–19, ADM-11 | Done |
 | Permissions on folders, guides and pages; personal access tokens and API keys; signed blur-safe images | SEC-08, SEC-15 | Done |
@@ -101,7 +94,7 @@ The released recorder is distributed as a compiled program that includes DevExpr
 
 ## Documentation
 
-- [Installing Nabu (Cloudflare Tunnel or Nginx)](docs/install.md) · [on Windows Server and IIS](docs/install-windows.md)
+- [Installing Nabu (your SQL Server and a Cloudflare Tunnel)](docs/install.md)
 - [Feature requirements and roadmap](docs/Feature-Requirements.md)
 - [Setting up Microsoft sign-in and email](docs/microsoft-setup.md)
 - [The browser extension: installing, signing in, recording, privacy](docs/extension.md)

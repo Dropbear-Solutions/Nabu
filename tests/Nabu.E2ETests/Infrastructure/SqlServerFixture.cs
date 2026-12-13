@@ -10,7 +10,7 @@ using Testcontainers.MsSql;
 namespace Nabu.E2ETests.Infrastructure;
 
 /// <summary>
-/// One SQL Server container (with Full-Text Search, built from deploy/sqlserver/Dockerfile) for the whole run; each
+/// One SQL Server container (with Full-Text Search, built from eng/sqlserver/Dockerfile) for the whole run; each
 /// test class gets its own database. Set NABU_TEST_SQL_IMAGE to use an image that is already built, or
 /// NABU_TEST_SQL_SERVER to an administrator's connection string to a SQL Server that is already running (with Full-Text
 /// Search): then no container is started and Docker is not needed, which is how the suite runs on a network with no
@@ -33,7 +33,7 @@ public sealed class SqlServerFixture : IAsyncLifetime
         if (string.IsNullOrWhiteSpace(image))
         {
             var built = new ImageFromDockerfileBuilder()
-                .WithDockerfileDirectory(CommonDirectoryPath.GetSolutionDirectory(), "deploy/sqlserver")
+                .WithDockerfileDirectory(CommonDirectoryPath.GetSolutionDirectory(), "eng/sqlserver")
                 .WithName("nabu-sqlserver-fts:2025")
                 .WithCleanUp(false)
                 .WithDeleteIfExists(false)

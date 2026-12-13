@@ -1,6 +1,6 @@
 # 54. Air-gapped operation, and how it is tested
 
-- Status: Accepted; amended 2026-12-09 (the whole end-to-end suite runs with no route out; the Windows script may
+- Status: Partly superseded by ADR 0088 (the air-gapped install and its test were removed; the end-to-end suite on a network with no route out stays). Previously: Accepted; amended 2026-12-09 (the whole end-to-end suite runs with no route out; the Windows script may
   download Chromium)
 - Date: 2026-12-07
 - Requirement: DEP-12

@@ -396,7 +396,7 @@ Each feature has an ID (e.g. `CAP-03`) so issues, PRs and commits can reference 
 ## 25. Self-hosting & deployment
 
 - [x] **DEP-01** Docker image and `docker-compose.yml` (app + SQL Server, no ports published to the host — see DEP-15) — `MVP`
-- [ ] **DEP-02** Single-command install on Windows Server (IIS) with documentation — `v1` (built: `deploy/windows/Install-Nabu.ps1` and docs/install-windows.md, ADR 0052; ticked when the Windows CI job has passed)
+- [ ] ~~**DEP-02** Single-command install on Windows Server (IIS) with documentation~~ — removed (ADR 0088): Nabu installs from the repository with Docker Compose only
 - [x] **DEP-03** Linux install guide (Docker host, exposed through DEP-16 or DEP-17) — `v1` (`docs/install.md`)
 - [ ] **DEP-04** Kubernetes Helm chart — `v2`
 - [x] **DEP-05** Database migrations run automatically on startup (with an option to run them manually) — `MVP`
@@ -406,12 +406,12 @@ Each feature has an ID (e.g. `CAP-03`) so issues, PRs and commits can reference 
 - [x] **DEP-09** Built-in backup and restore commands (database + files) — `v1` (ADR 0051)
 - [x] **DEP-10** OpenTelemetry logs, metrics and traces — `v1` (ADR 0053)
 - [ ] **DEP-11** Horizontal scaling (stateless web nodes, shared storage, distributed cache) — `v2`
-- [x] **DEP-12** Air-gapped install (no outbound internet needed, local AI optional) — `v1` (ADR 0054; local AI comes with the AI features)
+- [ ] ~~**DEP-12** Air-gapped install (no outbound internet needed, local AI optional)~~ — removed (ADR 0088): the install is reached through a Cloudflare Tunnel, which needs the internet; Nabu itself still needs none at runtime
 - [x] **DEP-13** Upgrade guide and documented zero-data-loss upgrade path between versions — `v1` (`docs/upgrading.md`, ADR 0021)
 - [ ] **DEP-14** Optional hosted demo instance — `Idea`
 - [x] **DEP-15** Internal-only networking: the web and SQL Server containers sit on an internal Docker network and publish no host ports — `MVP`
 - [x] **DEP-16** Cloudflare Tunnel option: `cloudflared` container (Compose profile) connects the internal web server to Cloudflare using a tunnel token; TLS ends at Cloudflare; optional Cloudflare Access in front of the admin pages — `MVP`
-- [x] **DEP-17** Nginx proxy option: the web container joins an existing external proxy network (e.g. Nginx Proxy Manager), which handles the TLS certificate — `MVP`
+- [ ] ~~**DEP-17** Nginx proxy option: the web container joins an existing external proxy network (e.g. Nginx Proxy Manager), which handles the TLS certificate~~ — removed (ADR 0088): the Cloudflare Tunnel (DEP-16) is the only way in
 - [x] **DEP-18** Reverse-proxy awareness: forwarded headers (`X-Forwarded-For`/`-Proto`, `CF-Connecting-IP`) trusted only from known proxy networks; a `PublicBaseUrl` setting used for all generated links, share URLs and OIDC redirects — `MVP`
 
 ## 26. Non-functional requirements
@@ -544,7 +544,7 @@ Everything tagged `MVP` above is in scope. Everything else is not.
 
 - **DevExpress is commercial.** Anyone who builds the desktop recorder from source needs their own DevExpress v26.1 WPF licence. Compiled apps can be redistributed royalty-free, so end users are not affected. Keep the recorder in its own solution so everyone else can build the server and extension without DevExpress (see OSS-13).
 - **WPF is Windows-only.** A macOS or Linux recorder (DSK-08, DSK-09) would be a separate app built with different technology.
-- **No ports exposed.** Neither the web container nor SQL Server publishes ports to the host. All external traffic comes in through the Cloudflare Tunnel or the Nginx proxy (DEP-15 to DEP-18).
+- **No ports exposed.** The web container publishes no ports to the host, and the databases are on the operator's own SQL Server. All external traffic comes in through the Cloudflare Tunnel (DEP-15, DEP-16, DEP-18; ADR 0088).
 
 ---
 

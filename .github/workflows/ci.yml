@@ -55,7 +55,7 @@ jobs:
       - name: Install Tesseract for OCR (PRV-10)
         run: sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-eng
       - name: Build SQL Server image with Full-Text Search
-        run: docker build -t nabu-sqlserver-fts:2025 deploy/sqlserver
+        run: docker build -t nabu-sqlserver-fts:2025 eng/sqlserver
       - name: Allow more file watchers (each test host has its own)
         run: sudo sysctl -w fs.inotify.max_user_instances=1024
       - name: Integration tests (Testcontainers SQL Server)
@@ -87,7 +87,7 @@ jobs:
       - name: Build the tests
         run: dotnet build tests/Nabu.IntegrationTests -c Release
       - name: Build SQL Server image with Full-Text Search
-        run: docker build -t nabu-sqlserver-fts:2025 deploy/sqlserver
+        run: docker build -t nabu-sqlserver-fts:2025 eng/sqlserver
       - name: Upgrade tests
         env:
           NABU_TEST_SQL_IMAGE: nabu-sqlserver-fts:2025
@@ -118,7 +118,7 @@ jobs:
       - name: Build the tests
         run: dotnet build tests/Nabu.IntegrationTests -c Release
       - name: Build SQL Server image with Full-Text Search
-        run: docker build -t nabu-sqlserver-fts:2025 deploy/sqlserver
+        run: docker build -t nabu-sqlserver-fts:2025 eng/sqlserver
       - name: Keep the model between runs
         uses: actions/cache@v4
         with:
@@ -221,7 +221,7 @@ jobs:
       - name: Install Tesseract for OCR (the strict mode test reads the uploaded screenshots, PRV-10)
         run: sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-eng
       - name: Build SQL Server image with Full-Text Search
-        run: docker build -t nabu-sqlserver-fts:2025 deploy/sqlserver
+        run: docker build -t nabu-sqlserver-fts:2025 eng/sqlserver
       - name: Extension tests in Edge
         env:
           NABU_TEST_SQL_IMAGE: nabu-sqlserver-fts:2025
@@ -235,18 +235,8 @@ jobs:
           path: "**/TestResults/*.trx"
           if-no-files-found: ignore
 
-  airgap:
-    name: Air-gapped install (no route to the internet)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Free disk space for SQL Server and the image build
-        run: sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL /usr/share/miniconda /usr/local/julia*
-      - name: Install, record, read screenshots, export and invite with no route to the internet (DEP-12)
-        run: eng/airgap/run.sh
-
   docker:
-    name: Docker image builds and Compose files are valid
+    name: Docker image builds and the Compose file is valid
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -262,51 +252,37 @@ jobs:
           docker run --rm --entrypoint sh nabu:ci -c \
             'set -e; shell=$(ls /opt/playwright/chromium_headless_shell-*/*/chrome-headless-shell); "$shell" --no-sandbox --dump-dom "data:text/html,<p>printed</p>" 2>/dev/null' \
             | grep -q '<p>printed</p>'
-      - name: Validate Compose files (both profiles, no published ports)
+      - name: Validate the Compose file (Cloudflare Tunnel only, no published ports, the SQL administrator kept apart)
         working-directory: deploy
         run: |
           cp .env.example .env
-          sed -i 's/^MSSQL_ACCEPT_EULA=.*/MSSQL_ACCEPT_EULA=Y/; s/^MSSQL_SA_PASSWORD=.*/MSSQL_SA_PASSWORD=Ci_Only_Passw0rd/; s/^NABU_DB_PASSWORD=.*/NABU_DB_PASSWORD=Ci_Only_App_Passw0rd/; s/^TUNNEL_TOKEN=.*/TUNNEL_TOKEN=ci/' .env
-          COMPOSE_FILE=docker-compose.yml:docker-compose.cloudflare.yml docker compose --profile cloudflare config > cloudflare.rendered.yml
-          PROXY_NETWORK=ci_proxy COMPOSE_FILE=docker-compose.yml:docker-compose.nginx.yml docker compose --profile nginx config > nginx.rendered.yml
-          # SEC-19: the certificate overlay mounts the PFX file as a secret and points Nabu at it (a placeholder file here).
-          touch entra-certificate.pfx
-          COMPOSE_FILE=docker-compose.yml:docker-compose.cloudflare.yml:docker-compose.entra-certificate.yml docker compose --profile cloudflare config > certificate.rendered.yml
-          grep -q 'Authentication__Microsoft__Certificate__Path: /run/secrets/entra_certificate.pfx' certificate.rendered.yml
-          if grep -nE '^\s+(ports|published):' cloudflare.rendered.yml nginx.rendered.yml certificate.rendered.yml; then
+          sed -i "s/^SQL_SERVER=.*/SQL_SERVER='Server=tcp:sql.ci.test,1433;Encrypt=True;TrustServerCertificate=True'/; s/^SQL_ADMIN_CREDENTIALS=.*/SQL_ADMIN_CREDENTIALS='User Id=ci_admin;Password=Ci_Only_Admin_Passw0rd'/; s/^NABU_DB_PASSWORD=.*/NABU_DB_PASSWORD=Ci_Only_App_Passw0rd/; s/^TUNNEL_TOKEN=.*/TUNNEL_TOKEN=ci/; s/^Email__Smtp__Host=.*/Email__Smtp__Host=smtp.ci.test/" .env
+          docker compose --profile tools config --format json > rendered.json
+          if jq -e '[.services[] | select(.ports)] | length > 0' rendered.json; then
             echo "::error::A service publishes a host port (DEP-15)"; exit 1
           fi
-          # ADR 0023: only the provision service may be given the sa password.
-          if docker compose -f cloudflare.rendered.yml config --format json | jq -e '.services | to_entries[] | select(.key != "provision" and .key != "sqlserver") | .value.environment | tostring | test("User Id=sa;")'; then
-            echo "::error::A service other than provision signs in to SQL Server as sa (ADR 0023)"; exit 1
+          # DEP-16: cloudflared is the way in, and Nabu reads the visitor's address from Cloudflare's header.
+          jq -e '.services.cloudflared.environment.TUNNEL_TOKEN == "ci" and .services.web.environment.Proxy__Mode == "cloudflare"' rendered.json
+          # ADR 0023: only provision and tools (started by hand) get the SQL Server administrator; web signs in as Nabu's own login.
+          jq -e '.services.provision.environment.ConnectionStrings__Admin | test("User Id=ci_admin;Password=Ci_Only_Admin_Passw0rd")' rendered.json
+          jq -e '.services.web.environment.ConnectionStrings__Default | test("^Server=tcp:sql.ci.test,1433;.*;User Id=nabu_app;Password=Ci_Only_App_Passw0rd$")' rendered.json
+          if jq -e '.services | to_entries[] | select(.key != "provision" and .key != "tools") | .value | tostring | test("ci_admin|Ci_Only_Admin_Passw0rd")' rendered.json; then
+            echo "::error::A service other than provision and tools is given the SQL Server administrator (ADR 0023)"; exit 1
           fi
-      - name: Validate the Azure SQL Compose file (ADR 0086)
+      - name: setup.sh splits one connection string into the server and the administrator's login, and writes an .env Compose accepts
         working-directory: deploy
         run: |
-          cp .env.example .env
-          sed -i 's/^NABU_DB_PASSWORD=.*/NABU_DB_PASSWORD=Ci_Only_App_Passw0rd/; s/^TUNNEL_TOKEN=.*/TUNNEL_TOKEN=ci/; s/^#AZURE_SQL_SERVER=/AZURE_SQL_SERVER=/' .env
-          printf 'AZURE_SQL_ADMIN_USER=ci_admin\nAZURE_SQL_ADMIN_PASSWORD=Ci_Only_Admin_Passw0rd\n' >> .env
-          touch entra-certificate.pfx
-          COMPOSE_FILE=docker-compose.azure-sql.yml:docker-compose.cloudflare.yml docker compose --profile cloudflare config > azure-cloudflare.rendered.yml
-          PROXY_NETWORK=ci_proxy COMPOSE_FILE=docker-compose.azure-sql.yml:docker-compose.nginx.yml docker compose --profile nginx config > azure-nginx.rendered.yml
-          COMPOSE_FILE=docker-compose.azure-sql.yml:docker-compose.cloudflare.yml:docker-compose.entra-certificate.yml docker compose --profile cloudflare config > azure-certificate.rendered.yml
-          grep -q 'Authentication__Microsoft__Certificate__Path: /run/secrets/entra_certificate.pfx' azure-certificate.rendered.yml
-          if grep -nE '^\s+(ports|published):' azure-cloudflare.rendered.yml azure-nginx.rendered.yml azure-certificate.rendered.yml; then
-            echo "::error::A service publishes a host port (DEP-15)"; exit 1
+          rm -f .env
+          printf '%s\n' https://nabu.ci.test 'Server=tcp:sql.ci.test,1433;User Id=ci_admin;Password="Ci;Only$Admin#1";Encrypt=True' ci-token smtp.ci.test '' '' '' '' n \
+            | ./setup.sh --no-start
+          test "$(stat -c %a .env)" = 600
+          grep -qx "SQL_SERVER='Server=tcp:sql.ci.test,1433;Encrypt=True'" .env
+          grep -qx "SQL_ADMIN_CREDENTIALS='User Id=ci_admin;Password=\"Ci;Only\$Admin#1\"'" .env
+          docker compose config --format json > setup.rendered.json
+          if jq -e '.services.web | tostring | test("ci_admin|Only")' setup.rendered.json; then
+            echo "::error::setup.sh left the administrator's login in what the web server is given"; exit 1
           fi
-          if grep -q 'sqlserver' azure-cloudflare.rendered.yml; then
-            echo "::error::The Azure SQL file still runs or points at the SQL Server container"; exit 1
-          fi
-          # ADR 0023: only provision (and the tools service, started by hand) gets the Azure SQL administrator.
-          if docker compose -f azure-cloudflare.rendered.yml config --format json | jq -e '.services | to_entries[] | select(.key != "provision") | .value.environment | tostring | test("ci_admin|Ci_Only_Admin_Passw0rd")'; then
-            echo "::error::A service other than provision signs in to Azure SQL as the administrator (ADR 0023)"; exit 1
-          fi
-          # The web service is the same in both files apart from where its databases are (keep them in step).
-          docker compose -f cloudflare.rendered.yml config --format json | jq -S '.services.web | del(.depends_on) | .environment |= with_entries(select(.key | startswith("ConnectionStrings__") | not))' > web.bundled.json
-          docker compose -f azure-cloudflare.rendered.yml config --format json | jq -S '.services.web | del(.depends_on) | .environment |= with_entries(select(.key | startswith("ConnectionStrings__") | not))' > web.azure.json
-          diff -u web.bundled.json web.azure.json || { echo "::error::docker-compose.azure-sql.yml's web service differs from docker-compose.yml's: keep them in step"; exit 1; }
-          diff <(docker compose -f cloudflare.rendered.yml config --format json | jq -r '.services.web.environment | keys[]') \
-               <(docker compose -f azure-cloudflare.rendered.yml config --format json | jq -r '.services.web.environment | keys[]')
+          if ./setup.sh --no-start </dev/null; then echo "::error::setup.sh changed an existing .env"; exit 1; fi
       - name: "The image can do post-quantum ML-KEM (NFR-09, ADR 0087): Ubuntu 26.04 with OpenSSL 3.5"
         run: docker run --rm nabu:ci --post-quantum-check
 
@@ -325,9 +301,12 @@ jobs:
         run: dotnet build tests/Nabu.UnitTests -c Release
       - name: ML-KEM and post-quantum unit tests, none skipped
         shell: bash
+        # PostQuantumUnsupportedSystemTests are for systems without ML-KEM and skip by design where it is available, as
+        # here: they are left out, so that a skip still means ML-KEM is missing from the image.
         run: |
-          dotnet test --project tests/Nabu.UnitTests --no-build -c Release --filter "FullyQualifiedName~MlKem|FullyQualifiedName~PostQuantum" --report-xunit-trx --report-xunit-trx-filename post-quantum.trx | tee "$RUNNER_TEMP/post-quantum.txt"
-          if ! grep -qE '^\s*skipped: 0$' "$RUNNER_TEMP/post-quantum.txt"; then
+          dotnet test --project tests/Nabu.UnitTests --no-build -c Release --filter "(FullyQualifiedName~MlKem|FullyQualifiedName~PostQuantum)&FullyQualifiedName!~PostQuantumUnsupportedSystemTests" --report-xunit-trx --report-xunit-trx-filename post-quantum.trx | tee "$RUNNER_TEMP/post-quantum.txt"
+          # In Actions the test runner colours its summary ("\e[m  skipped: 0"): drop the colour codes before matching.
+          if ! sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$RUNNER_TEMP/post-quantum.txt" | grep -qE '^\s*skipped: 0$'; then
             echo "::error::A post-quantum test was skipped: ML-KEM is not available in this image"; exit 1
           fi
       - name: Upload test results

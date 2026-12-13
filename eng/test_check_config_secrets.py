@@ -74,6 +74,21 @@ class CheckConfigSecretsTests(unittest.TestCase):
                              c.check_env(str(env_path)))
             self.assertEqual(["line 5 connection string contains a literal password or key"], c.check_compose(str(compose_path)))
 
+    def test_a_password_in_the_sql_server_setting_is_found(self):
+        # ADR 0088: SQL_SERVER is a connection string without its login, and SQL_ADMIN_CREDENTIALS the login; in a
+        # committed .env file the first must hold no password and the second must be empty.
+        env = ("#SQL_SERVER='Server=tcp:sql.example.com,1433;User Id=sa;Password=<password>'\n"
+               "SQL_SERVER='Server=tcp:sql.example.com,1433;Encrypt=True;TrustServerCertificate=True'\n"
+               "SQL_SERVER=Server=sql;User Id=sa;Password=Hunter2!\n"
+               "SQL_ADMIN_CREDENTIALS='User Id=sa;Password=Hunter2!'\n"
+               "SQL_ADMIN_CREDENTIALS=\n")
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder, ".env.example")
+            path.write_text(env, encoding="utf-8")
+            self.assertEqual(["line 3 SQL_SERVER: connection string contains a literal password or key",
+                              "line 4 SQL_ADMIN_CREDENTIALS must be empty in a committed file (secret values come from environment variables or Docker secrets)"],
+                             c.check_env(str(path)))
+
     def test_a_literal_secret_in_a_powershell_script_is_found(self):
         script = """param([string]$SmtpPassword)
 $settings = @{ ClientSecret = 'abc123'; Password = $SmtpPassword; ClientSecretExpiresUtc = '' }
@@ -93,11 +108,12 @@ $json = @"
         root = pathlib.Path(__file__).resolve().parent.parent
         for path in list(root.glob("deploy/*compose*.yml")) + list(root.glob("eng/**/*compose*.yml")):
             self.assertEqual([], c.check_compose(str(path)), path.name)
-        for path in list(root.glob("deploy/**/*.ps1")) + list(root.glob("desktop/**/*.ps1")):
+        for path in root.glob("desktop/**/*.ps1"):
             self.assertEqual([], c.check_powershell(str(path)), path.name)
 
     def test_the_committed_settings_pass(self):
         root = pathlib.Path(__file__).resolve().parent.parent
+        self.assertEqual([], c.check_env(str(root / "deploy" / ".env.example")))
         for path in root.glob("src/Nabu.Web/appsettings*.json"):
             self.assertEqual([], c.check_json(str(path)), path.name)
 

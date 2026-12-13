@@ -50,13 +50,13 @@ updates:
         update-types: [minor, patch]
     labels: [dependencies]
 
-  # Dependabot reads only tags written out on FROM lines: deploy/sqlserver's. deploy/Dockerfile's .NET images take their
+  # Dependabot reads only tags written out on FROM lines: eng/sqlserver's (the tests' SQL Server). deploy/Dockerfile's .NET images take their
   # tag from ARG DOTNET_IMAGE_TAG (10.0-resolute, Ubuntu 26.04), a floating tag that each build pulls again (ADR 0072,
   # amended 2026-12-13; ADR 0087).
   - package-ecosystem: docker
     directories:
       - /deploy
-      - /deploy/sqlserver
+      - /eng/sqlserver
     schedule:
       interval: weekly
       day: monday

@@ -76,7 +76,7 @@ jobs:
         with:
           global-json-file: global.json
 
-      # DSK-11: administrators run Install-NabuRecorder.ps1 as it is, so it is checked as deploy/windows is.
+      # DSK-11: administrators run Install-NabuRecorder.ps1 as it is, so it is checked before it is released.
       - name: Check the PowerShell scripts (parser and PSScriptAnalyzer)
         shell: pwsh
         run: |
@@ -100,7 +100,8 @@ jobs:
       # failure fails the job. What a runner cannot test is skipped with the reason, listed in the run's summary below:
       # display scales other than the runner's 100 %, and a second monitor (docs/desktop-recorder.md, "Every scale").
       - name: UI tests (hooks, UI Automation, capture)
-        run: dotnet test --project desktop/tests/Nabu.Recorder.UiTests --no-build -c Release --filter "Category=Desktop" --report-xunit-trx --report-xunit-trx-filename desktop-ui.trx
+        # xunit.v3 3.x (desktop/Directory.Packages.props) takes --filter-trait; --filter is the server's xunit.v3 4.x option.
+        run: dotnet test --project desktop/tests/Nabu.Recorder.UiTests --no-build -c Release --filter-trait "Category=Desktop" --report-xunit-trx --report-xunit-trx-filename desktop-ui.trx
 
       - name: List the UI tests skipped, and why
         if: always()

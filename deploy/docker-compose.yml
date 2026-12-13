@@ -1,107 +1,59 @@
-# DEP-01 / DEP-15: Nabu web server and SQL Server on internal Docker networks. No service publishes a host port.
-# External access comes only through the Cloudflare Tunnel or Nginx overlay; .env selects one with COMPOSE_FILE.
+# Nabu behind a Cloudflare Tunnel, with its databases on your own SQL Server. Run from this folder:
 #
-#   cp .env.example .env    # then fill it in
-#   docker compose up -d
+#   ./setup.sh                 # asks for your settings and writes .env (or: cp .env.example .env, then edit it)
+#   docker compose up -d --build
+#
+# No service publishes a host port (DEP-15): cloudflared makes an outbound connection to Cloudflare and forwards
+# requests to web:8080 on the Docker network. TLS ends at Cloudflare. See docs/install.md.
 name: nabu
 
-# ADR 0023: Nabu signs in to SQL Server as its own login, never as sa. "provision" creates that login, Nabu's database
-# and the separate audit database (which Nabu may append to and read, but never change) before the web server starts.
+# ADR 0023: Nabu never runs as the SQL Server administrator. Your SQL Server's connection string is kept in .env in two
+# parts: SQL_SERVER, where the server is and how to connect (no login), and SQL_ADMIN_CREDENTIALS, the administrator's
+# login. Only "provision" (and "tools", run by hand) get the administrator: provision creates Nabu's own login, its
+# database and the separate audit database (which Nabu may append to and read, but never change). The web server gets
+# SQL_SERVER with Nabu's own login, always as a SQL login, and never sees the administrator's.
 x-nabu-connections: &nabu-connections
-  ConnectionStrings__Default: Server=sqlserver;Database=${NABU_DB_NAME:-Nabu};User Id=${NABU_DB_USER:-nabu_app};Password=${NABU_DB_PASSWORD:?Set NABU_DB_PASSWORD in .env, a new password for Nabu's own database login. See docs/upgrading.md};TrustServerCertificate=True;Encrypt=True
-  ConnectionStrings__Audit: Server=sqlserver;Database=${NABU_AUDIT_DB_NAME:-NabuAudit};User Id=${NABU_DB_USER:-nabu_app};Password=${NABU_DB_PASSWORD};TrustServerCertificate=True;Encrypt=True
+  ConnectionStrings__Default: ${SQL_SERVER:?Set SQL_SERVER in .env to your SQL Server's connection string without its login (run ./setup.sh)};Integrated Security=False;Authentication=SqlPassword;Database=${NABU_DB_NAME:-Nabu};User Id=${NABU_DB_USER:-nabu_app};Password=${NABU_DB_PASSWORD:?Set NABU_DB_PASSWORD in .env, a new password for Nabu's own database login (run ./setup.sh)}
+  ConnectionStrings__Audit: ${SQL_SERVER};Integrated Security=False;Authentication=SqlPassword;Database=${NABU_AUDIT_DB_NAME:-NabuAudit};User Id=${NABU_DB_USER:-nabu_app};Password=${NABU_DB_PASSWORD}
+
+x-sql-admin: &sql-admin
+  ConnectionStrings__Admin: ${SQL_SERVER};${SQL_ADMIN_CREDENTIALS:?Set SQL_ADMIN_CREDENTIALS in .env to the SQL Server administrator's User Id and Password (run ./setup.sh)}
+
+x-nabu-image: &nabu-image
+  build:
+    context: ..
+    dockerfile: deploy/Dockerfile
+  image: ${NABU_IMAGE:-nabu}:${NABU_VERSION:-local}
 
 services:
-  sqlserver:
-    build:
-      context: ./sqlserver
-    image: nabu-sqlserver-fts:2025
-    restart: unless-stopped
-    environment:
-      ACCEPT_EULA: ${MSSQL_ACCEPT_EULA:?Set MSSQL_ACCEPT_EULA=Y in .env to accept the SQL Server licence terms}
-      MSSQL_PID: ${MSSQL_PID:-Express}
-      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env}
-    volumes:
-      - sqldata:/var/opt/mssql
-      - backups:/backups
-    networks:
-      - db
-    healthcheck:
-      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
-      interval: 10s
-      timeout: 5s
-      retries: 15
-      start_period: 30s
-
-  # Runs once before every start and exits; safe to run again. It is the only service given the sa password.
+  # Runs once before every start and exits; safe to run again. Creates or updates the databases and Nabu's login.
   provision:
-    build:
-      context: ..
-      dockerfile: deploy/Dockerfile
-    image: ${NABU_IMAGE:-ghcr.io/benringrose/nabu}:${NABU_VERSION:-latest}
+    <<: *nabu-image
     command: ["db", "provision"]
     restart: "no"
-    depends_on:
-      sqlserver:
-        condition: service_healthy
     environment:
-      <<: *nabu-connections
-      ConnectionStrings__Admin: Server=sqlserver;Database=master;User Id=sa;Password=${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env};TrustServerCertificate=True;Encrypt=True
+      <<: [*nabu-connections, *sql-admin]
     networks:
-      - db
-
-  # DEP-09 (ADR 0051): backups and restores, run when needed, never started with the rest:
-  #   docker compose --profile tools run --rm tools backup
-  #   docker compose stop web && docker compose --profile tools run --rm tools restore nabu-20261207-120000 --yes
-  # Like provision, it is given the sa password; it also sees the files and the backup volume. See docs/backup.md.
-  tools:
-    profiles: ["tools"]
-    image: ${NABU_IMAGE:-ghcr.io/benringrose/nabu}:${NABU_VERSION:-latest}
-    restart: "no"
-    # ADR 0087: SQL Server writes its backups as uid and gid 10001, mode 0660. In its group, tools can read them to seal
-    # them to Backup__MlKemPublicKeyPath (and empty one if SQL Server cannot delete it); they stay SQL Server's.
-    group_add: ["10001"]
-    depends_on:
-      sqlserver:
-        condition: service_healthy
-    environment:
-      <<: *nabu-connections
-      ConnectionStrings__Admin: Server=sqlserver;Database=master;User Id=sa;Password=${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env};TrustServerCertificate=True;Encrypt=True
-      PublicBaseUrl: ${PublicBaseUrl:-https://localhost}
-      Storage__Encryption__Enabled: ${Storage__Encryption__Enabled:-false}
-      Storage__Encryption__Key: ${Storage__Encryption__Key:-}
-      Backup__MlKemPublicKeyPath: ${Backup__MlKemPublicKeyPath:-}
-    env_file:
-      - path: ./web.env
-        required: false
-    volumes:
-      - blobs:/data/blobs
-      - backups:/backups
-    networks:
-      - db
+      - nabu
 
   web:
-    build:
-      context: ..
-      dockerfile: deploy/Dockerfile
-    image: ${NABU_IMAGE:-ghcr.io/benringrose/nabu}:${NABU_VERSION:-latest}
+    <<: *nabu-image
     restart: unless-stopped
     depends_on:
-      sqlserver:
-        condition: service_healthy
       provision:
         condition: service_completed_successfully
     environment:
       <<: *nabu-connections
       PublicBaseUrl: ${PublicBaseUrl:?Set PublicBaseUrl in .env, e.g. https://nabu.example.com}
-      Proxy__Mode: ${Proxy__Mode:?Set Proxy__Mode in .env to cloudflare or nginx}
+      # DEP-16, DEP-18: requests arrive through cloudflared; the visitor's address is read from CF-Connecting-IP.
+      Proxy__Mode: cloudflare
       Database__AutoMigrate: ${Database__AutoMigrate:-true}
-      Authentication__Microsoft__Enabled: ${Authentication__Microsoft__Enabled:-true}
+      Authentication__Microsoft__Enabled: ${Authentication__Microsoft__Enabled:-false}
       Authentication__Microsoft__TenantId: ${Authentication__Microsoft__TenantId:-}
       Authentication__Microsoft__ClientId: ${Authentication__Microsoft__ClientId:-}
       Authentication__Microsoft__ClientSecret: ${Authentication__Microsoft__ClientSecret:-}
       Authentication__Microsoft__ClientSecretExpiresOn: ${Authentication__Microsoft__ClientSecretExpiresOn:-}
-      Email__Provider: ${Email__Provider:-Graph}
+      Email__Provider: ${Email__Provider:-Smtp}
       Email__FromAddress: ${Email__FromAddress:-}
       Email__Graph__SenderUserIdOrUpn: ${Email__Graph__SenderUserIdOrUpn:-}
       Email__Graph__TenantId: ${Email__Graph__TenantId:-}
@@ -113,27 +65,61 @@ services:
       Storage__Encryption__Enabled: ${Storage__Encryption__Enabled:-false}
       Storage__Encryption__Key: ${Storage__Encryption__Key:-}
       Export__PdfEnabled: ${Export__PdfEnabled:-true}
-    # Any other setting can be overridden with environment variables in web.env (optional), for example
-    # Identity__Password__RequiredLength=16, or in the mounted appsettings.Production.json.
+    # Any other setting can be given as an environment variable in web.env (optional, next to .env), for example
+    # Identity__Password__RequiredLength=16. See docs/install.md, "Settings you may want to change".
     env_file:
       - path: ./web.env
         required: false
     volumes:
       - blobs:/data/blobs
-      - ./appsettings.Production.json:/app/appsettings.Production.json:ro
     networks:
-      - db
-      - edge
+      - nabu
+
+  # DEP-16: the Cloudflare Tunnel. In Cloudflare Zero Trust > Networks > Tunnels, set the tunnel's public hostname
+  # service to http://web:8080. NFR-09 (ADR 0087): the tunnel uses post-quantum key agreement only
+  # (TUNNEL_POST_QUANTUM; set it to false in .env if your network breaks the tunnel).
+  cloudflared:
+    image: ${CLOUDFLARED_IMAGE:-cloudflare/cloudflared:latest}
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Set TUNNEL_TOKEN in .env (Cloudflare Zero Trust > Networks > Tunnels)}
+      TUNNEL_POST_QUANTUM: ${TUNNEL_POST_QUANTUM:-true}
+    depends_on:
+      web:
+        condition: service_started
+    networks:
+      - nabu
+
+  # DEP-09 (ADR 0051): backups, restores and other commands that need the SQL Server administrator. Run when needed,
+  # never started with the rest:
+  #   docker compose --profile tools run --rm tools backup
+  #   docker compose stop web && docker compose --profile tools run --rm tools restore nabu-20261207-120000 --yes
+  # SQL Server writes the database backups to Backup__SqlServerPath on its own machine; see docs/backup.md.
+  tools:
+    profiles: ["tools"]
+    image: ${NABU_IMAGE:-nabu}:${NABU_VERSION:-local}
+    restart: "no"
+    environment:
+      <<: [*nabu-connections, *sql-admin]
+      PublicBaseUrl: ${PublicBaseUrl:-https://localhost}
+      Storage__Encryption__Enabled: ${Storage__Encryption__Enabled:-false}
+      Storage__Encryption__Key: ${Storage__Encryption__Key:-}
+      Backup__SqlServerPath: ${Backup__SqlServerPath:-}
+    env_file:
+      - path: ./web.env
+        required: false
+    volumes:
+      - blobs:/data/blobs
+      - backups:/backups
+    networks:
+      - nabu
 
 volumes:
-  sqldata:
   blobs:
   backups:
 
 networks:
-  # SQL Server's network has no route outside Docker at all.
-  db:
-    internal: true
-  # The web server needs outbound access (Microsoft sign-in, Graph, SMTP) and is reached by cloudflared here.
-  # It is a plain bridge network with no published ports.
-  edge:
+  # A plain bridge network with no published ports. Nabu needs outbound access to your SQL Server and mail server;
+  # cloudflared to Cloudflare. Nabu trusts forwarded headers only from this network (DEP-18).
+  nabu:
