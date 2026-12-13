@@ -238,7 +238,7 @@ Each feature has an ID (e.g. `CAP-03`) so issues, PRs and commits can reference 
 - [ ] **EXP-07** Export to SCORM / xAPI package for LMS platforms — `v2`
 - [x] **EXP-08** Full workspace backup/export (JSON + images) for portability — `v1` (ADR 0051)
 - [x] **EXP-09** Open, documented guide file format (`.json` + assets in a zip) — `MVP`
-- [ ] **EXP-10** `+` Import from Scribe exports (HTML/PDF/Markdown) — `v2`
+- [ ] **EXP-10** `+` Import from Scribe exports (HTML/PDF/Markdown) — `v2` (PDF and Word done: "Import from Scribe" in the library and `POST /api/v1/guides/import`, ADR 0089; HTML and Markdown to come)
 - [ ] **EXP-11** `+` Import from Tango, Folge, and Windows Steps Recorder — `v2`
 - [ ] **EXP-12** `+` Export as an automation script (Playwright / Selenium test stub) — `v2`
 - [ ] **EXP-13** Custom export templates (headers, footers, cover page, document control table) — `v2`

@@ -5,6 +5,9 @@ public static class GuideSources
 {
     public const string Recording = "recording";
     public const string Editor = "editor";
+
+    /// <summary>EXP-10: imported from another tool's export (a Scribe PDF or Word document).</summary>
+    public const string Import = "import";
 }
 
 [EventName("guide.created")]

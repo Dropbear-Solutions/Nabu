@@ -24,6 +24,7 @@
     <PackageReference Include="OpenAI" />
     <PackageReference Include="Anthropic" />
     <PackageReference Include="DocumentFormat.OpenXml" />
+    <PackageReference Include="PdfPig" />
     <PackageReference Include="Microsoft.Playwright" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" GeneratePathProperty="true" />
   </ItemGroup>

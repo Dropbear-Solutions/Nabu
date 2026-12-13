@@ -71,6 +71,7 @@ The IDs are those in [the feature requirements](docs/Feature-Requirements.md), w
 | Administration: dashboard, sharing policies, an append-only audit log, data export and erasure for a person, whole-workspace export and import | ADM-01, ADM-03, ADM-04, ADM-09, EXP-08 | Done |
 | Sharing: people, links with passwords and expiry, embeds, viewer modes, print view, revoke all | SHR-01–07, SHR-10, SHR-11 | Done |
 | Export (PDF, Word, web page, Markdown, Nabu guide file) with live progress, branded with the workspace's logo, colour and footer | EXP-01–04, EXP-09, BRD-02, NFR-05 | Done |
+| Import from Scribe: a guide exported with Export to PDF or Export to Microsoft Word becomes a draft with its steps and screenshots | EXP-10 | PDF and Word done; HTML and Markdown to come |
 | Analytics counted on the server: views, unique viewers, most and least read; Identified, Anonymous or Off | ANL-01–03, ANL-06, ANL-07 | Done |
 | Public API for guides, pages, folders, tags, comments, users, teams, shares and exports; a versioning policy; signed webhooks with SSRF protection | EXT-01–03, INT-08 | Done |
 | AI, optional and off by default (OpenAI-compatible including Ollama, Azure OpenAI, Anthropic): step text, titles and descriptions, unknown controls, a draft page from guides; sees redacted data only | AI-01–08 | Done |
@@ -101,6 +102,7 @@ The released recorder is distributed as a compiled program that includes DevExpr
 - [The Windows desktop recorder: recording, privacy, deployment and policy](docs/desktop-recorder.md)
 - [Redaction: what is hidden in guides, original screenshots and custom rules](docs/redaction.md)
 - [The Nabu guide file format (export)](docs/guide-format.md)
+- [Importing guides from Scribe (PDF and Word exports)](docs/import-scribe.md)
 - [Analytics: what is recorded when someone reads a guide](docs/analytics.md)
 - [Nabu's API: tokens, scopes, versions, deprecations and webhooks](docs/api.md) · [versioning policy](docs/api-versioning.md)
 - [AI: providers, what is sent, admin controls](docs/ai.md)
