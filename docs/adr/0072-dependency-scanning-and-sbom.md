@@ -1,7 +1,8 @@
 # 72. Dependency scanning and SBOMs
 
-- Status: Accepted; amended 2026-12-09 (the Docker image's SBOM is attached to the release in CycloneDX too) and
-  2026-12-10 (the desktop recorder is checked and has an SBOM)
+- Status: Accepted; amended 2026-12-09 (the Docker image's SBOM is attached to the release in CycloneDX too),
+  2026-12-10 (the desktop recorder is checked and has an SBOM) and 2026-12-13 (the image is Ubuntu 26.04; how its base
+  image stays current)
 - Date: 2026-12-08
 - Requirement: NFR-12
 - Builds on: ADR 0048 (reproducible extension builds), ADR 0054 (air-gapped installs: libraries served from the app)
@@ -101,3 +102,16 @@ Scanning the image itself needs a scanner such as Grype or Trivy (both Apache-2.
 on high and critical advisories that have a fixed package. That is a new tool, so it waits for the maintainer (Q19 in
 `docs/v1-gap-report.md`).
 
+## Amendment (2026-12-13): the image's operating system, and how its base image stays current
+
+*Amended 2026-12-13:* the Docker image is built on `mcr.microsoft.com/dotnet/sdk` and `aspnet` with the tag
+`10.0-resolute`, Ubuntu 26.04 LTS, for its OpenSSL 3.5 and post-quantum ML-KEM (ADR 0087). The image's operating-system
+packages, Chromium's libraries and Tesseract are Ubuntu's, not Debian's as the amendment above says.
+
+The amendment above also says that Dependabot moves the base image to each patch. It does not, and did not before this
+change: Dependabot reads only a tag written out on a `FROM` line, and `deploy/Dockerfile` builds its tag from
+`ARG DOTNET_VERSION` (now `ARG DOTNET_IMAGE_TAG`, `${DOTNET_VERSION}-resolute`), so Dependabot skips both lines. The
+base image stays current because `10.0-resolute` is a floating tag: Microsoft moves it to each .NET patch and each
+rebuild for Ubuntu's security updates, and every CI and release build starts on a fresh runner that pulls it again.
+Written-out tags would let Dependabot propose a pull request when Microsoft moves the tag (with a digest pinned after
+the tag), at the cost of the `DOTNET_VERSION` build argument; that is left to the maintainer.

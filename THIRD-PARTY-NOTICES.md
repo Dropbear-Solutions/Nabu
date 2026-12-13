@@ -125,7 +125,7 @@ one component here that is not open source; see "The Windows desktop recorder" i
 
 | Image | Licence |
 |---|---|
-| mcr.microsoft.com/dotnet/aspnet, mcr.microsoft.com/dotnet/sdk | MIT (.NET); Ubuntu packages under their own licences |
+| mcr.microsoft.com/dotnet/aspnet, mcr.microsoft.com/dotnet/sdk (tag `10.0-resolute`, Ubuntu 26.04 LTS) | MIT (.NET); Ubuntu packages, OpenSSL 3.5 (Apache-2.0) among them, under their own licences |
 | Chromium headless shell, installed into the Nabu image by Playwright for PDF export, with the Ubuntu libraries and fonts it needs | BSD-3-Clause and others (`/opt/playwright/chromium_headless_shell-*/*/LICENSE.headless_shell`); Ubuntu packages under their own licences |
 | mcr.microsoft.com/mssql/server + mssql-server-fts | Microsoft SQL Server licence terms (the admin accepts them with `MSSQL_ACCEPT_EULA=Y`) |
 | cloudflare/cloudflared | Apache-2.0 |
