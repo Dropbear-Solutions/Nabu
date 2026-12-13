@@ -1,4 +1,9 @@
-# Nabu
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo/nabu-logo-on-dark.svg">
+    <img src="docs/images/logo/nabu-logo.svg" alt="Nabu" width="320">
+  </picture>
+</h1>
 
 **Record a process in your browser and get a step-by-step guide with annotated screenshots** — then edit it,
 share it and export it. Nabu is an open-source, self-hostable alternative to Scribe, named after the Mesopotamian

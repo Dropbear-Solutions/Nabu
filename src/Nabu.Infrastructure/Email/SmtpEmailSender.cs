@@ -18,7 +18,7 @@ internal sealed class SmtpEmailSender(IOptions<EmailOptions> options) : IEmailSe
         mime.From.Add(new MailboxAddress(settings.FromName, settings.FromAddress));
         mime.To.Add(MailboxAddress.Parse(message.To));
         mime.Subject = message.Subject;
-        mime.Body = new BodyBuilder { HtmlBody = message.HtmlBody, TextBody = message.TextBody }.ToMessageBody();
+        mime.Body = Body(message);
 
         using var client = new SmtpClient();
         await client.ConnectAsync(settings.Smtp.Host, settings.Smtp.Port, settings.Smtp.Security switch
@@ -36,5 +36,22 @@ internal sealed class SmtpEmailSender(IOptions<EmailOptions> options) : IEmailSe
 
         await client.SendAsync(new SendRequest(mime), cancellationToken);
         await client.DisconnectAsync(quit: true, cancellationToken);
+    }
+
+    /// <summary>
+    /// The text and the HTML as alternatives, with the logos the HTML shows (<see cref="EmailImages"/>) in a
+    /// multipart/related part beside it: each inline, and found by its Content-ID.
+    /// </summary>
+    internal static MimeEntity Body(EmailMessage message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        var body = new BodyBuilder { HtmlBody = message.HtmlBody, TextBody = message.TextBody };
+        foreach (var image in EmailImages.In(message.HtmlBody))
+        {
+            var part = body.LinkedResources.Add(image.FileName, image.Content, new ContentType(EmailImage.MediaType, EmailImage.MediaSubtype));
+            part.ContentId = image.ContentId;
+        }
+
+        return body.ToMessageBody();
     }
 }

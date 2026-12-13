@@ -2787,6 +2787,9 @@
   <data name="Nabu is already set up. Sign in instead." xml:space="preserve">
     <value>Nabu is already set up. Sign in instead.</value>
   </data>
+  <data name="Nabu is made by {0}." xml:space="preserve">
+    <value>Nabu is made by {0}.</value>
+  </data>
   <data name="Nabu sends each event to this address as a signed POST request with a JSON body." xml:space="preserve">
     <value>Nabu sends each event to this address as a signed POST request with a JSON body.</value>
   </data>

@@ -52,6 +52,28 @@ public sealed class GraphEmailSenderTests
         Get(Get(message, "body"), "contentType").GetString().Should().Be("html");
         Get(Get(Get(message, "toRecipients")[0], "emailAddress"), "address").GetString().Should().Be("to@example.com");
         Get(body.RootElement, "saveToSentItems").GetBoolean().Should().BeTrue();
+        message.EnumerateObject().Should().NotContain(p => string.Equals(p.Name, "attachments", StringComparison.OrdinalIgnoreCase), "the HTML shows no logo");
+    }
+
+    [Fact]
+    public async Task Sends_the_logos_an_email_shows_as_inline_attachments()
+    {
+        using var handler = new RecordingHandler();
+        using var http = new HttpClient(handler);
+        using var graph = new GraphServiceClient(http, new AnonymousAuthenticationProvider(), "https://graph.test/v1.0");
+        var options = Options.Create(new EmailOptions { Provider = EmailProvider.Graph, Graph = { SenderUserIdOrUpn = "sender@example.com" } });
+
+        await new GraphEmailSender(new StubFactory(graph), options).SendAsync(
+            EmailTemplates.TestEmail(new Nabu.Infrastructure.Localization.NeutralStringLocalizer(), "to@example.com", "Graph"), TestContext.Current.CancellationToken);
+
+        using var body = JsonDocument.Parse(handler.Body!);
+        var attachments = Get(Get(body.RootElement, "message"), "attachments").EnumerateArray().ToList();
+        attachments.Select(a => Get(a, "contentId").GetString()).Should().Equal("nabu-logo@nabu", "dropbear-solutions-logo@nabu");
+        attachments.Should().OnlyContain(a =>
+            Get(a, "@odata.type").GetString() == "#microsoft.graph.fileAttachment"
+            && Get(a, "isInline").GetBoolean()
+            && Get(a, "contentType").GetString() == "image/png");
+        Convert.FromBase64String(Get(attachments[0], "contentBytes").GetString()!).Should().Equal(EmailImages.NabuLogo.Content);
     }
 
     [Fact]

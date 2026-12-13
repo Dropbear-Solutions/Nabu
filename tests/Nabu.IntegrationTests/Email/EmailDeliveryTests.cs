@@ -66,6 +66,13 @@ public sealed class EmailDeliveryTests(SqlServerFixture sql, MailpitFixture mail
         var message = result.RootElement.GetProperty("messages").EnumerateArray().Should().ContainSingle().Subject;
         message.GetProperty("Subject").GetString().Should().Be("Nabu test email");
         message.GetProperty("From").GetProperty("Address").GetString().Should().Be("nabu@nabu.test");
+
+        // ADR 0089: the logos arrive as inline parts the HTML shows by Content-ID, not as attachments.
+        var full = await http.GetStringAsync(new Uri($"message/{message.GetProperty("ID").GetString()}", UriKind.Relative), TestContext.Current.CancellationToken);
+        using var parts = JsonDocument.Parse(full);
+        parts.RootElement.GetProperty("Inline").EnumerateArray().Select(p => p.GetProperty("ContentID").GetString()!.Trim('<', '>'))
+            .Should().BeEquivalentTo("nabu-logo@nabu", "dropbear-solutions-logo@nabu");
+        parts.RootElement.GetProperty("Attachments").GetArrayLength().Should().Be(0);
     }
 
     [Fact]
@@ -80,7 +87,7 @@ public sealed class EmailDeliveryTests(SqlServerFixture sql, MailpitFixture mail
         graph.Requests.Should().ContainSingle();
         var (uri, body) = graph.Requests.Single();
         Uri.UnescapeDataString(uri.AbsolutePath).Should().Be("/v1.0/users/sender@nabu.test/sendMail");
-        body.Should().Contain("graph@example.com");
+        body.Should().Contain("graph@example.com").And.Contain("nabu-logo@nabu").And.Contain("dropbear-solutions-logo@nabu");
 
         var job = await GetJobAsync(factory, jobId);
         job.Status.Should().Be(JobStatus.Succeeded);
