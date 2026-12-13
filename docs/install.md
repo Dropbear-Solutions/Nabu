@@ -287,6 +287,7 @@ workspace. You are the workspace owner.
   all** (optional): see [sign-in.md](sign-in.md).
 - **Choose what is hidden in guides** (email addresses, card numbers, your own patterns...) and whether original
   screenshots are kept: open **Redaction** in the top bar, and see [redaction.md](redaction.md).
+- **Post-quantum protection** of traffic (TLS key exchange) and files: see [post-quantum.md](post-quantum.md).
 
 ## Backups and upgrades
 
