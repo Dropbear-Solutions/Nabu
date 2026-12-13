@@ -130,3 +130,61 @@ the four calls that read and write key files (`MlKemKeys`).
   later, or Windows with ML-KEM in CNG.
 - Existing files are not resealed. A tool to reseal them, and backups and exports sealed to a public key, can reuse
   `PostQuantumEnvelope` and `MlKemKeys.ReadPublicKey`.
+
+## Backups and workspace files
+
+- Requirement: DEP-09 (backups), EXP-08 (workspace files), NFR-09
+- Builds on: ADR 0051 (backups and workspace files), ADR 0086 (backups on Azure SQL)
+
+**Context.** Backups and workspace files hold everything, unredacted originals included, and are copied off the server
+by design. Sealing them to a public key whose private key is kept elsewhere means the server, and anyone who copies
+them, cannot read them, while the server can still make them unattended.
+
+**Decision.**
+
+- **The chunked `PostQuantumEnvelope` with no additional key**, so the public key alone seals (a mixed-in server key
+  would put a secret the server holds back in the way). Each use has its own purpose, so an envelope made for one opens
+  for no other: `nabu-backup-file/1` and `nabu-workspace-file/1`. Chunks are 1 MiB.
+- **Backups** (`Backup:MlKemPublicKeyPath`, a PEM public key, not a secret): once a backup is complete, each file in
+  its folder except `manifest.json`, and SQL Server's `<name>-<database>.bak` beside it, is sealed to `<file>.npqe`,
+  one at a time and streamed, and the plaintext removed. Each envelope's associated data is the file's name in the
+  backup as written (`<name>/files/<key>`, `<name>-<database>.bak`), so a sealed file cannot stand in for another or
+  for one of another backup. The manifest stays readable, keeps the checksums of the plaintext, and records
+  `sealed: { kem, publicKeySha256, backup }`: the SHA-256 of the public key's SubjectPublicKeyInfo lets a restore name
+  the key it needs, and `backup` is the name the files are bound to, so a renamed backup still opens. A sealed
+  manifest is version 2, so older Nabu versions refuse it instead of reporting every file missing; unsealed backups
+  stay version 1.
+- **SQL Server's files in Docker.** SQL Server writes its backups as uid and gid 10001, mode 0660, into the backup
+  volume, which is mode 1777. The `tools` service gets `group_add: ["10001"]` to read them (Azure SQL has none, so the
+  Azure SQL Compose file is unchanged). The sticky bit stops it deleting them, so it asks SQL Server to
+  (`xp_delete_file 0, @file`, which deletes only files with a SQL Server backup header, tried against SQL Server
+  2025's image); failing that it empties the file and warns, and if it cannot even do that, the command lists the file
+  and exits with 1. Elsewhere, Nabu deletes them itself. If SQL Server's files cannot be read or are not in
+  `Backup:Path` (a different `Backup:SqlServerPath`), nothing has been sealed yet: the backup is deleted, SQL Server's
+  files by SQL Server, and the message says what to change.
+- **Restore** takes the private key from `--ml-kem-private-key <file>`, `Backup:MlKemPrivateKeyPath` or the secret
+  `Backup:MlKemPrivateKey` (in `check-config-secrets.py`'s list; committed configuration leaves both empty). It checks
+  the key against the manifest's SHA-256, then opens every sealed file it needs (the database backups unless
+  `--files-only`) next to its envelope; if any is missing or fails to open, it removes what it opened and changes
+  nothing. Then the unchanged checks and restore of DEP-09 run, and in all cases the plaintext copies are removed
+  afterwards. Opened database backups are mode 0644: SQL Server reads them as another user. They are not made group
+  10001's instead, as only a member of that group could do that and Windows and plain Linux installs have no such
+  group; they live only for the restore, in a volume only the `sqlserver` and `tools` containers mount.
+- **Workspace files** (`workspace export ... --seal-to <public key>`): the zip is written through a pipe into the
+  envelope, so it is never on disk unsealed. It is bound to nothing but the purpose, so it may be renamed. `workspace
+  import` recognises the `NPQE` magic; without `--ml-kem-private-key` it says the file is sealed and imports nothing;
+  with it, the file is opened into an owner-only temporary file deleted on close, and the importer's own checks run on
+  that. The envelope does not name its key, so a wrong key is reported with the SHA-256 of the key given, to compare
+  with what the export printed. Workspace files are only written by the command line, so there is no setting for
+  them.
+
+**Consequences.**
+
+- Sealing gives confidentiality, not proof of origin: anyone with the public key can seal a backup or workspace file.
+  Integrity against accidents and swaps comes from AES-GCM and the bound names; against someone who can write to the
+  backups and holds the public key, signing (ML-DSA) would be needed, and is not done.
+- Losing the private key loses every backup sealed to it. Keys are not rotated in place: a new public key applies to
+  new backups; old ones need the old private key.
+- A backup needs room for its largest file twice while it is sealed, and a restore room for the opened copies.
+- Sealing and opening need ML-KEM where they run; without it, `backup` with the setting set fails before writing
+  anything, and `restore` of a sealed backup fails before changing anything.

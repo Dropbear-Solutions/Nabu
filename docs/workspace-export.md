@@ -42,6 +42,44 @@ docker run --rm -v nabu_backups:/backups -v "$PWD":/out alpine cp /backups/acme.
 Without Docker: `dotnet Nabu.Web.dll workspace export acme acme.nabu-workspace.zip`, with the server's own settings
 (its connection strings, storage settings and encryption key).
 
+### Sealed with ML-KEM
+
+To move a workspace file through places you do not trust (email, a file share, a USB stick), seal it to the ML-KEM-768
+public key (FIPS 203, post-quantum; NFR-09, ADR 0087) of whoever imports it. Only the matching private key opens it.
+Make the key pair where the file will be imported, as for [sealed backups](backup.md#make-the-key-pair-and-keep-the-private-key-elsewhere),
+and copy only the public key to the server that exports:
+
+```bash
+docker compose --profile tools run --rm -v "$PWD/import-ml-kem-public.pem:/keys/public.pem:ro" tools workspace export acme /backups/acme.nabu-workspace.zip --seal-to /keys/public.pem
+```
+
+The command ends by naming the key:
+
+```text
+It is sealed with ML-KEM-768 to the public key with SHA-256 8833ca91...84b6: import it with --ml-kem-private-key and that key's private key.
+```
+
+- The zip is sealed as it is written, in one post-quantum envelope (ML-KEM-768, HKDF-SHA256 and AES-256-GCM, in 1 MiB
+  chunks): it never reaches the disk unsealed. A sealed file starts with `NPQE` rather than a zip's `PK`; its name
+  does not matter, and it may be renamed.
+- It needs ML-KEM on the server that exports and on the one that imports; the Docker image has it
+  ([post-quantum.md](post-quantum.md)).
+- Sealing keeps the workspace secret. It does not prove who wrote the file: anyone with the public key can seal one,
+  and the import checks it as it checks any file (below).
+- The export of a workspace can only be sealed from the command line: Nabu's web pages and API do not write workspace
+  files.
+
+To import it, give the private key as well (readable by uid 1654 in Docker; remove it from the server afterwards):
+
+```bash
+docker compose --profile tools run --rm -v "$PWD/import-ml-kem-private.pem:/keys/private.pem:ro" tools workspace import /backups/acme.nabu-workspace.zip --owner olive@example.com --ml-kem-private-key /keys/private.pem
+```
+
+The file is opened into a temporary file that only Nabu's user can read and that is deleted when the import ends;
+every check of the import then runs on what it holds. Without `--ml-kem-private-key`, the import says the file is
+sealed and imports nothing; with another key, or if the file was changed, it says the file does not open with that key
+(naming the SHA-256 of the key's public key, to compare with what the export printed) and imports nothing.
+
 ## Importing
 
 Copy the file into the `backups` volume of the server it goes to, then either make a new workspace of it:
@@ -110,7 +148,8 @@ A workspace file is treated as untrusted, whoever wrote it:
 
 ## The file format
 
-A workspace file is a zip archive, `<slug>.nabu-workspace.zip`:
+A workspace file is a zip archive, `<slug>.nabu-workspace.zip` (or, [sealed](#sealed-with-ml-kem), that zip in a
+post-quantum envelope, purpose `nabu-workspace-file/1`, laid out as in [ADR 0087](adr/0087-post-quantum-ml-kem.md)):
 
 ```text
 acme.nabu-workspace.zip

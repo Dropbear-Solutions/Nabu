@@ -161,3 +161,23 @@ new key pair does not open files sealed with the old one.
 Each file is about 1.1 KB larger (1,128 bytes more than the file, 1,096 more than with encryption at rest alone), and
 each write and read does one ML-KEM operation, well under a millisecond. For screenshots of tens or hundreds of
 kilobytes this is not noticeable.
+
+## Backups and workspace files
+
+Backups and workspace files can be sealed to an ML-KEM-768 public key whose private key is kept away from the server
+(NFR-09, ADR 0087). The server needs only the public key to seal them; only the private key opens them. Unlike files
+at rest, no second key is mixed in, as the point is that the server cannot open what it seals.
+
+- **Backups.** Set `Backup__MlKemPublicKeyPath` to the public key: every backup is sealed once it is written, each of
+  its files and both database backups as `<file>.npqe`, with a readable manifest that names the key by the SHA-256 of
+  its public key. `restore <name> --ml-kem-private-key <file> --yes` opens it; every file must open or nothing is
+  restored. In Docker the `tools` service is in SQL Server's group to read SQL Server's backups. See
+  [backup.md](backup.md#sealed-with-ml-kem).
+- **Workspace files.** `workspace export <slug> <file> --seal-to <public key file>` seals the file as it is written;
+  `workspace import <file> --owner <email> --ml-kem-private-key <file>` opens it. See
+  [workspace-export.md](workspace-export.md#sealed-with-ml-kem).
+
+Make each key pair with `nabu keys new-ml-kem` on the computer that keeps the private key, and keep a second copy of
+it: without it, nothing sealed to its public key can be opened, by anyone. Use a different pair from
+`Storage__Encryption__MlKemPrivateKey`, which is on the server. ML-KEM must be available both where a backup or file is
+sealed and where it is opened; without it, `backup` with the setting set stops before writing anything.

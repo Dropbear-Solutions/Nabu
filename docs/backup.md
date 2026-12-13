@@ -12,6 +12,9 @@ A backup holds everything Nabu keeps (DEP-09, ADR 0051):
 With the databases on Azure SQL Database, Azure backs them up and a backup holds the files and the time to restore the
 databases to: see [Azure SQL Database](#azure-sql-database).
 
+A backup can also be sealed to a post-quantum public key, so that the server can make backups but only whoever holds
+the private key can restore them: see [Sealed with ML-KEM](#sealed-with-ml-kem).
+
 To move one workspace to another server, or keep a copy of one workspace, use a workspace file instead
 ([workspace-export.md](workspace-export.md)): a backup always restores the whole server.
 
@@ -174,6 +177,146 @@ longer with long-term retention). SQL Server's `BACKUP DATABASE` does not exist 
 - Keep Azure's retention at least as long as you keep Nabu's backups: a backup's files are no use once its point in
   time is gone.
 
+## Sealed with ML-KEM
+
+With `Backup__MlKemPublicKeyPath` set to an ML-KEM-768 public key (FIPS 203, post-quantum; NFR-09, ADR 0087), every
+backup is sealed to that key as soon as it is written. The server holds only the public key: it can make backups, but
+neither it nor anyone who copies the backups can read them. Only the private key, kept elsewhere, restores them. It
+works with SQL Server and with Azure SQL, in Docker and on Windows, wherever ML-KEM is available
+([post-quantum.md](post-quantum.md); the Docker image has it). Without the setting, backups are as before.
+
+A sealed backup looks like this:
+
+```text
+backups/
+├── nabu-20261213-020000/
+│   ├── manifest.json                          readable: the contents, the checksums, and the key it is sealed to
+│   └── files/sha256/0b017bd2....webp.npqe
+├── nabu-20261213-020000-Nabu.bak.npqe
+└── nabu-20261213-020000-NabuAudit.bak.npqe
+```
+
+- Each file, SQL Server's two database backups included, becomes `<file>.npqe`: a post-quantum envelope (ML-KEM-768,
+  HKDF-SHA256 and AES-256-GCM, in 1 MiB chunks, so backups of many gigabytes are fine) bound to the file's name in the
+  backup, so a sealed file cannot take the place of another, or of one from another backup, unnoticed. Each unsealed
+  file is removed as soon as its sealed copy is written.
+- `manifest.json` stays readable. Its checksums are those of the unsealed files, and its `sealed` part names the key:
+  `"kem": "ML-KEM-768"` and `"publicKeySha256"`, the SHA-256 of the public key, which the backup command prints too.
+  A sealed backup's manifest is version 2, so a Nabu from before sealed backups refuses it instead of failing half-way.
+- Sealing keeps what is in a backup secret. It does not prove who made it: anyone with the public key can seal files,
+  so keep write access to the backups as narrow as ever.
+- The backup is sealed once it is complete, a file at a time: it needs room for its largest file twice.
+- If ML-KEM is not available on the system, or the public key file is missing or is not an ML-KEM-768 public key, the
+  backup stops before it writes anything, and says why.
+
+### Make the key pair, and keep the private key elsewhere
+
+Make the pair on the computer that will keep the private key, not on the server, for example with Nabu's image on any
+machine with Docker:
+
+```bash
+mkdir -p keys && docker run --rm --user "$(id -u)" -v "$PWD/keys:/keys" ghcr.io/benringrose/nabu keys new-ml-kem /keys/backup-ml-kem-private.pem /keys/backup-ml-kem-public.pem
+```
+
+or with `nabu keys new-ml-kem <private-key-file> <public-key-file>` where Nabu is installed (on Windows,
+`dotnet Nabu.Web.dll keys new-ml-kem ...`). Copy only `backup-ml-kem-public.pem` to the server. Keep the private key
+safe, with a second copy: nobody can restore a sealed backup without it. Use another key pair than
+`Storage__Encryption__MlKemPrivateKey` ([post-quantum.md](post-quantum.md#files-at-rest)), which is on the server.
+
+### Docker
+
+1. Put the public key in `deploy/secrets/backup-ml-kem-public.pem`, readable by the container's user
+   (`sudo chown 1654 secrets/backup-ml-kem-public.pem`).
+2. Give it to the `tools` service in `deploy/docker-compose.secrets.yml` ([install.md](install.md), "Secrets in
+   files"; if you have none, create it with these lines and add it to `COMPOSE_FILE`):
+
+   ```yaml
+   services:
+     tools:
+       secrets:
+         - source: backup_public_key
+           target: backup-ml-kem-public.pem
+
+   secrets:
+     backup_public_key:
+       file: ./secrets/backup-ml-kem-public.pem
+   ```
+
+3. In `deploy/.env`: `Backup__MlKemPublicKeyPath=/run/secrets/backup-ml-kem-public.pem`.
+
+`docker compose --profile tools run --rm tools backup` then ends with:
+
+```text
+It is sealed with ML-KEM-768 to the public key with SHA-256 8833ca91...84b6: only its private key restores it.
+Restore it with: restore nabu-20261213-020000 --ml-kem-private-key <private key file> --yes
+```
+
+SQL Server writes its backups into the volume as its own user (uid and gid 10001, mode 0660), and the volume is
+sticky, so neither container may delete the other's files. The `tools` service is in SQL Server's group
+(`group_add: ["10001"]` in `docker-compose.yml`), so it can read them to seal them; then it asks SQL Server to delete
+them (`xp_delete_file`, which deletes only SQL Server backups). If that fails, it empties the file to 0 bytes and the
+command warns; if even that fails, the command names the file still there unsealed and exits with 1. With a
+`docker-compose.yml` from before sealed backups, which lacks `group_add`, the backup removes itself and says why,
+rather than keep the database backups unsealed.
+
+**Restoring.** Bring the private key to the server for the restore only:
+
+```bash
+docker compose stop web
+```
+
+```bash
+docker compose --profile tools run --rm -v "$PWD/backup-ml-kem-private.pem:/keys/backup-ml-kem-private.pem:ro" tools restore nabu-20261213-020000 --ml-kem-private-key /keys/backup-ml-kem-private.pem --yes
+```
+
+```bash
+docker compose up -d
+```
+
+The key file must be readable by uid 1654 (`sudo chown 1654 backup-ml-kem-private.pem`); remove it from the server
+afterwards. The private key can also be given as `Backup__MlKemPrivateKeyPath` (a path) or as the secret
+`Backup__MlKemPrivateKey` (the PEM, as a Docker secret or an environment variable, never in a committed file), but
+`--ml-kem-private-key` keeps it off the server between restores.
+
+### Windows Server (IIS)
+
+Copy the public key to the server, for example to `C:\Nabu\keys\backup-ml-kem-public.pem`, and add it to
+`C:\Nabu\app\appsettings.Production.json` ([install-windows.md](install-windows.md)):
+
+```json
+"Backup": { "MlKemPublicKeyPath": "C:\\Nabu\\keys\\backup-ml-kem-public.pem" }
+```
+
+SQL Server writes into the backup folder as its service account, which the installer gave access to it, and the
+backup deletes SQL Server's `.bak` files itself once they are sealed. Restore with the private key on a drive you
+remove afterwards: `.\Invoke-NabuCommand.ps1 restore nabu-20261213-020000 --ml-kem-private-key E:\backup-ml-kem-private.pem --yes`.
+
+### What a restore of a sealed backup does
+
+1. It reads the manifest and checks the private key against it. Without a key it says which one it needs:
+
+   ```text
+   The restore failed: Backup nabu-20261213-020000 is sealed with ML-KEM-768 (ADR 0087) to the public key with SHA-256 8833ca91...84b6. Give its private key: restore ... --ml-kem-private-key <file>, or set Backup:MlKemPrivateKeyPath. Nothing was restored.
+   ```
+
+   With another key, it gives both SHA-256s and restores nothing.
+2. It opens every sealed file the restore needs and writes the unsealed copy beside it. Every one must open: if one is
+   missing, has a byte changed, or was put in another file's place, it removes what it opened, restores nothing, and
+   lists each problem:
+
+   ```text
+   The restore failed: Backup nabu-20261213-020000 is sealed, and not every file opens with this key, so nothing was restored:
+   - nabu-20261213-020000-NabuAudit.bak.npqe: does not open with this key: it was changed, put in another file's place, or sealed to another key
+   ```
+
+3. Then it restores as for a backup that is not sealed, with every check above. The unsealed database backups are
+   readable by everyone (mode 0644), as SQL Server, another user, reads them; they exist only during the restore, in
+   the backup volume, which only the `sqlserver` and `tools` containers see.
+4. When it ends, whether it worked or not, it removes the unsealed copies. The sealed backup stays as it was.
+
+`restore <name> --files-only --ml-kem-private-key <file> --yes` works the same way after Azure's point-in-time
+restore, opening only the files.
+
 ## Without Docker
 
 Set `ConnectionStrings__Admin` (an administrator's connection, as for `db provision`) and `Backup__Path` (where backups
@@ -181,3 +324,13 @@ go), then run `dotnet Nabu.Web.dll backup` and `dotnet Nabu.Web.dll restore <nam
 
 If SQL Server runs on another machine, it writes its backups to a folder of its own. Set `Backup__SqlServerPath` to
 that folder as SQL Server sees it, and make it the same folder as `Backup__Path`, for example a share both can reach.
+A sealed backup needs that: Nabu reads SQL Server's backups there to seal them, and removes a backup it cannot seal,
+saying why.
+
+| Setting | What it is |
+|---|---|
+| `Backup__Path` | Where backups go, as Nabu sees it. Default `data/backups` (`/backups` in the Docker image). |
+| `Backup__SqlServerPath` | The same folder as SQL Server sees it. Empty: the same as `Backup__Path`. |
+| `Backup__MlKemPublicKeyPath` | An ML-KEM-768 public key (PEM) to seal every backup to ([Sealed with ML-KEM](#sealed-with-ml-kem)). Not a secret. Empty: backups are not sealed. |
+| `Backup__MlKemPrivateKeyPath` | The private key that opens sealed backups, for `restore`, unless `--ml-kem-private-key` names one. Keep it off the server. |
+| `Backup__MlKemPrivateKey` | The same key as text. A secret: an environment variable or a secret file, never a committed file. Set this or the path, not both. |
