@@ -91,12 +91,14 @@ public static class DependencyInjection
             .SetApplicationName("Nabu")
             .PersistKeysToDbContext<NabuDbContext>();
 
-        // SEC-10: with storage encryption on, the key ring is encrypted too (KeyRingEncryption).
-        services.AddOptions<KeyManagementOptions>().Configure<IOptions<StorageOptions>>((keys, storage) =>
+        // SEC-10: with storage encryption on, the key ring is encrypted too (KeyRingEncryption); NFR-09 (ADR 0087): with
+        // the ML-KEM key as well, when one is set.
+        services.AddSingleton<StorageEncryptionKeys>();
+        services.AddOptions<KeyManagementOptions>().Configure<StorageEncryptionKeys>((keys, encryption) =>
         {
-            if (storage.Value.Encryption.Enabled && BlobEncryptionOptions.TryDecodeKey(storage.Value.Encryption.Key, out var storageKey))
+            if (encryption.MasterKey is { } storageKey)
             {
-                keys.XmlEncryptor = new KeyRingXmlEncryptor(KeyRingEncryption.DeriveKey(storageKey));
+                keys.XmlEncryptor = new KeyRingXmlEncryptor(KeyRingEncryption.DeriveKey(storageKey), encryption.MlKem);
             }
         });
 
@@ -115,8 +117,8 @@ public static class DependencyInjection
                 return store;
             }
 
-            BlobEncryptionOptions.TryDecodeKey(storage.Encryption.Key, out var key);
-            return new EncryptedBlobStore(store, key, sp.GetRequiredService<ILogger<EncryptedBlobStore>>());
+            var keys = sp.GetRequiredService<StorageEncryptionKeys>();
+            return new EncryptedBlobStore(store, keys.MasterKey!, keys.MlKem, sp.GetRequiredService<ILogger<EncryptedBlobStore>>());
         });
 
         services.AddScoped<AppSecretStore>();

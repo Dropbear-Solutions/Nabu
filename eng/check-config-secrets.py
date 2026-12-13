@@ -37,6 +37,7 @@ KNOWN_SECRETS = [
     "Authentication:Microsoft:ClientCertificate:Password",
     "Authentication:OidcProviders:0:ClientSecret",
     "Storage:Encryption:Key",
+    "Storage:Encryption:MlKemPrivateKey",
     "Storage:AzureBlob:ConnectionString",
     "Email:Smtp:Password",
     "AI:Default:ApiKey",
