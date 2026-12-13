@@ -64,7 +64,7 @@ jobs:
         run: dotnet test --project tests/Nabu.IntegrationTests --no-build -c Release --filter "Category!=Upgrade&Category!=UpgradeBaseline&Category!=Performance&Category!=Ollama" --report-xunit-trx --report-xunit-trx-filename integration.trx
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dotnet-test-results
           path: "**/TestResults/*.trx"
@@ -94,7 +94,7 @@ jobs:
         run: dotnet test --project tests/Nabu.IntegrationTests --no-build -c Release --filter "Category=Upgrade" --report-xunit-trx --report-xunit-trx-filename upgrade.trx
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: upgrade-test-results
           path: "**/TestResults/*.trx"
@@ -131,7 +131,7 @@ jobs:
         run: dotnet test --project tests/Nabu.IntegrationTests --no-build -c Release --filter "Category=Ollama" --report-xunit-trx --report-xunit-trx-filename ollama.trx
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ollama-test-results
           path: "**/TestResults/*.trx"
@@ -163,7 +163,7 @@ jobs:
       - name: The packages are ready for the Chrome, Edge and Firefox stores (OSS-08)
         run: python3 ../../eng/stores.py check dist
       - name: Upload the extension packages
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: nabu-extension
           path: src/extension/dist/*.zip
@@ -186,7 +186,7 @@ jobs:
         run: eng/airgap/run-e2e.sh
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-test-results
           path: TestResults/airgap-e2e/*.trx
@@ -229,7 +229,7 @@ jobs:
         run: dotnet test --project tests/Nabu.E2ETests --no-build -c Release --filter "FullyQualifiedName~Nabu.E2ETests.Extension" --report-xunit-trx --report-xunit-trx-filename e2e-edge.trx
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-edge-test-results
           path: "**/TestResults/*.trx"
@@ -332,7 +332,7 @@ jobs:
           fi
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: post-quantum-test-results
           path: "**/TestResults/*.trx"
