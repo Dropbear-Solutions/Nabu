@@ -52,6 +52,26 @@ public sealed class AzureSqlProvisioningTests(SqlServerFixture sql)
         (await ScalarAsync(audit, "SELECT CAST(HAS_PERMS_BY_NAME('dbo.AuditEntries', 'OBJECT', 'DELETE') AS int)")).Should().Be(0);
     }
 
+    [Fact]
+    public async Task A_user_left_without_its_login_by_a_restore_is_mapped_to_the_login_again()
+    {
+        var database = SqlServerFixture.NewDatabaseName();
+        var (admin, app, audit) = Connections(database);
+        await ExecuteAsync(admin, $"CREATE DATABASE [{database}]; CREATE DATABASE [{database}_audit];");
+        await AzureProvisioner().ProvisionAsync(admin, app, audit, null, Ct);
+
+        // As after a restore on another server: a login of the same name, with another SID than the databases' users.
+        var login = new SqlConnectionStringBuilder(app);
+        await ExecuteAsync(admin, $"DROP LOGIN [{login.UserID}]; CREATE LOGIN [{login.UserID}] WITH PASSWORD = N'{login.Password}';");
+        var orphaned = () => ScalarAsync(new SqlConnectionStringBuilder(app) { Pooling = false }.ConnectionString, "SELECT 1");
+        await orphaned.Should().ThrowAsync<SqlException>();
+
+        await AzureProvisioner().ProvisionAsync(admin, app, audit, null, Ct);
+
+        (await ScalarAsync(app, "SELECT CAST(IS_MEMBER('db_owner') AS int)")).Should().Be(1);
+        (await ScalarAsync(audit, "SELECT CAST(HAS_PERMS_BY_NAME('dbo.AuditEntries', 'OBJECT', 'INSERT') AS int)")).Should().Be(1);
+    }
+
     private (string Admin, string App, string Audit) Connections(string database)
     {
         var admin = sql.ConnectionStringFor(database);
