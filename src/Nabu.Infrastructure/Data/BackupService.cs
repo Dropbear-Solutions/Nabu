@@ -294,27 +294,36 @@ public sealed partial class BackupService(
         foreach (var database in databases)
         {
             var local = LocalDatabaseBackup(name, database);
-            if (!File.Exists(local))
-            {
-                throw new InvalidOperationException(
-                    $"Backup:MlKemPublicKeyPath is set, so the database backups are sealed too, but {local} is not there to seal (SQL Server wrote " +
-                    $"{SqlServerFile(name, database)}). Backup:Path and Backup:SqlServerPath must be the same folder, as Nabu and as SQL Server see it.");
-            }
-
             sqlServerFiles[local] = SqlServerFile(name, database);
             sealedFiles.Add(new BackupSealedFile(local, System.IO.Path.GetFileName(local)));
         }
 
         Task RemoveOtherwise(string path, CancellationToken ct) => DeleteThroughSqlServerAsync(admin, sqlServerFiles, path, ct);
-        if (sqlServerFiles.Keys.FirstOrDefault(path => !CanRead(path)) is { } unreadable)
+        string? problem = null;
+        if (sqlServerFiles.FirstOrDefault(file => !File.Exists(file.Key)) is { Key: not null } missing)
         {
-            // Nothing is sealed yet: the backup is removed rather than kept unsealed.
+            problem = $"{missing.Key} is not there to seal (SQL Server wrote {missing.Value}). Backup:Path and Backup:SqlServerPath " +
+                "must be the same folder, as Nabu and as SQL Server see it.";
+        }
+        else if (sqlServerFiles.Keys.FirstOrDefault(path => !CanRead(path)) is { } unreadable)
+        {
+            problem = $"Nabu cannot read SQL Server's backup {unreadable} to seal it. In Docker Compose the tools service needs " +
+                "group_add: [\"10001\"] (SQL Server's group) to read SQL Server's backups: see deploy/docker-compose.yml. Elsewhere, " +
+                "let the user Nabu runs as read the files SQL Server writes in Backup:Path.";
+        }
+
+        if (problem is not null)
+        {
+            // Nothing is sealed yet: the backup is removed rather than kept unsealed, SQL Server's files by SQL Server.
+            foreach (var path in sqlServerFiles.Keys.Where(path => !File.Exists(path)))
+            {
+                await RemoveOtherwise(path, cancellationToken);
+            }
+
             var leftovers = await BackupSealing.RemovePlaintextAsync(sqlServerFiles.Keys, RemoveOtherwise, cancellationToken);
             Directory.Delete(folder, recursive: true);
             throw new InvalidOperationException(
-                $"Backup:MlKemPublicKeyPath is set, but Nabu cannot read SQL Server's backup {unreadable} to seal it, so the backup was " +
-                "removed. In Docker Compose the tools service needs group_add: [\"10001\"] (SQL Server's group) to read SQL Server's " +
-                "backups: see deploy/docker-compose.yml. Elsewhere, let the user Nabu runs as read the files SQL Server writes in Backup:Path." +
+                $"Backup:MlKemPublicKeyPath is set, so the database backups are sealed too, but {problem} The backup was removed." +
                 (leftovers.Any ? $" Delete what is left of it: {string.Join(", ", leftovers.Emptied.Concat(leftovers.Left))}." : string.Empty));
         }
 
