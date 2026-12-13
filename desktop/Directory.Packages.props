@@ -12,7 +12,7 @@
     <DevExpressVersion Condition="'$(DevExpressVersion)' == ''">26.1.7</DevExpressVersion>
   </PropertyGroup>
   <ItemGroup Label="Recorder core">
-    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
     <!-- DSK-07: the same blur as the server's (ADR 0011), on the person's computer. MIT. -->
     <PackageVersion Include="SkiaSharp" Version="4.159.0" />
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
@@ -30,7 +30,7 @@
     <PackageVersion Include="DevExpress.Wpf.Themes.Win11Dark" Version="$(DevExpressVersion)" />
   </ItemGroup>
   <ItemGroup Label="Testing">
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
     <PackageVersion Include="AwesomeAssertions" Version="9.6.0" />
