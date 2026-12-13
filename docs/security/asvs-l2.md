@@ -8,8 +8,8 @@ requirement texts below are short paraphrases; the standard's own wording is in 
 The hardening this review led to is [ADR 0073](../adr/0073-asvs-level-2-hardening.md).
 
 **Scope:** the Nabu server (web pages, API, OpenID Connect server for the extension and the desktop recorder, jobs and
-commands) and the browser extension's use of it, as shipped in the Docker image and the Windows Server package, run as
-the install guides say. The Windows desktop recorder (M22), a native client, has [its own section](#the-desktop-recorder)
+commands) and the browser extension's use of it, as shipped in the Docker image, run as the install guide says
+(ADR 0088). The Windows desktop recorder (M22), a native client, has [its own section](#the-desktop-recorder)
 for the requirements that apply to it on the computer. The operator's own infrastructure (proxy, TLS, SQL Server,
 backups, firewall) is covered only where Nabu's documentation tells them what to set.
 
@@ -322,7 +322,7 @@ from environment variables, Docker secrets or user secrets; CI rejects them in c
 
 | ID | L | Requirement | Status | How |
 |---|---|---|---|---|
-| 12.1.1 | 1 | Current TLS versions only | Configure | TLS ends at the operator's proxy, IIS or Kestrel; allow TLS 1.2 and 1.3 only (the defaults of current nginx, Cloudflare and Windows Server 2022). |
+| 12.1.1 | 1 | Current TLS versions only | Configure | TLS ends at Cloudflare (the Cloudflare Tunnel, ADR 0088); keep the zone's minimum TLS version at 1.2 or higher (Cloudflare's SSL/TLS settings). |
 | 12.1.2 | 2 | Recommended cipher suites | Configure | As 12.1.1. |
 | 12.1.3 | 2 | Client certificates validated | N/A | Not used. |
 | 12.2.1 | 1 | TLS to external services | Met | Microsoft Graph and Entra ID, providers' metadata (HTTPS required unless the operator allows otherwise for a test provider), webhooks `https` only by default, SMTP with STARTTLS by default. |

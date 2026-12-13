@@ -1,6 +1,6 @@
 # 52. Windows Server and IIS
 
-- Status: Accepted; amended 2026-12-09 (IIS answers only on 127.0.0.1 or an internal address; `--migrate-only`; CI
+- Status: Superseded by ADR 0088 (the Windows Server scripts were removed). Previously: Accepted; amended 2026-12-09 (IIS answers only on 127.0.0.1 or an internal address; `--migrate-only`; CI
   installs SQL Server 2025 Express, which includes Full-Text Search, as Microsoft's Express download now gives 2025),
   and again the same day (settings in `appsettings.Production.json`, secrets only in the pool; Playwright's Chromium)
 - Date: 2026-12-07

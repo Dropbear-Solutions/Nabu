@@ -18,10 +18,17 @@ the private key can restore them: see [Sealed with ML-KEM](#sealed-with-ml-kem).
 To move one workspace to another server, or keep a copy of one workspace, use a workspace file instead
 ([workspace-export.md](workspace-export.md)): a backup always restores the whole server.
 
-Backups go in the `backups` Docker volume, one folder per backup, named `nabu-yyyyMMdd-HHmmss`, with the database
-backups beside the folders (`nabu-yyyyMMdd-HHmmss-Nabu.bak` and `nabu-yyyyMMdd-HHmmss-NabuAudit.bak`). The `tools`
-service runs the commands: it starts only when asked, and like `provision` it is given the SQL Server administrator's
-password, which the web server never has.
+A backup has two places, because SQL Server runs on its own machine ([install.md](install.md#your-sql-server)):
+
+- **The files and the manifest** go in the `backups` Docker volume on the Nabu server, one folder per backup, named
+  `nabu-yyyyMMdd-HHmmss`.
+- **The database backups** are written by SQL Server on its own machine, into the folder `Backup__SqlServerPath` names
+  in `deploy/.env` (for example `/var/opt/mssql/backup` on Linux or `D:\NabuBackups` on Windows; the folder must exist
+  and SQL Server's service account must be able to write to it): `nabu-yyyyMMdd-HHmmss-Nabu.bak` and
+  `nabu-yyyyMMdd-HHmmss-NabuAudit.bak`.
+
+The `tools` service runs the commands: it starts only when asked, and like `provision` it is given the SQL Server
+administrator's login, which the web server never has.
 
 ## Backing up
 
@@ -36,7 +43,8 @@ example:
 docker run --rm -v nabu_backups:/backups -v "$PWD":/out alpine tar czf /out/nabu-backups.tar.gz -C /backups .
 ```
 
-Always copy a backup's folder together with its two `.bak` files: a restore needs all three.
+Copy the two `.bak` files from SQL Server's backup folder too, with your usual tools on that machine. Always keep a
+backup's folder together with its two `.bak` files: a restore needs all three.
 
 ## Backing up on a schedule
 
@@ -56,40 +64,6 @@ your `deploy` folder:
 Then copy `/var/lib/docker/volumes/nabu_backups/_data` elsewhere after each run, for example with `rsync` or `rclone`
 from another cron line.
 
-### Windows Server (IIS)
-
-A scheduled task runs `Invoke-NabuCommand.ps1 backup` every night ([install-windows.md](install-windows.md)). The task
-must run as a Windows account that is a SQL Server administrator, as the backup signs in to SQL Server as that account,
-and with the highest privileges, as the script needs them. `SYSTEM` is not enough: it is not a SQL Server
-administrator unless you made it one.
-
-1. Copy `Invoke-NabuCommand.ps1` to `C:\Nabu`, and create `C:\Nabu\Backup-Nabu.ps1`, which backs up and then removes
-   backups older than 14 days:
-   ```powershell
-   & 'C:\Nabu\Invoke-NabuCommand.ps1' backup
-   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-   Get-ChildItem 'C:\Nabu\data\backups' -Filter 'nabu-*' |
-       Where-Object LastWriteTime -lt (Get-Date).AddDays(-14) |
-       Remove-Item -Recurse -Force
-   ```
-2. In Windows PowerShell as Administrator, register the task. It asks for the password of the account it runs as, and
-   Windows keeps it; it is not written anywhere else:
-   ```powershell
-   Unblock-File C:\Nabu\Invoke-NabuCommand.ps1, C:\Nabu\Backup-Nabu.ps1
-   $account = Get-Credential -Message 'The account the backup runs as (a SQL Server administrator)'
-   $action = New-ScheduledTaskAction -Execute 'powershell.exe' -WorkingDirectory 'C:\Nabu' `
-       -Argument '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File C:\Nabu\Backup-Nabu.ps1'
-   $trigger = New-ScheduledTaskTrigger -Daily -At '02:30'
-   $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 4)
-   Register-ScheduledTask -TaskName 'Nabu backup' -Action $action -Trigger $trigger -Settings $settings -RunLevel Highest `
-       -User $account.UserName -Password $account.GetNetworkCredential().Password
-   ```
-3. Try it at once with `Start-ScheduledTask -TaskName 'Nabu backup'`. A new folder appears in `C:\Nabu\data\backups`,
-   and `Get-ScheduledTaskInfo -TaskName 'Nabu backup'` shows `LastTaskResult` 0. Task Scheduler's history shows each
-   run.
-4. Copy `C:\Nabu\data\backups` off the server after each run, for example with a second task that runs
-   `robocopy C:\Nabu\data\backups \\backup01\nabu /MIR`.
-
 ## Restoring
 
 Restoring replaces both databases and puts the backup's files back. Stop the web server first:
@@ -106,7 +80,8 @@ docker compose --profile tools run --rm tools restore nabu-20261207-120000 --yes
 docker compose up -d
 ```
 
-On Windows Server, `.\Invoke-NabuCommand.ps1 restore nabu-20261207-120000 --yes` stops and starts the site itself.
+The backup's folder must be in the `backups` volume, and its two `.bak` files in SQL Server's backup folder
+(`Backup__SqlServerPath`), as the backup left them.
 
 **Every file is checked first.** Before it changes anything, the restore checks every file of the backup against the
 checksums in its manifest, and asks SQL Server to check both database backups (`RESTORE VERIFYONLY ... WITH
@@ -124,14 +99,16 @@ Restore another backup, or copy this one again from where you keep its copies.
   changes as it starts. Backups made before v1.0 have no checksums: their files are checked by their number and size,
   which is what their manifest says, and their databases by SQL Server.
 - **Newer backups.** A backup made by a newer version is refused: restore it with that version or a newer one.
-- **Another server.** Restoring works on a new server too. Install Nabu with the same `deploy/.env` (the same
-  `Storage__Encryption__Key`), copy the backup into its `backups` volume, then restore. Nabu's own login is linked to
-  the restored databases again as part of the restore.
+- **Another server.** Restoring works on a new server too, and onto another SQL Server. Install Nabu with the same
+  `deploy/.env` (the same `Storage__Encryption__Key`; change `SQL_SERVER` and `SQL_ADMIN_CREDENTIALS` for another
+  SQL Server), copy the backup's folder into its `backups` volume and the two `.bak` files into SQL Server's backup
+  folder, then restore. Nabu's own login is created on that SQL Server if needed and linked to the restored databases
+  again as part of the restore.
 - **Extra files.** Files in the store that are not in the backup are left where they are; the storage clean-up removes
   them once nothing uses them. Files in the backup's folder that its manifest does not list are not restored.
 
-**How the database backups are checked.** SQL Server writes the database backups, and in Docker only SQL Server may
-read them, so SQL Server works out their SHA-256 too, as it reads them in full. It cannot for a backup larger than
+**How the database backups are checked.** SQL Server writes the database backups on its own machine, where Nabu
+cannot read them, so SQL Server works out their SHA-256 too, as it reads them in full. It cannot for a backup larger than
 2 GB: the backup command then says so, and that database backup is checked by SQL Server's own checksums only.
 
 ## Azure SQL Database
@@ -227,8 +204,8 @@ safe, with a second copy: nobody can restore a sealed backup without it. Use ano
 
 1. Put the public key in `deploy/secrets/backup-ml-kem-public.pem`, readable by the container's user
    (`sudo chown 1654 secrets/backup-ml-kem-public.pem`).
-2. Give it to the `tools` service in `deploy/docker-compose.secrets.yml` ([install.md](install.md), "Secrets in
-   files"; if you have none, create it with these lines and add it to `COMPOSE_FILE`):
+2. Give it to the `tools` service in `deploy/docker-compose.override.yml` ([install.md](install.md#secrets-in-files-docker-secrets);
+   if you have none, create it with these lines):
 
    ```yaml
    services:
@@ -251,13 +228,15 @@ It is sealed with ML-KEM-768 to the public key with SHA-256 8833ca91...84b6: onl
 Restore it with: restore nabu-20261213-020000 --ml-kem-private-key <private key file> --yes
 ```
 
-SQL Server writes its backups into the volume as its own user (uid and gid 10001, mode 0660), and the volume is
-sticky, so neither container may delete the other's files. The `tools` service is in SQL Server's group
-(`group_add: ["10001"]` in `docker-compose.yml`), so it can read them to seal them; then it asks SQL Server to delete
-them (`xp_delete_file`, which deletes only SQL Server backups). If that fails, it empties the file to 0 bytes and the
-command warns; if even that fails, the command names the file still there unsealed and exits with 1. With a
-`docker-compose.yml` from before sealed backups, which lacks `group_add`, the backup removes itself and says why,
-rather than keep the database backups unsealed.
+**A shared folder.** Sealing needs Nabu to read SQL Server's database backups, and SQL Server is on another machine, so
+the backup folder must be one folder that both see: a share (NFS or SMB) that SQL Server writes to as
+`Backup__SqlServerPath` and that the `tools` service mounts as its `backups` volume, for example with a volume of the
+`local` driver with `driver_opts` for NFS or CIFS in `docker-compose.override.yml`. The `tools` service runs as uid
+1654, so it must be able to read the files SQL Server writes there. Once a database backup is sealed, Nabu deletes the
+plaintext, or asks SQL Server to (`xp_delete_file`, which deletes only SQL Server backups); if that fails, it empties
+the file to 0 bytes and the command warns, and if even that fails, it names the file still there unsealed and exits
+with 1. Without a shared folder the backup removes itself and says why, rather than keep the database backups
+unsealed.
 
 **Restoring.** Bring the private key to the server for the restore only:
 
@@ -277,19 +256,6 @@ The key file must be readable by uid 1654 (`sudo chown 1654 backup-ml-kem-privat
 afterwards. The private key can also be given as `Backup__MlKemPrivateKeyPath` (a path) or as the secret
 `Backup__MlKemPrivateKey` (the PEM, as a Docker secret or an environment variable, never in a committed file), but
 `--ml-kem-private-key` keeps it off the server between restores.
-
-### Windows Server (IIS)
-
-Copy the public key to the server, for example to `C:\Nabu\keys\backup-ml-kem-public.pem`, and add it to
-`C:\Nabu\app\appsettings.Production.json` ([install-windows.md](install-windows.md)):
-
-```json
-"Backup": { "MlKemPublicKeyPath": "C:\\Nabu\\keys\\backup-ml-kem-public.pem" }
-```
-
-SQL Server writes into the backup folder as its service account, which the installer gave access to it, and the
-backup deletes SQL Server's `.bak` files itself once they are sealed. Restore with the private key on a drive you
-remove afterwards: `.\Invoke-NabuCommand.ps1 restore nabu-20261213-020000 --ml-kem-private-key E:\backup-ml-kem-private.pem --yes`.
 
 ### What a restore of a sealed backup does
 
@@ -311,7 +277,7 @@ remove afterwards: `.\Invoke-NabuCommand.ps1 restore nabu-20261213-020000 --ml-k
 
 3. Then it restores as for a backup that is not sealed, with every check above. The unsealed database backups are
    readable by everyone (mode 0644), as SQL Server, another user, reads them; they exist only during the restore, in
-   the backup volume, which only the `sqlserver` and `tools` containers see.
+   the shared backup folder.
 4. When it ends, whether it worked or not, it removes the unsealed copies. The sealed backup stays as it was.
 
 `restore <name> --files-only --ml-kem-private-key <file> --yes` works the same way after Azure's point-in-time

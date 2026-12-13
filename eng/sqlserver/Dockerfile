@@ -1,10 +1,11 @@
 # syntax=docker/dockerfile:1
 # SQL Server 2025 with Full-Text Search (LIB-02).
 # Microsoft's mssql/server image does not include the mssql-server-fts package, so this image adds it.
-# It is built locally by docker compose; Nabu does not redistribute SQL Server binaries.
+# The integration, end-to-end and performance tests (Testcontainers), CI and local development build it; Nabu does not
+# redistribute SQL Server binaries. A production install uses your own SQL Server (deploy/.env, SQL_CONNECTION_STRING).
 #
 # Building behind a TLS-inspecting proxy? Pass its CA certificate as a build secret:
-#   docker build --secret id=extra_ca,src=/path/to/proxy-ca.crt deploy/sqlserver
+#   docker build --secret id=extra_ca,src=/path/to/proxy-ca.crt eng/sqlserver
 FROM mcr.microsoft.com/mssql/server:2025-latest
 
 USER root

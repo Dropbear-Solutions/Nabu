@@ -99,8 +99,6 @@ one component here that is not open source; see "The Windows desktop recorder" i
 | Mailpit (`axllent/mailpit` image, used as an SMTP catcher in tests) | MIT |
 | Keycloak (`quay.io/keycloak/keycloak` image, an OpenID Connect provider in tests) | Apache-2.0 |
 | Ollama (`ollama/ollama` image, a local AI server in the "AI with a real Ollama server" tests, WP-13) and the Qwen2.5 0.5B Instruct model (`qwen2.5:0.5b`, downloaded by that test, not redistributed) | MIT (Ollama), Apache-2.0 (the model) |
-| Python (`python:3.13-alpine` image, runs the air-gapped test in CI, DEP-12) | PSF-2.0 |
-| SQL Server 2022 Express and the ASP.NET Core Hosting Bundle (installed by the Windows Server workflow in CI, DEP-02) | Microsoft licence terms (Express is free to use); MIT (.NET) |
 | PSScriptAnalyzer (checks the Windows install scripts in CI) | MIT |
 | Testcontainers.Azurite 4.17.0, with Azurite (`mcr.microsoft.com/azure-storage/azurite` image, Azure Storage's emulator in tests) | MIT |
 | dotnet-ef | MIT |
@@ -127,5 +125,5 @@ one component here that is not open source; see "The Windows desktop recorder" i
 |---|---|
 | mcr.microsoft.com/dotnet/aspnet, mcr.microsoft.com/dotnet/sdk (tag `10.0-resolute`, Ubuntu 26.04 LTS) | MIT (.NET); Ubuntu packages, OpenSSL 3.5 (Apache-2.0) among them, under their own licences |
 | Chromium headless shell, installed into the Nabu image by Playwright for PDF export, with the Ubuntu libraries and fonts it needs | BSD-3-Clause and others (`/opt/playwright/chromium_headless_shell-*/*/LICENSE.headless_shell`); Ubuntu packages under their own licences |
-| mcr.microsoft.com/mssql/server + mssql-server-fts | Microsoft SQL Server licence terms (the admin accepts them with `MSSQL_ACCEPT_EULA=Y`) |
+| mcr.microsoft.com/mssql/server + mssql-server-fts (built from `eng/sqlserver` by the tests, CI and local development only; an install uses the operator's own SQL Server) | Microsoft SQL Server licence terms (accepted with `ACCEPT_EULA=Y` where the image is run) |
 | cloudflare/cloudflared | Apache-2.0 |

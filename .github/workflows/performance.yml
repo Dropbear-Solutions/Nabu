@@ -31,7 +31,7 @@ jobs:
       - name: Build the tests
         run: dotnet build tests/Nabu.IntegrationTests -c Release
       - name: Build SQL Server image with Full-Text Search
-        run: docker build -t nabu-sqlserver-fts:2025 deploy/sqlserver
+        run: docker build -t nabu-sqlserver-fts:2025 eng/sqlserver
       - name: Search and library lists at 100,000 guides
         env:
           NABU_TEST_SQL_IMAGE: nabu-sqlserver-fts:2025

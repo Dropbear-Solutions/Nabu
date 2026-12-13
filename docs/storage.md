@@ -50,9 +50,7 @@ old store.
    meanwhile), set `Storage__Provider=AzureBlob`, and start the server.
 4. Once you are satisfied, delete the old `blobs` volume.
 
-On Windows Server, run `.\Invoke-NabuCommand.ps1 storage migrate --from LocalDisk --to AzureBlob` instead
-([install-windows.md](install-windows.md)). Without Docker or the Windows script, `nabu` is
-`dotnet Nabu.Web.dll`, run with the server's settings.
+Without Docker, `nabu` is `dotnet Nabu.Web.dll`, run with the server's settings.
 
 `--from` names the store the files are in now, and must be the one the server uses (`Storage__Provider`): the command
 refuses another and says which it is. It may be left out. The command can be run as often as needed: a file the target
