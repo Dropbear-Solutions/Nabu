@@ -58,6 +58,9 @@ services:
     profiles: ["tools"]
     image: ${NABU_IMAGE:-ghcr.io/benringrose/nabu}:${NABU_VERSION:-latest}
     restart: "no"
+    # ADR 0087: SQL Server writes its backups as uid and gid 10001, mode 0660. In its group, tools can read them to seal
+    # them to Backup__MlKemPublicKeyPath (and empty one if SQL Server cannot delete it); they stay SQL Server's.
+    group_add: ["10001"]
     depends_on:
       sqlserver:
         condition: service_healthy
@@ -67,6 +70,7 @@ services:
       PublicBaseUrl: ${PublicBaseUrl:-https://localhost}
       Storage__Encryption__Enabled: ${Storage__Encryption__Enabled:-false}
       Storage__Encryption__Key: ${Storage__Encryption__Key:-}
+      Backup__MlKemPublicKeyPath: ${Backup__MlKemPublicKeyPath:-}
     env_file:
       - path: ./web.env
         required: false
