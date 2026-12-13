@@ -15,6 +15,16 @@ public static class RenditionSizes
     /// </summary>
     public const int Editor = -1;
 
+    /// <summary>
+    /// GEN-07 (ADR 0074): the editors' image scaled down to at most <paramref name="width"/> (one of
+    /// <see cref="Widths"/>), for the <c>srcset</c> of the editor's step cards; stored as the negative width. The image
+    /// editor itself, which draws over exact pixels, keeps <see cref="Editor"/> (ADR 0028).
+    /// </summary>
+    public static int EditorAt(int width) => Widths.Contains(width) ? -width : Editor;
+
+    /// <summary>Whether <paramref name="size"/> is the editors' image (<see cref="Editor"/>) or a smaller one of it (<see cref="EditorAt"/>).</summary>
+    public static bool IsEditor(int size) => size < 0;
+
     /// <summary>The library card and the smallest <c>srcset</c> candidate.</summary>
     public const int Thumbnail = 400;
 
@@ -23,9 +33,14 @@ public static class RenditionSizes
     /// <summary>Every size worth making for an image <paramref name="renderedWidth"/> pixels wide, smallest first, full last.</summary>
     public static IReadOnlyList<int> For(int renderedWidth) => [.. Widths.Where(w => w < renderedWidth), Full];
 
-    /// <summary>The size actually stored for a request: a width the image does not exceed is served by the full image.</summary>
+    /// <summary>
+    /// The size actually stored for a request: a width the image does not exceed is served by the full image (for the
+    /// editors' image, by <see cref="Editor"/>; <paramref name="renderedWidth"/> is then the image's own width).
+    /// </summary>
     public static int Effective(int size, int renderedWidth) =>
-        size == Editor ? Editor : size == Full || size >= renderedWidth || !Widths.Contains(size) ? Full : size;
+        IsEditor(size)
+            ? size == Editor || -size >= renderedWidth || !Widths.Contains(-size) ? Editor : size
+            : size == Full || size >= renderedWidth || !Widths.Contains(size) ? Full : size;
 
     /// <summary>The nearest size not smaller than <paramref name="requested"/>, for a <c>?w=</c> query value.</summary>
     public static int Parse(int? requested) =>
@@ -35,6 +50,7 @@ public static class RenditionSizes
     {
         Full or Editor => new StepRenderOptions { Lossless = true },
         Thumbnail => new StepRenderOptions { MaxWidth = size, Lossless = false, Quality = 80 },
+        < 0 => new StepRenderOptions { MaxWidth = -size, Lossless = false, Quality = 90 },
         _ => new StepRenderOptions { MaxWidth = size, Lossless = false, Quality = 90 },
     };
 }

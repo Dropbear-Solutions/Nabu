@@ -5,7 +5,8 @@ using Microsoft.Playwright;
 namespace Nabu.Infrastructure.Exports;
 
 /// <summary>
-/// NFR-05 (ADR 0061): one headless Chromium for the whole server, started by the first PDF export and then kept warm.
+/// NFR-05 (ADR 0061): one headless Chromium for the whole server, started when the server starts
+/// (<see cref="ChromiumWarmUp"/>) or else by the first PDF export, and then kept warm.
 /// Every export gets a browser context of its own (its own cookies, storage and routes, nothing shared with any other
 /// export), closed when the export is done. A browser that crashed or was closed is started again by the next export.
 /// Supersedes ADR 0017's "one Chromium per export", whose start-up cost every PDF paid.
@@ -33,6 +34,13 @@ public sealed partial class ChromiumHost(IOptions<ExportOptions> options, ILogge
             return await (await BrowserAsync(cancellationToken)).NewContextAsync(contextOptions);
         }
     }
+
+    /// <summary>Whether Chromium is running now.</summary>
+    public bool IsRunning => _browser is { IsConnected: true };
+
+    /// <summary>Starts Chromium now if it is not running, so the next PDF export does not wait for it.</summary>
+    /// <exception cref="ExportUnavailableException">Chromium cannot be started on this server.</exception>
+    public async Task WarmUpAsync(CancellationToken cancellationToken) => await BrowserAsync(cancellationToken);
 
     public async ValueTask DisposeAsync()
     {

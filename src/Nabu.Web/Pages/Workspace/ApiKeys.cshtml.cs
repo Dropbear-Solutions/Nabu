@@ -11,7 +11,7 @@ namespace Nabu.Web.Pages.Workspace;
 
 /// <summary>
 /// SEC-08 (ADR 0037): the workspace's API keys, for Owners and Admins (see the /Workspace folder policy), at
-/// <c>/w/{slug}/apikeys</c>. A key is made with a name, a role (Viewer or Editor), scopes and a lifetime (or none); it
+/// <c>/w/{slug}/apikeys</c>. A key is made with a name, a role (Viewer, Editor or Admin), scopes and a lifetime (or none); it
 /// is shown once, in the response to the form. Each key acts as its own service account, listed here rather than with
 /// the members. Revoking a key stops it at once; deleting it also removes its membership and the access it was given.
 /// A key of another workspace answers 404.

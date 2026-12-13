@@ -1,7 +1,9 @@
 ﻿using System.Globalization;
+using System.Linq.Expressions;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Nabu.Core.Guides;
+using Nabu.Core.Library;
 using Nabu.Core.Permissions;
 using Nabu.Core.Workspaces;
 using Nabu.Infrastructure.Data;
@@ -50,7 +52,7 @@ public enum StatusFilter
 /// What the library should show. <see cref="FolderId"/> shows the guides in that folder, and when searching or
 /// filtering the guides anywhere below it (LIB-03); <see cref="FavouritesOnly"/> the person's favourites (LIB-07); the
 /// rest are LIB-05's filters (the date range is when a guide was last updated, from inclusive, before exclusive),
-/// LIB-06's order and the page.
+/// LIB-06's order and the page: by its number, or (NFR-03, ADR 0080) the items after <see cref="After"/>.
 /// </summary>
 public sealed record LibraryQuery(
     string? Search = null,
@@ -64,11 +66,15 @@ public sealed record LibraryQuery(
     Guid? TagId = null,
     StatusFilter Status = StatusFilter.Active,
     DateTime? UpdatedFromUtc = null,
-    DateTime? UpdatedBeforeUtc = null)
+    DateTime? UpdatedBeforeUtc = null,
+    GuideSite? Site = null,
+    LibraryCursor? After = null,
+    string? App = null)
 {
     /// <summary>Whether anything narrows the list beyond the folder and the view.</summary>
     public bool IsFiltered => !string.IsNullOrWhiteSpace(Search) || OwnerId is not null || !string.IsNullOrEmpty(Domain)
-        || TagId is not null || Status != StatusFilter.Active || UpdatedFromUtc is not null || UpdatedBeforeUtc is not null;
+        || TagId is not null || Status != StatusFilter.Active || UpdatedFromUtc is not null || UpdatedBeforeUtc is not null
+        || Site is not null || !string.IsNullOrEmpty(App);
 }
 
 /// <summary>One guide in the library, with what the person may do with it.</summary>
@@ -88,10 +94,16 @@ public sealed record LibraryItem(
     Guid FolderId = default,
     bool IsFavourite = false,
     IReadOnlyList<Library.TagView>? Tags = null,
-    bool ReadsPublishedVersion = false);
+    bool ReadsPublishedVersion = false,
+    bool OnPage = false,
+    string? SourceApp = null);
 
-/// <summary>A page of the library. <see cref="Search"/> is the search as it was understood (empty for none).</summary>
-public sealed record LibraryPage(IReadOnlyList<LibraryItem> Items, int Total, int Page, int PageSize, string Search)
+/// <summary>
+/// A page of the library. <see cref="Search"/> is the search as it was understood (empty for none); <see cref="Next"/>
+/// where the next page starts, when there is one and the order has cursors (NFR-03, ADR 0080). <see cref="Page"/> is 0
+/// for a page found by a cursor.
+/// </summary>
+public sealed record LibraryPage(IReadOnlyList<LibraryItem> Items, int Total, int Page, int PageSize, string Search, LibraryCursor? Next = null)
 {
     public int PageCount => Total == 0 ? 1 : (Total + PageSize - 1) / PageSize;
 }
@@ -100,13 +112,16 @@ public sealed record LibraryPage(IReadOnlyList<LibraryItem> Items, int Total, in
 public sealed record LibraryFilterOptions(
     IReadOnlyList<(Guid Id, string Name)> Owners,
     IReadOnlyList<string> Domains,
-    IReadOnlyList<Library.TagView> Tags);
+    IReadOnlyList<Library.TagView> Tags,
+    IReadOnlyList<string>? Apps = null);
 
 /// <summary>
 /// LIB-01 and LIB-02: lists and searches the guides a person can see (the same rule as everywhere else,
 /// <see cref="IPermissionService.VisibleGuides"/>). A guide matches a search when every word appears, as the start of a
 /// word, in its title, its description or the text of any of its steps. SQL Server Full-Text Search answers when it
-/// is available; otherwise the same rule is applied with <c>LIKE</c> (ADR 0014).
+/// is available; otherwise the same rule is applied with <c>LIKE</c> (ADR 0014). COL-04 (ADR 0058, amended
+/// 2026-12-10): the words are those of the version the person reads: a reader of a guide in a folder that requires
+/// approvals reads its published version, so is matched against its words; people who can edit it, against the draft's.
 /// </summary>
 public sealed class GuideLibrary(NabuDbContext db, IPermissionService permissions, FullTextSearch fullText, Library.TagService tags, ApprovalPolicy approvals)
 {
@@ -123,12 +138,12 @@ public sealed class GuideLibrary(NabuDbContext db, IPermissionService permission
         var number = Math.Max(query.Page, 1);
         var terms = SearchTerms.Parse(query.Search);
         var readable = await permissions.VisibleGuidesAsync(workspaceId, userId, role, cancellationToken);
-        var visible = await WithoutUnpublishedAsync(await FilterAsync(readable, userId, query, cancellationToken), workspaceId, userId, role, cancellationToken);
+        var (visible, pinned) = await WithoutUnpublishedAsync(await FilterAsync(readable, userId, query, cancellationToken), workspaceId, userId, role, cancellationToken);
         if (terms.Count > 0 && await fullText.IsAvailableAsync(db, cancellationToken))
         {
             try
             {
-                return await PageAsync(await MatchFullTextAsync(visible, terms, cancellationToken), query.Sort, number, size, terms, userId, role, cancellationToken);
+                return await PageAsync(await MatchFullTextAsync(visible, terms, pinned, cancellationToken), query.Sort, number, size, query.After, terms, query.Site?.Page, userId, role, cancellationToken);
             }
             catch (SqlException ex) when (FullTextSearch.IsUnavailableError(ex))
             {
@@ -136,8 +151,8 @@ public sealed class GuideLibrary(NabuDbContext db, IPermissionService permission
             }
         }
 
-        var matching = terms.Count > 0 ? MatchLike(visible, terms) : visible;
-        return await PageAsync(matching, query.Sort, number, size, terms, userId, role, cancellationToken);
+        var matching = terms.Count > 0 ? MatchLike(visible, terms, pinned) : visible;
+        return await PageAsync(matching, query.Sort, number, size, query.After, terms, query.Site?.Page, userId, role, cancellationToken);
     }
 
     /// <summary>LIB-05: the owners, app or site names and tags of the guides the person can see, for the filters.</summary>
@@ -156,36 +171,42 @@ public sealed class GuideLibrary(NabuDbContext db, IPermissionService permission
             .Select(g => g.Key)
             .Take(MaxFilterOptions)
             .ToListAsync(cancellationToken);
+        // LIB-05: the desktop apps guides were recorded in.
+        var apps = await visible.Where(g => g.SourceApp != null)
+            .GroupBy(g => g.SourceApp!)
+            .OrderByDescending(g => g.Count()).ThenBy(g => g.Key)
+            .Select(g => g.Key)
+            .Take(MaxFilterOptions)
+            .ToListAsync(cancellationToken);
         var allTags = await tags.ListForAsync(workspaceId, role, visible, cancellationToken);
         return new LibraryFilterOptions(
             [.. owners.Select(o => (o.Id, o.DisplayName))],
             [.. domains.Order(StringComparer.OrdinalIgnoreCase)],
-            allTags);
+            allTags,
+            [.. apps.Order(StringComparer.OrdinalIgnoreCase)]);
     }
 
     /// <summary>
     /// COL-04 (ADR 0058): a guide in a folder that requires approvals, of which no version has been approved yet, is
     /// listed only for the people who can edit it: its readers have nothing to read. The folders under one that
-    /// requires approvals are few and found first; without any, nothing is held back (NFR-03, ADR 0070).
+    /// requires approvals are few and found first; without any, nothing is held back (NFR-03, ADR 0070). Also answers
+    /// who reads which version, for search: null when the person reads every guide as it is.
     /// </summary>
-    private async Task<IQueryable<Guide>> WithoutUnpublishedAsync(IQueryable<Guide> guides, Guid workspaceId, Guid userId, WorkspaceRole role, CancellationToken cancellationToken)
+    private async Task<(IQueryable<Guide> Guides, PinnedReading? Pinned)> WithoutUnpublishedAsync(IQueryable<Guide> guides, Guid workspaceId, Guid userId, WorkspaceRole role, CancellationToken cancellationToken)
     {
         if (role >= WorkspaceRole.Admin)
         {
-            return guides;
+            return (guides, null);
         }
 
-        var held = await db.Folders.AsNoTracking()
-            .Where(f => f.WorkspaceId == workspaceId && db.Folders.Any(p => p.WorkspaceId == workspaceId && p.RequiredApprovals > 0 && f.Path.StartsWith(p.Path)))
-            .Select(f => f.Id)
-            .ToListAsync(cancellationToken);
+        var held = await PinnedReading.FoldersAsync(db, workspaceId, cancellationToken);
         if (held.Count == 0)
         {
-            return guides;
+            return (guides, null);
         }
 
         var editable = permissions.EditableGuideIds(workspaceId, userId, role);
-        return guides.Where(g => g.PublishedVersionNumber != null || !held.Contains(g.FolderId) || editable.Contains(g.Id));
+        return (guides.Where(g => g.PublishedVersionNumber != null || !held.Contains(g.FolderId) || editable.Contains(g.Id)), new PinnedReading(held, editable));
     }
 
     /// <summary>The folder, view and LIB-05 filters, in SQL.</summary>
@@ -215,9 +236,26 @@ public sealed class GuideLibrary(NabuDbContext db, IPermissionService permission
             guides = guides.Where(g => g.OwnerId == ownerId);
         }
 
-        if (!string.IsNullOrEmpty(query.Domain))
+        // GUI-01: `site` for the same host widens `domain` to every step, so an extension that sends both finds a guide
+        // on a site one of its later steps was recorded on, and a server that knows only `domain` answers as before.
+        if (!string.IsNullOrEmpty(query.Domain) && !string.Equals(query.Site?.Host, query.Domain, StringComparison.OrdinalIgnoreCase))
         {
             guides = guides.Where(g => g.SourceDomain == query.Domain);
+        }
+
+        // LIB-05: the guides recorded in one desktop app.
+        if (!string.IsNullOrEmpty(query.App))
+        {
+            guides = guides.Where(g => g.SourceApp == query.App);
+        }
+
+        if (query.Site is { } site)
+        {
+            // GUI-01 (ADR 0076): a host name or a page's address; either way, the guides recorded on that host, from
+            // their first step or any later one (a guide that signs in on one site and works on another).
+            var host = site.Host;
+            guides = guides.Where(g => g.SourceDomain == host
+                || db.Steps.Any(s => s.GuideId == g.Id && s.PageHost == host && s.Kind == StepKind.Step));
         }
 
         if (query.TagId is { } tagId)
@@ -267,38 +305,84 @@ public sealed class GuideLibrary(NabuDbContext db, IPermissionService permission
     })];
 
     /// <summary>
+    /// COL-04 (ADR 0058, amended 2026-12-10): as <see cref="TermTables"/>, the guides whose published version matches
+    /// each term, from the full-text index of <c>GuidePublishedSearchTexts</c>.
+    /// </summary>
+    private static readonly (string Create, string Fill, string Read)[] PublishedTermTables = [.. Enumerable.Range(0, SearchTerms.MaxTerms).Select(i =>
+    {
+        var table = "#nabu_search_published_" + i.ToString(CultureInfo.InvariantCulture);
+        return (
+            $"DROP TABLE IF EXISTS {table}; CREATE TABLE {table} ([Id] uniqueidentifier NOT NULL PRIMARY KEY);",
+            $"""
+            INSERT INTO {table} ([Id])
+            SELECT [KEY] FROM CONTAINSTABLE([{SearchTextTriggers.GuidePublishedTable}], [SearchText], @condition)
+            OPTION (RECOMPILE);
+            """,
+            $"SELECT [Id] AS [Value] FROM {table}");
+    })];
+
+    /// <summary>
     /// The guides with every term in their title, description or a step's text (NFR-03, ADR 0070). Each term's guides
     /// are taken from the full-text index of <c>Guides.SearchText</c> (every word of a guide, steps in the trash left
     /// out) with <c>CONTAINSTABLE</c>, once, into a temporary table of this request's connection, with a plan made for
     /// that term (a rare word and a word in every guide need different plans); the count and the page then join the
     /// table, whose statistics tell SQL Server how many guides it holds. Asking <c>CONTAINS</c> of each guide and each
-    /// step in turn took seconds at 100,000 guides.
+    /// step in turn took seconds at 100,000 guides. COL-04: where some guides are read in their published version
+    /// (<paramref name="pinned"/>), each term also fills a table from the published words, and each guide is matched
+    /// against the words of the version the person reads, in SQL.
     /// </summary>
-    private async Task<IQueryable<Guide>> MatchFullTextAsync(IQueryable<Guide> guides, IReadOnlyList<string> terms, CancellationToken cancellationToken)
+    private async Task<IQueryable<Guide>> MatchFullTextAsync(IQueryable<Guide> guides, IReadOnlyList<string> terms, PinnedReading? pinned, CancellationToken cancellationToken)
     {
         // Temporary tables last as long as the connection: it stays open until the request's context is disposed.
         await db.Database.OpenConnectionAsync(cancellationToken);
         for (var i = 0; i < terms.Count; i++)
         {
+            var condition = SearchTerms.ToPrefixCondition(terms[i]);
             var (create, fill, read) = TermTables[i];
             await db.Database.ExecuteSqlRawAsync(create, cancellationToken);
-            await db.Database.ExecuteSqlRawAsync(fill, [new SqlParameter("@condition", SearchTerms.ToPrefixCondition(terms[i]))], cancellationToken);
+            await db.Database.ExecuteSqlRawAsync(fill, [new SqlParameter("@condition", condition)], cancellationToken);
             var matching = db.Database.SqlQueryRaw<Guid>(read);
-            guides = guides.Where(g => matching.Contains(g.Id));
+            if (pinned is null)
+            {
+                guides = guides.Where(g => matching.Contains(g.Id));
+                continue;
+            }
+
+            var (createPublished, fillPublished, readPublished) = PublishedTermTables[i];
+            await db.Database.ExecuteSqlRawAsync(createPublished, cancellationToken);
+            await db.Database.ExecuteSqlRawAsync(fillPublished, [new SqlParameter("@condition", condition)], cancellationToken);
+            var published = db.Database.SqlQueryRaw<Guid>(readPublished);
+            var (held, editable) = (pinned.Folders, pinned.Editable);
+            guides = guides.Where(g => (matching.Contains(g.Id) && (!held.Contains(g.FolderId) || editable.Contains(g.Id)))
+                || (published.Contains(g.Id) && held.Contains(g.FolderId) && !editable.Contains(g.Id)));
         }
 
         return guides;
     }
 
-    private IQueryable<Guide> MatchLike(IQueryable<Guide> guides, IReadOnlyList<string> terms)
+    private IQueryable<Guide> MatchLike(IQueryable<Guide> guides, IReadOnlyList<string> terms, PinnedReading? pinned)
     {
         foreach (var term in terms)
         {
             var pattern = SearchTerms.ToLikePattern(term);
+            if (pinned is null)
+            {
+                guides = guides.Where(g =>
+                    EF.Functions.Like(g.Title, pattern, "\\")
+                    || EF.Functions.Like(g.DescriptionText, pattern, "\\")
+                    || db.Steps.Any(s => s.GuideId == g.Id && EF.Functions.Like(s.InstructionText, pattern, "\\")));
+                continue;
+            }
+
+            // COL-04: as with Full-Text Search, against the words of the version the person reads.
+            var published = db.Database.SqlQuery<Guid>($"SELECT [GuideId] AS [Value] FROM [GuidePublishedSearchTexts] WHERE [SearchText] LIKE {pattern} ESCAPE N'\\'");
+            var (held, editable) = (pinned.Folders, pinned.Editable);
             guides = guides.Where(g =>
-                EF.Functions.Like(g.Title, pattern, "\\")
-                || EF.Functions.Like(g.DescriptionText, pattern, "\\")
-                || db.Steps.Any(s => s.GuideId == g.Id && EF.Functions.Like(s.InstructionText, pattern, "\\")));
+                ((EF.Functions.Like(g.Title, pattern, "\\")
+                        || EF.Functions.Like(g.DescriptionText, pattern, "\\")
+                        || db.Steps.Any(s => s.GuideId == g.Id && EF.Functions.Like(s.InstructionText, pattern, "\\")))
+                    && (!held.Contains(g.FolderId) || editable.Contains(g.Id)))
+                || (published.Contains(g.Id) && held.Contains(g.FolderId) && !editable.Contains(g.Id)));
         }
 
         return guides;
@@ -309,32 +393,57 @@ public sealed class GuideLibrary(NabuDbContext db, IPermissionService permission
         LibrarySort sort,
         int number,
         int size,
+        LibraryCursor? after,
         IReadOnlyList<string> terms,
+        string? page,
         Guid userId,
         WorkspaceRole role,
         CancellationToken cancellationToken)
     {
         var total = await guides.CountAsync(cancellationToken);
 
+        // NFR-03 (ADR 0080): keyset paging. A cursor's page is the guides after it in its order, found by the order's
+        // index however deep; one guide more says whether there is a page after this one. GUI-01's order has no cursor.
+        var keyset = page is null && LibraryCursor.Supports(sort);
+        if (after is not null && keyset && after.Sort == sort)
+        {
+            guides = after.Filter(guides);
+        }
+        else
+        {
+            after = null;
+        }
+
+        // GUI-01 (ADR 0076): asked about a page, guides with a step on it come first.
+        var onPage = OnPage(page);
+        var byPage = onPage is null ? null : guides.OrderByDescending(onPage);
+        IOrderedQueryable<Guide> Order<TKey>(Expression<Func<Guide, TKey>> key, bool descending = false) => byPage is null
+            ? descending ? guides.OrderByDescending(key) : guides.OrderBy(key)
+            : descending ? byPage.ThenByDescending(key) : byPage.ThenBy(key);
+
         // NFR-03 (ADR 0070): the page's guides first, by ID alone, then what is shown of those few. Ordering and skipping
         // whole rows, with their owners and step counts, made a deep page take seconds.
         var ordered = sort switch
         {
-            LibrarySort.Oldest => guides.OrderBy(g => g.UpdatedUtc).ThenBy(g => g.Id),
-            LibrarySort.Name => guides.OrderBy(g => g.Title).ThenBy(g => g.Id),
-            LibrarySort.NameDescending => guides.OrderByDescending(g => g.Title).ThenBy(g => g.Id),
-            LibrarySort.Created => guides.OrderByDescending(g => g.CreatedUtc).ThenBy(g => g.Id),
-            LibrarySort.CreatedOldest => guides.OrderBy(g => g.CreatedUtc).ThenBy(g => g.Id),
-            LibrarySort.MostViewed => guides
-                .OrderByDescending(g => db.GuideViewTotals.Where(t => t.GuideId == g.Id).Select(t => t.Views).FirstOrDefault())
+            LibrarySort.Oldest => Order(g => g.UpdatedUtc).ThenBy(g => g.Id),
+            LibrarySort.Name => Order(g => g.Title).ThenBy(g => g.Id),
+            LibrarySort.NameDescending => Order(g => g.Title, descending: true).ThenBy(g => g.Id),
+            LibrarySort.Created => Order(g => g.CreatedUtc, descending: true).ThenBy(g => g.Id),
+            LibrarySort.CreatedOldest => Order(g => g.CreatedUtc).ThenBy(g => g.Id),
+            LibrarySort.MostViewed => Order(g => db.GuideViewTotals.Where(t => t.GuideId == g.Id).Select(t => t.Views).FirstOrDefault(), descending: true)
                 .ThenByDescending(g => g.UpdatedUtc).ThenBy(g => g.Id),
-            _ => guides.OrderByDescending(g => g.UpdatedUtc).ThenBy(g => g.Id),
+            _ => Order(g => g.UpdatedUtc, descending: true).ThenBy(g => g.Id),
         };
         var pageIds = await ordered
-            .Skip((number - 1) * size)
-            .Take(size)
+            .Skip(after is null ? (number - 1) * size : 0)
+            .Take(size + 1)
             .Select(g => g.Id)
             .ToListAsync(cancellationToken);
+        var more = pageIds.Count > size;
+        if (more)
+        {
+            pageIds.RemoveAt(size);
+        }
         var details = await db.Guides.AsNoTracking()
             .Where(g => pageIds.Contains(g.Id))
             .Select(g => new
@@ -343,6 +452,7 @@ public sealed class GuideLibrary(NabuDbContext db, IPermissionService permission
                 g.Title,
                 g.Status,
                 g.SourceDomain,
+                g.SourceApp,
                 g.OwnerId,
                 g.UpdatedUtc,
                 g.CreatedUtc,
@@ -371,6 +481,11 @@ public sealed class GuideLibrary(NabuDbContext db, IPermissionService permission
                      where pinned.Contains(g.Id) && v.Number == g.PublishedVersionNumber
                      select new { g.Id, v.Title, v.StepCount, Published = g.PublishedUtc ?? v.CreatedUtc })
                 .ToDictionaryAsync(p => p.Id, cancellationToken);
+        // GUI-01: which of them have a step on the page asked about. Not said of a guide read in its published version,
+        // whose current steps the reader does not see (COL-04).
+        var onThisPage = onPage is null
+            ? []
+            : await db.Guides.AsNoTracking().Where(g => ids.Contains(g.Id) && !pinned.Contains(g.Id)).Where(onPage).Select(g => g.Id).ToListAsync(cancellationToken);
         var items = rows.Select(r =>
             {
                 var level = levels[r.Id];
@@ -392,9 +507,29 @@ public sealed class GuideLibrary(NabuDbContext db, IPermissionService permission
                     r.FolderId,
                     favourites.Contains(r.Id),
                     guideTags.GetValueOrDefault(r.Id) ?? [],
-                    ReadsPublishedVersion: pinned.Contains(r.Id));
+                    ReadsPublishedVersion: pinned.Contains(r.Id),
+                    OnPage: onThisPage.Contains(r.Id),
+                    SourceApp: r.SourceApp);
             })
             .ToList();
-        return new LibraryPage(items, total, number, size, string.Join(' ', terms));
+        var next = more && keyset && rows.Count > 0 ? LibraryCursor.After(sort, rows[^1].Id, rows[^1].Title, rows[^1].UpdatedUtc, rows[^1].CreatedUtc) : null;
+        return new LibraryPage(items, total, after is null ? number : 0, size, string.Join(' ', terms), next);
+    }
+
+    /// <summary>
+    /// GUI-01 (ADR 0076): a guide with a step on the page (<see cref="GuideSite.Page"/>): its address, perhaps followed by
+    /// a query or a fragment. Null when no page was asked about.
+    /// </summary>
+    private Expression<Func<Guide, bool>>? OnPage(string? page)
+    {
+        if (page is null)
+        {
+            return null;
+        }
+
+        var withQuery = page + "?";
+        var withFragment = page + "#";
+        return g => db.Steps.Any(s => s.GuideId == g.Id && s.Kind == StepKind.Step
+            && (s.PageUrl == page || s.PageUrl!.StartsWith(withQuery) || s.PageUrl!.StartsWith(withFragment)));
     }
 }

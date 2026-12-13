@@ -16,8 +16,40 @@
             <span id="save-status" class="save-status small text-body-secondary" role="status" aria-live="polite" data-state="saved">
                 <i class="bi bi-check2-circle me-1" aria-hidden="true"></i><span class="save-status-text">@L["All changes saved"]</span>
             </span>
+            @* EDT-12 and COL-04 for pages (ADR 0074): Draft, In review, Published or Archived, as for guides. *@
+            <div class="d-flex align-items-center gap-2">
+                <label class="small text-body-secondary" for="page-status">@L["Status"]</label>
+                <select class="form-select form-select-sm w-auto" id="page-status" aria-describedby="@(Model.RequiredApprovals > 0 ? "page-status-help" : null)">
+                    @foreach (var status in new[] { Nabu.Core.Guides.GuideStatus.Draft, Nabu.Core.Guides.GuideStatus.InReview, Nabu.Core.Guides.GuideStatus.Published, Nabu.Core.Guides.GuideStatus.Archived })
+                    {
+                        <option value="@status" selected="@(Model.Access.Page.Status == status)" disabled="@(Model.RequiredApprovals > 0 && status is Nabu.Core.Guides.GuideStatus.InReview or Nabu.Core.Guides.GuideStatus.Published)">@L.Status(status)</option>
+                    }
+                </select>
+                @if (Model.RequiredApprovals > 0)
+                {
+                    <span class="visually-hidden" id="page-status-help">@L["Its folder requires approvals: a review publishes the page."]</span>
+                }
+            </div>
+            @if (Model.RequiredApprovals > 0)
+            {
+                @* COL-04 for pages (ADR 0074): reviews and what readers see, in the guides' panel. *@
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="open-review" aria-controls="review-panel">
+                    <i class="bi bi-patch-check me-1" aria-hidden="true"></i>@L["Review"]
+                    <span class="badge rounded-pill text-bg-warning ms-1" id="review-badge" hidden></span>
+                </button>
+            }
+            @* EDT-12 (ADR 0074): the page's versions, in the guides' panel. *@
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="open-history" aria-controls="history-panel">
+                <i class="bi bi-clock-history me-1" aria-hidden="true"></i>@L["History"]
+            </button>
             <a class="btn btn-sm btn-outline-secondary" asp-page="/Pages/Viewer" asp-route-pageId="@Model.Access.Page.Id" id="view-page"><i class="bi bi-eye me-1" aria-hidden="true"></i>@L["View"]</a>
         </div>
+    </div>
+
+    @* EDT-12: what a restore did, said once the editor has reloaded (versions.js). *@
+    <div id="version-restored" class="alert alert-success alert-dismissible" role="status" hidden>
+        <span id="version-restored-text"></span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="@L["Close"]"></button>
     </div>
 
     @* No display utility on an element hidden with the attribute: Bootstrap's d-* classes would override it. *@
@@ -34,18 +66,38 @@
         <div class="invalid-feedback" id="page-title-feedback">@L["Enter a title of up to {0} characters.", Nabu.Core.Pages.Page.TitleMaxLength]</div>
     </div>
 
+    @* LIB-04 for pages (ADR 0074): the same tag box as a guide's (guide-tags.js). *@
+    <div class="mb-4" id="guide-tags" data-url="/api/v1/pages/@Model.Access.Page.Id/tags" data-tags="@Model.TagsJson" data-can-create="@(Model.CanCreateTags ? "true" : "false")">
+        <label class="form-label small text-body-secondary mb-1" for="guide-tag-input">@L["Tags"]</label>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <ul class="list-unstyled d-flex flex-wrap gap-1 mb-0" id="guide-tag-list" aria-label="@L["Tags of this page"]"></ul>
+            <input type="text" class="form-control form-control-sm w-auto" id="guide-tag-input" list="guide-tag-options" maxlength="@Nabu.Core.Library.Tag.NameMaxLength"
+                   autocomplete="off" placeholder="@L["Add a tag"]" aria-describedby="guide-tags-help" />
+            <datalist id="guide-tag-options"></datalist>
+        </div>
+        <div class="form-text" id="guide-tags-help">@(Model.CanCreateTags ? L["Type a tag and press Enter. A new name makes a new tag."] : L["Type a tag and press Enter."])</div>
+    </div>
+
     <ol id="block-list" class="list-unstyled block-list mb-3" aria-label="@L["Blocks of the page"]"></ol>
     <p id="no-blocks" class="text-body-secondary" hidden>@L["This page is empty. Add a block below."]</p>
 
     @* PAG-01 and PAG-02: new blocks go at the end; each block's + menu adds one below it. *@
     <div class="d-flex flex-wrap align-items-center gap-2" id="add-blocks" role="group" aria-labelledby="add-blocks-label">
         <span class="small text-body-secondary" id="add-blocks-label">@L["Add"]</span>
-        @foreach (var kind in Enum.GetValues<PageBlockKind>())
+        @foreach (var kind in Kinds)
         {
             <button type="button" class="btn btn-outline-secondary btn-sm" data-add="@kind"><i class="bi @Icon(kind) me-1" aria-hidden="true"></i>@Label(kind)</button>
         }
     </div>
 </div>
+
+@if (Model.RequiredApprovals > 0)
+{
+    <partial name="/Pages/Guides/_ReviewPanel.cshtml" model="Model.Access" />
+}
+
+@* EDT-12 for pages (ADR 0074): the page's versions, saving, naming, comparing and restoring them, as for guides. *@
+<partial name="/Pages/Guides/_HistoryPanel.cshtml" model="Model.Access" />
 
 <template id="block-template">
     <li class="page-block card mb-3">
@@ -63,7 +115,7 @@
                     <div class="dropdown">
                         <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false" title="@L["Add below"]"><i class="bi bi-plus-lg" aria-hidden="true"></i><span class="visually-hidden">@L["Add a block below"]</span></button>
                         <ul class="dropdown-menu dropdown-menu-end">
-                            @foreach (var kind in Enum.GetValues<PageBlockKind>())
+                            @foreach (var kind in Kinds)
                             {
                                 <li><button type="button" class="dropdown-item" data-add-below="@kind"><i class="bi @Icon(kind) me-2" aria-hidden="true"></i>@Label(kind)</button></li>
                             }
@@ -97,24 +149,59 @@
     </div>
 </template>
 
+@* PAG-01 (ADR 0074): a callout, with the guides' four styles (EDT-07), and a divider, which holds nothing. *@
+<template id="body-Callout" data-label="@Label(PageBlockKind.Callout)" data-icon="@Icon(PageBlockKind.Callout)">
+    <select class="form-select form-select-sm w-auto mb-2 block-callout-style" aria-label="@L["Callout style"]">
+        <option value="Tip">@L["Tip"]</option>
+        <option value="Note">@L["Note"]</option>
+        <option value="Warning">@L["Warning"]</option>
+        <option value="Danger">@L["Danger"]</option>
+    </select>
+    <div class="rich-text-editor block-text-editor">
+        <div class="block-editor"></div>
+    </div>
+</template>
+
+<template id="body-Divider" data-label="@Label(PageBlockKind.Divider)" data-icon="@Icon(PageBlockKind.Divider)">
+    <hr class="my-2" />
+</template>
+
 <template id="body-Guide" data-label="@Label(PageBlockKind.Guide)" data-icon="@Icon(PageBlockKind.Guide)">
     <div class="d-flex flex-wrap align-items-center gap-2">
         <span class="block-guide-title fw-semibold text-break"></span>
         <button type="button" class="btn btn-sm btn-outline-secondary" data-action="choose-guide"><i class="bi bi-arrow-left-right me-1" aria-hidden="true"></i>@L["Choose another guide"]</button>
     </div>
-    <p class="small text-body-secondary mt-1 mb-0">@L["Readers see the guide as it is now, as each of them may read it. Those who cannot see it see a note instead."]</p>
+    @* PAG-03 (ADR 0074): live by default; pinned to one version, the block no longer follows the guide. *@
+    <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+        <label class="small text-body-secondary block-guide-version-label">@L["Show"]</label>
+        <select class="form-select form-select-sm w-auto block-guide-version">
+            <option value="0">@L["The guide as it is now"]</option>
+        </select>
+    </div>
+    <p class="small text-body-secondary mt-1 mb-0">@L["Readers see the guide as it is now, as each of them may read it, or the version you pin. Those who cannot see it see a note instead."]</p>
 </template>
 
 <template id="body-Video" data-label="@Label(PageBlockKind.Video)" data-icon="@Icon(PageBlockKind.Video)">
     <div class="block-preview mb-2"></div>
-    <div class="input-group input-group-sm">
-        <input type="url" class="form-control block-video-url" autocomplete="off" placeholder="@L["Paste the address of a YouTube or Vimeo video"]" aria-label="@L["Video address"]" />
-        <button type="button" class="btn btn-outline-secondary" data-action="set-video">@L["Use this video"]</button>
-    </div>
-    <div class="invalid-feedback block-video-feedback"></div>
-    <div class="small mt-1 mb-2">
-        @L["or"] <button type="button" class="btn btn-link btn-sm p-0 align-baseline" data-action="choose-file">@L["upload an MP4 file of up to {0} MB", Model.Limits.MaxVideoMegabytes]</button>
-    </div>
+    @if (Model.Limits.AllowExternalVideos)
+    {
+        <div class="input-group input-group-sm">
+            <input type="url" class="form-control block-video-url" autocomplete="off" placeholder="@L["Paste the address of a YouTube or Vimeo video"]" aria-label="@L["Video address"]" />
+            <button type="button" class="btn btn-outline-secondary" data-action="set-video">@L["Use this video"]</button>
+        </div>
+        <div class="invalid-feedback block-video-feedback"></div>
+        <div class="small mt-1 mb-2">
+            @L["or"] <button type="button" class="btn btn-link btn-sm p-0 align-baseline" data-action="choose-file">@L["upload an MP4 file of up to {0} MB", Model.Limits.MaxVideoMegabytes]</button>
+        </div>
+    }
+    else
+    {
+        @* PAG-02 (ADR 0074): an air-gapped server offers uploaded videos only. *@
+        <button type="button" class="btn btn-sm btn-outline-secondary mb-2" data-action="choose-file">
+            <i class="bi bi-upload me-1" aria-hidden="true"></i>@L["Choose an MP4 file of up to {0} MB", Model.Limits.MaxVideoMegabytes]
+        </button>
+        <div class="invalid-feedback block-video-feedback"></div>
+    }
     <input type="file" class="block-file" accept="video/mp4" hidden />
     <input type="text" class="form-control form-control-sm block-caption" maxlength="@PageBlock.CaptionMaxLength" autocomplete="off" placeholder="@L["Caption (optional)"]" aria-label="@L["Caption"]" />
 </template>
@@ -164,9 +251,22 @@
     <script src="~/lib/sortablejs/Sortable.min.js" asp-append-version="true"></script>
     <script src="~/lib/quill/dist/quill.js" asp-append-version="true"></script>
     <script src="~/js/rich-text.js" asp-append-version="true"></script>
+    <script src="~/js/pages/guide-tags.js" asp-append-version="true"></script>
     <script src="~/js/pages/page-editor.js" asp-append-version="true"></script>
+    <script src="~/js/pages/versions.js" asp-append-version="true"></script>
+    @if (Model.RequiredApprovals > 0)
+    {
+        <script src="~/js/pages/reviews.js" asp-append-version="true"></script>
+    }
 }
 @functions {
+    /// <summary>PAG-01: the kinds of block, in the order the editor offers them: text first, then what is shown.</summary>
+    private static readonly PageBlockKind[] Kinds =
+    [
+        PageBlockKind.Heading, PageBlockKind.Text, PageBlockKind.Callout, PageBlockKind.Divider,
+        PageBlockKind.Guide, PageBlockKind.Video, PageBlockKind.Image, PageBlockKind.File,
+    ];
+
     private static string Icon(PageBlockKind kind) => kind switch
     {
         PageBlockKind.Heading => "bi-type-h2",
@@ -174,6 +274,8 @@
         PageBlockKind.Guide => "bi-file-earmark-text",
         PageBlockKind.Video => "bi-play-btn",
         PageBlockKind.Image => "bi-image",
+        PageBlockKind.Callout => "bi-lightbulb",
+        PageBlockKind.Divider => "bi-dash-lg",
         _ => "bi-paperclip",
     };
 
@@ -184,6 +286,8 @@
         PageBlockKind.Guide => L["Guide"],
         PageBlockKind.Video => L["Video"],
         PageBlockKind.Image => L["Image"],
+        PageBlockKind.Callout => L["Callout"],
+        PageBlockKind.Divider => L["Divider"],
         _ => L["File"],
     };
 }

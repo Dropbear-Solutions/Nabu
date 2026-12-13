@@ -1,5 +1,5 @@
 import type { CapturedEvent, CssRect, FrameBox, MeasureReply, Viewport } from '../shared/protocol';
-import { isRecordable, type SiteRules } from '../shared/sites';
+import { isRecordable, isWebPage, type SiteRules } from '../shared/sites';
 
 /**
  * CAP-14 (ADR 0046): frames. The recorder runs in every frame of a recorded tab that shows a page Nabu may record, and
@@ -128,6 +128,54 @@ export function recordableFrames(frames: FrameInfo[], rules: SiteRules): Set<num
   };
 
   return new Set(frames.filter((frame) => decide(frame)).map((frame) => frame.frameId));
+}
+
+/** CAP-14 (ADR 0076): what became of a frame the focus went into. */
+export type FrameReach = 'recorded' | 'blocked' | 'unreached';
+
+/**
+ * CAP-14 (ADR 0076): the focus went from one frame of a tab (`parentFrameId`) into a frame element there. Which frame
+ * it shows is the id the recorder knew for the element (Firefox always knows it; in Chrome, only a frame the recorder
+ * runs in says it), else the child frame at the element's address, else the only child frame. A frame of a site the
+ * rules do not allow, or inside one, is `'blocked'` (CAP-16); one the rules allow whose recorder answers is
+ * `'recorded'`; anything else, `'unreached'`: the recorder could not get into it.
+ */
+export async function frameReach(
+  frames: FrameInfo[],
+  parentFrameId: number,
+  entered: { frameId?: number; url?: string },
+  rules: SiteRules,
+  answers: (frameId: number) => Promise<boolean>,
+): Promise<FrameReach> {
+  const children = frames.filter((frame) => frame.parentFrameId === parentFrameId);
+  const frame = children.find((child) => child.frameId === entered.frameId)
+    ?? children.find((child) => entered.url !== undefined && sameAddress(child.url, entered.url))
+    ?? (children.length === 1 ? children[0] : undefined);
+  const url = frame?.url || entered.url;
+  if (isWebPage(url) && !isRecordable(url, rules)) {
+    return 'blocked';
+  }
+
+  const parent = frames.find((f) => f.frameId === parentFrameId);
+  if (parent && !recordableFrames(frames, rules).has(parent.frameId)) {
+    return 'blocked';
+  }
+
+  if (frame && recordableFrames(frames, rules).has(frame.frameId) && (await answers(frame.frameId).catch(() => false))) {
+    return 'recorded';
+  }
+
+  return 'unreached';
+}
+
+function sameAddress(a: string, b: string): boolean {
+  try {
+    const x = new URL(a);
+    const y = new URL(b);
+    return x.origin === y.origin && x.pathname === y.pathname && x.search === y.search;
+  } catch {
+    return a === b;
+  }
 }
 
 /** What to blur in a screenshot of a whole tab, in the top page's coordinates (PRV-04, PRV-05, CAP-14, CAP-16). */

@@ -19,12 +19,17 @@
     <PackageReference Include="SkiaSharp" />
     <PackageReference Include="HtmlSanitizer" />
     <PackageReference Include="DiffPlex" />
+    <PackageReference Include="Microsoft.Extensions.AI" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
+    <PackageReference Include="OpenAI" />
+    <PackageReference Include="Anthropic" />
     <PackageReference Include="DocumentFormat.OpenXml" />
     <PackageReference Include="Microsoft.Playwright" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" GeneratePathProperty="true" />
   </ItemGroup>
   <ItemGroup Label="ADR 0055: Inter (SIL Open Font License 1.1) for annotation text, with its licence">
     <EmbeddedResource Include="Imaging/Fonts/Inter-Bold.ttf" LogicalName="Nabu.Fonts.Inter-Bold.ttf" />
+    <EmbeddedResource Include="Ai/Prompts/*.txt" LogicalName="Nabu.Ai.Prompts.%(Filename).txt" />
     <None Include="Imaging/Fonts/OFL.txt" Link="licenses/Inter-OFL.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 

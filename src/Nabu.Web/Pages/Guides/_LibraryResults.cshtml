@@ -23,7 +23,8 @@
         <a href="@Model.ViewUrl(keepFilters: false)" class="ms-2" id="clear-filters">@L["Clear filters"]</a>
     }
 </p>
-@* LIB-03: the folders in the open folder, when browsing it. *@
+@* LIB-03: the folders in the open folder, when browsing it. LIB-09: a folder the person manages can be selected, to
+   change its access with other items. *@
 @if (Model.Subfolders.Count > 0)
 {
     <h2 class="visually-hidden">@L["Folders"]</h2>
@@ -31,10 +32,14 @@
         @foreach (var sub in Model.Subfolders)
         {
             <li class="col">
-                <a class="card card-body py-2 px-3 text-decoration-none folder-card h-100" href="@Model.FolderUrl(sub.Id)">
-                    <span class="text-truncate"><i class="bi @(sub.IsRestricted ? "bi-folder-x" : "bi-folder") me-2" aria-hidden="true"></i>@Model.FolderName(sub)@if (sub.IsRestricted)
-                    {<span class="visually-hidden"> @L["(restricted)"]</span>}</span>
-                </a>
+                <div class="card card-body py-2 px-3 folder-card h-100 d-flex flex-row align-items-center gap-2">
+                    @if (Model.CanCreate && sub.Kind == FolderKind.Shared && sub.Level >= AccessLevel.Manage)
+                    {
+                        <input type="checkbox" class="form-check-input folder-select d-print-none mt-0 flex-shrink-0" value="@sub.Id" aria-label="@L["Select {0}", Model.FolderName(sub)]" />
+                    }
+                    <a class="text-decoration-none text-reset text-truncate stretched-link" href="@Model.FolderUrl(sub.Id)"><i class="bi @(sub.IsRestricted ? "bi-folder-x" : "bi-folder") me-2" aria-hidden="true"></i>@Model.FolderName(sub)@if (sub.IsRestricted)
+                    {<span class="visually-hidden"> @L["(restricted)"]</span>}</a>
+                </div>
             </li>
         }
     </ul>
@@ -42,19 +47,61 @@
 @* PAG-01 (ADR 0059): the view's pages, above its guides. *@
 @if (Model.PageItems.Count > 0)
 {
+    var pageList = Model.PageList!;
     <section class="mb-4" aria-labelledby="pages-heading" id="page-list-section">
-        <h2 class="h6 text-body-secondary mb-2" id="pages-heading">@L["Pages"]</h2>
+        <h2 class="h6 text-body-secondary mb-2" id="pages-heading">@L["Pages"] <span class="visually-hidden">(@pageList.Total.ToString("N0", CultureInfo.CurrentCulture))</span></h2>
         <ul class="list-group" id="page-list">
             @foreach (var item in Model.PageItems)
             {
                 var pageUpdated = User.ToUserTime(item.UpdatedUtc);
-                <li class="list-group-item list-group-item-action d-flex flex-wrap align-items-center column-gap-3 position-relative page-item" data-page-id="@item.Id">
+                var managePage = item.Permission >= AccessLevel.Manage;
+                @* ADR 0074: pages are selected (LIB-09), marked as favourites (LIB-07), tagged (LIB-04) and dragged onto
+                   a folder (LIB-03) as guides are. *@
+                <li class="list-group-item d-flex flex-wrap align-items-center column-gap-3 row-gap-1 page-item" data-page-id="@item.Id" data-page-permission="@item.Permission" draggable="@(managePage ? "true" : "false")">
+                    <input type="checkbox" class="form-check-input page-select d-print-none" value="@item.Id" aria-label="@L["Select {0}", item.Title]" />
                     <i class="bi bi-journal-richtext text-body-secondary" aria-hidden="true"></i>
-                    <a class="stretched-link text-decoration-none flex-grow-1 text-break" asp-page="/Pages/Viewer" asp-route-pageId="@item.Id">@item.Title</a>
+                    <a class="text-decoration-none flex-grow-1 text-break" asp-page="/Pages/Viewer" asp-route-pageId="@item.Id">@item.Title</a>
+                    @if (item.Status != GuideStatus.Published)
+                    {
+                        @* EDT-12 for pages (ADR 0074), as for guides. *@
+                        <span class="badge @(item.Status == GuideStatus.InReview ? "text-bg-info" : item.Status == GuideStatus.Archived ? "text-bg-dark" : "bg-body-tertiary text-body border")" data-status="@item.Status">@L.Status(item.Status)</span>
+                    }
+                    @if (item.Tags.Count > 0)
+                    {
+                        <ul class="list-unstyled d-flex flex-wrap gap-1 mb-0 page-item-tags" aria-label="@L["Tags"]">
+                            @foreach (var tag in item.Tags)
+                            {
+                                <li><a class="badge rounded-pill tag-chip tag-colour-@(tag.Colour ?? "grey") text-decoration-none" href="@Url.Page("/Index", new { tag = tag.Id })">@tag.Name</a></li>
+                            }
+                        </ul>
+                    }
                     <span class="small text-body-secondary">@item.OwnerName · <time datetime="@item.UpdatedUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)">@L["Updated {0}", Dates.Medium(pageUpdated)]</time></span>
+                    <button type="button" class="btn btn-sm guide-favourite page-favourite d-print-none" data-page-favourite="@item.Id" aria-pressed="@(item.IsFavourite ? "true" : "false")"
+                            aria-label="@L["Favourite: {0}", item.Title]" title="@(item.IsFavourite ? L["Remove from favourites"] : L["Add to favourites"])">
+                        <i class="bi @(item.IsFavourite ? "bi-star-fill" : "bi-star")" aria-hidden="true"></i>
+                    </button>
                 </li>
             }
         </ul>
+        @if (pageList.PageCount > 1)
+        {
+            <nav class="mt-2" aria-label="@L["Pages of the list of pages"]" id="page-list-pages">
+                <ul class="pagination pagination-sm flex-wrap mb-0">
+                    <li class="page-item @(pageList.Page <= 1 ? "disabled" : null)">
+                        <a class="page-link" href="@(pageList.Page <= 1 ? null : Model.PagesPageUrl(pageList.Page - 1))">@L["Previous"]</a>
+                    </li>
+                    @for (var number = Math.Max(1, pageList.Page - 3); number <= Math.Min(pageList.PageCount, pageList.Page + 3); number++)
+                    {
+                        <li class="page-item @(number == pageList.Page ? "active" : null)">
+                            <a class="page-link" href="@Model.PagesPageUrl(number)" aria-current="@(number == pageList.Page ? "page" : null)">@number</a>
+                        </li>
+                    }
+                    <li class="page-item @(pageList.Page >= pageList.PageCount ? "disabled" : null)">
+                        <a class="page-link" href="@(pageList.Page >= pageList.PageCount ? null : Model.PagesPageUrl(pageList.Page + 1))">@L["Next"]</a>
+                    </li>
+                </ul>
+            </nav>
+        }
     </section>
 }
 @if (library.Items.Count == 0)
@@ -76,11 +123,6 @@
             {
                 <h2 class="h5">@L["No favourites yet"]</h2>
                 <p class="mb-0">@L["Mark a guide with its star to find it here."]</p>
-            }
-            else if (Model.IsGuest)
-            {
-                <h2 class="h5">@L["Nothing is shared with you yet"]</h2>
-                <p class="mb-0">@L["When someone shares a guide or a folder with you, its guides appear here."]</p>
             }
             else if (Model.CurrentFolder is not null)
             {

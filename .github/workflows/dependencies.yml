@@ -1,7 +1,8 @@
 # NFR-12 (ADR 0072): on every push and pull request, and every Monday for advisories published since the code last
 # changed, fail when one of Nabu's dependencies has a published advisory nobody has checked: NuGet packages (transitive
-# ones too), the extension's npm packages, and the libraries in wwwroot/lib (through OSV). Advisories checked and found
-# not to affect Nabu are listed, with the reason and a date to look again, in eng/accepted-advisories.json.
+# ones too) of Nabu.sln and of the desktop recorder's desktop/Nabu.Recorder.sln, the extension's npm packages, and the
+# libraries in wwwroot/lib (through OSV). Advisories checked and found not to affect Nabu are listed, with the reason
+# and a date to look again, in eng/accepted-advisories.json.
 name: Dependencies
 
 on:
@@ -33,8 +34,12 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: src/extension/package-lock.json
+      # The desktop solution restores on Linux (EnableWindowsTargeting); its DevExpress packages come from nuget.org and
+      # need no licence to restore.
       - name: Restore the .NET packages
-        run: dotnet restore Nabu.sln
+        run: |
+          dotnet restore Nabu.sln
+          dotnet restore desktop/Nabu.Recorder.sln
       - name: Install the extension's packages
         working-directory: src/extension
         run: npm ci

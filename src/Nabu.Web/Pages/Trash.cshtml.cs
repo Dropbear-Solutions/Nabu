@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Localization;
+using Nabu.Core.Workspaces;
 using Nabu.Infrastructure.Library;
 using Nabu.Web.Workspaces;
 
@@ -9,7 +10,8 @@ namespace Nabu.Web.Pages;
 
 /// <summary>
 /// LIB-08 (ADR 0031): the trash of the current workspace. Each person sees what they could manage if it were not
-/// deleted (admins see everything), restores it, or deletes it forever before its retention ends.
+/// deleted (admins see everything), restores it, or deletes it forever before its retention ends. The same is at
+/// <c>/api/v1/trash</c> (ADR 0084). Entries of another workspace, and the trash for Guests, answer 404.
 /// </summary>
 [Authorize]
 public sealed class TrashModel(CurrentWorkspace current, TrashService trash, IStringLocalizer<SharedResource> l) : PageModel
@@ -32,6 +34,12 @@ public sealed class TrashModel(CurrentWorkspace current, TrashService trash, ISt
             return RedirectToPage("/Index");
         }
 
+        if (Session.Role == WorkspaceRole.Guest)
+        {
+            // USR-07 (ADR 0025): the trash is part of the library, which Guests do not have.
+            return NotFound();
+        }
+
         Trash = await trash.ListAsync(Session.WorkspaceId, Session.UserId, Session.Role, After, cancellationToken);
         return Page();
     }
@@ -45,7 +53,12 @@ public sealed class TrashModel(CurrentWorkspace current, TrashService trash, ISt
             return RedirectToPage("/Index");
         }
 
-        var result = await trash.RestoreAsync(Session.UserId, id, cancellationToken);
+        if (Session.Role == WorkspaceRole.Guest)
+        {
+            return NotFound();
+        }
+
+        var result = await trash.RestoreAsync(Session.UserId, id, Session.WorkspaceId, cancellationToken);
         if (result.Outcome == LibraryOutcome.Done)
         {
             TempData["StatusMessage"] = result.MovedToPersonalSpace
@@ -68,7 +81,12 @@ public sealed class TrashModel(CurrentWorkspace current, TrashService trash, ISt
             return RedirectToPage("/Index");
         }
 
-        var result = await trash.DeleteForeverAsync(Session.UserId, id, cancellationToken);
+        if (Session.Role == WorkspaceRole.Guest)
+        {
+            return NotFound();
+        }
+
+        var result = await trash.DeleteForeverAsync(Session.UserId, id, Session.WorkspaceId, cancellationToken);
         TempData[result.Outcome == LibraryOutcome.Done ? "StatusMessage" : "ErrorMessage"] = result.Outcome switch
         {
             LibraryOutcome.Done => l["“{0}” was deleted forever.", result.Name].Value,

@@ -46,10 +46,13 @@ internal static class StepEndpoints
             .WithSummary("Copies a step, image and layers included, right after it (EDT-02).");
         steps.MapPost("/{stepId:guid}/merge", MergeAsync)
             .WithName("MergeSteps")
-            .WithSummary("Merges a step with the step after it: its text is added, and its screenshot comes along when this step has none. The next step is deleted and can be restored for an hour (EDT-09). Send both rowVersions.");
+            .WithSummary("Merges a step with the step after it into one step with both texts (EDT-09). When both have a screenshot, keepImage says whose to keep: This (the default) or Next. The step whose screenshot is kept stays (this step, when only one or neither has one) and the other is deleted, and can be restored for an hour. Send both rowVersions.");
         steps.MapDelete("/{stepId:guid}/image", RemoveImageAsync)
             .WithName("RemoveStepImage")
-            .WithSummary("Takes the screenshot off a step; its text stays (EDT-10). Query rowVersion required.");
+            .WithSummary("Takes the screenshot off a step; its text stays (EDT-10). Query rowVersion required. The answer's imageUndo brings it back for an hour.");
+        steps.MapPost("/{stepId:guid}/image/restore", RestoreImageAsync)
+            .WithName("RestoreStepImage")
+            .WithSummary("Undoes replacing or removing a step's screenshot (EDT-06): send the imageUndo token the change answered with, less than an hour old, and the step's rowVersion. The answer's imageUndo brings back the screenshot this replaced, for a redo.");
         steps.MapPost("/import", InsertFromGuideAsync)
             .WithName("InsertStepsFromGuide")
             .WithSummary("Copies steps, headings and callouts of another guide you can read, in the same workspace, after afterStepId (first when null); all of them unless stepIds lists some. What was blurred is drawn into the copied screenshots (EDT-11).");
@@ -58,7 +61,7 @@ internal static class StepEndpoints
             .WithMetadata(new RequestSizeLimitAttribute(RecordingEndpoints.MaxStepRequestBytes))
             .Accepts<IFormFile>("multipart/form-data")
             .WithName("SetStepImage")
-            .WithSummary("Replaces a step's image (form part 'image': PNG, JPEG or WebP; form field 'rowVersion'). Its layers are reset (EDT-03).");
+            .WithSummary("Replaces a step's image (form part 'image': PNG, JPEG or WebP; form field 'rowVersion'). Its layers are reset (EDT-03). When the step had an image, the answer's imageUndo brings it back for an hour.");
         return api;
     }
 
@@ -216,7 +219,7 @@ internal static class StepEndpoints
         }
 
         var access = context.GetGuideAccess();
-        return Ok(await steps.MergeAsync(access, stepId, rowVersion, nextRowVersion, cancellationToken), access, media, l);
+        return Ok(await steps.MergeAsync(access, stepId, rowVersion, nextRowVersion, request.KeepImage ?? MergeImage.This, cancellationToken), access, media, l);
     }
 
     private static async Task<Results<Ok<StepChangeResponse>, ValidationProblem, NotFound, Conflict<ProblemDetails>>> RemoveImageAsync(
@@ -235,6 +238,24 @@ internal static class StepEndpoints
 
         var access = context.GetGuideAccess();
         return Ok(await steps.RemoveImageAsync(access, stepId, rowVersion, cancellationToken), access, media, l);
+    }
+
+    private static async Task<Results<Ok<StepChangeResponse>, ValidationProblem, NotFound, Conflict<ProblemDetails>>> RestoreImageAsync(
+        Guid stepId,
+        RestoreStepImageRequest request,
+        HttpContext context,
+        StepService steps,
+        GuideMediaService media,
+        IStringLocalizer<SharedResource> l,
+        CancellationToken cancellationToken)
+    {
+        if (!GuideEndpoints.TryDecodeRowVersion(request.RowVersion, out var rowVersion))
+        {
+            return Invalid(l["Send the rowVersion of the step you are changing."], "rowVersion");
+        }
+
+        var access = context.GetGuideAccess();
+        return Ok(await steps.RestoreImageAsync(access, stepId, request.Token, rowVersion, cancellationToken), access, media, l);
     }
 
     private static async Task<Results<Created<StepChangeResponse>, ValidationProblem, NotFound, Conflict<ProblemDetails>>> InsertFromGuideAsync(
@@ -292,7 +313,8 @@ internal static class StepEndpoints
             step,
             Convert.ToBase64String(result.GuideRowVersion!),
             [.. order.Select(p => new StepPositionResponse(p.Id, p.Number, Convert.ToBase64String(p.RowVersion)))],
-            result.Added is { } added ? [.. added.Select(Response)] : null);
+            result.Added is { } added ? [.. added.Select(Response)] : null,
+            result.ImageUndo);
     }
 
     private static ProblemDetails Conflict(string detail, IStringLocalizer l) => new()
@@ -311,21 +333,29 @@ internal sealed record AddStepRequest(Guid? AfterStepId, string? InstructionHtml
 
 internal sealed record UpdateStepRequest(string? RowVersion, string? InstructionHtml, JsonElement? View, CalloutStyle? CalloutStyle = null);
 
-/// <summary>EDT-09: the row versions of the step and of the step after it.</summary>
-internal sealed record MergeStepsRequest(string? RowVersion, string? NextRowVersion);
+/// <summary>EDT-09: the row versions of the step and of the step after it, and whose screenshot to keep when both have one.</summary>
+internal sealed record MergeStepsRequest(string? RowVersion, string? NextRowVersion, MergeImage? KeepImage = null);
 
 /// <summary>EDT-11: the guide to copy from, which of its rows (all when null), and where to put them.</summary>
 internal sealed record InsertStepsRequest(Guid? SourceGuideId, IReadOnlyList<Guid>? StepIds, Guid? AfterStepId);
 
 internal sealed record ReorderStepsRequest(IReadOnlyList<Guid>? StepIds);
 
+/// <summary>EDT-06 (ADR 0056): the imageUndo token a change of the step's screenshot answered with, and the step's row version.</summary>
+internal sealed record RestoreStepImageRequest(string? Token, string? RowVersion);
+
 /// <summary>A row's place in the guide: its number (null for a section heading, GEN-06) and row version.</summary>
 internal sealed record StepPositionResponse(Guid Id, int? Number, string RowVersion);
 
 /// <summary>The step that changed (absent after a delete), the guide's new row version, and every step in order.</summary>
-/// <summary><see cref="Added"/>: EDT-11, the rows an insert from another guide made (left out of other answers).</summary>
+/// <summary>
+/// <see cref="Added"/>: EDT-11, the rows an insert from another guide made. <see cref="ImageUndo"/>: EDT-06 (ADR 0056),
+/// after a screenshot was replaced or removed, an opaque token that brings back the one the step had, through
+/// <c>POST .../image/restore</c>, for an hour. Both are left out of other answers.
+/// </summary>
 internal sealed record StepChangeResponse(
     StepResponse? Step,
     string GuideRowVersion,
     IReadOnlyList<StepPositionResponse> Steps,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<StepResponse>? Added = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<StepResponse>? Added = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ImageUndo = null);

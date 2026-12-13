@@ -127,12 +127,17 @@ public sealed class ExtensionFramesAndSitesTests(ExtensionServerFixture fixture)
         await ExtensionFlows.HumanPauseAsync();
 
         // To the blocked site and back: nothing of it is followed or captured, and coming back is no switch either, as the
-        // recording never left the orders page.
+        // recording never left the orders page. ADR 0076: while there, recording pauses itself and a banner in the page
+        // says why; leaving the site takes the banner away and recording carries on.
         await blocked.BringToFrontAsync();
+        await Assertions.Expect(blocked.Locator("nabu-site-banner")).ToHaveCountAsync(1, new() { Timeout = 10_000 });
+        await Assertions.Expect(popup.Locator("#state")).ToHaveTextAsync("Paused on a blocked site");
         await ExtensionFlows.HumanPauseAsync();
         await blocked.GetByRole(AriaRole.Button, new() { Name = "Transfer" }).ClickAsync();
         await ExtensionFlows.HumanPauseAsync();
         await orders.BringToFrontAsync();
+        await Assertions.Expect(blocked.Locator("nabu-site-banner")).ToHaveCountAsync(0, new() { Timeout = 10_000 });
+        await Assertions.Expect(popup.Locator("#state")).ToHaveTextAsync("Recording");
         await ExtensionFlows.HumanPauseAsync();
         await orders.GetByRole(AriaRole.Button, new() { Name = "Open order" }).ClickAsync();
         await ExtensionFlows.WaitForStepsAsync(popup, 3);

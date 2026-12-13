@@ -47,6 +47,12 @@ public interface IAuditedEvent
     private static readonly IReadOnlyDictionary<string, string> EmptyDetails = new Dictionary<string, string>();
 }
 
+/// <summary>
+/// ANL-06 (ADR 0080): an event that tells no more about who caused it than it holds itself. Its outbox row keeps no
+/// actor, client address or browser, so a reading counted without names leaves no personal data behind.
+/// </summary>
+public interface IAnonymousEvent;
+
 /// <summary>Raises domain events. Implemented by the outbox (ADR 0022).</summary>
 public interface IDomainEvents
 {

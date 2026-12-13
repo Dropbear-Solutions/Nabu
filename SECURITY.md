@@ -47,7 +47,7 @@ which it is looked at again, and the release notes say so.
 
 ## Design notes for reviewers
 
-- Nabu's record against OWASP ASVS 5.0 level 2, requirement by requirement, is [docs/asvs.md](docs/asvs.md).
+- Nabu's record against OWASP ASVS 5.0 level 2, requirement by requirement, is [docs/security/asvs-l2.md](docs/security/asvs-l2.md).
 
 - Workspace isolation: every API endpoint checks workspace membership and guide permission in one authorisation
   handler; another workspace's guides, images and exports return **404**.

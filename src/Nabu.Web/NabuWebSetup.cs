@@ -51,7 +51,7 @@ internal static class NabuWebSetup
         builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
 
         services.AddHealthChecks().AddNabuReadinessChecks();
-        builder.AddNabuTelemetry(); // DEP-10 (ADR 0053), off unless OpenTelemetry:Enabled
+        builder.AddNabuTelemetry(); // DEP-10 (ADR 0053), off unless Telemetry:Enabled
         services.AddProblemDetails();
         services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         services.AddOpenApi("v1", Endpoints.ApiDocument.Configure);
@@ -64,6 +64,11 @@ internal static class NabuWebSetup
 
         // COL-06 (ADR 0041): the notification bell is told of changes over SignalR.
         services.Replace(ServiceDescriptor.Singleton<Nabu.Infrastructure.Notifications.INotificationNotifier, Notifications.SignalRNotificationNotifier>());
+
+        // SEC-12, USR-08: a hub connection closes when the sign-in it was opened with ends.
+        services.AddSingleton<LiveConnections>();
+        services.Replace(ServiceDescriptor.Singleton<Nabu.Infrastructure.Identity.ISignInsEnded>(provider => provider.GetRequiredService<LiveConnections>()));
+        services.AddHostedService<LiveConnectionSweep>();
         services.Replace(ServiceDescriptor.Scoped<IRequestInfo, HttpRequestInfo>());
         services.AddNabuLocalization();
         services.AddSingleton<ClientStrings>();
@@ -112,6 +117,9 @@ internal static class NabuWebSetup
     /// <summary>DEP-05: apply migrations at startup unless <c>Database:AutoMigrate</c> is false.</summary>
     public static async Task InitialiseAsync(this WebApplication app)
     {
+        // NFR-09 (ADR 0087): whether this system's OpenSSL (or Windows) can do post-quantum ML-KEM.
+        app.Logger.LogInformation("{PostQuantum}", Security.PostQuantumSupport.Describe());
+
         var stopping = app.Lifetime.ApplicationStopping;
         var database = app.Services.GetRequiredService<IOptions<DatabaseOptions>>().Value;
         if (database.AutoMigrate)
@@ -127,6 +135,9 @@ internal static class NabuWebSetup
         {
             await upgrade.ServiceProvider.GetRequiredService<Nabu.Infrastructure.Guides.StepImageRekeyScheduler>().RunAsync(stopping);
 
+            // COL-04 (ADR 0058, amended 2026-12-10): versions published before their words were kept for search get them.
+            await upgrade.ServiceProvider.GetRequiredService<Nabu.Infrastructure.Guides.PublishedSearchTextScheduler>().RunAsync(stopping);
+
             // USR-11 (ADR 0034): workspaces from before get their address under /w/ (safe with several servers starting).
             await upgrade.ServiceProvider.GetRequiredService<Nabu.Infrastructure.Workspaces.WorkspaceSlugs>().AssignMissingAsync(stopping);
         }
@@ -140,6 +151,14 @@ internal static class NabuWebSetup
             app.Logger.LogWarning(
                 "Microsoft sign-in is enabled but Authentication:Microsoft:TenantId and ClientId are not set, so the "
                 + "'Sign in with Microsoft' button is hidden. See docs/microsoft-setup.md.");
+        }
+
+        // The brief's v1 names replace a few settings; the old ones still work, and win while they are set.
+        foreach (var (old, renamed) in Nabu.Infrastructure.Configuration.OldSettingNames.InUse(app.Configuration))
+        {
+            app.Logger.LogWarning(
+                "{Old} is the old name of {New}: it still works, and is used instead of the new name while it is set. "
+                + "Move its value to the new name (docs/upgrading.md).", old, renamed);
         }
 
         // ADR 0003: until the first account exists, print a one-time setup code.
@@ -195,6 +214,7 @@ internal static class NabuWebSetup
         app.MapGuideImageEndpoints();
         app.MapPageFileEndpoints();
         app.MapSharedGuideEndpoints();
+        app.MapGuidePrintEndpoints(); // SHR-10 (ADR 0080)
         app.MapConnectEndpoints();
         app.MapHub<ExportHub>(ExportHub.Path);
         app.MapHub<BulkActionHub>(BulkActionHub.Path);
@@ -205,15 +225,17 @@ internal static class NabuWebSetup
         api.MapMeEndpoints();
         api.MapGuideEndpoints();
         api.MapFolderEndpoints();
+        api.MapTrashEndpoints(); // LIB-08 (ADR 0084)
         api.MapTagEndpoints();
         api.MapStepEndpoints();
         api.MapVersionEndpoints();
+        api.MapAiEndpoints(); // AI-02 to AI-05 (ADR 0062)
         api.MapReviewEndpoints();
         api.MapPageEndpoints();
         api.MapShareEndpoints();
         api.MapAccessEndpoints();
         api.MapCommentEndpoints();
-        api.MapGuideOwnerEndpoints();
+        api.MapOwnerEndpoints();
         api.MapRedactionEndpoints();
         api.MapAuditEndpoints();
         api.MapRedactionSettingsEndpoints();

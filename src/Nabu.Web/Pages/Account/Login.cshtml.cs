@@ -100,7 +100,8 @@ public sealed partial class LoginModel(
         {
             accounts.SimulatePasswordCheck(Input.Password);
 
-            // ADM-04: recorded without the address typed, which may be anyone's.
+            // ADM-04: recorded without the address typed, which may be anyone's. It matches no account, so the Owners of
+            // the server's workspace read it, with the client address and browser (ADR 0084).
             await events.PublishAsync(new UserSignInFailed(null, SignInMethods.Password, UserSignInFailed.InvalidCredentials), HttpContext.RequestAborted);
             return Failed();
         }

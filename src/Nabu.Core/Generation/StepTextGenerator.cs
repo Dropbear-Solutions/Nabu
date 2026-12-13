@@ -41,6 +41,15 @@ public sealed record StepDescription
 
     /// <summary>Key press: how many times the key was pressed in a row.</summary>
     public int Presses { get; init; } = 1;
+
+    /// <summary>
+    /// DSK-01 (desktop recordings): the name of the app the step happened in, such as <c>Notepad</c>. Clicks name it
+    /// ("Click the <b>Save</b> button in <b>Notepad</b>"); a window switch and an excluded app are about it.
+    /// </summary>
+    public string? App { get; init; }
+
+    /// <summary>Key press (CAP-26): Enter in a text field submitted its form.</summary>
+    public bool Submits { get; init; }
 }
 
 /// <summary>GEN-02: writes a step's instruction. The MVP uses templates only; AI rewriting may come later.</summary>
@@ -54,6 +63,11 @@ public interface IStepTextGenerator
 /// <b>Email</b>", "Press <b>Ctrl+S</b>" or "Switch to tab: <b>Reports</b>". Everything taken from the recorded page is
 /// HTML-encoded. When the element has no usable name the text falls back to "Click here" and the step is flagged for
 /// review; a screenshot taken on request is always flagged, since only the person knows why they took it.
+/// <para>
+/// DSK-01 to DSK-07 (ADR 0068): a desktop step names its app: "Click the <b>Save</b> button in <b>Notepad</b>",
+/// "Switch to <b>Settings</b>", and "Used <b>KeePassXC</b>" for an app the recorder must not capture, which is flagged
+/// for review since the person knows best what they did there.
+/// </para>
 /// <para>
 /// L10N-03: each sentence is one template, translated whole (<see cref="ITextTemplates"/>), so the text is written in
 /// the current UI culture: guide generation sets it to the language of the person who recorded. Names from the page
@@ -81,8 +95,10 @@ public sealed class TemplateStepTextGenerator(ITextTemplates l) : IStepTextGener
             StepActionType.Type => Type(step, label),
             StepActionType.Select => Select(step, label),
             StepActionType.KeyPress => Press(step),
+            StepActionType.SwitchTab when step.App is not null => SwitchWindow(step),
             StepActionType.SwitchTab => SwitchTab(step),
             StepActionType.Screenshot => Screenshot(step),
+            StepActionType.UsedApp => UsedApp(step),
             _ when step.Checked is not null => Toggle(step, label),
             _ => Click(step, label),
         };
@@ -184,6 +200,11 @@ public sealed class TemplateStepTextGenerator(ITextTemplates l) : IStepTextGener
 
     private StepText Click(StepDescription step, string? label)
     {
+        if (Clean(step.App) is { } app)
+        {
+            return DesktopClick(step, label, app);
+        }
+
         if (label is null)
         {
             return Write(step.IsDoubleClick ? l["Double-click here"] : l["Click here"], review: true);
@@ -202,6 +223,30 @@ public sealed class TemplateStepTextGenerator(ITextTemplates l) : IStepTextGener
             _ => l["Click {0}"],
         };
         return Write(template, review: false, Value.Bold(label));
+    }
+
+    /// <summary>DSK-02: a click in a desktop app, which the sentence names: "Click the <b>Save</b> button in <b>Notepad</b>".</summary>
+    private StepText DesktopClick(StepDescription step, string? label, string app)
+    {
+        if (label is null)
+        {
+            return Write(step.IsDoubleClick ? l["Double-click in {0}"] : l["Click in {0}"], review: true, Value.Bold(app));
+        }
+
+        if (step.IsDoubleClick)
+        {
+            return Write(l["Double-click {0} in {1}"], review: false, Value.Bold(label), Value.Bold(app));
+        }
+
+        var template = Role(step.Target) switch
+        {
+            "button" => l["Click the {0} button in {1}"],
+            "link" => l["Click the {0} link in {1}"],
+            "tab" => l["Click the {0} tab in {1}"],
+            "menuitem" => l["Click the {0} menu item in {1}"],
+            _ => l["Click {0} in {1}"],
+        };
+        return Write(template, review: false, Value.Bold(label), Value.Bold(app));
     }
 
     private StepText Type(StepDescription step, string? label)
@@ -272,12 +317,17 @@ public sealed class TemplateStepTextGenerator(ITextTemplates l) : IStepTextGener
         return Write(l["Go to {0}"], review: false, url is null ? Value.Bold(title) : Value.Link(title, url));
     }
 
-    /// <summary>CAP-26: "Press <b>Ctrl+S</b>", or "Press <b>Tab</b> 3 times".</summary>
+    /// <summary>CAP-26: "Press <b>Ctrl+S</b>", "Press <b>Tab</b> 3 times", or "Press <b>Enter</b> to submit".</summary>
     private StepText Press(StepDescription step)
     {
         if (KeyName(step.Keys, step.Platform, l) is not { } name)
         {
             return Write(l["Press a key"], review: true);
+        }
+
+        if (step.Submits)
+        {
+            return Write(l["Press {0} to submit"], review: false, Value.Bold(name));
         }
 
         return step.Presses > 1
@@ -290,6 +340,21 @@ public sealed class TemplateStepTextGenerator(ITextTemplates l) : IStepTextGener
         PageName(step) is { } title
             ? Write(l["Switch to tab: {0}"], review: false, Value.Bold(title))
             : Write(l["Switch to another tab"], review: true);
+
+    /// <summary>DSK-01: "Switch to <b>Settings</b>", named after the app the person moved to.</summary>
+    private StepText SwitchWindow(StepDescription step) =>
+        Clean(step.App) is { } app
+            ? Write(l["Switch to {0}"], review: false, Value.Bold(app))
+            : Write(l["Switch to another window"], review: true);
+
+    /// <summary>
+    /// DSK-07: "Used <b>KeePassXC</b>": an app the recorder must not capture, with no screenshot. Flagged for review, as
+    /// only the person knows what they did there.
+    /// </summary>
+    private StepText UsedApp(StepDescription step) =>
+        Clean(step.App) is { } app
+            ? Write(l["Used {0}"], review: true, Value.Bold(app))
+            : Write(l["Used another app"], review: true);
 
     /// <summary>CAP-12: a screenshot taken on request. Only the person knows why, so it is flagged for them to describe.</summary>
     private StepText Screenshot(StepDescription step) =>

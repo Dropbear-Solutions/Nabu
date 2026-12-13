@@ -22,6 +22,8 @@ namespace Nabu.Infrastructure.Notifications;
 /// <item><c>guide.review_requested</c>: the reviewers named (ReviewRequested, COL-04).</item>
 /// <item><c>guide.review_decided</c>: the person who asked for the review (ReviewApproved or ChangesRequested).</item>
 /// </list>
+/// ADR 0074: the same for pages (comments, access, ownership, <c>page.review_requested</c> and
+/// <c>page.review_decided</c>).
 /// Nobody is told about what they did themselves, and only people are told: never a deactivated account, an API key's
 /// service account, or someone who cannot open the item at that moment. A delivery repeated after a failure makes no
 /// second notification (one per event, person and type, kept by a unique index). When the person wants a type by
@@ -183,27 +185,45 @@ internal sealed partial class NotificationSubscriber(
             }
 
             case GuideReviewDecided { RequestedById: { } requester } decided:
+                return await DecidedAsync(ItemRef.Guide(decided.GuideId), decided.Decision, requester, actor, cancellationToken);
+
+            // ADR 0074: reviews of pages, alike.
+            case PageReviewRequested requested:
             {
-                var item = ItemRef.Guide(decided.GuideId);
-                var type = decided.Decision == nameof(Core.Guides.ReviewDecision.Approved) ? NotificationTypes.ReviewApproved : NotificationTypes.ChangesRequested;
+                var item = ItemRef.Page(requested.PageId);
                 return await PlaceAsync(item, cancellationToken) is { } place
-                    ? new Plan(item, place.WorkspaceId, null, actor, NotificationRules.Pick([(requester, type)], actor))
+                    ? new Plan(item, place.WorkspaceId, null, actor, NotificationRules.Pick(requested.ReviewerIds.Select(id => (id, NotificationTypes.ReviewRequested)), actor))
                     : null;
             }
+
+            case PageReviewDecided { RequestedById: { } requester } decided:
+                return await DecidedAsync(ItemRef.Page(decided.PageId), decided.Decision, requester, actor, cancellationToken);
 
             default:
                 return null;
         }
     }
 
-    /// <summary>The item an event names, for the kinds of item notifications are about.</summary>
-    private static ItemRef? Item(string type, Guid id) =>
-        Enum.TryParse<ItemType>(type, ignoreCase: false, out var itemType) && itemType is ItemType.Guide or ItemType.Folder ? new ItemRef(itemType, id) : null;
+    /// <summary>COL-04: the person who asked for a review, about a decision on it.</summary>
+    private async Task<Plan?> DecidedAsync(ItemRef item, string decision, Guid requester, Guid? actor, CancellationToken cancellationToken)
+    {
+        var type = decision == nameof(Core.Guides.ReviewDecision.Approved) ? NotificationTypes.ReviewApproved : NotificationTypes.ChangesRequested;
+        return await PlaceAsync(item, cancellationToken) is { } place
+            ? new Plan(item, place.WorkspaceId, null, actor, NotificationRules.Pick([(requester, type)], actor))
+            : null;
+    }
 
-    /// <summary>The item's workspace (and a guide's owner), or null when it no longer exists.</summary>
-    private Task<Place?> PlaceAsync(ItemRef item, CancellationToken cancellationToken) => item.Type == ItemType.Guide
-        ? db.Guides.AsNoTracking().Where(g => g.Id == item.Id).Select(g => new Place(g.WorkspaceId, (Guid?)g.OwnerId)).SingleOrDefaultAsync(cancellationToken)
-        : db.Folders.AsNoTracking().Where(f => f.Id == item.Id).Select(f => new Place(f.WorkspaceId, null)).SingleOrDefaultAsync(cancellationToken);
+    /// <summary>The item an event names, for the kinds of item notifications are about (ADR 0074: pages too).</summary>
+    private static ItemRef? Item(string type, Guid id) =>
+        Enum.TryParse<ItemType>(type, ignoreCase: false, out var itemType) && itemType is ItemType.Guide or ItemType.Page or ItemType.Folder ? new ItemRef(itemType, id) : null;
+
+    /// <summary>The item's workspace (and a guide's or page's owner), or null when it no longer exists.</summary>
+    private Task<Place?> PlaceAsync(ItemRef item, CancellationToken cancellationToken) => item.Type switch
+    {
+        ItemType.Guide => db.Guides.AsNoTracking().Where(g => g.Id == item.Id).Select(g => new Place(g.WorkspaceId, (Guid?)g.OwnerId)).SingleOrDefaultAsync(cancellationToken),
+        ItemType.Page => db.Pages.AsNoTracking().Where(p => p.Id == item.Id).Select(p => new Place(p.WorkspaceId, (Guid?)p.OwnerId)).SingleOrDefaultAsync(cancellationToken),
+        _ => db.Folders.AsNoTracking().Where(f => f.Id == item.Id).Select(f => new Place(f.WorkspaceId, null)).SingleOrDefaultAsync(cancellationToken),
+    };
 
     private static Dictionary<Guid, string> Without(IReadOnlyDictionary<Guid, string> recipients, Guid? actor) =>
         recipients.Where(r => r.Key != actor).ToDictionary(r => r.Key, r => r.Value);

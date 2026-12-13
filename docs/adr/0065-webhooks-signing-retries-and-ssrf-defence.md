@@ -1,6 +1,6 @@
 # 65. Webhooks: Standard Webhooks signing, a day of retries, and only public addresses
 
-- Status: Accepted
+- Status: Accepted; amended 2026-12-09 (`X-Nabu-Signature` beside the Standard Webhooks headers)
 - Date: 2026-12-08
 - Requirement: EXT-03, INT-08 (and SEC-11's `webhook-test` limit)
 - Builds on: ADR 0022 (domain events and the outbox), ADR 0037 (scopes), ADR 0044 (people's data), ADR 0057
@@ -71,8 +71,12 @@ name that points somewhere else later (DNS rebinding) gains nothing. Refused: lo
 unique local), shared address space, link-local (with the cloud metadata service), multicast, documentation,
 benchmarking and reserved ranges, and IPv6 addresses that carry such an IPv4 address (mapped, NAT64, 6to4). The client
 uses no proxy (a proxy would make the check on Nabu's side meaningless), follows no redirect (a 3xx is a failure), sends
-no cookies and reads only the answer's status. Addresses are checked when a webhook is saved too, where it can be: an
-address that is not public, `localhost`, and an address with a user name and password are refused. Only `https://`
+no cookies and reads only the answer's status. Addresses are checked when a webhook is saved too: an address that is not
+public, `localhost`, a name whose addresses are all ones a webhook may not reach (looked up then, for at most 3
+seconds), and an address with a user name and password are refused. A name that cannot be looked up yet is taken,
+since the connection is checked anyway. *Amended 2026-12-10:* names used to be looked up only when a message was sent,
+so a name pointing at a private address was taken and failed later as `not-public`; the brief asks for URLs that
+resolve to such addresses to be refused, and checked again at delivery. Only `https://`
 addresses are taken unless `Webhooks:AllowHttp` is set, and the setting applies when a message is sent too
 (`insecure`). Servers whose receivers are inside the network list their hosts
 in `Webhooks:AllowedPrivateHosts` (the server's operator decides this, not a workspace); `*` allows everything, for an
@@ -88,3 +92,14 @@ installation whose receivers are all internal.
 - Editors' step changes reach receivers up to ten minutes late, once, instead of at every save.
 - Webhooks are not in workspace files (EXP-08): their keys are secrets, and their addresses point at the old server's
   neighbours.
+
+## Amendment (2026-12-09): the brief's `X-Nabu-Signature` as well
+
+EXT-03 in the brief names the header: each payload signed with HMAC-SHA256 in `X-Nabu-Signature`, with a timestamp
+against replays. The Standard Webhooks headers stay, as decided above, and every message now carries this header too:
+`t=<Unix seconds>,v1=<lower-case hex HMAC-SHA256 of "{t}.{body}">`, under the same key bytes, at the same time as
+`webhook-timestamp`, with one `v1` per key while an old key still signs. Receivers check either; `docs/api.md` shows
+how. A receiver that checks `t` is a recent whole number cannot be handed one signature as the other: what this one
+signs starts with the time, what Standard Webhooks signs starts with the message's id, a GUID with hyphens, and its
+timestamp would then be the body's `{"type`. A unit test checks the header against an HMAC worked out with Python and
+openssl, and the integration tests check every message they receive against an HMAC worked out in the test.

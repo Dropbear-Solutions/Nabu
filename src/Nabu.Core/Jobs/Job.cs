@@ -6,7 +6,11 @@ public enum JobStatus
     Running = 1,
     Succeeded = 2,
 
-    /// <summary>All attempts failed; the job is kept for inspection and never retried automatically.</summary>
+    /// <summary>
+    /// All attempts failed; the job is kept for inspection. It runs again only when someone puts it back: the operator
+    /// (<c>jobs retry</c>), or an Owner or Admin of its workspace (Try again on the dashboard). Undelivered domain
+    /// events are the exception: the outbox puts their delivery back by itself after a while (ADR 0022).
+    /// </summary>
     Failed = 3,
 }
 
@@ -44,5 +48,13 @@ public sealed class Job
 
     public DateTime CreatedUtc { get; set; }
 
+    /// <summary>When the job succeeded, or when it failed for good.</summary>
     public DateTime? CompletedUtc { get; set; }
+
+    /// <summary>
+    /// NFR-08: the workspace the work is for (a guide's generation, an export), so that its Owners and Admins see it on
+    /// their dashboard if it fails for good, and can try it again. Null for the server's own work (email, digests,
+    /// housekeeping) and for jobs queued before the column existed: only the operator sees those.
+    /// </summary>
+    public Guid? WorkspaceId { get; set; }
 }

@@ -29,10 +29,31 @@ public sealed class ExtensionClientOptions
 /// web login page (password or "Sign in with Microsoft"), and the extension exchanges the code for tokens. It never
 /// sees a password. API requests with <c>Authorization: Bearer</c> are validated by OpenIddict; everything else uses
 /// the Identity cookie.
+/// <para>
+/// DSK-06 (ADR 0068): the Windows desktop recorder is a second public client,
+/// <see cref="DesktopClientId"/>, with the same flow, scopes and session limits. It is a native app (RFC 8252): it opens
+/// the sign-in in the system browser and receives the code on a loopback address, <c>http://127.0.0.1:{port}/</c>, on a
+/// port it chooses each time; the registration has no port, which OpenIddict reads as "any port" for loopback addresses.
+/// </para>
 /// </summary>
 internal static class OpenIdServer
 {
     public const string ExtensionClientId = "nabu-extension";
+
+    /// <summary>DSK-06: the Windows desktop recorder's client.</summary>
+    public const string DesktopClientId = "nabu-desktop";
+
+    /// <summary>
+    /// DSK-06 (RFC 8252, section 7.3): the desktop recorder's redirect URI, without a port: the recorder listens on a port
+    /// it picks on the loopback address, and OpenIddict accepts any port for a loopback URI registered without one.
+    /// </summary>
+    public const string DesktopRedirectUri = "http://127.0.0.1/";
+
+    /// <summary>
+    /// DSK-06: the form-action source for the desktop recorder's loopback redirect (any port), since browsers check
+    /// form-action on the redirects that follow the login form.
+    /// </summary>
+    public const string DesktopFormAction = "http://127.0.0.1:*";
     public const string ApiScope = "nabu.api";
     public const string ApiAudience = "nabu-api";
 
@@ -66,6 +87,7 @@ internal static class OpenIdServer
                 csp.FormAction.Add(origin);
             }
         });
+        services.AddOptions<ContentSecurityPolicyOptions>().Configure(csp => csp.FormAction.Add(DesktopFormAction));
 
         services.AddOpenIddict()
             .AddServer(options =>
@@ -104,7 +126,9 @@ internal static class OpenIdServer
         return services;
     }
 
-    /// <summary>Creates or updates the extension's client registration from configuration.</summary>
+    /// <summary>
+    /// Creates or updates the extension's client registration from configuration, and the desktop recorder's (DSK-06).
+    /// </summary>
     public static async Task InitializeAsync(IServiceProvider services, ILogger logger, CancellationToken cancellationToken)
     {
         await services.GetRequiredService<OpenIdKeyRing>().InitializeAsync(services, cancellationToken);
@@ -113,32 +137,56 @@ internal static class OpenIdServer
         var applications = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
         var settings = scope.ServiceProvider.GetRequiredService<IOptions<ExtensionClientOptions>>().Value;
 
-        var descriptor = new OpenIddictApplicationDescriptor
-        {
-            ClientId = ExtensionClientId,
-            ClientType = ClientTypes.Public,
-            ConsentType = ConsentTypes.Implicit,
-            DisplayName = "Nabu browser extension",
-            Permissions =
-            {
-                Permissions.Endpoints.Authorization,
-                Permissions.Endpoints.Token,
-                Permissions.Endpoints.Revocation,
-                Permissions.GrantTypes.AuthorizationCode,
-                Permissions.GrantTypes.RefreshToken,
-                Permissions.ResponseTypes.Code,
-                Permissions.Scopes.Email,
-                Permissions.Scopes.Profile,
-                Permissions.Prefixes.Scope + ApiScope,
-            },
-            Requirements = { Requirements.Features.ProofKeyForCodeExchange },
-        };
+        var descriptor = NativeClient(ExtensionClientId, "Nabu browser extension");
         foreach (var uri in settings.RedirectUris)
         {
             descriptor.RedirectUris.Add(new Uri(uri, UriKind.Absolute));
         }
 
-        var existing = await applications.FindByClientIdAsync(ExtensionClientId, cancellationToken);
+        await SaveAsync(applications, descriptor, cancellationToken);
+
+        // RFC 8252 section 7.3: for a native application, OpenIddict matches a loopback redirect URI on any port.
+        var recorder = NativeClient(DesktopClientId, "Nabu desktop recorder");
+        recorder.ApplicationType = ApplicationTypes.Native;
+        recorder.RedirectUris.Add(new Uri(DesktopRedirectUri, UriKind.Absolute));
+        await SaveAsync(applications, recorder, cancellationToken);
+
+        if (settings.RedirectUris.Count == 0)
+        {
+            logger.LogWarning(
+                "No browser extension redirect URIs are configured (Authentication:Extension:RedirectUris), so the "
+                + "extension cannot sign in yet. Its options page shows the redirect URI to add.");
+        }
+    }
+
+    /// <summary>
+    /// SEC-09, DSK-06: a first-party public client (a browser extension or a desktop app): the authorization code flow with
+    /// PKCE and refresh tokens, consent implicit because codes only ever go to its fixed redirect URIs, and the API scope.
+    /// </summary>
+    private static OpenIddictApplicationDescriptor NativeClient(string clientId, string displayName) => new()
+    {
+        ClientId = clientId,
+        ClientType = ClientTypes.Public,
+        ConsentType = ConsentTypes.Implicit,
+        DisplayName = displayName,
+        Permissions =
+        {
+            Permissions.Endpoints.Authorization,
+            Permissions.Endpoints.Token,
+            Permissions.Endpoints.Revocation,
+            Permissions.GrantTypes.AuthorizationCode,
+            Permissions.GrantTypes.RefreshToken,
+            Permissions.ResponseTypes.Code,
+            Permissions.Scopes.Email,
+            Permissions.Scopes.Profile,
+            Permissions.Prefixes.Scope + ApiScope,
+        },
+        Requirements = { Requirements.Features.ProofKeyForCodeExchange },
+    };
+
+    private static async Task SaveAsync(IOpenIddictApplicationManager applications, OpenIddictApplicationDescriptor descriptor, CancellationToken cancellationToken)
+    {
+        var existing = await applications.FindByClientIdAsync(descriptor.ClientId!, cancellationToken);
         if (existing is null)
         {
             await applications.CreateAsync(descriptor, cancellationToken);
@@ -146,13 +194,6 @@ internal static class OpenIdServer
         else
         {
             await applications.UpdateAsync(existing, descriptor, cancellationToken);
-        }
-
-        if (settings.RedirectUris.Count == 0)
-        {
-            logger.LogWarning(
-                "No browser extension redirect URIs are configured (Authentication:Extension:RedirectUris), so the "
-                + "extension cannot sign in yet. Its options page shows the redirect URI to add.");
         }
     }
 

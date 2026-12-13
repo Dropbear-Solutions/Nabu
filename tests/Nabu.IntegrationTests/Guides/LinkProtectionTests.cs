@@ -9,7 +9,7 @@ namespace Nabu.IntegrationTests.Guides;
 
 /// <summary>
 /// SHR-04, SHR-05 and SHR-11 (ADR 0060): a share link can ask for a password, which keeps everything of the guide
-/// hidden (its title and images too) until it is given, and which counts wrong guesses per link; a link stops working
+/// hidden (its title and images too) until it is given, and which counts wrong guesses per link and address; a link stops working
 /// after its expiry; and a workspace's admins turn off every link, or every link anyone can open, in one go.
 /// </summary>
 public sealed class LinkProtectionTests(GuideFixture app) : IClassFixture<GuideFixture>
@@ -83,11 +83,12 @@ public sealed class LinkProtectionTests(GuideFixture app) : IClassFixture<GuideF
     }
 
     [Fact]
-    public async Task Ten_wrong_passwords_lock_the_link_for_everyone_for_a_while()
+    public async Task Ten_wrong_passwords_shut_out_that_address_but_not_other_readers()
     {
         var guide = await app.Factory.CreateGuideAsync(GuideFixture.Ed, "Resetting a password");
         var token = TokenOf(await SetLinkAsync(guide.Id, new { access = "Anyone", password = Password }, HttpStatusCode.Created));
         using var guesser = new TestBrowser(app.Factory);
+        guesser.Client.DefaultRequestHeaders.Add(TestClientAddress.Header, "203.0.113.66");
         for (var i = 0; i < 10; i++)
         {
             await guesser.OpenAsync($"/s/{token}");
@@ -95,11 +96,20 @@ public sealed class LinkProtectionTests(GuideFixture app) : IClassFixture<GuideF
             (await wrong.Content.ReadAsStringAsync(Ct)).Should().Contain("That password is not right.");
         }
 
-        // Now even the right password is refused, from any browser, until the wait is over.
-        using var owner = new TestBrowser(app.Factory);
-        await owner.OpenAsync($"/s/{token}");
-        var refused = await owner.SubmitAsync("#share-link-password-form", new Dictionary<string, string?> { ["Password"] = Password });
+        // Now even the right password is refused from that address, in any browser, until the wait is over.
+        using var sameAddress = new TestBrowser(app.Factory);
+        sameAddress.Client.DefaultRequestHeaders.Add(TestClientAddress.Header, "203.0.113.66");
+        await sameAddress.OpenAsync($"/s/{token}");
+        var refused = await sameAddress.SubmitAsync("#share-link-password-form", new Dictionary<string, string?> { ["Password"] = Password });
         (await refused.Content.ReadAsStringAsync(Ct)).Should().Contain("Too many wrong passwords were given for this link.").And.NotContain("Resetting a password");
+
+        // A reader elsewhere is not locked out by someone else's guesses.
+        using var reader = new TestBrowser(app.Factory);
+        reader.Client.DefaultRequestHeaders.Add(TestClientAddress.Header, "198.51.100.20");
+        await reader.OpenAsync($"/s/{token}");
+        var opened = await reader.SubmitAsync("#share-link-password-form", new Dictionary<string, string?> { ["Password"] = Password });
+        TestBrowser.Location(opened).Should().Be($"/s/{token}");
+        (await reader.OpenAsync($"/s/{token}")).QuerySelector("h1")!.TextContent.Should().Be("Resetting a password");
     }
 
     [Fact]
@@ -112,6 +122,10 @@ public sealed class LinkProtectionTests(GuideFixture app) : IClassFixture<GuideF
         var token = TokenOf(link);
         using var visitor = new TestBrowser(app.Factory);
         (await visitor.GetAsync($"/s/{token}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        var image = await visitor.GetAsync($"/s/{token}/steps/{guide.ImageStepId}/image");
+        image.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var signed = TestBrowser.Location(image);
+        (await visitor.GetAsync(signed)).StatusCode.Should().Be(HttpStatusCode.OK);
 
         // An expiry in the past, or with no end at the same time, is refused.
         (await (await Ed.SendJsonAsync(HttpMethod.Put, $"/api/v1/guides/{guide.Id}/link", new { expiresUtc = DateTime.UtcNow.AddMinutes(-1) })).Content.ReadAsStringAsync(Ct))
@@ -123,6 +137,7 @@ public sealed class LinkProtectionTests(GuideFixture app) : IClassFixture<GuideF
         await GuideData.ExecuteAsync(app.Factory, db => db.ShareLinks.Where(l => l.GuideId == guide.Id).ExecuteUpdateAsync(set => set.SetProperty(l => l.ExpiresUtc, DateTime.UtcNow.AddSeconds(-1)), Ct));
         (await visitor.GetAsync($"/s/{token}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await visitor.GetAsync($"/s/{token}/steps/{guide.ImageStepId}/image")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await visitor.GetAsync(signed)).StatusCode.Should().Be(HttpStatusCode.NotFound, "SHR-05 (ADR 0080): an image URL issued before stops too, as for a revoked link");
         var state = await (await Ed.SendJsonAsync(HttpMethod.Get, $"/api/v1/guides/{guide.Id}/link")).Content.ReadFromJsonAsync<JsonElement>(Ct);
         state.GetProperty("link").GetProperty("isExpired").GetBoolean().Should().BeTrue();
 

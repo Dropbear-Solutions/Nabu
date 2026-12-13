@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DSK-11 (ADR 0069): English texts for Nabu.Recorder.admx. -->
+<policyDefinitionResources xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <displayName>Nabu desktop recorder</displayName>
+  <description>Settings for the Nabu desktop recorder for Windows.</description>
+  <resources>
+    <stringTable>
+      <string id="Nabu">Nabu</string>
+      <string id="Recorder">Desktop recorder</string>
+      <string id="SUPPORTED_NabuRecorder1">Nabu desktop recorder 1.0 and later</string>
+      <string id="ServerUrl">Nabu server</string>
+      <string id="ServerUrl_Explain">The address of your Nabu server, such as https://nabu.example.com. The recorder signs in to it and uploads recordings to it. Only https addresses are used.
+
+If "Do not let people change it" is selected (the default), people cannot choose another server. Otherwise the address is only the starting value, and people may change it in the recorder's settings.
+
+If this policy is not configured, the recorder starts with https://nabu.here, and people may enter another address themselves.</string>
+      <string id="ExcludedApps">Apps never recorded</string>
+      <string id="ExcludedApps_Explain">Process names of apps the recorder never records, such as Payroll or Payroll.exe. A name ending in * matches every process name that starts with it (Contoso*). While one of these apps is in front, the recorder takes no screenshot and reads nothing from it: the guide says only that the app was used.
+
+Password managers (KeePass, KeePassXC, 1Password, Bitwarden, LastPass, Dashlane, Keeper, Enpass, RoboForm) and the Windows credential prompt are always excluded. The entries here are added to those and to any the person adds; people cannot remove them. Up to 200 entries are used.</string>
+      <string id="StrictMode">Record in strict mode</string>
+      <string id="StrictMode_Explain">If enabled, every recording is in strict mode: on the person's computer, before anything is kept or uploaded, the recorder blurs every control and window whose text the workspace's redaction rules or its detectors (email addresses, phone numbers, card numbers, IBANs, API keys and the patterns your administrators set) find, and the whole screenshot when it cannot read what is on the screen. People cannot turn strict mode off.
+
+If disabled or not configured, the workspace's recording policy and the person decide.</string>
+      <string id="CaptureMode">Screenshot area</string>
+      <string id="CaptureMode_Explain">What each step's screenshot shows: the window the person used (the default), the whole monitor, or a region the person chose. People cannot change it while this policy is set.</string>
+      <string id="CaptureMode_Window">The window used</string>
+      <string id="CaptureMode_Monitor">The whole monitor</string>
+      <string id="CaptureMode_Region">A region the person chose</string>
+      <string id="Hotkeys">Hotkeys</string>
+      <string id="Hotkeys_Explain">The global hotkeys, written as Windows shows them: Ctrl+Shift+F9. Each needs Ctrl, Alt or Win with a letter, a digit, F1 to F24 or a named key (Space, Enter, Tab, Escape, Insert, Delete, Home, End, PageUp, PageDown, arrow keys, Pause, PrintScreen). A hotkey left empty or not valid keeps its default: Ctrl+Shift+F9 to start or stop, Ctrl+Shift+F10 to pause or resume, Ctrl+Shift+F11 for a screenshot step. People cannot change the hotkeys while this policy is set.</string>
+    </stringTable>
+    <presentationTable>
+      <presentation id="ServerUrl">
+        <textBox refId="ServerUrl">
+          <label>Server address:</label>
+        </textBox>
+        <checkBox refId="LockServerUrl" defaultChecked="true">Do not let people change it</checkBox>
+      </presentation>
+      <presentation id="ExcludedApps">
+        <listBox refId="ExcludedApps">Process names:</listBox>
+      </presentation>
+      <presentation id="CaptureMode">
+        <dropdownList refId="CaptureMode" noSort="true" defaultItem="0">Screenshot area:</dropdownList>
+      </presentation>
+      <presentation id="Hotkeys">
+        <textBox refId="StartStopHotkey">
+          <label>Start or stop recording:</label>
+          <defaultValue>Ctrl+Shift+F9</defaultValue>
+        </textBox>
+        <textBox refId="PauseHotkey">
+          <label>Pause or resume:</label>
+          <defaultValue>Ctrl+Shift+F10</defaultValue>
+        </textBox>
+        <textBox refId="ScreenshotHotkey">
+          <label>Take a screenshot step:</label>
+          <defaultValue>Ctrl+Shift+F11</defaultValue>
+        </textBox>
+      </presentation>
+    </presentationTable>
+  </resources>
+</policyDefinitionResources>

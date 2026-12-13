@@ -46,7 +46,10 @@
                             <option value="@Nabu.Web.Pages.Workspace.ApiKeysModel.Never">@L["Never"]</option>
                         </select>
                     </div>
-                    <div class="col-12 form-text mt-1" id="key-role-help">@string.Join(" ", ApiTokenService.KeyRoles.Select(r => L.RoleDescription(r)))</div>
+                    <div class="col-12 form-text mt-1" id="key-role-help">
+                        @string.Join(" ", ApiTokenService.KeyRoles.Select(r => L.RoleDescription(r)))
+                        @L["The scopes audit:read and admin work only for an Admin key."]
+                    </div>
                 </div>
                 <fieldset class="mb-3">
                     <legend class="form-label fs-6 mb-1">@L["Scopes"]</legend>

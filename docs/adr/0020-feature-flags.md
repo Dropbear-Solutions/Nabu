@@ -16,7 +16,9 @@ must not be able to reach a half-built version of it by accident.
   `Features:Approvals` and `Features:DesktopUpload`. Each is `false` by default and in the shipped `appsettings.json`.
   `Features:Approvals` was removed in M15, when approvals were finished (ADR 0058): a folder's required approvals,
   0 by default, is the setting. `Features:Pages` was removed in M16, when pages were finished (ADR 0059): who can
-  see and edit a page follows its folder and grants, as for guides.
+  see and edit a page follows its folder and grants, as for guides. `Features:Ai` became `AI:Enabled` (ADR 0062),
+  a setting operators keep. `Features:DesktopUpload` was removed on 2026-12-10, when the desktop recorder was
+  finished (ADR 0068): v1.0 has no flag left, and the mechanism stays for features built after it.
 - Code asks `IFeatureFlags.IsEnabled(Feature.X)`. API endpoints use `.RequireFeature(Feature.X)` and pages use
   `[RequireFeature(Feature.X)]`; a switched-off feature answers **404**, exactly like a route that does not exist, and
   its links and buttons are not rendered. Background work for a switched-off feature is not queued.

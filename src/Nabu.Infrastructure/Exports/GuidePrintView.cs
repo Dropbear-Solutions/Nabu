@@ -13,9 +13,14 @@ namespace Nabu.Infrastructure.Exports;
 /// the page itself for an HTML export. The page has no script and allows no resource from anywhere but the export's
 /// own origin (or, for HTML, from itself). GEN-06: a section heading is an <c>h2</c> under the guide's <c>h1</c> (so it
 /// is in the PDF's outline), followed by its own list of steps, which carries on the numbering. EDT-07: a callout ends
-/// the list it interrupts and is a box that starts with its label, so it reads the same in black and white. BRD-02
+/// the list it interrupts and is a box that starts with its label, so it reads the same in black and white; a callout
+/// inside a step's text (ADR 0077) is the same box, within the step. BRD-02
 /// (ADR 0061): the workspace's logo heads the page, its colour draws the rule under the title and the step numbers'
-/// badges (their digits white or black, whichever reads better), and its footer text ends every page.
+/// badges (their digits white or black, whichever reads better), and its footer text ends every page. ADR 0074: a
+/// page is printed the same way: its blocks as they are (a heading is an <c>h2</c> or <c>h3</c>), and each guide on
+/// it under its own heading, its steps numbered from 1; PAG-04: its table of contents follows the title, linking to
+/// the headings, which carry the viewer's ids. SHR-10 (ADR 0080): the viewer's Print button prints the same view in the
+/// browser (<see cref="RenderForBrowser"/>).
 /// </summary>
 public static class GuidePrintView
 {
@@ -44,17 +49,29 @@ public static class GuidePrintView
         ul, ol { margin: 0 0 4pt; padding-left: 16pt; }
         .callout { break-inside: avoid; page-break-inside: avoid; margin: 8pt 0; padding: 6pt 9pt; border: 1px solid; border-left-width: 4pt; border-radius: 3pt; overflow-wrap: anywhere; }
         .callout p { margin: 0 0 4pt; }
+        .callout > :last-child, .callout .text > :last-child { margin-bottom: 0; }
+        .callout a { color: inherit; }
         .callout-label { font-weight: 600; }
         .callout-tip { background: #d1e7dd; border-color: #198754; color: #0a3622; }
         .callout-note { background: #cfe2ff; border-color: #0d6efd; color: #052c65; }
         .callout-warning { background: #fff3cd; border-color: #ffc107; color: #664d03; }
         .callout-danger { background: #f8d7da; border-color: #dc3545; color: #58151c; }
+        h3 { font-size: 12pt; line-height: 1.25; margin: 12pt 0 2pt; overflow-wrap: anywhere; break-after: avoid; page-break-after: avoid; }
+        .content { margin: 8pt 0; overflow-wrap: anywhere; }
+        .content p { margin: 0 0 4pt; }
+        hr { border: 0; border-top: 1px solid #adb5bd; margin: 12pt 0; }
+        .contents { margin: 0 0 12pt; }
+        .contents h2 { margin-top: 8pt; }
+        .contents ol { list-style: none; margin: 0; padding: 0; }
+        .contents li { margin: 0 0 2pt; overflow-wrap: anywhere; }
+        .contents li.sub { padding-left: 12pt; }
         """;
 
     /// <summary>EXP-03: an HTML export is read on screens as well as printed, so its text is kept to a readable width.</summary>
     private const string PageStyles = """
         body { max-width: 52rem; margin: 2rem auto; padding: 0 1.25rem 2rem; }
         .brand-footer { margin: 16pt 0 0; padding-top: 6pt; border-top: 1px solid #dee2e6; color: #6c757d; font-size: 9pt; overflow-wrap: anywhere; }
+        .brand-footer p { margin: 0 0 2pt; }
         @media print { body { max-width: none; margin: 0; padding: 0; } }
         """;
 
@@ -66,12 +83,21 @@ public static class GuidePrintView
     }
 
     /// <summary>
+    /// SHR-10 (ADR 0080): the print view in the reader's browser, laid out as an HTML export is (for screens, and for
+    /// paper with <c>@media print</c>), so it ends with the footer text and the credit. Images come from
+    /// <paramref name="source"/>, on this server. The style carries <paramref name="nonce"/>, which the response's
+    /// Content Security Policy names, and <paramref name="script"/> (on this server) prints the page when asked to.
+    /// </summary>
+    public static string RenderForBrowser(ExportDocument guide, IStringLocalizer l, Func<ExportImage, string> source, string nonce, string script) =>
+        Render(guide, l, "img-src 'self'; script-src 'self'", source, page: true, nonce, script);
+
+    /// <summary>
     /// The page of <paramref name="guide"/>: images (the logo too) take their address from <paramref name="source"/>,
     /// and <paramref name="imagePolicy"/> is the Content Security Policy that allows them. A <paramref name="page"/> (an
     /// HTML export) is laid out for screens too and ends with the workspace's footer text; for printing, the footer
     /// text goes in every page's footer instead (<see cref="Footer"/>).
     /// </summary>
-    internal static string Render(ExportDocument guide, IStringLocalizer l, string imagePolicy, Func<ExportImage, string> source, bool page)
+    internal static string Render(ExportDocument guide, IStringLocalizer l, string imagePolicy, Func<ExportImage, string> source, bool page, string? nonce = null, string? script = null)
     {
         ArgumentNullException.ThrowIfNull(guide);
         ArgumentNullException.ThrowIfNull(source);
@@ -85,7 +111,7 @@ public static class GuidePrintView
         }
 
         html.Append("<title>").Append(Encode(guide.Title)).Append("</title>\n")
-            .Append("<style>\n")
+            .Append(nonce is null ? "<style>\n" : "<style nonce=\"" + Encode(nonce) + "\">\n")
             .Append(CultureInfo.InvariantCulture, $":root {{ --accent: {brand.Accent}; --on-accent: {brand.OnAccent}; }}\n")
             .Append(Styles).Append('\n');
         if (page)
@@ -93,7 +119,13 @@ public static class GuidePrintView
             html.Append(PageStyles).Append('\n');
         }
 
-        html.Append("</style>\n</head>\n<body>\n<header>\n");
+        html.Append("</style>\n");
+        if (script is not null)
+        {
+            html.Append("<script src=\"").Append(Encode(script)).Append("\" defer></script>\n");
+        }
+
+        html.Append("</head>\n<body>\n<header>\n");
         if (brand.Logo is { } logo)
         {
             html.Append(CultureInfo.InvariantCulture, $"<img class=\"logo\" src=\"{Encode(source(logo))}\" width=\"{logo.Width}\" height=\"{logo.Height}\" alt=\"{Encode(brand.WorkspaceName ?? string.Empty)}\">\n");
@@ -107,7 +139,21 @@ public static class GuidePrintView
         }
 
         html.Append("</header>\n");
+        if (guide.HasContents)
+        {
+            // PAG-04 (ADR 0074): a page's table of contents, as in its viewer, linking to the headings' ids.
+            html.Append("<nav class=\"contents\" aria-labelledby=\"contents-title\">\n<h2 id=\"contents-title\">").Append(Encode(l["Contents"])).Append("</h2>\n<ol>\n");
+            foreach (var entry in guide.Contents)
+            {
+                html.Append(entry.Level >= 2 ? "<li class=\"sub\">" : "<li>")
+                    .Append("<a href=\"#").Append(Encode(entry.Anchor!)).Append("\">").Append(Encode(entry.InstructionText)).Append("</a></li>\n");
+            }
+
+            html.Append("</ol>\n</nav>\n");
+        }
+
         var listOpen = false;
+        var group = 0;
         foreach (var step in guide.Steps)
         {
             if (step.Kind == StepKind.Section)
@@ -118,7 +164,14 @@ public static class GuidePrintView
                     listOpen = false;
                 }
 
-                html.Append("<h2>").Append(Encode(step.InstructionText)).Append("</h2>\n");
+                var heading = step.Level >= 2 ? "h3" : "h2";
+                html.Append('<').Append(heading);
+                if (step.Anchor is { } anchor)
+                {
+                    html.Append(" id=\"").Append(Encode(anchor)).Append('"');
+                }
+
+                html.Append('>').Append(Encode(step.InstructionText)).Append("</").Append(heading).Append(">\n");
                 continue;
             }
 
@@ -138,17 +191,43 @@ public static class GuidePrintView
 
             if (step.Number is not { } number)
             {
+                // ADR 0074: a block of a page, as it is: its rich text, or its image and what the image shows.
+                if (listOpen)
+                {
+                    html.Append("</ol>\n");
+                    listOpen = false;
+                }
+
+                if (!string.IsNullOrWhiteSpace(step.InstructionHtml))
+                {
+                    html.Append("<div class=\"content\">").Append(step.InstructionHtml).Append("</div>\n");
+                }
+
+                if (step.Image is { } picture)
+                {
+                    html.Append(CultureInfo.InvariantCulture, $"<figure><img src=\"{Encode(source(picture))}\" width=\"{picture.Width}\" height=\"{picture.Height}\" alt=\"{Encode(step.InstructionText)}\"></figure>\n");
+                }
+
                 continue;
             }
 
+            if (listOpen && step.Group != group)
+            {
+                html.Append("</ol>\n");
+                listOpen = false;
+            }
+
+            group = step.Group;
             if (!listOpen)
             {
                 html.Append(number == 1 ? "<ol class=\"steps\">\n" : string.Create(CultureInfo.InvariantCulture, $"<ol class=\"steps\" start=\"{number}\">\n"));
                 listOpen = true;
             }
 
-            html.Append(CultureInfo.InvariantCulture, $"<li class=\"step\" id=\"step-{number}\">\n<div class=\"step-head\"><span class=\"number\">{number}</span>")
-                .Append("<div class=\"text\">").Append(step.InstructionHtml).Append("</div></div>\n");
+            // ADR 0074: the steps of each guide on a page are numbered from 1, so their anchors name the guide too.
+            var id = step.Group == 0 ? $"step-{number}" : $"g{step.Group}-step-{number}";
+            html.Append(CultureInfo.InvariantCulture, $"<li class=\"step\" id=\"{id}\">\n<div class=\"step-head\"><span class=\"number\">{number}</span>")
+                .Append("<div class=\"text\">").Append(Callouts.ForReaders(step.InstructionHtml, l, labelTag: "div")).Append("</div></div>\n");
             if (step.Image is { } image)
             {
                 html.Append(CultureInfo.InvariantCulture, $"<figure><img src=\"{Encode(source(image))}\" width=\"{image.Width}\" height=\"{image.Height}\" alt=\"{Encode(ScreenshotText.Alt(l, number, step.InstructionText))}\"></figure>\n");
@@ -162,9 +241,21 @@ public static class GuidePrintView
             html.Append("</ol>\n");
         }
 
-        if (page && brand.Footer is { } footer)
+        // BRD-04 (ADR 0080): the credit, unless the workspace turned it off; printed, it is in every page's footer.
+        if (page && (brand.Footer is not null || brand.Credit))
         {
-            html.Append("<footer class=\"brand-footer\"><p>").Append(Encode(footer)).Append("</p></footer>\n");
+            html.Append("<footer class=\"brand-footer\">");
+            if (brand.Footer is { } footer)
+            {
+                html.Append("<p>").Append(Encode(footer)).Append("</p>");
+            }
+
+            if (brand.Credit)
+            {
+                html.Append("<p class=\"nabu-credit\">").Append(Encode(l["Made with Nabu"])).Append("</p>");
+            }
+
+            html.Append("</footer>\n");
         }
 
         return html.Append("</body>\n</html>\n").ToString();
@@ -172,9 +263,10 @@ public static class GuidePrintView
 
     /// <summary>
     /// The page footer: the guide's title and the page number, under the workspace's footer text if it has one
-    /// (BRD-02). Chromium fills in the page numbers.
+    /// (BRD-02), with <paramref name="credit"/> ("Made with Nabu", BRD-04) between them if given. Chromium fills in the
+    /// page numbers.
     /// </summary>
-    public static string Footer(string title, string? text = null)
+    public static string Footer(string title, string? text = null, string? credit = null)
     {
         var footer = new StringBuilder("<div style=\"box-sizing:border-box;width:100%;padding:0 14mm;font:8px Arial,'Liberation Sans',sans-serif;color:#6c757d\">");
         if (!string.IsNullOrWhiteSpace(text))
@@ -184,6 +276,7 @@ public static class GuidePrintView
 
         return footer.Append("<div style=\"display:flex;justify-content:space-between;gap:12px\">")
             .Append("<span style=\"overflow:hidden;white-space:nowrap;text-overflow:ellipsis\">").Append(Encode(title)).Append("</span>")
+            .Append(string.IsNullOrWhiteSpace(credit) ? string.Empty : "<span style=\"white-space:nowrap\">" + Encode(credit) + "</span>")
             .Append("<span style=\"white-space:nowrap\"><span class=\"pageNumber\"></span> / <span class=\"totalPages\"></span></span></div></div>")
             .ToString();
     }

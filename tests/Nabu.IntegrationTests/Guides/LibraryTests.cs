@@ -26,10 +26,10 @@ public sealed class LibraryTests(GuideFixture app) : IClassFixture<GuideFixture>
     public async Task The_full_text_indexes_exist_after_start_up()
     {
         var count = await GuideData.QueryAsync(app.Factory, db => db.Database
-            .SqlQuery<int>($"SELECT COUNT(*) AS [Value] FROM sys.fulltext_indexes WHERE [object_id] IN (OBJECT_ID(N'Guides'), OBJECT_ID(N'Steps'))")
+            .SqlQuery<int>($"SELECT COUNT(*) AS [Value] FROM sys.fulltext_indexes WHERE [object_id] IN (OBJECT_ID(N'Guides'), OBJECT_ID(N'Steps'), OBJECT_ID(N'PageSearchTexts'), OBJECT_ID(N'GuidePublishedSearchTexts'), OBJECT_ID(N'PagePublishedSearchTexts'))")
             .SingleAsync(TestContext.Current.CancellationToken));
 
-        count.Should().Be(2);
+        count.Should().Be(5, "LIB-02 (ADR 0080): pages have an index of their own; COL-04 (ADR 0058): so do published versions' words");
         await using var scope = app.Factory.Services.CreateAsyncScope();
         var fullText = scope.ServiceProvider.GetRequiredService<FullTextSearch>();
         (await fullText.IsAvailableAsync(scope.ServiceProvider.GetRequiredService<NabuDbContext>(), TestContext.Current.CancellationToken)).Should().BeTrue();
@@ -172,6 +172,59 @@ public sealed class LibraryTests(GuideFixture app) : IClassFixture<GuideFixture>
     }
 
     [Fact]
+    public async Task NFR03_the_api_pages_through_guides_by_cursor_in_every_order_but_most_viewed_ADR_0080()
+    {
+        // Two guides with the same title, changed at the same moment: ties go by ID, as the list orders them.
+        var now = DateTime.UtcNow;
+        var tie = now.AddDays(-1);
+        var ids = new List<Guid>
+        {
+            await app.Factory.CreateTextGuideAsync(GuideFixture.Ed, "Okapi feeding", updatedUtc: tie),
+            await app.Factory.CreateTextGuideAsync(GuideFixture.Ed, "Okapi feeding", updatedUtc: tie),
+            await app.Factory.CreateTextGuideAsync(GuideFixture.Ed, "Okapi bedding", updatedUtc: now.AddDays(-2)),
+            await app.Factory.CreateTextGuideAsync(GuideFixture.Ed, "Okapi health", updatedUtc: now.AddDays(-3)),
+            await app.Factory.CreateTextGuideAsync(GuideFixture.Ed, "Okapi visits", updatedUtc: now.AddDays(-4)),
+        };
+        await SearchUntilCountAsync(GuideFixture.Ed, "okapi", ids.Count);
+
+        foreach (var sort in new[] { "newest", "oldest", "name", "namedescending", "created", "createdoldest" })
+        {
+            var all = Ids(await GetJsonAsync($"/api/v1/guides?q=okapi&sort={sort}&pageSize=100"));
+            all.Should().BeEquivalentTo(ids);
+            var answer = await GetJsonAsync($"/api/v1/guides?q=okapi&sort={sort}&pageSize=2");
+            answer.GetProperty("page").GetInt32().Should().Be(1);
+            var paged = Ids(answer);
+            while (NextCursor(answer) is { } cursor)
+            {
+                answer = await GetJsonAsync($"/api/v1/guides?q=okapi&sort={sort}&pageSize=2&cursor={Uri.EscapeDataString(cursor)}");
+                (answer.GetProperty("page").GetInt32(), answer.GetProperty("total").GetInt32()).Should().Be((0, ids.Count), "a page found by its cursor has no number");
+                paged.AddRange(Ids(answer));
+            }
+
+            paged.Should().Equal(all, $"sort={sort} gives every guide once, in order, two at a time");
+        }
+
+        // Most viewed, and guides on a site's page first, page by number only; a cursor from elsewhere is refused.
+        NextCursor(await GetJsonAsync("/api/v1/guides?q=okapi&sort=mostviewed&pageSize=1")).Should().BeNull();
+        var byName = Uri.EscapeDataString(NextCursor(await GetJsonAsync("/api/v1/guides?q=okapi&sort=name&pageSize=1"))!);
+        foreach (var refused in new[] { $"sort=oldest&cursor={byName}", "sort=name&cursor=not-a-cursor", $"sort=mostviewed&cursor={byName}", $"sort=name&site={Uri.EscapeDataString("https://okapi.example.com/feed")}&cursor={byName}" })
+        {
+            var response = await app.Browser(GuideFixture.Ed).SendJsonAsync(HttpMethod.Get, $"/api/v1/guides?q=okapi&{refused}", antiforgery: false);
+            response.StatusCode.Should().Be(HttpStatusCode.BadRequest, refused);
+            (await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken)).GetProperty("errors").TryGetProperty("cursor", out _).Should().BeTrue();
+        }
+
+        // A guide leaving the list shifts a page by number, never the page after a cursor.
+        var first = await GetJsonAsync("/api/v1/guides?q=okapi&pageSize=2");
+        var shown = Ids(first);
+        (await app.Browser(GuideFixture.Ed).SendJsonAsync(HttpMethod.Delete, $"/api/v1/guides/{shown[0]}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        var left = Ids(await GetJsonAsync("/api/v1/guides?q=okapi&pageSize=100"));
+        left.Should().HaveCount(ids.Count - 1).And.StartWith(shown[1]);
+        Ids(await GetJsonAsync($"/api/v1/guides?q=okapi&pageSize=2&cursor={Uri.EscapeDataString(NextCursor(first)!)}")).Should().Equal(left.Skip(1).Take(2));
+        Ids(await GetJsonAsync("/api/v1/guides?q=okapi&pageSize=2&page=2")).Should().Equal(left.Skip(2).Take(2), "by number, the guide after the first page is skipped");
+    }
+
+    [Fact]
     public async Task The_library_page_pages_through_many_guides()
     {
         var now = DateTime.UtcNow;
@@ -186,11 +239,23 @@ public sealed class LibraryTests(GuideFixture app) : IClassFixture<GuideFixture>
         var first = await app.Browser(GuideFixture.Nia).OpenAsync("/?q=pangolin");
         first.QuerySelectorAll("#guide-list [data-guide-id]").Should().HaveCount(GuideLibrary.DefaultPageSize);
         var next = first.QuerySelectorAll(".pagination a.page-link").Single(a => a.TextContent == "Next").GetAttribute("href");
-        next.Should().Be("/w/acme?q=pangolin&p=2");
+        next.Should().StartWith("/w/acme?q=pangolin&p=2&after=", "NFR-03: the next page is found by its cursor, however deep");
+        first.QuerySelectorAll(".pagination a.page-link").Single(a => a.TextContent == "2").GetAttribute("href")
+            .Should().Be(next, "the number of the next page is the same link");
 
+        var expected = ids.Skip(GuideLibrary.DefaultPageSize).Select(i => i.ToString()).ToList();
         var second = await app.Browser(GuideFixture.Nia).OpenAsync(next!);
-        second.QuerySelectorAll("#guide-list [data-guide-id]").Select(e => e.GetAttribute("data-guide-id"))
-            .Should().Equal(ids.Skip(GuideLibrary.DefaultPageSize).Select(i => i.ToString()));
+        second.QuerySelectorAll("#guide-list [data-guide-id]").Select(e => e.GetAttribute("data-guide-id")).Should().Equal(expected);
+        second.QuerySelector(".pagination [aria-current='page']")!.TextContent.Should().Be("2");
+        second.QuerySelectorAll(".pagination a.page-link").Single(a => a.TextContent == "Previous").GetAttribute("href").Should().Be("/w/acme?q=pangolin");
+
+        // A cursor that does not fit (made up, or from another order) is ignored: the page is found by its number.
+        foreach (var url in new[] { "/w/acme?q=pangolin&p=2", "/w/acme?q=pangolin&p=2&after=not-a-cursor", $"/w/acme?q=pangolin&p=2&sort=name&{next!.Split('&').Last()}" })
+        {
+            var page = await app.Browser(GuideFixture.Nia).OpenAsync(url);
+            page.QuerySelectorAll("#guide-list [data-guide-id]").Should().HaveCount(url.Contains("sort=name", StringComparison.Ordinal) ? 2 : expected.Count, url);
+            page.QuerySelector(".pagination [aria-current='page']")!.TextContent.Should().Be("2", url);
+        }
     }
 
     [Fact]
@@ -306,4 +371,8 @@ public sealed class LibraryTests(GuideFixture app) : IClassFixture<GuideFixture>
 
     private static List<Guid> Ids(JsonElement body) =>
         [.. body.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetGuid())];
+
+    /// <summary>NFR-03 (ADR 0080): where the next page starts; null on the last page.</summary>
+    private static string? NextCursor(JsonElement body) =>
+        body.TryGetProperty("nextCursor", out var cursor) && cursor.ValueKind == JsonValueKind.String ? cursor.GetString() : null;
 }

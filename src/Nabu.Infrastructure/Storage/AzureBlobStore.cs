@@ -21,12 +21,29 @@ public sealed class AzureBlobOptions
     public string ConnectionString { get; set; } = string.Empty;
 
     /// <summary>The blob service's address, such as <c>https://account.blob.core.windows.net</c>, used with the server's Azure identity.</summary>
+    public string AccountUrl { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The old name of <see cref="AccountUrl"/>. While it is set it is used instead, and the server warns at start-up
+    /// (<see cref="Configuration.OldSettingNames"/>).
+    /// </summary>
     public string ServiceUri { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Whether, with no <see cref="ConnectionString"/>, Nabu signs in to the storage account with the server's Azure
+    /// identity (managed identity, workload identity, or the environment's credentials). Default true. False needs a
+    /// connection string.
+    /// </summary>
+    public bool UseManagedIdentity { get; set; } = true;
 
     /// <summary>The container that holds every blob; made at start-up if it does not exist.</summary>
     public string ContainerName { get; set; } = "nabu";
 
-    internal bool IsConfigured => !string.IsNullOrWhiteSpace(ConnectionString) || Uri.TryCreate(ServiceUri, UriKind.Absolute, out _);
+    /// <summary>The account address in use: the old <see cref="ServiceUri"/> while it is set, otherwise <see cref="AccountUrl"/>.</summary>
+    internal string Address => string.IsNullOrWhiteSpace(ServiceUri) ? AccountUrl : ServiceUri;
+
+    internal bool IsConfigured => !string.IsNullOrWhiteSpace(ConnectionString)
+        || (UseManagedIdentity && Uri.TryCreate(Address, UriKind.Absolute, out _));
 }
 
 /// <summary>
@@ -47,7 +64,7 @@ public sealed class AzureBlobStore : IBlobStore
 
         // Made on first use: a server on the local disk resolves this store only to copy files to Azure.
         _client = new Lazy<BlobContainerClient>(() => string.IsNullOrWhiteSpace(azure.ConnectionString)
-            ? new BlobServiceClient(new Uri(azure.ServiceUri), new DefaultAzureCredential()).GetBlobContainerClient(azure.ContainerName)
+            ? new BlobServiceClient(new Uri(azure.Address), new DefaultAzureCredential()).GetBlobContainerClient(azure.ContainerName)
             : new BlobContainerClient(azure.ConnectionString, azure.ContainerName));
         _created = new Lazy<Task>(() => _client.Value.CreateIfNotExistsAsync());
     }

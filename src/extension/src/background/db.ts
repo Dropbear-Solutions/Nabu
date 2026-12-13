@@ -1,3 +1,4 @@
+import type { Wording } from '../shared/i18n';
 import type { CapturedEvent, RecordingPhase } from '../shared/protocol';
 import type { RecordingRules } from './policy';
 
@@ -24,7 +25,8 @@ export interface LocalRecording {
   stoppedAt?: string;
   nextSequence: number;
   steps: number;
-  lastAction?: string;
+  /** What the newest step did, for the popup (a string in recordings kept before L10N-01). */
+  lastAction?: Wording;
   /** The newest event's type and time, to skip screenshots of navigations a click caused. */
   lastType?: string;
   lastAt?: number;
@@ -35,6 +37,11 @@ export interface LocalRecording {
    * and kept with it, so a service worker that restarts goes on with the same ones.
    */
   rules?: RecordingRules;
+  /**
+   * CAP-16 (ADR 0076): the recording paused itself because the person is on a site Nabu never records, in this tab. It
+   * resumes by itself when they leave the site; a pause the person chose has none.
+   */
+  pausedOnSite?: { tabId: number };
   /** The server's id once uploading started. */
   serverId?: string;
   /** The id this computer gave the recording on the server (recording API v1.1), so that starting it again is safe. */
@@ -51,7 +58,8 @@ export interface LocalRecording {
   nextAttemptAt?: number;
   /** The upload is waiting for the person to sign in to the server again; it continues by itself afterwards. */
   needsSignIn?: boolean;
-  error?: string;
+  /** Why the last attempt failed (a string when the server said why, or in recordings kept before L10N-01). */
+  error?: Wording;
 }
 
 export interface StoredEvent {

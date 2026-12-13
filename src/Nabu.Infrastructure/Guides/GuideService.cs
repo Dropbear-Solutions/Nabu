@@ -10,14 +10,26 @@ using Nabu.Infrastructure.Permissions;
 
 namespace Nabu.Infrastructure.Guides;
 
-/// <summary>Changes to a guide's own fields (EDT-04). Null leaves a field as it is.</summary>
-public sealed record GuideChanges(string? Title = null, string? DescriptionHtml = null, GuideStatus? Status = null);
+/// <summary>Changes to a guide's own fields (EDT-04; L10N-03 for its language). Null leaves a field as it is.</summary>
+public sealed record GuideChanges(string? Title = null, string? DescriptionHtml = null, GuideStatus? Status = null, string? Language = null);
 
 /// <summary>
 /// Commands on guides. Callers pass a <see cref="GuideAccess"/> from <see cref="IPermissionService"/>; each command
 /// checks the permission it needs again, so a missing policy on an endpoint cannot open a hole.
 /// </summary>
-public sealed class GuideService(NabuDbContext db, RichTextSanitizer sanitizer, FolderService folders, IPermissionService permissions, IDomainEvents events, Privacy.RedactionReviewService reviews, VersionBaseline baseline, ApprovalPolicy approvals, TimeProvider time, IStringLocalizer l, ILogger<GuideService> logger)
+public sealed class GuideService(
+    NabuDbContext db,
+    RichTextSanitizer sanitizer,
+    FolderService folders,
+    IPermissionService permissions,
+    IDomainEvents events,
+    Privacy.RedactionReviewService reviews,
+    VersionBaseline baseline,
+    ApprovalPolicy approvals,
+    ReviewService approvalReviews,
+    TimeProvider time,
+    IStringLocalizer l,
+    ILogger<GuideService> logger)
 {
     public const string UntitledTitle = "Untitled guide";
 
@@ -57,6 +69,8 @@ public sealed class GuideService(NabuDbContext db, RichTextSanitizer sanitizer, 
             OwnerId = ownerId,
             FolderId = folderId ?? await folders.EnsurePersonalFolderAsync(workspaceId, ownerId, cancellationToken),
             Title = cleanTitle,
+            // L10N-03: written in its author's language.
+            Language = GuideLanguages.For(await db.Users.Where(u => u.Id == ownerId).Select(u => u.Culture).SingleOrDefaultAsync(cancellationToken)),
             DescriptionHtml = description.Html,
             DescriptionText = description.Text,
             CreatedUtc = Now,
@@ -80,7 +94,7 @@ public sealed class GuideService(NabuDbContext db, RichTextSanitizer sanitizer, 
         }
 
         var guide = access.Guide;
-        var (previousTitle, previousDescription, previousStatus) = (guide.Title, guide.DescriptionHtml, guide.Status);
+        var (previousTitle, previousDescription, previousStatus, previousLanguage) = (guide.Title, guide.DescriptionHtml, guide.Status, guide.Language);
         if (changes.Title is not null)
         {
             if (ValidateTitle(changes.Title, out var title) is { } error)
@@ -100,6 +114,17 @@ public sealed class GuideService(NabuDbContext db, RichTextSanitizer sanitizer, 
 
             guide.DescriptionHtml = description.Html;
             guide.DescriptionText = description.Text;
+        }
+
+        if (changes.Language is not null)
+        {
+            // L10N-03: a culture .NET knows, stored by its canonical name ("pt-br" becomes "pt-BR").
+            if (GuideLanguages.Normalize(changes.Language) is not { } language)
+            {
+                return ChangeResult.Invalid(l["Choose a language by its code, such as en, fr or pt-BR."]);
+            }
+
+            guide.Language = language;
         }
 
         if (changes.Status is { } status)
@@ -130,7 +155,7 @@ public sealed class GuideService(NabuDbContext db, RichTextSanitizer sanitizer, 
 
         guide.UpdatedUtc = Now;
         db.Entry(guide).Property(g => g.RowVersion).OriginalValue = rowVersion;
-        RaiseChanges(access, previousTitle, previousDescription, previousStatus);
+        RaiseChanges(access, previousTitle, previousDescription, previousStatus, previousLanguage);
 
         // EDT-12 (ADR 0057): a guide without versions keeps how it was before this first change.
         await baseline.EnsureAsync(guide.Id, cancellationToken);
@@ -145,11 +170,35 @@ public sealed class GuideService(NabuDbContext db, RichTextSanitizer sanitizer, 
             return ChangeResult.Conflict;
         }
 
-        return ChangeResult.Saved(guide.RowVersion);
+        var rowVersionSaved = guide.RowVersion;
+        if (guide.Status == GuideStatus.Published && previousStatus != GuideStatus.Published)
+        {
+            await KeepPublishedVersionAsync(guide.Id, access.UserId, cancellationToken);
+        }
+
+        return ChangeResult.Saved(rowVersionSaved);
+    }
+
+    /// <summary>
+    /// EDT-12 (ADR 0057): a guide published here (in a folder without approvals: one with them refuses the status)
+    /// gets a version of how it was published. The guide is published already, so a failure is logged, not answered.
+    /// </summary>
+    private async Task KeepPublishedVersionAsync(Guid guideId, Guid userId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await approvalReviews.KeepPublishedAsync(guideId, userId, cancellationToken);
+        }
+#pragma warning disable CA1031 // Publishing matters more than its entry in the history.
+        catch (Exception ex) when (ex is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            logger.LogWarning(ex, "Guide {GuideId} was published, but its published version could not be kept.", guideId);
+        }
     }
 
     /// <summary>Raises the events for what <see cref="UpdateAsync"/> actually changed (nothing for a save that changed nothing).</summary>
-    private void RaiseChanges(GuideAccess access, string previousTitle, string previousDescription, GuideStatus previousStatus)
+    private void RaiseChanges(GuideAccess access, string previousTitle, string previousDescription, GuideStatus previousStatus, string previousLanguage)
     {
         var guide = access.Guide;
         List<string> fields = [];
@@ -161,6 +210,11 @@ public sealed class GuideService(NabuDbContext db, RichTextSanitizer sanitizer, 
         if (!string.Equals(guide.DescriptionHtml, previousDescription, StringComparison.Ordinal))
         {
             fields.Add("description");
+        }
+
+        if (!string.Equals(guide.Language, previousLanguage, StringComparison.Ordinal))
+        {
+            fields.Add("language");
         }
 
         if (fields.Count > 0)

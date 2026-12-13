@@ -1,6 +1,7 @@
 # 70. Search at 100,000 guides
 
-- Status: Accepted
+- Status: Accepted; amended 2026-12-09 (the 95th percentile of 20 runs; 2,000,000 steps); amended 2026-12-10 (readers
+  of published versions)
 - Date: 2026-12-08
 - Requirement: NFR-03 (search returns results in under 500 ms for libraries of up to 100,000 guides)
 - Builds on: ADR 0014 (library search with SQL Server Full-Text Search), ADR 0024 (permissions in SQL), ADR 0058
@@ -83,3 +84,41 @@ Every request of the test answers in under 500 ms; the test fails if one does no
   miss guides. `docs/upgrading.md` says so.
 - Installs without Full-Text Search keep the simple matching of ADR 0014; the 500 ms target applies with Full-Text
   Search, which the bundled image and the Windows installer provide.
+
+## Amendment (2026-12-09): the 95th percentile, and 2,000,000 steps
+
+The brief's NFR-03 asks for 100,000 guides with about 2 million steps, and for the first page in under 500 ms at the
+95th percentile. The test above took the median of five runs, with three steps a guide. It now:
+
+- times each request **20 times after two to warm up**, and fails if the **95th percentile** (by nearest rank: the
+  second slowest of the 20) is 500 ms or more. It reports the 95th percentile and the median of every request, for
+  the Owner and the Editor;
+- copies a template guide of **20 steps**, so 100,000 guides have 2,000,000 steps. The steps' words come from the upper
+  half of the made-up vocabulary, so that the searches keep the spread above: one word in every guide, one in about
+  2,700, one in about a hundred. The steps are inserted 10,000 guides at a time, so no transaction holds 2,000,000
+  rows, and the wait for Full-Text Search grows with them (35 minutes at most);
+- takes `NABU_PERF_GUIDES` to seed fewer guides, to try the test itself quickly. The target is for 100,000.
+
+`Guides.SearchText` holds every step's words, so a guide's text is longer and the index larger; a search still looks
+up each word once in that one column, and the page reads details for its 24 guides only.
+
+Measured on a shared 4-CPU development container, scaled down (the full test runs in the Performance workflow):
+
+| Guides (steps) | Slowest 95th percentile, Owner | Slowest 95th percentile, Editor | Whole test |
+|---|---|---|---|
+| 5,000 (100,000) | 171 ms (the library page, searching) | 201 ms (the library page, searching) | 2 minutes |
+| 20,000 (400,000) | 152 ms (two words) | 177 ms (a word in every guide) | 3.5 minutes |
+
+Seeding and indexing grew in step with the rows, which puts the full test at about ten minutes. Its numbers at 100,000
+guides come from the Performance workflow's first run.
+
+## Amendment (2026-12-10): readers of published versions search their words
+
+ADR 0058 (amended 2026-12-10) has readers of guides and pages in folders that require approvals match the words of
+the published version rather than the draft's. The query keeps the shape above where it matters most: in a workspace
+without such folders, and for Admins, nothing changes, so the measurements above stand (the performance test has no
+such folders). Where there are some, each word fills a second temporary table from `GuidePublishedSearchTexts` (or
+`PagePublishedSearchTexts`), with the same `CONTAINSTABLE` and plan per word, and the filter that already held back
+unpublished guides (the few folders found first, `EditableGuideIds` in SQL) picks, for each guide, which of the two
+tables it must be in. The published words are only those of guides with a published version, so that index is small,
+and nothing is filtered in memory.

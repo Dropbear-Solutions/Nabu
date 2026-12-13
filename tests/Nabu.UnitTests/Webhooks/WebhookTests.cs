@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.Extensions.Options;
 using Nabu.Core.Events;
+using Nabu.Core.Permissions;
 using Nabu.Core.Webhooks;
 using Nabu.Infrastructure.Webhooks;
 using NSubstitute;
@@ -88,12 +89,53 @@ public sealed class WebhookTests
         Addresses("*").Allows("anything.example", IPAddress.Parse("169.254.169.254")).Should().BeTrue("* opens everything");
     }
 
+    [Theory]
+    [InlineData("10.1.2.3", true)]
+    [InlineData("172.16.0.1", true)]
+    [InlineData("192.168.1.1", true)]
+    [InlineData("100.64.0.1", true)]
+    [InlineData("fd12:3456:789a::1", true)]
+    [InlineData("::ffff:10.0.0.1", true)]
+    [InlineData("127.0.0.1", false)]
+    [InlineData("::1", false)]
+    [InlineData("169.254.169.254", false)]
+    [InlineData("fe80::1", false)]
+    [InlineData("224.0.0.1", false)]
+    public void AllowPrivateNetworkTargets_opens_private_networks_but_not_loopback_or_the_metadata_service(string address, bool allowed)
+    {
+        var options = Substitute.For<IOptionsMonitor<WebhookOptions>>();
+        options.CurrentValue.Returns(new WebhookOptions { AllowPrivateNetworkTargets = true });
+        new WebhookAddresses(options).Allows("internal.example", IPAddress.Parse(address)).Should().Be(allowed, address);
+        Addresses().Allows("internal.example", IPAddress.Parse(address)).Should().BeFalse("off by default");
+    }
+
     [Fact]
     public void Signatures_match_the_standard_webhooks_example()
     {
         // The example of the Standard Webhooks specification (github.com/standard-webhooks/standard-webhooks).
         WebhookSignatures.Sign("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw", "msg_p5jXN8AQM9LWM0D4loKWxJek", 1614265330, "{\"test\": 2432232314}")
             .Should().Be("v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=");
+    }
+
+    [Fact]
+    public void The_x_nabu_signature_is_the_hex_hmac_of_the_timestamp_and_body()
+    {
+        // EXT-03: worked out apart from Nabu, with Python's hmac module and with openssl, from the same example:
+        //   python3 -c 'import base64,hmac,hashlib; print(hmac.new(base64.b64decode("MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"),
+        //     b"1614265330.{\"test\": 2432232314}", hashlib.sha256).hexdigest())'
+        const string key = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw";
+        const string expected = "e96203c6de850e7dc1fde7489ef6140b402d3a5a64fe250cd2eef9830fac1cef";
+        WebhookSignatures.NabuSignature([key], 1614265330, "{\"test\": 2432232314}")
+            .Should().Be("t=1614265330,v1=" + expected);
+
+        // While a new key and the old one both sign (ADR 0065), the header has a v1 for each, the current key first.
+        var other = WebhookSignatures.NewSecret();
+        var both = WebhookSignatures.NabuSignature([other, key], 1614265330, "{\"test\": 2432232314}").Split(',');
+        both.Should().HaveCount(3);
+        both[0].Should().Be("t=1614265330");
+        both[1].Should().MatchRegex("^v1=[0-9a-f]{64}$").And.NotBe("v1=" + expected);
+        both[2].Should().Be("v1=" + expected);
+        FluentActions.Invoking(() => WebhookSignatures.NabuSignature(["not-a-key"], 1, "{}")).Should().Throw<ArgumentException>();
     }
 
     [Fact]
@@ -132,7 +174,7 @@ public sealed class WebhookTests
     {
         WebhookEvents.Normalize(["comment.added", " guide.created ", "guide.created", "user.signed_in", null]).Should().Equal("guide.created", "comment.added");
         WebhookEvents.Split("guide.deleted unknown guide.updated").Should().Equal("guide.updated", "guide.deleted");
-        WebhookEvents.Join(WebhookEvents.All).Should().Be("guide.created guide.updated guide.published guide.deleted comment.added");
+        WebhookEvents.Join(WebhookEvents.All).Should().Be("guide.created guide.updated guide.published guide.deleted page.created page.updated page.published page.deleted comment.added");
     }
 
     [Fact]
@@ -149,7 +191,19 @@ public sealed class WebhookTests
         WebhookPayloads.Map(new GuideDeleted(guide, "T"))!.Event.Should().Be("guide.deleted");
         WebhookPayloads.Map(new CommentAdded(Guid.NewGuid(), "Guide", guide, null, null, Guid.NewGuid(), []))!.Should().Be(new WebhookEventOf("comment.added", guide, null));
 
-        WebhookPayloads.Map(new CommentAdded(Guid.NewGuid(), "Page", Guid.NewGuid(), null, null, Guid.NewGuid(), [])).Should().BeNull("comments on pages are not EXT-03's");
+        // ADR 0074: pages have the guides' events, and comments on them are comment.added too.
+        var page = Guid.NewGuid();
+        WebhookPayloads.Map(new CommentAdded(Guid.NewGuid(), "Page", page, null, null, Guid.NewGuid(), [])).Should().Be(new WebhookEventOf("comment.added", page, null, ItemType.Page));
+        WebhookPayloads.Map(new PageCreated(page, "T", "blank")).Should().Be(new WebhookEventOf("page.created", page, null, ItemType.Page));
+        WebhookPayloads.Map(new PageUpdated(page, "T", ["title"]))!.Changes.Should().Equal("title");
+        WebhookPayloads.Map(new PageUpdated(page, "T", ["blocks"]))!.Changes.Should().Equal("blocks");
+        WebhookPayloads.Map(new PageStatusChanged(page, "T", "Draft", "Archived"))!.Should().Match<WebhookEventOf>(e => e.Event == "page.updated" && e.Changes!.Single() == "status");
+        WebhookPayloads.Map(new PageMoved(page, "T", Guid.NewGuid(), Guid.NewGuid()))!.Changes.Should().Equal("folder");
+        WebhookPayloads.Map(new PageRestored(page, "T"))!.Changes.Should().Equal("restored");
+        WebhookPayloads.Map(new PagePublished(page, "T", 2))!.Event.Should().Be("page.published");
+        WebhookPayloads.Map(new PageDeleted(page, "T"))!.Event.Should().Be("page.deleted");
+        WebhookPayloads.Map(new PageBlocksChanged(page)).Should().BeNull("blocks are announced once editing is quiet, as page.updated");
+        WebhookPayloads.Map(new PagePurged(page, "T", "trash")).Should().BeNull("the page.deleted of its move to the trash said it");
         WebhookPayloads.Map(new StepEdited(guide, Guid.NewGuid(), ["text"])).Should().BeNull("step edits are announced once editing is quiet, as guide.content_changed");
         WebhookPayloads.Map(new GuidePurged(guide, "T", "trash")).Should().BeNull("the guide.deleted of its move to the trash said it");
     }

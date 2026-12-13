@@ -1,7 +1,8 @@
 # Redaction: hiding sensitive data in guides
 
 Nabu looks for sensitive data, such as email addresses and card numbers, in new guides and hides it before anyone else
-sees it: it is blurred in screenshots and masked as `••••••` in the text of recorded steps. Each workspace chooses what
+sees it: it is blurred in screenshots and masked as `••••••` in the text of recorded steps (and in the guide's title and
+what each step records about the element that was clicked). Each workspace chooses what
 Nabu looks for, what it keeps of the original screenshots, and rules of its own. Owners and admins do this on the
 workspace's **Redaction** page (in the top bar, at `/w/{workspace}/redaction`); everyone else sees only the result.
 
@@ -38,6 +39,15 @@ people who can edit the guide can keep or remove each blurred area. The review e
 guide is published, or when the workspace's **review time** has passed (1 to 30 days; 7 unless you change it). What is
 blurred is then drawn into the screenshot for good. A new review time applies to reviews that start from then on.
 
+To review everything at once rather than step by step in the image editor, choose **Review all** in the editor's
+**Blurred areas** banner (`/guides/{guide}/redactions`). It lists every screenshot of the guide with areas Nabu blurred
+that nobody has kept or removed yet, each area outlined and numbered on the screenshot and listed beside it with
+**Keep** and **Remove**, a button to keep all of one screenshot's areas, one to keep everything listed, and **Finish
+review**. Owners and admins find the same list for the whole workspace, guide by guide, from the **Redaction** page
+(`/w/{workspace}/redaction/review`), with a link to each screenshot without its blurs (each opening is in the audit
+log). A decision there is the same as in the editor: it is saved as a change to the step, and it is refused if someone
+changed the screenshot after the page was shown. The list shows 50 screenshots at a time.
+
 ## Original screenshots
 
 - **Keep the original screenshot, for owners and admins only** (the default, also for workspaces that existed before
@@ -54,8 +64,8 @@ leaves the step with the screenshot it has. Versions never keep an original aliv
 
 ## Custom rules
 
-A workspace can have up to 100 rules of its own, each with a name: patterns, selectors, window names and sites count
-together. A rule can be turned off without deleting it, and deleting one does not unblur what it found in guides
+A workspace can have up to 100 rules of its own, each with a name: patterns, selectors, window and control names and
+sites count together. A rule can be turned off without deleting it, and deleting one does not unblur what it found in guides
 already made.
 
 - **Pattern**: a [.NET regular expression](https://learn.microsoft.com/dotnet/standard/base-types/regular-expression-language-quick-reference),
@@ -66,8 +76,12 @@ already made.
   before anything is uploaded, for example `#account-number`. Their text is left out of the steps too. Selectors reach
   into frames and open Shadow DOM: each frame is checked with the same selectors. A selector cannot contain `{`, `}`,
   `<` or `>`.
-- **Window name**: windows the Windows desktop recorder covers, by their title, once that recorder is available
-  (version 1.0).
+- **Window name**: windows the [Windows desktop recorder](desktop-recorder.md) blurs whole, on the person's computer
+  before anything is uploaded: every window whose title contains the name, ignoring case, for example `Payroll`. The
+  window's title and controls are left out of the steps too.
+- **Control name**: controls of a desktop app the desktop recorder blurs, and leaves out of the steps: a control whose
+  UI Automation name or automation ID is the name, ignoring case, for example `SalaryBox`. Find a control's name and ID
+  with Accessibility Insights or Inspect.
 - **Blocked site**: a site the browser extension never records, follows or takes a screenshot of. Write `bank.example`
   for that site only, or `*.bank.example` for it and every site under it. A blocked site wins over everything else.
 - **Allowed site**: a site the browser extension records, written the same way. Once a workspace has an allowed site,

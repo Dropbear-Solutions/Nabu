@@ -97,6 +97,8 @@
             <section class="card card-body" aria-labelledby="originals-heading" id="originals">
                 <h2 class="h5" id="originals-heading">@L["Original screenshots"]</h2>
                 <p class="text-body-secondary small">@L["What is blurred stays a layer until its review ends; then it is drawn into the screenshot for good. Choose whether the screenshot as it was is kept."]</p>
+                @* ADR 0075: every area waiting for review in the workspace, on one page. *@
+                <p class="small"><a asp-page="/Workspace/RedactionReview" id="review-all-link"><i class="bi bi-list-check me-1" aria-hidden="true"></i>@L["Review every blurred area waiting in the workspace"]</a></p>
                 <form method="post" asp-page-handler="Originals" id="originals-form">
                     <fieldset class="mb-3">
                         <legend class="visually-hidden">@L["What to keep of the original screenshots"]</legend>
@@ -161,7 +163,9 @@
                     <dt class="col-sm-3">@L.RuleKind(RedactionRuleKind.CssSelector)</dt>
                     <dd class="col-sm-9">@L.Html("Parts of a web page the browser extension blurs in every screenshot on the person's own computer, before anything is uploaded, and whose text it leaves out of steps, for example <code>{0}</code>.", "#account-number")</dd>
                     <dt class="col-sm-3">@L.RuleKind(RedactionRuleKind.WindowName)</dt>
-                    <dd class="col-sm-9">@L["Windows the desktop recorder covers, by their title. They apply once the Windows desktop recorder is available, in version 1.0."]</dd>
+                    <dd class="col-sm-9">@L["Windows the Windows desktop recorder blurs in every screenshot on the person's own computer, before anything is uploaded, and whose titles it leaves out of steps. A rule matches every window whose title contains it, ignoring case."]</dd>
+                    <dt class="col-sm-3">@L.RuleKind(RedactionRuleKind.ControlName)</dt>
+                    <dd class="col-sm-9">@L["Controls the Windows desktop recorder blurs in the same way, and whose names and values it leaves out of steps. A rule matches a control whose name or automation ID is the same, ignoring case."]</dd>
                     <dt class="col-sm-3">@L.RuleKind(RedactionRuleKind.BlockedSite)</dt>
                     <dd class="col-sm-9">@L.Html("A site the browser extension never records, follows or takes a screenshot of, for example <code>{0}</code> for that site and every site under it, or <code>{1}</code> for that site only. A blocked site wins over everything else.", "*.bank.example", "intranet.example")</dd>
                     <dt class="col-sm-3">@L.RuleKind(RedactionRuleKind.AllowedSite)</dt>
@@ -276,7 +280,7 @@
                                 }
                             </div>
                             <div class="col-md-5">
-                                <label class="form-label" for="new-rule-value">@L["Pattern, CSS selector, window name or site"]</label>
+                                <label class="form-label" for="new-rule-value">@L["Pattern, CSS selector, window or control name, or site"]</label>
                                 <input type="text" class="form-control font-monospace @(newValueError is null ? null : "is-invalid")" id="new-rule-value" name="NewRule.Value" value="@Model.NewRule.Value"
                                        maxlength="@RedactionRule.ValueMaxLength" required autocomplete="off" spellcheck="false"
                                        aria-describedby="@(newValueError is null ? null : "new-rule-value-error")" />

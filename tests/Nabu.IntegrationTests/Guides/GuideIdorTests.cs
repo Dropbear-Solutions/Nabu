@@ -36,6 +36,9 @@ public sealed class GuideIdorTests(GuideFixture app) : IClassFixture<GuideFixtur
         ["POST /api/v1/guides/{guideId}/steps/{stepId}/duplicate"] = () => null,
         ["POST /api/v1/guides/{guideId}/steps/{stepId}/merge"] = () => new { rowVersion = "AAAAAAAAB9E=", nextRowVersion = "AAAAAAAAB9E=" },
         ["DELETE /api/v1/guides/{guideId}/steps/{stepId}/image"] = () => null,
+
+        // EDT-06 (ADR 0056, amended): undoing a replaced or removed screenshot.
+        ["POST /api/v1/guides/{guideId}/steps/{stepId}/image/restore"] = () => new { token = "pwned", rowVersion = "AAAAAAAAB9E=" },
         ["POST /api/v1/guides/{guideId}/steps/import"] = () => new { sourceGuideId = Guid.NewGuid() },
         ["POST /api/v1/guides/{guideId}/steps/{stepId}/image"] = () => new UploadBody(GuideData.Screenshot(), "AAAAAAAAB9E="),
         ["GET /api/v1/guides/{guideId}/steps/{stepId}/image"] = () => null,
@@ -73,6 +76,13 @@ public sealed class GuideIdorTests(GuideFixture app) : IClassFixture<GuideFixtur
         ["POST /api/v1/guides/{guideId}/reviews/{reviewId}/approve"] = () => new { comment = "pwned" },
         ["POST /api/v1/guides/{guideId}/reviews/{reviewId}/request-changes"] = () => new { comment = "pwned" },
         ["POST /api/v1/guides/{guideId}/reviews/{reviewId}/withdraw"] = () => null,
+        // AI-02 to AI-05 (ADR 0062): suggestions. AI is off in this fixture, so these answer 404 to everyone signed in;
+        // AiTests checks another workspace's 404 with AI on.
+        ["GET /api/v1/guides/{guideId}/ai/suggestions"] = () => null,
+        ["POST /api/v1/guides/{guideId}/ai/suggestions"] = () => new { kind = "StepText" },
+        ["POST /api/v1/guides/{guideId}/ai/suggestions/{suggestionId}/accept"] = () => null,
+        ["POST /api/v1/guides/{guideId}/ai/suggestions/{suggestionId}/reject"] = () => null,
+        ["POST /api/v1/guides/{guideId}/ai/suggestions/reject-all"] = () => null,
         // ANL-01 (ADR 0063): how often it is read.
         ["GET /api/v1/guides/{guideId}/analytics"] = () => null,
         ["GET /api/v1/guides/{guideId}/comments"] = () => null,
@@ -84,7 +94,11 @@ public sealed class GuideIdorTests(GuideFixture app) : IClassFixture<GuideFixtur
         ["POST /api/v1/guides/{guideId}/comments/{commentId}/reopen"] = () => null,
         ["GET /guides/{guideId}"] = () => null,
         ["GET /guides/{guideId}/edit"] = () => null,
+        // PRV-06 (ADR 0075): "Review all", the guide's blurred areas awaiting review.
+        ["GET /guides/{guideId}/redactions"] = () => null,
         ["GET /guides/{guideId}/analytics"] = () => null,
+        // SHR-10 (ADR 0080): the print view the PDF is made from.
+        ["GET /guides/{guideId}/print"] = () => null,
         ["GET /guides/{guideId}/steps/{stepId}/image"] = () => null,
         ["GET /guides/{guideId}/steps/{stepId}/editable"] = () => null,
         ["GET /guides/{guideId}/steps/{stepId}/original"] = () => null,
@@ -106,6 +120,8 @@ public sealed class GuideIdorTests(GuideFixture app) : IClassFixture<GuideFixtur
         var guidePolicies = new[] { Policies.GuideView, Policies.GuideComment, Policies.GuideEdit, Policies.GuideManage };
         var endpoints = app.Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
             .Where(e => e.RoutePattern.Parameters.Any(p => p.Name == "guideId"))
+            // PAG-03 (ADR 0074): a page's routes that name a guide check the page first; PageIdorTests covers them.
+            .Where(e => e.RoutePattern.Parameters.All(p => p.Name != "pageId"))
             .ToList();
 
         endpoints.Should().NotBeEmpty();
@@ -121,7 +137,8 @@ public sealed class GuideIdorTests(GuideFixture app) : IClassFixture<GuideFixtur
                 .Replace("{commentId:guid}", "{commentId}", StringComparison.Ordinal)
                 .Replace("{number:int}", "{number}", StringComparison.Ordinal)
                 .Replace("{rowId:guid}", "{rowId}", StringComparison.Ordinal)
-                .Replace("{reviewId:guid}", "{reviewId}", StringComparison.Ordinal);
+                .Replace("{reviewId:guid}", "{reviewId}", StringComparison.Ordinal)
+                .Replace("{suggestionId:guid}", "{suggestionId}", StringComparison.Ordinal);
             foreach (var method in methods)
             {
                 RouteBodies.Should().ContainKey($"{method} {template}", "every guide route needs a cross-workspace test");
@@ -320,7 +337,8 @@ public sealed class GuideIdorTests(GuideFixture app) : IClassFixture<GuideFixtur
             .Replace("{commentId}", commentId.ToString(), StringComparison.Ordinal)
             .Replace("{number}", "1", StringComparison.Ordinal)
             .Replace("{rowId}", app.Guide.ImageStepId.ToString(), StringComparison.Ordinal)
-            .Replace("{reviewId}", Guid.NewGuid().ToString(), StringComparison.Ordinal);
+            .Replace("{reviewId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
+            .Replace("{suggestionId}", Guid.NewGuid().ToString(), StringComparison.Ordinal);
         return (HttpMethod.Parse(parts[0]), path);
     }
 
@@ -360,7 +378,7 @@ public sealed class GuideIdorTests(GuideFixture app) : IClassFixture<GuideFixtur
         comments.Should().OnlyContain(c => c.AuthorId == ed && c.Body == GuideFixture.CommentOfEdBody && c.EditedUtc == null && c.DeletedUtc == null && c.ResolvedUtc == null, "nobody here may comment");
 
         // COL-04: nobody here may send the guide for review, decide or withdraw.
-        (await GuideData.QueryAsync(app.Factory, db => db.GuideReviews.AnyAsync(r => r.GuideId == app.Guide.Id, TestContext.Current.CancellationToken)))
+        (await GuideData.QueryAsync(app.Factory, db => db.GuideReviews.AnyAsync(r => r.ItemId == app.Guide.Id, TestContext.Current.CancellationToken)))
             .Should().BeFalse("nobody here may send the guide for review");
 
         // EDT-12: nobody here may save, name or restore a version.

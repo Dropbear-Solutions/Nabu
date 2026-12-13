@@ -59,10 +59,12 @@ public sealed class GuideMediaService(
     /// IMG-08 and PRV-07: the image editors draw the highlight and crop over: full size, every blur and redaction baked
     /// in. <see cref="StepImage.IsOriginal"/> is true: the layers' coordinates are in its pixels.
     /// </summary>
-    public async Task<StepImage?> EditableAsync(Step step, MediaAudience audience, CancellationToken cancellationToken)
+    /// <remarks>GEN-07 (ADR 0074): <paramref name="width"/> asks for a smaller copy, for the editor's step cards.</remarks>
+    public async Task<StepImage?> EditableAsync(Step step, MediaAudience audience, CancellationToken cancellationToken, int? width = null)
     {
-        var rendition = await EnsureRenditionAsync(step, RenditionSizes.Editor, cancellationToken);
-        return rendition is null ? null : ToImage(step.GuideId, rendition, audience) with { IsOriginal = true };
+        var size = width is > 0 ? RenditionSizes.EditorAt(RenditionSizes.Parse(width)) : RenditionSizes.Editor;
+        var rendition = await EnsureRenditionAsync(step, size, cancellationToken);
+        return rendition is null ? null : ToImage(step.GuideId, rendition, audience) with { IsOriginal = rendition.Size == RenditionSizes.Editor };
     }
 
     /// <summary>The full-size flattened image (blur, crop and highlight baked in) for <paramref name="audience"/>.</summary>
@@ -148,7 +150,8 @@ public sealed class GuideMediaService(
             return null;
         }
 
-        size = RenditionSizes.Effective(size, RenderedWidth(step));
+        // The editors' image is never cropped: its smaller copies are measured against the image's own width.
+        size = RenditionSizes.Effective(size, RenditionSizes.IsEditor(size) ? step.ImageWidth ?? 0 : RenderedWidth(step));
         var hash = ImageSource.Hash(step.ImageBlobKey, step.ViewJson);
         var version = renderer.Version;
         var existing = await FindAsync(hash, version, size, cancellationToken);
@@ -165,7 +168,7 @@ public sealed class GuideMediaService(
         }
 
         var view = StepView.Parse(step.ViewJson);
-        var image = await renderer.RenderAsync(original, size == RenditionSizes.Editor ? view.ToEditorBase() : view, RenditionSizes.Options(size), cancellationToken);
+        var image = await renderer.RenderAsync(original, RenditionSizes.IsEditor(size) ? view.ToEditorBase() : view, RenditionSizes.Options(size), cancellationToken);
 
         // A new key for every render: if another request renders the same image at the same time, the loser deletes its
         // own file and nobody else's.
@@ -199,6 +202,18 @@ public sealed class GuideMediaService(
 
         await blobs.DeleteAsync(key, cancellationToken);
         return await FindAsync(hash, version, size, cancellationToken);
+    }
+
+    /// <summary>
+    /// GEN-07 (ADR 0074): the rendition of a page's image block at <paramref name="size"/>, made as a step's is: the
+    /// image has no layers, so its renditions are only smaller. Null for a block without an image.
+    /// </summary>
+    public Task<ImageRendition?> EnsureRenditionAsync(Nabu.Core.Pages.PageBlock block, int size, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(block);
+        return block is { Kind: Nabu.Core.Pages.PageBlockKind.Image, FileKey: { } key, Width: { } width, Height: { } height }
+            ? EnsureRenditionAsync(new Step { Id = block.Id, ImageBlobKey = key, ImageWidth = width, ImageHeight = height }, size, cancellationToken)
+            : Task.FromResult<ImageRendition?>(null);
     }
 
     /// <summary>

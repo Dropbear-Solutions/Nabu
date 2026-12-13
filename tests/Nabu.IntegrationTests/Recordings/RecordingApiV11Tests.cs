@@ -92,16 +92,18 @@ public sealed class RecordingApiV11Tests(GuideFixture app) : IClassFixture<Guide
     }
 
     [Fact]
-    public async Task The_desktop_source_is_reserved_and_other_sources_are_refused()
+    public async Task Browser_and_desktop_are_the_only_sources()
     {
         using var ed = await app.BearerAsync(GuideFixture.Ed);
 
+        // DSK-06: the desktop recorder's source is taken on every server since v1.0 (no Features:DesktopUpload).
         var desktop = await SendStartV11Async(ed, new { source = "desktop", clientId = Guid.NewGuid() });
-        var other = await SendStartV11Async(ed, new { source = "phone" });
+        var other = await SendStartV11Async(ed, new { source = "phone", clientId = Guid.NewGuid() });
 
-        await AssertInvalidAsync(desktop, "source");
+        desktop.StatusCode.Should().Be(HttpStatusCode.Created);
         await AssertInvalidAsync(other, "source");
-        (await GuideData.QueryAsync(app.Factory, db => db.Recordings.AnyAsync(r => r.Source != RecordingSource.Browser, Token))).Should().BeFalse();
+        var sources = await GuideData.QueryAsync(app.Factory, db => db.Recordings.Select(r => r.Source).Distinct().ToListAsync(Token));
+        sources.Should().BeSubsetOf([RecordingSource.Browser, RecordingSource.Desktop]);
     }
 
     [Fact]
@@ -279,8 +281,10 @@ public sealed class RecordingApiV11Tests(GuideFixture app) : IClassFixture<Guide
             // PRV-01: a key pressed in a password field is never kept, whatever the client sends.
             (PasswordKeyPress(order: 3), Screenshot()),
             (V2Event(4, "keyPress", new { keys = new { key = "s", ctrl = true }, target = new { tag = "body" } }), Screenshot()),
-            (V2Event(5, "switchTab", new { url = "https://reports.example.com/q4", title = "Q4 report" }), Screenshot()),
-            (V2Event(6, "screenshot", new { url = "https://reports.example.com/q4", title = "Q4 report" }), Screenshot()),
+            // CAP-26: Enter that submitted a form from a text field.
+            (V2Event(5, "keyPress", new { keys = new { key = "Enter" }, submits = true, target = new { tag = "input", inputType = "search", label = "Search", selector = "#q" } }), Screenshot()),
+            (V2Event(6, "switchTab", new { url = "https://reports.example.com/q4", title = "Q4 report" }), Screenshot()),
+            (V2Event(7, "screenshot", new { url = "https://reports.example.com/q4", title = "Q4 report" }), Screenshot()),
         };
         var ids = new List<Guid>();
         foreach (var (e, image) in steps)
@@ -301,13 +305,38 @@ public sealed class RecordingApiV11Tests(GuideFixture app) : IClassFixture<Guide
             "Go to Expenses",
             "Enter your password in Password",
             "Press Ctrl+S",
+            "Press Enter to submit",
             "Switch to tab: Q4 report",
             "Look at Q4 report");
-        guide.Select(s => s.ActionType).Should().Equal(StepActionType.Navigate, StepActionType.Type, StepActionType.KeyPress, StepActionType.SwitchTab, StepActionType.Screenshot);
-        guide[4].NeedsReview.Should().BeTrue("only the person knows why they took the screenshot");
+        guide.Select(s => s.ActionType).Should().Equal(StepActionType.Navigate, StepActionType.Type, StepActionType.KeyPress, StepActionType.KeyPress, StepActionType.SwitchTab, StepActionType.Screenshot);
+        guide[5].NeedsReview.Should().BeTrue("only the person knows why they took the screenshot");
         guide.Should().AllSatisfy(s => s.ImageBlobKey.Should().NotBeNull());
         (await GuideData.QueryAsync(app.Factory, db => db.Steps.AnyAsync(s => s.InstructionHtml.Contains(PasswordSentinel), Token))).Should().BeFalse();
         app.Factory.Logs.AllText.Should().NotContain(PasswordSentinel);
+    }
+
+    [Fact]
+    public async Task A_click_into_a_frame_the_extension_could_not_reach_is_a_step_the_editor_asks_to_check()
+    {
+        // CAP-14 (ADR 0076): the note travels with the step's target and comes back from the guide API.
+        await app.Factory.SetAutoZoomAsync(GuideFixture.Acme, on: false);
+        using var ed = await app.BearerAsync(GuideFixture.Ed);
+        var id = await StartV11Async(ed);
+        var frame = V2Event(2, "click", new
+        {
+            frameNotReached = true,
+            target = new { tag = "iframe", label = "Card details", selector = "#card", boundingBox = new { x = 100, y = 200, width = 400, height = 300 } },
+        });
+        var ids = new[] { Guid.NewGuid(), Guid.NewGuid() };
+        (await PutStepAsync(ed, id, ids[0], V2(Navigate(1), order: 1), Screenshot())).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await PutStepAsync(ed, id, ids[1], frame, Screenshot())).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await CompleteV11Async(ed, id, ids)).StatusCode.Should().Be(HttpStatusCode.Accepted);
+        await app.Factory.RunJobsAsync();
+
+        var steps = (await ed.GetFromJsonAsync<JsonElement>($"/api/v1/guides/{id}", Token)).GetProperty("steps").EnumerateArray().ToList();
+        steps.Select(s => s.GetProperty("frameNotReached").GetBoolean()).Should().Equal(false, true);
+        steps[1].GetProperty("needsReview").GetBoolean().Should().BeTrue();
+        steps[1].GetProperty("instructionHtml").GetString().Should().Be("<p>Click <strong>Card details</strong></p>");
     }
 
     [Fact]

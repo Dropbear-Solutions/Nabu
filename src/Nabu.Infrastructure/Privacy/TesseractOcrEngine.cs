@@ -18,8 +18,20 @@ public sealed partial class OcrOptions
     /// <summary>False turns OCR off: step text is still masked, but nothing in screenshots is found.</summary>
     public bool Enabled { get; set; } = true;
 
+    /// <summary>
+    /// The OCR program: <c>Tesseract</c>, the only one Nabu has, or <c>None</c>, which turns OCR off as
+    /// <see cref="Enabled"/> false does. Any other value turns OCR off with a warning.
+    /// </summary>
+    public string Engine { get; set; } = TesseractEngine;
+
     /// <summary>The Tesseract program (5.x), from the server's packages.</summary>
     public string Command { get; set; } = "tesseract";
+
+    /// <summary>
+    /// A folder holding Tesseract's language data (<c>eng.traineddata</c> and the others) to use instead of the data
+    /// installed with the program. Empty (the default): the installed data.
+    /// </summary>
+    public string TessdataPath { get; set; } = string.Empty;
 
     /// <summary>Tesseract's language codes, joined with +, such as <c>eng</c> or <c>eng+deu</c>; each needs its language data installed.</summary>
     public string Languages { get; set; } = "eng";
@@ -37,6 +49,10 @@ public sealed partial class OcrOptions
 
     /// <summary>How many screenshots are read at once; OCR uses a processor core each.</summary>
     public int MaxConcurrency { get; set; } = Math.Max(1, Environment.ProcessorCount / 2);
+
+    internal const string TesseractEngine = "Tesseract";
+
+    internal const string NoEngine = "None";
 
     internal bool LanguagesAreValid => LanguagesPattern().IsMatch(Languages ?? string.Empty);
 
@@ -155,6 +171,12 @@ public sealed partial class TesseractOcrEngine(IOptions<OcrOptions> options, ILo
             UseShellExecute = false,
             CreateNoWindow = true,
         };
+        if (!string.IsNullOrWhiteSpace(settings.TessdataPath))
+        {
+            start.ArgumentList.Add("--tessdata-dir");
+            start.ArgumentList.Add(settings.TessdataPath);
+        }
+
         foreach (var argument in new[] { "stdin", "stdout", "-l", settings.Languages, "--psm", settings.PageSegmentationMode.ToString(CultureInfo.InvariantCulture), "tsv" })
         {
             start.ArgumentList.Add(argument);
@@ -222,8 +244,20 @@ public sealed partial class TesseractOcrEngine(IOptions<OcrOptions> options, ILo
     /// <summary>Runs <c>tesseract --version</c> once; OCR is off (with a warning) when it cannot run.</summary>
     private static bool Probe(OcrOptions settings, ILogger logger)
     {
-        if (!settings.Enabled)
+        if (!settings.Enabled || string.Equals(settings.Engine, OcrOptions.NoEngine, StringComparison.OrdinalIgnoreCase))
         {
+            return false;
+        }
+
+        if (!string.Equals(settings.Engine, OcrOptions.TesseractEngine, StringComparison.OrdinalIgnoreCase))
+        {
+            LogUnknownEngine(logger, settings.Engine);
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(settings.TessdataPath) && !Directory.Exists(settings.TessdataPath))
+        {
+            LogMissingTessdata(logger, settings.TessdataPath);
             return false;
         }
 
@@ -261,6 +295,12 @@ public sealed partial class TesseractOcrEngine(IOptions<OcrOptions> options, ILo
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "OCR is off: the program {Command} could not be run. Install Tesseract 5 (the tesseract-ocr package), or set Redaction:Ocr:Enabled to false.")]
     private static partial void LogUnavailable(ILogger logger, string command);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "OCR is off: Redaction:Ocr:Engine \"{Engine}\" is not known. Use Tesseract, or None to turn OCR off.")]
+    private static partial void LogUnknownEngine(ILogger logger, string engine);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "OCR is off: the folder Redaction:Ocr:TessdataPath names, {Path}, does not exist. Leave it empty to use the language data installed with Tesseract.")]
+    private static partial void LogMissingTessdata(ILogger logger, string path);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "OCR is off: Redaction:Ocr:Languages \"{Languages}\" is not a list of Tesseract language codes such as eng or eng+deu.")]
     private static partial void LogBadLanguages(ILogger logger, string languages);

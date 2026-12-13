@@ -1,4 +1,4 @@
-import type { GuideList, GuideSummary } from '../shared/protocol';
+import type { GuideList, GuideSummary, SidePanelAddress } from '../shared/protocol';
 import { isWebPage } from '../shared/sites';
 import type { GuidePage, ServerGuide } from './api';
 
@@ -7,11 +7,17 @@ import type { GuidePage, ServerGuide } from './api';
  * `domain` filter (the host a guide was recorded on) for the tab's host, then for the same site without or with
  * `www.` and for the domain one level up (`app.example.com` also shows guides recorded on `example.com`), most
  * relevant first. A search goes to the library's search (LIB-02), in the library's order.
+ *
+ * GUI-01 (ADR 0076): only host names go to the server, unless the person chose in the settings to send the page's
+ * address. Each request also carries `site`: the same host, so the server lists the guides with any step recorded on
+ * it, not only those that started there; or, for the tab's own host when the person chose it, the page's address
+ * without its query and fragment, and the server also puts the guides with a step on that page first and marks them
+ * (`onPage`). Servers older than that ignore `site`, and the list is as before.
  */
 
 /** What the side panel needs from the server. */
 export interface GuideApi {
-  listGuides(query: { domain?: string; q?: string; pageSize?: number }): Promise<GuidePage>;
+  listGuides(query: { domain?: string; site?: string; q?: string; pageSize?: number }): Promise<GuidePage>;
 }
 
 /** The most guides the side panel lists at once. */
@@ -50,8 +56,27 @@ export function siteHosts(url: string | undefined): string[] {
 }
 
 /**
- * GUI-01: guides first by how closely their site matches the page (its own host first), then published before in
- * review before drafts, then the most recently updated first.
+ * GUI-01 (ADR 0076): what the side panel sends as the page's address when the person chose to: the address without
+ * its query and fragment, which often hold search words, ids or tokens and play no part on the server. Undefined for a
+ * page that is not on the web.
+ */
+export function pageAddress(url: string | undefined): string | undefined {
+  if (!isWebPage(url)) {
+    return undefined;
+  }
+
+  try {
+    const address = new URL(url!);
+    return address.username || address.password ? undefined : `${address.origin}${address.pathname}`;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * GUI-01: guides with a step on the page first (when the server was asked about it), then by how closely their site
+ * matches the page (its own host first), then published before in review before drafts, then the most recently
+ * updated first.
  */
 export function rankGuides(guides: ServerGuide[], hosts: string[]): ServerGuide[] {
   const closeness = (guide: ServerGuide): number => {
@@ -62,17 +87,22 @@ export function rankGuides(guides: ServerGuide[], hosts: string[]): ServerGuide[
     const index = STATUS_ORDER.indexOf(guide.status);
     return index < 0 ? STATUS_ORDER.length : index;
   };
-  return [...guides].sort((a, b) => closeness(a) - closeness(b) || status(a) - status(b) || b.updatedUtc.localeCompare(a.updatedUtc));
+  const page = (guide: ServerGuide): number => (guide.onPage === true ? 0 : 1);
+  return [...guides].sort((a, b) => page(a) - page(b) || closeness(a) - closeness(b) || status(a) - status(b) || b.updatedUtc.localeCompare(a.updatedUtc));
 }
 
-/** GUI-01: the guides for the site of a page, most relevant first. */
-export async function guidesForSite(api: GuideApi, url: string): Promise<GuideList> {
+/**
+ * GUI-01: the guides for the site of a page, most relevant first. `send` is the person's choice of what goes to the
+ * server: host names only (the default), or the page's address too (ADR 0076).
+ */
+export async function guidesForSite(api: GuideApi, url: string, send: SidePanelAddress = 'host'): Promise<GuideList> {
   const hosts = siteHosts(url);
   if (hosts.length === 0) {
     return { guides: [], total: 0 };
   }
 
-  const pages = await Promise.all(hosts.map((domain) => api.listGuides({ domain, pageSize: PAGE_SIZE })));
+  const page = send === 'page' ? pageAddress(url) : undefined;
+  const pages = await Promise.all(hosts.map((domain, index) => api.listGuides({ domain, site: index === 0 && page ? page : domain, pageSize: PAGE_SIZE })));
   const seen = new Set<string>();
   const all = pages.flatMap((page) => page.items).filter((guide) => !seen.has(guide.id) && seen.add(guide.id));
   const ranked = rankGuides(all, hosts).slice(0, PAGE_SIZE);
@@ -96,6 +126,7 @@ function summary(guide: ServerGuide): GuideSummary {
     title: guide.title,
     status: guide.status,
     ...(guide.sourceDomain ? { sourceDomain: guide.sourceDomain } : {}),
+    ...(guide.onPage === true ? { onPage: true } : {}),
     owner: guide.owner?.displayName ?? '',
     stepCount: guide.stepCount,
     updatedUtc: guide.updatedUtc,

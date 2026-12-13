@@ -101,12 +101,12 @@ internal sealed class GenerateGuideJobHandler(
             .ToList();
 
         // L10N-03: the steps and the title are written in the language of the person who recorded, whoever's request
-        // started the job.
-        var culture = await db.Users.Where(u => u.Id == recording.UserId).Select(u => u.Culture).SingleOrDefaultAsync(cancellationToken);
+        // started the job; L10N-06 (ADR 0080): a date in the title is the day in their time zone, in their culture.
+        var recorder = await db.Users.Where(u => u.Id == recording.UserId).Select(u => new { u.Culture, u.TimeZone }).SingleOrDefaultAsync(cancellationToken);
         GuidePlan plan;
-        using (CultureScope.For(culture))
+        using (CultureScope.For(recorder?.Culture))
         {
-            plan = planner.Plan(events, recording.CompletedUtc ?? time.GetUtcNow().UtcDateTime);
+            plan = planner.Plan(events, recording.CompletedUtc ?? time.GetUtcNow().UtcDateTime, recorder?.TimeZone);
         }
 
         if (plan.Steps.Count == 0)
@@ -128,10 +128,15 @@ internal sealed class GenerateGuideJobHandler(
             WorkspaceId = recording.WorkspaceId,
             OwnerId = recording.UserId,
             FolderId = await folders.EnsurePersonalFolderAsync(recording.WorkspaceId, recording.UserId, cancellationToken),
-            Title = plan.Title,
+
+            // PRV-06: the title is made from what was clicked (GEN-04), so it is masked like the steps' text, before it
+            // reaches the GuideCreated event, the audit log and webhooks.
+            Title = MaskTitle(plan.Title, redaction),
+            Language = GuideLanguages.For(recorder?.Culture),
             DescriptionHtml = string.Empty,
             DescriptionText = string.Empty,
             SourceDomain = plan.SourceDomain is { Length: <= Guide.SourceDomainMaxLength } domain ? domain : null,
+            SourceApp = plan.SourceApp is { Length: > 0 and <= Guide.SourceAppMaxLength } app ? app : null,
             CreatedUtc = now,
             UpdatedUtc = now,
         };
@@ -176,12 +181,19 @@ internal sealed class GenerateGuideJobHandler(
         db.Guides.Add(guide);
         recording.Status = RecordingStatus.Complete;
         recording.GuideId = guide.Id;
-        jobs.Enqueue(new RenderStepImagesJob(guide.Id));
+        jobs.Enqueue(new RenderStepImagesJob(guide.Id), workspaceId: guide.WorkspaceId);
         domainEvents.Raise(new GuideCreated(guide.Id, guide.Title, GuideSources.Recording) { WorkspaceId = guide.WorkspaceId, ActorUserId = guide.OwnerId });
         await db.SaveChangesAsync(cancellationToken);
         Observability.NabuTelemetry.GuidesGenerated.Add(1);
         logger.LogInformation("Recording {RecordingId} became guide {GuideId} with {Count} steps in {Sections} sections.", recording.Id, guide.Id, plan.Steps.Count, plan.Sections.Count);
         return null;
+    }
+
+    /// <summary>PRV-06: the planned title with what the detectors find masked, within <see cref="Guide.TitleMaxLength"/>.</summary>
+    private static string MaskTitle(string title, Privacy.WorkspaceRedaction redaction)
+    {
+        var masked = redaction.Mask(title) ?? title;
+        return masked.Length <= Guide.TitleMaxLength ? masked : masked[..Guide.TitleMaxLength];
     }
 
     /// <summary>
@@ -225,7 +237,9 @@ internal sealed class GenerateGuideJobHandler(
             ActionType = planned.ActionType,
             InstructionHtml = instruction.Html,
             InstructionText = instruction.Text,
-            TargetJson = planned.TargetJson is { Length: <= Step.TargetJsonMaxLength } target ? target : null,
+            // PRV-06: the target keeps the element's label, text and selector (a desktop control's name): masked too, as
+            // it is copied into versions and workspace files.
+            TargetJson = StepTarget.Mask(planned.TargetJson, text => redaction.Mask(text) ?? text) is { Length: <= Step.TargetJsonMaxLength } target ? target : null,
             PageUrl = redaction.Mask(planned.PageUrl),
             PageTitle = redaction.Mask(planned.PageTitle),
             TypedValue = redaction.Mask(planned.TypedValue),
@@ -240,10 +254,12 @@ internal sealed class GenerateGuideJobHandler(
             (step.ImageBlobKey, bytes) = await CopyImageAsync(image.BlobKey, cancellationToken);
             step.ImageWidth = image.Width;
             step.ImageHeight = image.Height;
-            var view = StepView.Default with { Highlight = planned.Highlight };
+            // GEN-05 (ADR 0033, amended): the crop around what was clicked is stored as a suggestion for every step,
+            // and applied only where the workspace has auto zoom on; the editor applies or removes it with one button.
+            var view = (StepView.Default with { Highlight = planned.Highlight }).WithSuggestedCrop(image.Width, image.Height);
 
-            // GEN-05 (ADR 0033): the crop is a layer like any other. The screenshot is stored whole, renditions and
-            // thumbnails follow the view, and editors can change or remove the crop in the image editor.
+            // The crop is a layer like any other. The screenshot is stored whole, renditions and thumbnails follow the
+            // view, and editors can change or remove the crop in the image editor.
             if (autoZoom)
             {
                 view = view.WithAutoZoom(image.Width, image.Height);

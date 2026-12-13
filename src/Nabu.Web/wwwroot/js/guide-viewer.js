@@ -1,6 +1,6 @@
 // SHR-07 and SHR-10 (ADR 0060): a guide shown one step at a time, and printed whole whatever the mode. Without this
-// script the step-by-step mode shows every step, and the print button does nothing (the browser's own print still
-// works).
+// script the step-by-step mode shows every step. ADR 0080: the Print button is a link to the print view the PDF is
+// made from, which prints itself; a print button without one, and the browser's own print, print this page whole.
 (function ($) {
   'use strict';
 

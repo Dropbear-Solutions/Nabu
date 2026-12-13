@@ -24,7 +24,7 @@ group('messages (ADR 0049)', () => {
   const used = new Set<string>();
   for (const path of sources) {
     const text = readFileSync(path, 'utf8');
-    for (const match of text.matchAll(/\bt\('([A-Za-z0-9_]+)'/g)) {
+    for (const match of text.matchAll(/\b(?:t|msg)\('([A-Za-z0-9_]+)'/g)) {
       used.add(match[1]!);
     }
 

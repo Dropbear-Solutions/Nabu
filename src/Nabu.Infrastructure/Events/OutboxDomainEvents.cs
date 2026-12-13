@@ -30,7 +30,7 @@ internal sealed class OutboxDomainEvents(
         }
 
         db.OutboxMessages.Add(message);
-        jobs.Enqueue(new DispatchOutboxMessage(message.Id));
+        jobs.Enqueue(new DispatchOutboxMessage(message.Id), workspaceId: message.WorkspaceId);
     }
 
     public async Task PublishAsync(DomainEvent domainEvent, CancellationToken cancellationToken)
@@ -39,13 +39,25 @@ internal sealed class OutboxDomainEvents(
         await using var scope = scopes.CreateAsyncScope();
         var own = scope.ServiceProvider.GetRequiredService<NabuDbContext>();
         own.OutboxMessages.Add(message);
-        scope.ServiceProvider.GetRequiredService<IJobQueue>().Enqueue(new DispatchOutboxMessage(message.Id));
+        scope.ServiceProvider.GetRequiredService<IJobQueue>().Enqueue(new DispatchOutboxMessage(message.Id), workspaceId: message.WorkspaceId);
         await own.SaveChangesAsync(cancellationToken);
     }
 
     private OutboxMessage ToMessage(DomainEvent domainEvent)
     {
         ArgumentNullException.ThrowIfNull(domainEvent);
+        if (domainEvent is IAnonymousEvent)
+        {
+            // ANL-06 (ADR 0080): nothing about the request goes with it; the event says all it may.
+            return new OutboxMessage
+            {
+                Type = registry.NameOf(domainEvent),
+                PayloadJson = DomainEventRegistry.Serialize(domainEvent with { ActorUserId = null }),
+                OccurredUtc = time.GetUtcNow().UtcDateTime,
+                WorkspaceId = domainEvent.WorkspaceId,
+            };
+        }
+
         if (domainEvent.ActorUserId is null && request.UserId is { } userId)
         {
             domainEvent = domainEvent with { ActorUserId = userId };

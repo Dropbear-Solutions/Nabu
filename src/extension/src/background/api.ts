@@ -1,3 +1,4 @@
+import { LocalisedError, msg, type Wording } from '../shared/i18n';
 import type { RecordedEvent, RecordedEventV2, WorkspaceInfo } from '../shared/protocol';
 import type { Auth } from './auth';
 
@@ -27,6 +28,8 @@ export interface ServerGuide {
   owner?: { displayName?: string } | null;
   stepCount: number;
   updatedUtc: string;
+  /** GUI-01 (ADR 0076): asked with a page's address (`site`), the guide has a step on that page. */
+  onPage?: boolean;
 }
 
 export interface GuidePage {
@@ -66,16 +69,19 @@ export interface MissingSteps {
   imageStepIds: string[];
 }
 
-/** An HTTP error from the server, with the Problem Details it returned. */
-export class ApiError extends Error {
+/**
+ * An HTTP error from the server, with the Problem Details it returned. Its wording is what the server said, as it said
+ * it, or one of the extension's messages when it said nothing or could not be reached (L10N-01).
+ */
+export class ApiError extends LocalisedError {
   constructor(
     readonly status: number,
-    message: string,
+    wording: Wording,
     readonly problem: Record<string, unknown> = {},
     /** 429: how long the server asked to wait. */
     readonly retryAfterMs?: number,
   ) {
-    super(message);
+    super(wording);
   }
 
   /** Worth retrying: the server or the network had a moment, not a refusal. */
@@ -86,11 +92,11 @@ export class ApiError extends Error {
 
 export class NotSignedInError extends ApiError {
   constructor() {
-    super(401, 'Sign in to your Nabu server again.');
+    super(401, msg('errorSignInAgain'));
   }
 }
 
-/** The upload was stopped on purpose (the recording was discarded while it uploaded). */
+/** The upload was stopped on purpose (the recording was discarded while it uploaded). Never shown to a person. */
 export class UploadAborted extends Error {
   constructor() {
     super('The upload was stopped.');
@@ -107,7 +113,7 @@ export class NabuApi {
   async serverInfo(origin: string, signal?: AbortSignal): Promise<ServerInfo> {
     const response = await this.raw(new URL('/api/v1/server-info', origin), { headers: { Accept: 'application/json' }, ...(signal ? { signal } : {}) });
     if (!response.ok) {
-      throw new ApiError(response.status, `This address did not answer like a Nabu server (HTTP ${response.status}).`);
+      throw new ApiError(response.status, msg('errorNotNabuServerHttp', response.status));
     }
 
     return response.json();
@@ -126,10 +132,14 @@ export class NabuApi {
    * GUI-01 and GUI-02 (ADR 0049): the workspace's guides the person can see, from the library API: by site (`domain`,
    * the host a guide was recorded on) or by a search of titles, descriptions and step text (`q`, LIB-02).
    */
-  listGuides(origin: string, workspaceId: string, query: { domain?: string; q?: string; pageSize?: number }): Promise<GuidePage> {
+  listGuides(origin: string, workspaceId: string, query: { domain?: string; site?: string; q?: string; pageSize?: number }): Promise<GuidePage> {
     const parameters = new URLSearchParams();
     if (query.domain) {
       parameters.set('domain', query.domain);
+    }
+
+    if (query.site) {
+      parameters.set('site', query.site);
     }
 
     if (query.q) {
@@ -285,7 +295,7 @@ export class NabuApi {
         token = await this.auth.accessToken(origin, attempt > 0);
       } catch {
         // The token could not be refreshed: the server or the network is down, which is worth retrying later.
-        throw new ApiError(0, 'The Nabu server could not be reached. Check your connection.');
+        throw new ApiError(0, msg('errorServerUnreachable'));
       }
 
       if (!token) {
@@ -333,7 +343,7 @@ export class NabuApi {
         throw new UploadAborted();
       }
 
-      throw new ApiError(0, 'The Nabu server could not be reached. Check your connection.');
+      throw new ApiError(0, msg('errorServerUnreachable'));
     }
   }
 }
@@ -352,7 +362,7 @@ async function toError(response: Response): Promise<ApiError> {
 
   const errors = problem['errors'] as Record<string, string[]> | undefined;
   const firstError = errors ? Object.values(errors).flat()[0] : undefined;
-  const message = firstError ?? (problem['detail'] as string | undefined) ?? (problem['title'] as string | undefined) ?? `The server answered HTTP ${response.status}.`;
+  const message: Wording = firstError ?? (problem['detail'] as string | undefined) ?? (problem['title'] as string | undefined) ?? msg('errorHttpStatus', response.status);
   const retryAfter = Number.parseInt(response.headers.get('Retry-After') ?? '', 10);
   return new ApiError(response.status, message, problem, Number.isFinite(retryAfter) && retryAfter >= 0 ? retryAfter * 1000 : undefined);
 }

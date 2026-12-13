@@ -8,13 +8,14 @@ using Nabu.Infrastructure.Permissions;
 using Nabu.Infrastructure.Workspaces;
 using Nabu.IntegrationTests.Accounts;
 using Nabu.IntegrationTests.Guides;
+using Nabu.IntegrationTests.Infrastructure;
 using Nabu.IntegrationTests.Notifications;
 
 namespace Nabu.IntegrationTests.Workspaces;
 
 /// <summary>
 /// EXT-01 (ADR 0064): the members, invitations and teams of a workspace through the API, for its Owners and Admins with
-/// a token that has the <c>workspace:admin</c> scope, doing what the Members and Teams pages do with the same rules and
+/// a token that has the <c>admin</c> scope, doing what the Members and Teams pages do with the same rules and
 /// audit. Someone, an invitation or a team of another workspace answers 404; refusals are Problem Details with an error
 /// for the field.
 /// </summary>
@@ -25,7 +26,7 @@ public sealed class MemberApiTests(ApiKeyFixture app) : IClassFixture<ApiKeyFixt
     [Fact]
     public async Task An_admin_token_lists_the_members_and_changes_their_roles()
     {
-        var token = await app.Owner.CreateTokenAsync("People sync", ["workspace:admin"]);
+        var token = await app.Owner.CreateTokenAsync("People sync", ["admin"]);
         using var member = await app.Owner.AddMemberAsync(app.Factory, "api-role@example.com", WorkspaceRole.Viewer, "Rolf Role");
         var memberId = await app.Factory.UserIdAsync("api-role@example.com");
         var gilId = await app.Factory.UserIdAsync(ApiKeyFixture.GilEmail);
@@ -63,14 +64,16 @@ public sealed class MemberApiTests(ApiKeyFixture app) : IClassFixture<ApiKeyFixt
         string[] urls = ["/api/v1/workspace/members", "/api/v1/workspace/invitations", "/api/v1/workspace/teams"];
         var guidesOnly = await app.Owner.CreateTokenAsync("Everything but admin", ["guides:read", "guides:write", "sharing", "audit:read"]);
         using var editor = await app.Owner.AddMemberAsync(app.Factory, "api-editor@example.com", WorkspaceRole.Editor);
-        var editorToken = await editor.CreateTokenAsync("Editor's script", ["workspace:admin"]);
-        var key = await app.Owner.CreateKeyAsync("acme", "Directory sync", WorkspaceRole.Editor, ["workspace:admin"]);
+        var editorToken = await editor.CreateTokenAsync("Editor's script", ["admin"]);
+        var key = await app.Owner.CreateKeyAsync("acme", "Directory sync", WorkspaceRole.Editor, ["admin"]);
+        var adminKey = await app.Owner.CreateKeyAsync("acme", "Directory admin", WorkspaceRole.Admin, ["admin"]);
 
         foreach (var url in urls)
         {
-            (await app.Factory.ApiGetAsync(guidesOnly, url)).StatusCode.Should().Be(HttpStatusCode.Forbidden, $"{url} needs the workspace:admin scope");
+            (await app.Factory.ApiGetAsync(guidesOnly, url)).StatusCode.Should().Be(HttpStatusCode.Forbidden, $"{url} needs the admin scope");
             (await app.Factory.ApiGetAsync(editorToken, url)).StatusCode.Should().Be(HttpStatusCode.Forbidden, $"{url} is for owners and admins");
-            (await app.Factory.ApiGetAsync(key, url)).StatusCode.Should().Be(HttpStatusCode.Forbidden, "a key is a Viewer or an Editor, whatever its scopes");
+            (await app.Factory.ApiGetAsync(key, url)).StatusCode.Should().Be(HttpStatusCode.Forbidden, "an Editor key, whatever its scopes");
+            (await app.Factory.ApiGetAsync(adminKey, url)).StatusCode.Should().Be(HttpStatusCode.OK, "SEC-08: an Admin key with the scope");
             (await app.Owner.ApiGetAsync(url, app.AcmeId)).StatusCode.Should().Be(HttpStatusCode.OK, "the site's own pages are not limited by scopes");
         }
 
@@ -82,7 +85,7 @@ public sealed class MemberApiTests(ApiKeyFixture app) : IClassFixture<ApiKeyFixt
     [Fact]
     public async Task Invitations_are_sent_listed_and_revoked_through_the_api()
     {
-        var token = await app.Owner.CreateTokenAsync("Onboarding", ["workspace:admin"]);
+        var token = await app.Owner.CreateTokenAsync("Onboarding", ["admin"]);
 
         var sent = await app.Factory.ApiAsync(token, HttpMethod.Post, "/api/v1/workspace/invitations", new { email = "new.starter@example.com", role = "Editor" });
         sent.StatusCode.Should().Be(HttpStatusCode.Created, await sent.Content.ReadAsStringAsync(Ct));
@@ -131,7 +134,7 @@ public sealed class MemberApiTests(ApiKeyFixture app) : IClassFixture<ApiKeyFixt
     [Fact]
     public async Task Teams_are_made_filled_renamed_and_deleted_through_the_api()
     {
-        var token = await app.Owner.CreateTokenAsync("Team sync", ["workspace:admin"]);
+        var token = await app.Owner.CreateTokenAsync("Team sync", ["admin"]);
         using var member = await app.Owner.AddMemberAsync(app.Factory, "api-team@example.com", WorkspaceRole.Editor, "Tess Team");
         var memberId = await app.Factory.UserIdAsync("api-team@example.com");
 
@@ -189,7 +192,7 @@ public sealed class MemberApiTests(ApiKeyFixture app) : IClassFixture<ApiKeyFixt
     [Fact]
     public async Task Members_are_deactivated_and_reactivated_through_the_api()
     {
-        var token = await app.Owner.CreateTokenAsync("Leavers", ["workspace:admin"]);
+        var token = await app.Owner.CreateTokenAsync("Leavers", ["admin"]);
         using var leaver = await app.Owner.AddMemberAsync(app.Factory, "api-leaver@example.com", WorkspaceRole.Editor, "Lee Leaver");
         var leaverId = await app.Factory.UserIdAsync("api-leaver@example.com");
         var guide = await app.Factory.CreateGuideAsync("api-leaver@example.com", "Handing over");
@@ -226,5 +229,33 @@ public sealed class MemberApiTests(ApiKeyFixture app) : IClassFixture<ApiKeyFixt
         var gilId = await app.Factory.UserIdAsync(ApiKeyFixture.GilEmail);
         (await app.Factory.ApiAsync(token, HttpMethod.Post, $"/api/v1/workspace/members/{gilId}/deactivate", new { receiverId = app.OwnerId })).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await app.Factory.MembershipAsync(app.GlobexId, gilId))!.DeactivatedUtc.Should().BeNull();
+    }
+
+    /// <summary>SEC-12 (ADR 0075): signing a member out everywhere through the API, as the Members page does.</summary>
+    [Fact]
+    public async Task Members_are_signed_out_everywhere_through_the_api()
+    {
+        var token = await app.Owner.CreateTokenAsync("Offboarding", ["admin"]);
+        using var member = await app.Owner.AddMemberAsync(app.Factory, "api-signout@example.com", WorkspaceRole.Viewer);
+        var memberId = await app.Factory.UserIdAsync("api-signout@example.com");
+        (await member.GetAsync("/Account/Profile")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var signedOut = await app.Factory.ApiAsync(token, HttpMethod.Post, $"/api/v1/workspace/members/{memberId}/sign-out");
+        signedOut.StatusCode.Should().Be(HttpStatusCode.OK, await signedOut.Content.ReadAsStringAsync(Ct));
+        (await signedOut.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("sessionsEnded").GetInt32().Should().Be(1);
+        TestBrowser.Location(await member.GetAsync("/Account/Profile")).Should().StartWith("/Account/Login");
+        (await app.Factory.MembershipAsync(app.AcmeId, memberId))!.DeactivatedUtc.Should().BeNull();
+        (await app.Factory.AuditAsync(memberId)).Should().Contain(e => e.Action == "member.signed_out" && e.ActorUserId == app.OwnerId);
+
+        var self = await app.Factory.ApiAsync(token, HttpMethod.Post, $"/api/v1/workspace/members/{app.OwnerId}/sign-out");
+        self.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await self.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("errors").GetProperty("userId")[0].GetString().Should().Be("To sign yourself out everywhere, use your Sessions page.");
+        using var admin = await app.Owner.AddMemberAsync(app.Factory, "api-signout-admin@example.com", WorkspaceRole.Admin);
+        var adminToken = await admin.CreateTokenAsync("Admin's script", ["admin"]);
+        (await app.Factory.ApiAsync(adminToken, HttpMethod.Post, $"/api/v1/workspace/members/{app.OwnerId}/sign-out")).StatusCode.Should().Be(HttpStatusCode.BadRequest, "an admin never signs an owner out");
+        var gilId = await app.Factory.UserIdAsync(ApiKeyFixture.GilEmail);
+        (await app.Factory.ApiAsync(token, HttpMethod.Post, $"/api/v1/workspace/members/{gilId}/sign-out")).StatusCode.Should().Be(HttpStatusCode.NotFound, "Gil is not in Acme");
+        var reader = await app.Owner.CreateTokenAsync("Reader", ["guides:read"]);
+        (await app.Factory.ApiAsync(reader, HttpMethod.Post, $"/api/v1/workspace/members/{memberId}/sign-out")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 }

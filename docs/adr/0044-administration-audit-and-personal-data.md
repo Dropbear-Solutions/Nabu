@@ -1,6 +1,7 @@
 # 44. Administration: the audit log, the dashboard, sharing policies, and people's data
 
-- Status: Accepted
+- Status: Accepted; amended 2026-12-10 (ADR 0084: entries about the person in their data; failed sign-ins that match
+  no account)
 - Date: 2026-12-07
 - Requirement: ADM-01, ADM-03, ADM-04, ADM-09
 - Builds on: ADR 0022 (domain events), ADR 0023 (the audit database), ADR 0025 (permission model), ADR 0035
@@ -27,6 +28,11 @@ M10 adds:
   password and two-factor changes, tokens. These have no workspace of their own; a workspace's admins need them to
   investigate.
 - A person in two workspaces appears in both logs. Another workspace's events never appear.
+- *Amended 2026-12-10 (ADR 0084):* failed sign-ins that match no account (an address no account has, an identity a
+  sign-in provider vouched for but Nabu refused) have no workspace and no person, so no log showed them. The Owners of
+  the server's workspace now read them on the page, in the CSV and through the API: the workspace `Audit:ServerWorkspace`
+  names, or else the server's only workspace. With several workspaces and none named, nobody does. A refused provider
+  identity now records the address the provider gave, as the entry's personal data.
 
 **What an entry shows.**
 
@@ -88,7 +94,8 @@ Exports are not sharing: a person who can read a guide can still export it.
 
 **Export.**
 
-- Anyone downloads their own data from their profile, as one JSON file:
+- Anyone downloads their own data from their profile, as one JSON file (since ADR 0075, a zip of that JSON with their
+  avatar and the screenshots of their recordings that never became guides):
   - their profile and settings;
   - workspaces and roles;
   - the guides they own (titles and dates; the guides themselves are exported as guides);
@@ -96,6 +103,10 @@ Exports are not sharing: a person who can read a guide can still export it.
   - notifications and preferences;
   - signed-in devices, tokens (never the secrets) and linked sign-in providers;
   - the audit entries in which they acted, with their addresses and browsers.
+  - *Amended 2026-12-10 (ADR 0084):* in a separate list (`auditEntriesAboutThem`), the entries about them that someone
+    else or Nabu made (a role changed, removed, deactivated or signed out, two-factor sign-in reset, a sign-in refused on
+    their account), saying only whether a workspace's Owner or Admin, someone else, or Nabu made each, never who, and
+    without another person's address, browser or ID.
 - Each download is audited (`user.data_exported`).
 
 **Erasure: anonymising, not deleting.** The account row stays, because guides, grants, folders, links and the audit
@@ -127,6 +138,39 @@ log refer to it.
 - The server's operator erases anyone with `dotnet Nabu.Web.dll user erase <email>`.
 - Each erasure is audited (`user.erased`), with no name in it.
 
+### Amendment, December 2026 (WP-5, ADM-09): comments stay, admins download, and erasure in one step
+
+The brief asks to anonymise an erased person's comments to "Deleted user #id", not to clear them. Reviewing ADM-09
+against it changed four things.
+
+- **Comments stay.** Erasure no longer clears the person's comments. They keep their text and show the account's new
+  name, "Deleted user" with the start of the ID, so threads read as they did. Mentions of the person still become
+  plain text, in everyone's comments, theirs included. What they wrote is the workspace's discussion, as their guides
+  are its content; anything personal in it is for the workspace's admins to edit or delete, as for any comment.
+- **Admins download a member's data.** An Owner or Admin downloads, from the Members page, the zip a member would
+  download themselves, for an active or deactivated member they manage (an Admin never an Owner) who belongs to no
+  other workspace, since the zip covers every workspace the person belongs to. It needs a recent sign-in, as the
+  person's own download does. The operator's command does the rest.
+- **The audit entry names who downloaded the data.** `user.data_exported` has the downloader as its actor (none for
+  the operator), says by whom (`by`: `self`, `workspace_admin` or `operator`), and, for an admin's download, belongs to
+  the workspace, so its log shows it.
+- **Deactivate and erase in one step.** In the Deactivate dialog an Owner can also erase the member's data, typing
+  their email address to confirm. Everything that would stop the erasure, other than what the deactivation hands
+  over, is checked first, so a refusal changes nothing. Then the member is deactivated, their guides, pages and
+  personal space go to the person chosen, and their data is erased. Should the erasure still fail after that, the
+  member stays deactivated and the page says why.
+
+### Amendment, December 2026 (WP-5, ADM-04): one action, and page templates
+
+- **Filter by one action.** Besides the kind of event, the log is filtered by one action, by its stable name
+  (`guide.deleted`): a list on the Audit page, grouped by kind, and `action` in `GET /api/v1/audit` and
+  `/api/v1/audit/csv`. The list is read from the events that are audited, so a new audited event can be chosen without
+  a list to keep up to date; a unit test checks that each has a description and a kind. A downloaded log records the
+  action it was filtered by (`audit.exported`, detail `action`).
+- **Page templates.** Saving a page as a workspace template and deleting a template are audited
+  (`page_template.saved`, with the page's ID, and `page_template.deleted`), through the outbox in the same transaction
+  as the change, like every other audited event.
+
 ## Consequences
 
 - A workspace's admins see when its members sign in. That is the point, and the ADR names it so it is a decision.
@@ -135,3 +179,11 @@ log refer to it.
 - An erased person still appears in old audit entries by ID, which is what makes an audit log worth having.
 - "Deleted user" is stored in English while Nabu ships English only (Q6). A second language shows it as stored until
   names of erased people are displayed through the interface's resources.
+
+*Amended 2026-12-10:* (NFR-08) The dashboard also lists the workspace's background work that failed for good in the
+last 30 days (the newest 10): the kind of work in plain words, the guide, folder or recording it was for when the
+person looking may see it, when it failed and how often it was tried, with Try again. Only jobs that carry the
+workspace (`Jobs.WorkspaceId`: generation, screenshots, exports, automatic versions, publishing a folder's guides,
+redaction reviews, event delivery and webhooks) are listed, never another workspace's; the server's own work is the
+operator's (`jobs list`). Trying again checks that the person is an Owner or Admin of the workspace and is audited
+(`job.retried`).

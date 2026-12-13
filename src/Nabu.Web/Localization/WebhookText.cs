@@ -16,7 +16,11 @@ public static class WebhookText
             WebhookEvents.GuideUpdated => l["A guide's title, description, tags, status or folder change, it comes back from the trash, or its steps change (once editing has paused for 10 minutes)."],
             WebhookEvents.GuidePublished => l["A guide is published."],
             WebhookEvents.GuideDeleted => l["A guide is moved to the trash."],
-            WebhookEvents.CommentAdded => l["Someone comments on a guide."],
+            WebhookEvents.PageCreated => l["A page is made."],
+            WebhookEvents.PageUpdated => l["A page's title, tags, status or folder change, it comes back from the trash, or its blocks change (once editing has paused for 10 minutes)."],
+            WebhookEvents.PagePublished => l["A page is published."],
+            WebhookEvents.PageDeleted => l["A page is moved to the trash."],
+            WebhookEvents.CommentAdded => l["Someone comments on a guide or a page."],
             WebhookEvents.Ping => l["A test message."],
             _ => webhookEvent,
         };

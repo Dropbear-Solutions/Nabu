@@ -13,6 +13,12 @@ public static class Policies
     /// </summary>
     public const string WorkspaceMember = "WorkspaceMember";
 
+    /// <summary>
+    /// USR-07 (ADR 0025): Viewer or above, someone who browses and searches the library. A Guest refused by this or any
+    /// other role policy gets 404: for them the library, its search and the member list do not exist.
+    /// </summary>
+    public const string LibraryReader = "LibraryReader";
+
     /// <summary>Editor or above in the current workspace: can record and create guides.</summary>
     public const string WorkspaceEditor = "WorkspaceEditor";
 
@@ -36,6 +42,9 @@ public static class Policies
 
     /// <summary>PAG-01: can read the page in the <c>{pageId}</c> route value.</summary>
     public const string PageView = "PageView";
+
+    /// <summary>COL-01 for pages (ADR 0074): can comment on the page in the <c>{pageId}</c> route value.</summary>
+    public const string PageComment = "PageComment";
 
     /// <summary>PAG-01: can change the page in the <c>{pageId}</c> route value.</summary>
     public const string PageEdit = "PageEdit";

@@ -69,6 +69,8 @@ deploy/web.env
 *.p12
 deploy/*.key
 deploy/*.pem
+# Docker secrets for the web container, one file each (docs/install.md, "Secrets in files").
+deploy/secrets/
 TestResults/
 .playwright-artifacts/
 # Python's compiled caches (eng/ scripts).

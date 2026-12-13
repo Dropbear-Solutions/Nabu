@@ -1,6 +1,8 @@
+using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Nabu.Core.Email;
@@ -20,6 +22,11 @@ public partial class NabuAppFactory(string connectionString) : WebApplicationFac
 
     /// <summary>An administrator's connection to the test database, for tests that look at it directly.</summary>
     public string ConnectionString { get; } = connectionString;
+
+    /// <summary>How many factories are open on each database, so its last one can drop it.</summary>
+    private static readonly ConcurrentDictionary<string, int> OpenFactories = new(StringComparer.OrdinalIgnoreCase);
+
+    private readonly string _database = Open(connectionString);
 
     /// <summary>The app's own connections (ADR 0023), set when the host is created.</summary>
     public (string App, string Audit) AppConnectionStrings { get; private set; }
@@ -78,7 +85,7 @@ public partial class NabuAppFactory(string connectionString) : WebApplicationFac
         builder.UseSetting("ConnectionStrings:Default", AppConnectionStrings.App);
         builder.UseSetting("ConnectionStrings:Audit", AppConnectionStrings.Audit);
         builder.UseSetting("PublicBaseUrl", "https://nabu.test");
-        builder.UseSetting("Storage:RootPath", BlobRoot);
+        builder.UseSetting("Storage:LocalDisk:RootPath", BlobRoot);
         builder.UseSetting("Proxy:Mode", "None");
         builder.UseSetting("Authentication:Microsoft:Enabled", "false");
         builder.UseSetting("Email:Provider", "Smtp");
@@ -125,7 +132,56 @@ public partial class NabuAppFactory(string connectionString) : WebApplicationFac
             Directory.Delete(BlobRoot, recursive: true);
         }
 
+        if (OpenFactories.AddOrUpdate(_database, 0, (_, open) => open - 1) <= 0 && SqlServerFixture.Disposable.TryRemove(_database, out _))
+        {
+            OpenFactories.TryRemove(_database, out _);
+            await DropDatabaseAsync();
+        }
+
         GC.SuppressFinalize(this);
+    }
+
+    private static string Open(string connectionString)
+    {
+        var database = new SqlConnectionStringBuilder(connectionString).InitialCatalog;
+        OpenFactories.AddOrUpdate(database, 1, (_, open) => open + 1);
+        return database;
+    }
+
+    /// <summary>
+    /// Drops a database <see cref="SqlServerFixture.NewDatabaseConnectionString"/> made, with its audit database and
+    /// the app's login, once no factory uses it. A failure is only reported: the test has passed by then.
+    /// </summary>
+    private async Task DropDatabaseAsync()
+    {
+        try
+        {
+            foreach (var pooled in new[] { ConnectionString, AppConnectionStrings.App, AppConnectionStrings.Audit })
+            {
+                if (!string.IsNullOrEmpty(pooled))
+                {
+                    await using var connection = new SqlConnection(pooled);
+                    SqlConnection.ClearPool(connection);
+                }
+            }
+
+            await using var master = new SqlConnection(new SqlConnectionStringBuilder(ConnectionString) { InitialCatalog = "master" }.ConnectionString);
+            await master.OpenAsync();
+            await using var drop = master.CreateCommand();
+            drop.CommandText = """
+                DECLARE @sql nvarchar(max) = N'';
+                SELECT @sql += N'ALTER DATABASE ' + QUOTENAME(name) + N' SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE ' + QUOTENAME(name) + N';'
+                FROM sys.databases WHERE name IN (@database, @database + N'_audit');
+                SELECT @sql += N'DROP LOGIN ' + QUOTENAME(name) + N';' FROM sys.server_principals WHERE name = N'app_' + @database;
+                EXEC (@sql);
+                """;
+            drop.Parameters.AddWithValue("@database", _database);
+            await drop.ExecuteNonQueryAsync();
+        }
+        catch (SqlException e)
+        {
+            TestContext.Current.SendDiagnosticMessage($"The test database {_database} was not dropped: {e.Message}");
+        }
     }
 }
 

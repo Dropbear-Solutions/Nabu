@@ -10,49 +10,55 @@ namespace Nabu.Web.Endpoints;
 /// <summary>
 /// COL-01 to COL-03 (ADR 0040): comments on a guide and its steps. Reading needs View on the guide (404 otherwise, as
 /// for the guide itself); adding, replying, mentioning and resolving need Comment; the service checks that only the
-/// author edits and only the author or someone who manages the guide deletes.
+/// author edits and only the author or someone who manages the guide deletes. ADR 0074: the same routes under
+/// <c>/pages/{pageId}/comments</c> are a page's comments (a block's id in place of a step's), through the same code.
 /// </summary>
 public static class CommentEndpoints
 {
     public static RouteGroupBuilder MapCommentEndpoints(this RouteGroupBuilder api)
     {
-        var comments = api.MapGroup("/guides/{guideId:guid}/comments").WithTags("Comments");
+        Map(api.MapGroup("/guides/{guideId:guid}/comments").WithTags("Comments"), "", "guide", "step", Policies.GuideView, Policies.GuideComment, ApiScopes.GuidesRead, ApiScopes.GuidesWrite);
+        Map(api.MapGroup("/pages/{pageId:guid}/comments").WithTags("Comments"), "Page", "page", "block", Policies.PageView, Policies.PageComment, ApiScopes.PagesRead, ApiScopes.PagesWrite);
+        return api;
+    }
+
+    private static void Map(RouteGroupBuilder comments, string kind, string noun, string part, string view, string comment, string read, string write)
+    {
         comments.MapGet("/", ListAsync)
-            .RequireAuthorization(Policies.GuideView)
-            .RequireApiScope(ApiScopes.GuidesRead)
-            .WithName("ListComments")
-            .WithSummary("The guide's comment threads, oldest first: open ones (status=open, the default), resolved ones or all; optionally only those on one step.");
+            .RequireAuthorization(view)
+            .RequireApiScope(read)
+            .WithName($"List{kind}Comments")
+            .WithSummary($"The {noun}'s comment threads, oldest first: open ones (status=open, the default), resolved ones or all; optionally only those on one {part} (stepId).");
         comments.MapPost("/", AddAsync)
-            .RequireAuthorization(Policies.GuideComment)
-            .RequireApiScope(ApiScopes.GuidesWrite)
-            .WithName("AddComment")
-            .WithSummary("Starts a thread on the guide or one of its steps, or replies in a thread (threadId), which reopens it if it was resolved. Mention people as @[Name](user:{id}); the answer lists those who cannot see the guide and so were not notified.");
+            .RequireAuthorization(comment)
+            .RequireApiScope(write)
+            .WithName($"Add{kind}Comment")
+            .WithSummary($"Starts a thread on the {noun} or one of its {part}s (stepId), or replies in a thread (threadId), which reopens it if it was resolved. Mention people as @[Name](user:{{id}}); the answer lists those who cannot see the {noun} and so were not notified.");
         comments.MapGet("/mention-candidates", CandidatesAsync)
-            .RequireAuthorization(Policies.GuideComment)
-            .RequireApiScope(ApiScopes.GuidesRead)
-            .WithName("ListMentionCandidates")
-            .WithSummary("People whose name or email address matches q: first those who can see the guide, then other members of the workspace, who would not be notified.");
+            .RequireAuthorization(comment)
+            .RequireApiScope(read)
+            .WithName($"List{kind}MentionCandidates")
+            .WithSummary($"COL-02: people who can see the {noun} whose name or email address matches q; a member who cannot see it only when q is their whole email address (canSee false: a mention would not notify them). Empty for Guests.");
         comments.MapPatch("/{commentId:guid}", EditAsync)
-            .RequireAuthorization(Policies.GuideComment)
-            .RequireApiScope(ApiScopes.GuidesWrite)
-            .WithName("EditComment")
+            .RequireAuthorization(comment)
+            .RequireApiScope(write)
+            .WithName($"Edit{kind}Comment")
             .WithSummary("Its author changes a comment. People it now mentions for the first time are notified.");
         comments.MapDelete("/{commentId:guid}", DeleteAsync)
-            .RequireAuthorization(Policies.GuideView)
-            .RequireApiScope(ApiScopes.GuidesWrite)
-            .WithName("DeleteComment")
-            .WithSummary("Its author, or someone who manages the guide, deletes a comment. A thread's first comment stays as \"deleted\" while it has replies.");
+            .RequireAuthorization(view)
+            .RequireApiScope(write)
+            .WithName($"Delete{kind}Comment")
+            .WithSummary($"Its author, or someone who manages the {noun}, deletes a comment. A thread's first comment stays as \"deleted\" while it has replies.");
         comments.MapPost("/{commentId:guid}/resolve", (HttpContext context, Guid commentId, CommentService service, CancellationToken cancellationToken) => SetResolvedAsync(context, commentId, true, service, cancellationToken))
-            .RequireAuthorization(Policies.GuideComment)
-            .RequireApiScope(ApiScopes.GuidesWrite)
-            .WithName("ResolveCommentThread")
+            .RequireAuthorization(comment)
+            .RequireApiScope(write)
+            .WithName($"Resolve{kind}CommentThread")
             .WithSummary("Resolves the thread that this comment starts.");
         comments.MapPost("/{commentId:guid}/reopen", (HttpContext context, Guid commentId, CommentService service, CancellationToken cancellationToken) => SetResolvedAsync(context, commentId, false, service, cancellationToken))
-            .RequireAuthorization(Policies.GuideComment)
-            .RequireApiScope(ApiScopes.GuidesWrite)
-            .WithName("ReopenCommentThread")
+            .RequireAuthorization(comment)
+            .RequireApiScope(write)
+            .WithName($"Reopen{kind}CommentThread")
             .WithSummary("Reopens a resolved thread.");
-        return api;
     }
 
     private static async Task<Ok<CommentListResponse>> ListAsync(
@@ -68,7 +74,7 @@ public static class CommentEndpoints
             "all" => CommentStatusFilter.All,
             _ => CommentStatusFilter.Open,
         };
-        var list = await service.ListAsync(context.GetGuideAccess(), filter, stepId, cancellationToken);
+        var list = await service.ListAsync(context.GetItemAccess(), filter, stepId, cancellationToken);
         return TypedResults.Ok(CommentListResponse.From(list));
     }
 
@@ -78,12 +84,12 @@ public static class CommentEndpoints
         CommentService service,
         CancellationToken cancellationToken)
     {
-        var access = context.GetGuideAccess();
+        var access = context.GetItemAccess();
         var result = await service.AddAsync(access, request.Body, request.StepId, request.ThreadId, cancellationToken);
         return result.Outcome switch
         {
             CommentOutcome.Done => TypedResults.Created(
-                $"/api/v1/guides/{access.Guide.Id}/comments/{result.Comment!.Id}",
+                $"/api/v1/{(access.Item.Type == Nabu.Core.Permissions.ItemType.Page ? "pages" : "guides")}/{access.Item.Id}/comments/{result.Comment!.Id}",
                 CommentSavedResponse.From(result)),
             CommentOutcome.NotFound => TypedResults.NotFound(),
             _ => Problem(result),
@@ -96,7 +102,7 @@ public static class CommentEndpoints
         [FromQuery] string? q,
         CancellationToken cancellationToken)
     {
-        var candidates = await service.MentionCandidatesAsync(context.GetGuideAccess(), q, cancellationToken);
+        var candidates = await service.MentionCandidatesAsync(context.GetItemAccess(), q, cancellationToken);
         return TypedResults.Ok<IReadOnlyList<MentionCandidateResponse>>([.. candidates.Select(c => new MentionCandidateResponse(c.UserId, c.DisplayName, c.Email, c.CanSee))]);
     }
 
@@ -107,7 +113,7 @@ public static class CommentEndpoints
         CommentService service,
         CancellationToken cancellationToken)
     {
-        var result = await service.EditAsync(context.GetGuideAccess(), commentId, request.Body, cancellationToken);
+        var result = await service.EditAsync(context.GetItemAccess(), commentId, request.Body, cancellationToken);
         return result.Outcome switch
         {
             CommentOutcome.Done => TypedResults.Ok(CommentSavedResponse.From(result)),
@@ -122,7 +128,7 @@ public static class CommentEndpoints
         CommentService service,
         CancellationToken cancellationToken)
     {
-        var result = await service.DeleteAsync(context.GetGuideAccess(), commentId, cancellationToken);
+        var result = await service.DeleteAsync(context.GetItemAccess(), commentId, cancellationToken);
         return result.Outcome switch
         {
             CommentOutcome.Done => TypedResults.NoContent(),
@@ -138,7 +144,7 @@ public static class CommentEndpoints
         CommentService service,
         CancellationToken cancellationToken)
     {
-        var result = await service.SetResolvedAsync(context.GetGuideAccess(), commentId, resolved, cancellationToken);
+        var result = await service.SetResolvedAsync(context.GetItemAccess(), commentId, resolved, cancellationToken);
         return result.Outcome switch
         {
             CommentOutcome.Done => TypedResults.NoContent(),

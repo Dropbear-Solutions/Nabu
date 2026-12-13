@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    DSK-01 to DSK-11 (ADR 0068): everything of the desktop recorder that does not need Windows: the events it sends,
+    DPI and capture maths, excluded apps, redaction, the recording policy, the offline queue and the upload. It builds
+    and is tested on any operating system; Nabu.Recorder.Windows supplies the hooks, UI Automation and capture.
+  -->
+  <PropertyGroup>
+    <RootNamespace>Nabu.Recorder.Core</RootNamespace>
+    <!-- L10N-01: the texts in Properties/Strings.resx are English; other languages are satellite assemblies. -->
+    <NeutralLanguage>en</NeutralLanguage>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="SkiaSharp" />
+  </ItemGroup>
+
+  <!--
+    PRV-03 (ADR 0042, ADR 0068): the server's detectors, compiled in unchanged so strict mode finds on the person's
+    computer exactly what the server finds. They keep their namespace, Nabu.Core.Privacy; nothing else of the server is
+    referenced.
+  -->
+  <ItemGroup Label="Linked from the server">
+    <Compile Include="..\..\..\src\Nabu.Core\Privacy\SensitiveText.cs" Link="Privacy\Server\SensitiveText.cs" />
+    <Compile Include="..\..\..\src\Nabu.Core\Privacy\Checksums.cs" Link="Privacy\Server\Checksums.cs" />
+  </ItemGroup>
+
+  <!--
+    L10N-01 (ADR 0029, ADR 0085): every text the recorder shows, in one resource file. MSBuild generates the public
+    Nabu.Recorder.Core.Properties.Strings class from it at build time (nothing generated is committed), for the code
+    and for XAML ({x:Static p:Strings.Name}). Translations beside it become satellite assemblies.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Update="Properties\Strings.resx">
+      <StronglyTypedLanguage>C#</StronglyTypedLanguage>
+      <StronglyTypedNamespace>Nabu.Recorder.Core.Properties</StronglyTypedNamespace>
+      <StronglyTypedClassName>Strings</StronglyTypedClassName>
+      <StronglyTypedFileName>$(IntermediateOutputPath)Strings.Designer.cs</StronglyTypedFileName>
+      <PublicClass>true</PublicClass>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <!--
+    L10N-01: Visual Studio's design-time builds (IntelliSense, the XAML designer, the other projects' references to
+    this one) skip resource generation, so they never saw the Strings class and reported CS0103 wherever it is used,
+    though the real build compiled. Generating it before the compiler's design-time pass gives them the same class.
+  -->
+  <Target Name="NabuStringsForDesignTime" BeforeTargets="CoreCompile" DependsOnTargets="PrepareResources"
+          Condition="'$(DesignTimeBuild)' == 'true'" />
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Nabu.Recorder.Core.Tests" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    DSK-01 to DSK-04, DSK-07, CAP-13, WP-18: the recorder on a real Windows desktop. The tests start
+    Nabu.Recorder.TestApp (and Notepad), click and type in them with synthetic input, record with the real hooks, UI
+    Automation and capture, and check the steps. They need an interactive Windows session (the windows-latest runner has
+    one) and are skipped anywhere else. Traits: Category=Desktop for all of them, Category=MultiMonitor for those that
+    need a second monitor. NABU_UI_SCALE names the display scale a run is for (docs/desktop-recorder.md, "Every scale").
+  -->
+  <PropertyGroup>
+    <TargetFramework>$(NabuWindowsTargetFramework)</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <OutputType>Exe</OutputType>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="AwesomeAssertions" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Nabu.Recorder.Windows\Nabu.Recorder.Windows.csproj" />
+    <!-- Built first; the tests start it from its output folder. -->
+    <ProjectReference Include="..\Nabu.Recorder.TestApp\Nabu.Recorder.TestApp.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>TestApp</_Parameter1>
+      <_Parameter2>$(MSBuildThisFileDirectory)..\Nabu.Recorder.TestApp\bin\$(Configuration)\$(NabuWindowsTargetFramework)\Nabu.Recorder.TestApp.exe</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="AwesomeAssertions" />
+  </ItemGroup>
+</Project>

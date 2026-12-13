@@ -168,6 +168,32 @@ public sealed class RecordedEventTests
     }
 
     [Theory]
+    [InlineData("""{"version":2,"order":1,"type":"click","frameNotReached":true,"target":{"tag":"iframe"}}""", 2, true)]
+    [InlineData("""{"version":2,"order":1,"type":"input","frameNotReached":true,"target":{"tag":"input"}}""", 2, false)]
+    [InlineData("""{"version":1,"sequence":1,"type":"click","frameNotReached":true,"target":{"tag":"iframe"}}""", 1, false)]
+    public void Only_a_click_can_be_into_a_frame_that_was_not_reached(string json, int version, bool expected)
+    {
+        // CAP-14 (ADR 0076).
+        RecordedEvent.TryParse(json, version, out var parsed, out var error).Should().BeTrue(error);
+
+        parsed!.FrameNotReached.Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("""{"version":2,"order":1,"type":"keyPress","submits":true,"keys":{"key":"Enter"},"target":{"tag":"input"}}""", true)]
+    [InlineData("""{"version":2,"order":1,"type":"keyPress","submits":true,"keys":{"key":"Enter","ctrl":true},"target":{"tag":"input"}}""", false)]
+    [InlineData("""{"version":2,"order":1,"type":"keyPress","submits":true,"keys":{"key":"Escape"},"target":{"tag":"input"}}""", false)]
+    [InlineData("""{"version":2,"order":1,"type":"click","submits":true,"target":{"tag":"button"}}""", false)]
+    [InlineData("""{"version":2,"order":1,"type":"keyPress","submits":true,"keys":{"key":"Enter"},"target":{"tag":"input","inputType":"password"}}""", false)]
+    public void Only_Enter_on_its_own_can_have_submitted_a_form(string json, bool submits)
+    {
+        // CAP-26: Enter that submitted a form from a text field; never a key in a password field (PRV-01).
+        RecordedEvent.TryParse(json, RecordedEvent.Version2, out var parsed, out var error).Should().BeTrue(error);
+
+        parsed!.Submits.Should().Be(submits);
+    }
+
+    [Theory]
     [InlineData("""{"tag":"input","inputType":"password","label":"Password","text":"%S"}""", false)]
     [InlineData("""{"tag":"input","inputType":"text","autocomplete":"current-password","label":"PIN"}""", false)]
     [InlineData("""{"tag":"input","inputType":"text","label":"Card"}""", true)]

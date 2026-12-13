@@ -182,6 +182,7 @@ public sealed class GuidePlannerTests
     [Fact]
     public void L10N_03_the_title_is_one_template_in_the_recorders_language()
     {
+        using var culture = Nabu.Infrastructure.Localization.CultureScope.For("en-GB");
         var templates = new TemplateStepTextGeneratorTests.Marked();
         var planner = new GuidePlanner(new TemplateStepTextGenerator(templates), templates);
         var events = new[] { Navigate(0, "https://expenses.example.com/", "Expenses"), Click(1, Button("Submit expense", "#action")) };
@@ -189,16 +190,30 @@ public sealed class GuidePlannerTests
         planner.Plan(events, RecordedUtc).Title.Should().Be("⟦How to submit expense in Example⟧");
         planner.Plan([events[0], Click(1, Button("New invoice", "#new"))], RecordedUtc)
             .Title.Should().Be("⟦How to create a new invoice in Example⟧");
-        planner.Plan([events[0]], RecordedUtc).Title.Should().Be("⟦Guide for expenses.example.com — 2026-12-06⟧");
+        planner.Plan([events[0]], RecordedUtc).Title.Should().Be("⟦Guide for expenses.example.com — 6 Dec 2026⟧");
         planner.Plan([events[0]], RecordedUtc).Steps.Single().Text.Text.Should().Be("⟦Go to Expenses⟧");
     }
 
     [Fact]
     public void Without_a_meaningful_action_the_title_is_the_domain_and_date()
     {
+        using var culture = Nabu.Infrastructure.Localization.CultureScope.For("en-GB");
         var plan = Plan(Navigate(0, "https://intranet.example.org/home", "Home"), Click(1, Button("OK", "#ok")), Input(2, Field("input", "Search", "#q"), "leave"));
 
-        plan.Title.Should().Be("Guide for intranet.example.org — 2026-12-06");
+        plan.Title.Should().Be("Guide for intranet.example.org — 6 Dec 2026");
+    }
+
+    [Theory]
+    [InlineData("en-GB", null, "6 Dec 2026")]
+    [InlineData("en-US", "America/Los_Angeles", "Dec 6, 2026")]
+    [InlineData("en-US", "Pacific/Honolulu", "Dec 5, 2026")]
+    [InlineData("de-DE", "Pacific/Honolulu", "5. Dez. 2026")]
+    public void L10N06_the_date_in_a_title_is_the_recorders_day_in_their_culture_ADR_0080(string culture, string? timeZone, string date)
+    {
+        using var scope = Nabu.Infrastructure.Localization.CultureScope.For(culture);
+        var events = new[] { Navigate(0, "https://intranet.example.org/home", "Home"), Click(1, Button("OK", "#ok")) };
+
+        _planner.Plan(events, RecordedUtc, timeZone).Title.Should().Be("Guide for intranet.example.org — " + date);
     }
 
     [Theory]
@@ -215,10 +230,11 @@ public sealed class GuidePlannerTests
     [Fact]
     public void A_recording_with_only_noise_has_no_steps()
     {
+        using var culture = Nabu.Infrastructure.Localization.CultureScope.For("en-GB");
         var plan = Plan(Click(0, new EventTarget { Tag = "body" }));
 
         plan.Steps.Should().BeEmpty();
-        plan.Title.Should().Be("Guide for expenses.example.com — 2026-12-06");
+        plan.Title.Should().Be("Guide for expenses.example.com — 6 Dec 2026");
     }
 
     [Fact]
@@ -392,6 +408,36 @@ public sealed class GuidePlannerTests
             Press(9, Keys("Escape"), Button("Close dialog", "#dialog") with { Tag = "div", Role = "dialog" }));
 
         plan.Steps.Select(s => s.Text.Text).Should().Equal("Type \"invoices\" into Search", "Press Ctrl+Enter", "Press Esc");
+    }
+
+    [Fact]
+    public void Enter_that_submits_a_form_from_a_text_field_is_a_step_after_the_typing()
+    {
+        // CAP-26: the page it loads is part of the key press, like a click's.
+        var search = Field("input", "Search", "#q");
+        var plan = Plan(
+            Input(0, search, "invoices"),
+            new PlannerEvent(Event(RecordedEventType.KeyPress, 0.1, search) with { Keys = Keys("Enter"), Submits = true }, Image("enter")),
+            Navigate(0.8, "https://expenses.example.com/search?q=invoices", "Search results"),
+            new PlannerEvent(Event(RecordedEventType.KeyPress, 2, search) with { Keys = Keys("Enter"), Submits = true }, null));
+
+        plan.Steps.Select(s => s.Text.Text).Should().Equal("Type \"invoices\" into Search", "Press Enter to submit", "Press Enter to submit");
+        plan.Steps[1].ActionType.Should().Be(StepActionType.KeyPress);
+        plan.Steps[1].Image!.BlobKey.Should().Be("enter");
+    }
+
+    [Fact]
+    public void A_click_into_a_frame_that_was_not_reached_is_noted_in_its_target_and_needs_a_look()
+    {
+        // CAP-14 (ADR 0076).
+        var frame = new EventTarget { Tag = "iframe", Label = "Card details", Selector = "#card", BoundingBox = new CssRect(100, 200, 400, 300) };
+        var plan = Plan(new PlannerEvent(Event(RecordedEventType.Click, 0, frame) with { FrameNotReached = true }, Image("frame")), Click(5, Button("Save", "#save")));
+
+        var step = plan.Steps[0];
+        (step.Text.Text, step.Text.NeedsReview).Should().Be(("Click Card details", true));
+        StepTarget.FrameNotReached(step.TargetJson).Should().BeTrue();
+        StepTarget.FrameNotReached(plan.Steps[1].TargetJson).Should().BeFalse();
+        plan.Steps[1].Text.NeedsReview.Should().BeFalse();
     }
 
     [Fact]

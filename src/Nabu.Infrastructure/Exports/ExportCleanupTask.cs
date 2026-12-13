@@ -4,6 +4,7 @@ using Nabu.Core.Guides;
 using Nabu.Core.Jobs;
 using Nabu.Core.Storage;
 using Nabu.Infrastructure.Data;
+using Nabu.Infrastructure.Jobs;
 
 namespace Nabu.Infrastructure.Exports;
 
@@ -27,8 +28,10 @@ internal sealed class ExportCleanupTask(
     {
         var now = time.GetUtcNow().UtcDateTime;
 
+        // NFR-08: an export whose job was tried again is not stuck while that job waits or runs.
+        var waiting = await JobPayloads.WaitingIdsAsync(db, ExportGuideJob.JobType, "exportId", cancellationToken);
         var stuck = await db.ExportFiles
-            .Where(e => (e.Status == ExportStatus.Queued || e.Status == ExportStatus.Running) && e.CreatedUtc < now - FailStuckAfter)
+            .Where(e => (e.Status == ExportStatus.Queued || e.Status == ExportStatus.Running) && e.CreatedUtc < now - FailStuckAfter && !waiting.Contains(e.Id))
             .Take(BatchSize)
             .ToListAsync(cancellationToken);
         foreach (var export in stuck)

@@ -1,0 +1,46 @@
+# DEP-12 (ADR 0054), v1.0 acceptance 15: the whole end-to-end suite on a network with no route outside Docker.
+# Run by eng/airgap/run-e2e.sh. The test runner (eng/airgap/e2e.Dockerfile) hosts Nabu inside the test process, with
+# its browsers, and uses SQL Server in the other container instead of starting one with Testcontainers.
+name: nabu-airgap-e2e
+
+services:
+  sqlserver:
+    image: nabu-sqlserver-fts:2025
+    restart: "no"
+    environment:
+      ACCEPT_EULA: "Y"
+      # Developer edition: free for testing, with no database size or memory cap to slow a long run.
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?run-e2e.sh makes a throwaway password}
+    networks:
+      - isolated
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  e2e:
+    image: ${NABU_E2E_IMAGE:-nabu-e2e:test}
+    restart: "no"
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    environment:
+      NABU_TEST_SQL_SERVER: Server=sqlserver;Database=master;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;Encrypt=True
+      # As in CI: a missing browser fails the run instead of skipping its test.
+      CI: "true"
+      # The servers the tests start write only warnings and errors to the console, so the run's own output stays
+      # readable; the tests read the full logs through their own logger.
+      Logging__Console__LogLevel__Default: Warning
+    # Chromium needs more shared memory than Docker's default 64 MB.
+    shm_size: 2gb
+    volumes:
+      - ${NABU_E2E_RESULTS:-../../TestResults/airgap-e2e}:/results
+    networks:
+      - isolated
+
+networks:
+  isolated:
+    internal: true

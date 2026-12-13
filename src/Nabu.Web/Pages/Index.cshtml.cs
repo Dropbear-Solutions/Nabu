@@ -18,7 +18,8 @@ namespace Nabu.Web.Pages;
 /// (LIB-03) or their favourites (LIB-07), with full-text search (LIB-02), filters (LIB-05) and order (LIB-06), all in
 /// the query string so any view can be bookmarked and shared. "New manual guide" (EDT-03) makes the guide in the open
 /// folder when the person may add to it, and "New page" a page from a template (PAG-01, PAG-05); the view's pages are
-/// listed above its guides. Anonymous visitors go to sign-in (or set-up on a new server).
+/// listed above its guides. Anonymous visitors go to sign-in (or set-up on a new server). USR-07 (ADR 0025): a Guest
+/// gets 404 here and has "Shared with you" (<see cref="SharedWithYouModel"/>) instead.
 /// </summary>
 [AllowAnonymous]
 public sealed class IndexModel(
@@ -28,12 +29,13 @@ public sealed class IndexModel(
     GuideService guides,
     FolderCommands folders,
     PageService pages,
+    PageTemplateService pageTemplates,
+    Nabu.Infrastructure.Ai.AiSettingsService ai,
     Microsoft.Extensions.Options.IOptions<Nabu.Infrastructure.Exports.ExportOptions> exportOptions,
     IStringLocalizer<SharedResource> l) : PageModel
 {
     /// <summary>LIB-09: whether this server makes PDFs, for the bulk export.</summary>
     public bool PdfEnabled => exportOptions.Value.PdfEnabled;
-
 
     public const string FavouritesView = "favourites";
 
@@ -47,6 +49,13 @@ public sealed class IndexModel(
     [BindProperty(SupportsGet = true, Name = "p")]
     public int PageNumber { get; set; } = 1;
 
+    /// <summary>
+    /// NFR-03 (ADR 0080): the next page's cursor, which the "Next" link carries beside its number so the page after is
+    /// found by the order's index however deep. A cursor that does not fit the order is ignored and the number used.
+    /// </summary>
+    [BindProperty(SupportsGet = true, Name = "after")]
+    public string? After { get; set; }
+
     [BindProperty(SupportsGet = true, Name = "folder")]
     public Guid? FolderId { get; set; }
 
@@ -58,6 +67,10 @@ public sealed class IndexModel(
 
     [BindProperty(SupportsGet = true, Name = "domain")]
     public string? Domain { get; set; }
+
+    /// <summary>LIB-05: the desktop app guides were recorded in.</summary>
+    [BindProperty(SupportsGet = true, Name = "app")]
+    public string? App { get; set; }
 
     [BindProperty(SupportsGet = true, Name = "tag")]
     public Guid? TagId { get; set; }
@@ -95,22 +108,32 @@ public sealed class IndexModel(
     /// <summary>The folders in the open folder, shown above its guides when browsing.</summary>
     public IReadOnlyList<FolderView> Subfolders { get; private set; } = [];
 
+    /// <summary>ADR 0074: which page of the view's pages is shown (they are paged on their own, above the guides).</summary>
+    [BindProperty(SupportsGet = true, Name = "pp")]
+    public int PagesPageNumber { get; set; } = 1;
+
     /// <summary>PAG-01: the pages of this view, listed above its guides.</summary>
-    public IReadOnlyList<PageListItem> PageItems { get; private set; } = [];
+    public IReadOnlyList<PageListItem> PageItems => PageList?.Items ?? [];
+
+    /// <summary>ADR 0074: the view's pages, a page of them at a time.</summary>
+    public PageListPage? PageList { get; private set; }
 
     /// <summary>PAG-05: the templates a new page can start from, in the person's language.</summary>
     public IReadOnlyList<PageTemplate> Templates => PageTemplates.All(l);
 
+    /// <summary>PAG-05 (ADR 0074): the workspace's own templates, shown after the built-in ones.</summary>
+    public IReadOnlyList<WorkspaceTemplateItem> WorkspaceTemplates { get; private set; } = [];
+
     public bool IsFavourites => string.Equals(View, FavouritesView, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Whether any filter beyond the folder or view is on (the filters panel starts open).</summary>
-    public bool HasFilters => OwnerId is not null || !string.IsNullOrEmpty(Domain) || TagId is not null || StatusValue != StatusFilter.Active || From is not null || To is not null;
-
-    /// <summary>USR-07: Guests see only what is shared with them, never the folder tree (ADR 0025).</summary>
-    public bool IsGuest => Session?.Role == WorkspaceRole.Guest;
+    public bool HasFilters => OwnerId is not null || !string.IsNullOrEmpty(Domain) || !string.IsNullOrEmpty(App) || TagId is not null || StatusValue != StatusFilter.Active || From is not null || To is not null;
 
     /// <summary>Viewers read guides; everyone else can also create them.</summary>
     public bool CanCreate => Session is not null && WorkspacePermissions.CanRecord(Session.Role);
+
+    /// <summary>AI-06: "Make a document with AI" for the selected guides, while AI is on for the workspace.</summary>
+    public bool ShowAiDocument { get; private set; }
 
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
     {
@@ -125,9 +148,16 @@ public sealed class IndexModel(
             return Page();
         }
 
+        if (Session.Role == WorkspaceRole.Guest)
+        {
+            // USR-07: Guests never browse or search the library.
+            return NotFound();
+        }
+
         Order = GuideEndpoints.TryParseSort(Sort, out var order) ? order : LibrarySort.Newest;
         StatusValue = GuideEndpoints.TryParseStatus(Status, out var status) ? status : StatusFilter.Active;
         Folders = await folders.TreeAsync(Session.WorkspaceId, Session.UserId, Session.Role, cancellationToken);
+        ShowAiDocument = CanCreate && (await ai.StatusAsync(Session.WorkspaceId, cancellationToken)).Visible;
         if (FolderId is { } folderId)
         {
             CurrentFolder = Folders.FirstOrDefault(f => f.Id == folderId);
@@ -149,15 +179,32 @@ public sealed class IndexModel(
         var query = new LibraryQuery(
             Search, Order, PageNumber, GuideLibrary.DefaultPageSize, FolderId, IsFavourites, OwnerId, Domain, TagId, StatusValue,
             From is { } from ? User.StartOfUserDayUtc(from) : null,
-            To is { } to && to < DateOnly.MaxValue ? User.StartOfUserDayUtc(to.AddDays(1)) : null);
+            To is { } to && to < DateOnly.MaxValue ? User.StartOfUserDayUtc(to.AddDays(1)) : null,
+            App: string.IsNullOrEmpty(App) ? null : App);
         if (CurrentFolder is not null && !query.IsFiltered)
         {
             Subfolders = [.. Folders.Where(f => f.ParentId == CurrentFolder.Id)];
         }
 
+        if (PageNumber > 1 && LibraryCursor.TryParse(After, Order, out var after))
+        {
+            query = query with { After = after };
+        }
+
         Library = await library.ListAsync(Session.WorkspaceId, Session.UserId, Session.Role, query, cancellationToken);
-        PageItems = await pages.ListAsync(Session.WorkspaceId, Session.UserId, Session.Role, query, cancellationToken);
+        if (Library.Page == 0)
+        {
+            // A page found by its cursor has no number of its own: it is the one the link said.
+            Library = Library with { Page = PageNumber };
+        }
+
+        PageList = await pages.ListAsync(Session.WorkspaceId, Session.UserId, Session.Role, query with { Page = PagesPageNumber, PageSize = PageService.DefaultPageSize }, cancellationToken);
         Options = await library.FilterOptionsAsync(Session.WorkspaceId, Session.UserId, Session.Role, cancellationToken);
+        if (CanCreate)
+        {
+            WorkspaceTemplates = await pageTemplates.ListAsync(Session.WorkspaceId, cancellationToken);
+        }
+
         return Page();
     }
 
@@ -254,7 +301,7 @@ public sealed class IndexModel(
     }
 
     /// <summary>The address of this view with some values changed (null removes a value; defaults are left out).</summary>
-    public string? ViewUrl(int? page = null, Guid? folder = null, bool keepFolder = true, string? view = null, bool keepView = true, bool keepFilters = true) =>
+    public string? ViewUrl(int? page = null, Guid? folder = null, bool keepFolder = true, string? view = null, bool keepView = true, bool keepFilters = true, int? pagesPage = null, string? after = null) =>
         Url.Page("/Index", new
         {
             folder = keepFolder ? FolderId : folder,
@@ -263,15 +310,24 @@ public sealed class IndexModel(
             sort = keepFilters && Order != LibrarySort.Newest ? Order.ToString().ToLowerInvariant() : null,
             owner = keepFilters ? OwnerId : null,
             domain = keepFilters && !string.IsNullOrEmpty(Domain) ? Domain : null,
+            app = keepFilters && !string.IsNullOrEmpty(App) ? App : null,
             tag = keepFilters ? TagId : null,
             status = keepFilters && StatusValue != StatusFilter.Active ? StatusValue.ToString().ToLowerInvariant() : null,
             from = keepFilters && From is { } from ? from.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) : null,
             to = keepFilters && To is { } to ? to.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) : null,
             p = page is > 1 ? page : null,
+            pp = pagesPage is > 1 ? pagesPage : null,
+            after = page is > 1 ? after : null,
         });
 
     /// <summary>The address of another page of the same view.</summary>
-    public string? PageUrl(int number) => ViewUrl(page: number);
+    public string? PageUrl(int number) => ViewUrl(
+        page: number,
+        pagesPage: PagesPageNumber,
+        after: Library is { Next: { } next } && number == Library.Page + 1 ? next.Encode() : null);
+
+    /// <summary>ADR 0074: the address of another page of the view's list of pages, keeping the guides' page.</summary>
+    public string? PagesPageUrl(int number) => ViewUrl(page: Library?.Page, pagesPage: number);
 
     /// <summary>The address of a folder, keeping the order but no search or filters.</summary>
     public string? FolderUrl(Guid folderId) => Url.Page("/Index", new { folder = folderId, sort = Order != LibrarySort.Newest ? Order.ToString().ToLowerInvariant() : null });

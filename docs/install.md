@@ -6,7 +6,8 @@ This guide takes a Linux server with Docker to a working Nabu at your own HTTPS 
 the time your network takes to download about 2 GB of images.
 
 Nabu runs as two containers: the web server and SQL Server (with Full-Text Search). A third, short-lived container
-("provision") prepares the databases before each start and exits. None publishes a port on the host. People reach
+("provision") prepares the databases before each start and exits. To keep the databases on **Azure SQL Database**
+instead of the SQL Server container, see [Azure SQL Database](#azure-sql-database) below. None publishes a port on the host. People reach
 Nabu through **one** of:
 
 - **Cloudflare Tunnel**: no open ports, no certificate to manage. Needs a free Cloudflare account and a domain on
@@ -69,8 +70,8 @@ On a fresh Ubuntu 24.04 LTS or Debian 12 server, as a user with `sudo`:
    sudo ufw allow 80,443/tcp
    ```
 
-5. **Memory.** SQL Server needs 2 GB of its own, and after the first PDF export the Chromium that prints PDFs keeps
-   about 150 MB. On a server with 4 GB, add a swap file so a busy moment does not stop it: `sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile`,
+5. **Memory.** SQL Server needs 2 GB of its own, and the Chromium that prints PDFs, started with Nabu so no PDF waits
+   for it, keeps about 150 MB. On a server with 4 GB, add a swap file so a busy moment does not stop it: `sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile`,
    and add `/swapfile none swap sw 0 0` to `/etc/fstab`.
 
 The clock must be right for sign-in and two-factor codes; Ubuntu and Debian keep it so (`timedatectl` shows
@@ -103,6 +104,9 @@ Open `deploy/.env` in an editor. It is the only file you change, and it holds se
    signs in to SQL Server with its own login, `nabu_app`, never as `sa`: the provision container creates that login,
    Nabu's database and a separate audit database, which Nabu can add to and read but never change (ADM-04). Only the
    provision container is given the `sa` password.
+
+   With Azure SQL Database, fill in the Azure lines of section 2 instead of the `MSSQL_` ones: see
+   [Azure SQL Database](#azure-sql-database).
 3. **Sign-in.** To use local accounts only for now, set `Authentication__Microsoft__Enabled=false`. To add "Sign in
    with Microsoft" later, follow [microsoft-setup.md](microsoft-setup.md).
 4. **Email.** For SMTP, set:
@@ -194,6 +198,58 @@ Cloudflare creates the DNS record and the certificate. WebSockets, which show ex
 
 Nabu trusts forwarded headers only from the proxy's network, which it detects (DEP-18).
 
+### Secrets in files (Docker secrets)
+
+You can keep Nabu's own secrets out of `.env` and give them to the web container as Docker secrets. Nabu reads every
+file in `/run/secrets`, where Docker puts secrets, as a setting named after the file, with `__` for each level as in
+an environment variable: a file named `Email__Smtp__Password` holds the SMTP password. A line break at the end is
+ignored. A file wins over `.env`, `web.env` and `appsettings.json`, so the empty values `docker-compose.yml` passes for
+settings you leave out of `.env` do not hide it. Files with a dot in their name, such as a certificate, are not read as
+settings.
+
+1. Put each secret in a file of its own in `deploy/secrets` (git ignores that folder), readable by the container's
+   user only:
+
+   ```bash
+   mkdir -p secrets
+   printf '%s' 'your-smtp-password' > secrets/smtp_password
+   openssl rand -base64 32 | tr -d '\n' > secrets/encryption_key
+   sudo chown 1654 secrets/* && sudo chmod 400 secrets/*
+   ```
+
+2. Create `deploy/docker-compose.secrets.yml` that gives them to Nabu under the settings' names:
+
+   ```yaml
+   services:
+     web:
+       secrets:
+         - source: smtp_password
+           target: Email__Smtp__Password
+         - source: encryption_key
+           target: Storage__Encryption__Key
+     # Backups and restores read the files too, so they need the encryption key.
+     tools:
+       secrets:
+         - source: encryption_key
+           target: Storage__Encryption__Key
+
+   secrets:
+     smtp_password:
+       file: ./secrets/smtp_password
+     encryption_key:
+       file: ./secrets/encryption_key
+   ```
+
+3. Add it to `COMPOSE_FILE` in `.env`, for example
+   `COMPOSE_FILE=docker-compose.yml:docker-compose.cloudflare.yml:docker-compose.secrets.yml`, and leave those
+   settings empty in `.env` (`Email__Smtp__Password=`), keeping `Storage__Encryption__Enabled=true`.
+
+The same works for `Authentication__Microsoft__ClientSecret`, `Authentication__OidcProviders__0__ClientSecret`,
+`AI__Default__ApiKey` and `Storage__AzureBlob__ConnectionString`. The SQL Server passwords (`MSSQL_SA_PASSWORD` and
+`NABU_DB_PASSWORD`) stay in `.env`: Compose itself needs them to start SQL Server and to create Nabu's login. Outside
+Docker, set `SecretFiles__Path` to another folder of such files (for example one only the IIS site's identity can
+read).
+
 ## 4. Start Nabu
 
 From the `deploy` folder:
@@ -235,6 +291,74 @@ workspace. You are the workspace owner.
   all** (optional): see [sign-in.md](sign-in.md).
 - **Choose what is hidden in guides** (email addresses, card numbers, your own patterns...) and whether original
   screenshots are kept: open **Redaction** in the top bar, and see [redaction.md](redaction.md).
+- **Post-quantum protection** of traffic (TLS key exchange) and files: see [post-quantum.md](post-quantum.md).
+
+## Azure SQL Database
+
+Nabu's two databases can be on Azure SQL Database rather than in the SQL Server container (ADR 0086). Everything else
+is the same: the web server, its files, the proxy and the commands. Azure SQL keeps the databases' backups itself.
+
+**1. Make the server and the two databases.** Nabu does not create databases on Azure SQL Database, because a
+database's service tier sets its price, and that is your choice. With the Azure CLI (or the same in the Azure portal):
+
+```bash
+az sql server create --name nabu-sql --resource-group nabu --location westeurope --admin-user nabuadmin --admin-password '<a strong password>'
+```
+
+```bash
+az sql db create --server nabu-sql --resource-group nabu --name Nabu --edition GeneralPurpose --compute-model Serverless --family Gen5 --capacity 2 --auto-pause-delay 60 --backup-storage-redundancy Local
+```
+
+```bash
+az sql db create --server nabu-sql --resource-group nabu --name NabuAudit --edition Basic --backup-storage-redundancy Local
+```
+
+The tiers above are examples (a serverless database that pauses when unused, and the cheapest tier for the audit log,
+which only grows): choose the ones that suit you. Full-Text Search is part of every tier. Keep the names `Nabu` and
+`NabuAudit`, or set `NABU_DB_NAME` and `NABU_AUDIT_DB_NAME` in `.env`.
+
+**2. Let the server in.** Allow your Docker host's public address through the Azure SQL server's firewall:
+
+```bash
+az sql server firewall-rule create --server nabu-sql --resource-group nabu --name nabu-docker-host --start-ip-address 203.0.113.10 --end-ip-address 203.0.113.10
+```
+
+or, better, reach the server through a private endpoint in the host's virtual network.
+
+**3. Fill in `.env`.** In section 1, put `docker-compose.azure-sql.yml` in place of `docker-compose.yml`:
+
+```dotenv
+COMPOSE_FILE=docker-compose.azure-sql.yml:docker-compose.cloudflare.yml
+```
+
+(`docker-compose.azure-sql.yml:docker-compose.nginx.yml` for Nginx, and add `docker-compose.entra-certificate.yml` as
+before.) In section 2, set `AZURE_SQL_SERVER=nabu-sql.database.windows.net`, `AZURE_SQL_ADMIN_USER` and
+`AZURE_SQL_ADMIN_PASSWORD` (the server admin you chose above) and a new `NABU_DB_PASSWORD`. Leave the `MSSQL_` lines
+empty: they are not used.
+
+**4. Start Nabu** as in [step 4](#4-start-nabu). The provision container signs in as the server admin, creates Nabu's
+own login (`nabu_app`) on the server and its users in both databases, with the same rights as on SQL Server: Nabu can
+add to the audit log and read it, never change it. Only the provision and tools containers are given the admin's
+password. Nabu connects with encryption on and Azure's certificate checked, and retries when Azure moves a database.
+
+**Microsoft Entra identities.** Nabu can also sign in to Azure SQL as a managed identity or an app registration,
+with no password. Give the settings as [Docker secrets](#secrets-in-files-docker-secrets), which win over the Compose
+file's: one file per setting in `deploy/secrets`, given to the provision, web and tools services under these names:
+
+| Secret | Holds |
+|---|---|
+| `ConnectionStrings__Default` | `Server=tcp:nabu-sql.database.windows.net,1433;Database=Nabu;Authentication=Active Directory Managed Identity;Encrypt=True` (a user-assigned identity adds `User Id=<its client ID>`) |
+| `ConnectionStrings__Audit` | the same with `Database=NabuAudit` |
+| `Database__AppLogin` | the identity's name as Entra ID shows it |
+| `ConnectionStrings__Admin` (provision and tools only) | an Entra administrator of the server, for example `Server=tcp:nabu-sql.database.windows.net,1433;Database=master;Authentication=Active Directory Service Principal;User Id=<app ID>;Password=<secret>;Encrypt=True` |
+
+Only an Entra sign-in can add Entra users, so the administrator must be one. The provision container then creates the
+identity's users in both databases (`CREATE USER ... FROM EXTERNAL PROVIDER`), with the same rights, and no SQL login.
+Compose still wants `NABU_DB_PASSWORD`, `AZURE_SQL_ADMIN_USER` and `AZURE_SQL_ADMIN_PASSWORD` filled in; with these
+secrets they are not used.
+
+**Backups** keep the files and record the time to restore the databases to: see
+[backup.md](backup.md#azure-sql-database).
 
 ## Backups and upgrades
 
@@ -301,6 +425,58 @@ docker compose up -d --build
 Database changes are applied when the web server starts (`Database__AutoMigrate=true`, the default).
 Version-specific steps are in [upgrading.md](upgrading.md).
 
+## Nabu's commands
+
+Nabu has a few commands for the server's operator: backups, moving files to Azure, workspace files, help for people
+who are locked out, and background work that failed. In the Docker image they are run by `nabu`, with the container's own settings:
+
+```bash
+docker compose exec web nabu storage migrate --from LocalDisk --to AzureBlob
+```
+
+| Command | What it does | Where to run it |
+|---|---|---|
+| `backup`, `restore <name> --yes` | Backs up and restores both databases and every stored file ([backup.md](backup.md)) | `docker compose --profile tools run --rm tools backup`: they need the SQL Server administrator, which only the `tools` service is given |
+| `storage migrate [--from <store>] --to <store>` | Copies the stored files to Azure Blob storage, or back ([storage.md](storage.md)) | `docker compose exec web nabu ...` |
+| `workspace export`, `workspace import` | Workspace files ([workspace-export.md](workspace-export.md)) | `docker compose exec web nabu ...` |
+| `user export`, `user erase`, `user reset-2fa`, `user sign-out` | People's data and sign-ins ([upgrading.md](upgrading.md), [sign-in.md](sign-in.md)) | `docker compose exec web nabu ...` |
+| `jobs list [--all]`, `jobs retry <ID>`, `jobs retry --failed --yes` | Background work that failed, and trying it again ([below](#background-work-that-failed-nfr-08)) | `docker compose exec web nabu ...` |
+| `keys new-ml-kem <private-key-file> <public-key-file>` | Makes an ML-KEM key pair, to seal stored files post-quantum as well ([post-quantum.md](post-quantum.md)) | `docker compose run --rm --no-deps -v "$PWD/secrets:/keys" web keys new-ml-kem /keys/...` |
+
+`nabu <command>` is the same as `dotnet Nabu.Web.dll <command>`, the image's entry point, so
+`docker compose run --rm web <command>` runs a command in a new container when the server is stopped. On Windows
+Server, `Invoke-NabuCommand.ps1` runs them ([install-windows.md](install-windows.md)).
+
+## Background work that failed (NFR-08)
+
+Nabu does slow work in the background: making guides from recordings, preparing screenshots, exports, email, webhooks,
+and passing events on to the audit log, notifications and webhooks. Each job is tried several times, waiting longer
+each time, and survives restarts. A job that fails every time is kept, not lost. To see those:
+
+```bash
+docker compose exec web nabu jobs list
+```
+
+Each failed job is listed with its ID, type, attempts, when it failed, its workspace and its last error, newest first;
+`jobs list --all` first counts the jobs waiting, running and failed, by type. Once what stopped them is fixed (a full
+disk, a mail server that turned Nabu away), put one or all of them back in the queue with their attempts reset. The
+running server takes them within seconds:
+
+```bash
+docker compose exec web nabu jobs retry 01a25ea2-74a7-73a1-badb-e68417fb55cc
+docker compose exec web nabu jobs retry --failed --yes
+```
+
+The commands end with 0 when done, 1 when the ID is not a failed job, 2 when the command is mistyped, and 3 when some
+jobs cannot be tried again because what they were for is gone (the output says which and why). Each job put back is
+recorded in the audit log.
+
+The Owners and Admins of a workspace see its work that failed in the last 30 days on its **Dashboard**, with **Try
+again**. A recording whose guide could not be made keeps its screenshots for 7 days, so it can be tried again until
+then. An event that could not be passed on to the audit log, notifications and webhooks (after about four hours of
+tries) is passed on again by itself 6 hours later (`Outbox__RedeliverAfter`), and again after each failure, for up to
+30 days after it happened (later, `jobs retry` still can); each of them records it once.
+
 ## Servers without internet access (DEP-12)
 
 Nabu needs no internet at runtime: its scripts and styles are part of the image (no CDN), it sends no telemetry,
@@ -310,10 +486,16 @@ isolated network, use local accounts or your own OpenID Connect provider ([sign-
 server. Webhooks to your own systems need their hosts in `Webhooks__AllowedPrivateHosts` (webhooks only reach public
 addresses otherwise).
 
+Pages can show YouTube and Vimeo videos, which readers' browsers load from those sites when they press play. On an
+isolated network, set `Pages__AllowExternalVideos=false` in `deploy/web.env`: the page editor then offers uploaded MP4
+videos only, Nabu refuses YouTube and Vimeo addresses, and videos of those sites that pages already hold are not shown
+(readers see a note instead). The air-gapped Compose file (`deploy/docker-compose.airgap.yml`) sets it for you, and
+its test checks that a YouTube address is refused.
+
 1. On a computer with internet access, get the images and save them to a file:
 
    ```bash
-   docker compose build && docker save -o nabu-images.tar ghcr.io/benringrose/nabu:latest nabu-sqlserver-fts:2022
+   docker compose build && docker save -o nabu-images.tar ghcr.io/benringrose/nabu:latest nabu-sqlserver-fts:2025
    ```
 
 2. Copy `nabu-images.tar` and the `Nabu` folder to the server, then load the images there:
@@ -326,9 +508,21 @@ addresses otherwise).
    server, choose the Nginx option (your proxy holds the certificate), and start with `docker compose up -d`
    (without `--build`).
 
-Every pull request runs this setup in CI with no route to the internet at all (`eng/airgap/run.sh`): it creates the
-first account, records a guide whose screenshot is read on the server, exports it to PDF and sends an invitation to a
-local mail server. Upgrades work the same way: save and load the new version's images.
+Upgrades work the same way: save and load the new version's images.
+
+**How this is tested.** Every pull request runs two checks in CI on Docker networks with no route to the internet at
+all; each first proves that a connection to a public address fails:
+
+- `eng/airgap/run.sh` runs this setup, the real image with its Compose files: it creates the first account, records a
+  guide whose screenshot is read on the server, exports it to PDF and sends an invitation to a local mail server.
+- `eng/airgap/run-e2e.sh` runs the whole end-to-end test suite: the web app, the browser extension in Chromium and
+  Firefox, accessibility checks, sharing, exports, comments and the rest, in one container with the browsers, beside
+  SQL Server.
+
+What neither covers, because it needs the internet by nature: "Sign in with Microsoft", Microsoft Graph email, cloud
+AI providers (the tests use a stand-in, as an [Ollama](ai.md) server on your network would be) and playing YouTube or
+Vimeo videos. On Windows Server, the install script downloads Playwright's Chromium for PDF export when the server has
+no Microsoft Edge; without internet access, install Edge first ([install-windows.md](install-windows.md)).
 
 ## Reading screenshots (OCR)
 
@@ -353,19 +547,30 @@ example:
 | `Authentication__LocalAccounts__AllowSelfRegistration` | `false` | Let people create accounts without an invitation |
 | `Authentication__LocalAccounts__Require2fa` | `false` | Everyone who signs in with a password must use two-factor sign-in ([sign-in.md](sign-in.md)) |
 | `Authentication__LocalAccounts__Enabled` | `true` | `false` turns passwords off: people sign in with Microsoft or another provider only ([sign-in.md](sign-in.md)) |
+| `Audit__ServerWorkspace` | the only workspace | The slug of the workspace (as in `/w/{slug}`) whose Owners also see failed sign-ins that match no account: an address no account has, or someone a sign-in provider vouched for whom Nabu turned away. With several workspaces and none named, nobody sees them (ADR 0084) |
 | `Storage__DeletedGuideRetentionDays` | `30` | Days a deleted guide is kept before it is removed for good |
 | `Storage__Provider` | `LocalDisk` | `AzureBlob` keeps screenshots and exports in Azure Storage instead of the `blobs` volume ([storage.md](storage.md)) |
+| `Storage__LocalDisk__RootPath` | `/data/blobs` | The folder that holds the files (the `blobs` volume in Docker). `Storage__RootPath` is its old name and still works |
 | `Notifications__DigestHour` | `8` | The hour (0 to 23), in each person's own time zone, at which the daily notification digest is emailed |
 | `Analytics__ViewRetentionDays` | `90` | Days single readings of guides are kept ([analytics.md](analytics.md)); daily counts are kept as long as the guide |
 | `Webhooks__AllowedPrivateHosts__0` (`__1`, ...) | none | Hosts on your own network that webhooks may reach ([api.md](api.md#webhooks-adr-0065)); others must be public addresses. `*` allows every host, the cloud metadata address included |
+| `Webhooks__AllowPrivateNetworkTargets` | `false` | `true` lets webhooks reach every address on a private network (10.x, 172.16-31.x, 192.168.x, 100.64-127.x and IPv6 unique local addresses); loopback and link-local addresses, the cloud metadata address among them, still need their host listed |
 | `Webhooks__AllowHttp` | `false` | Allow `http://` webhook addresses (messages and signatures would cross the network readable) |
 | `Webhooks__DeliveryRetentionDays` | `30` | Days the webhooks' logs are kept |
 | `Webhooks__Workers` | `2` | Workers per server that send webhooks and nothing else, so a slow receiver holds up no other work |
-| `Export__PdfEnabled` | `true` | Offer PDF export (needs the Chromium that the image includes; it stays running after the first PDF). Word, HTML and Markdown exports need nothing else. |
+| `Outbox__RedeliverAfter` | `06:00:00` | An event not yet passed on to the audit log, notifications and webhooks this long after it happened, and after its delivery last failed, is passed on again ([above](#background-work-that-failed-nfr-08)) |
+| `Pages__AllowExternalVideos` | `true` | Let pages show YouTube and Vimeo videos; `false` on servers with no route out, where only uploaded MP4 videos are offered (PAG-02) |
+| `Pages__MaxVideoMegabytes` | `90` | The largest video that can be uploaded to a page |
+| `Export__PdfEnabled` | `true` | Offer PDF export (needs the Chromium that the image includes; it starts with Nabu and stays running). Word, HTML and Markdown exports need nothing else. |
+| `Export__StartChromiumAtStartup` | `true` | Start Chromium a few seconds after Nabu starts, so the first PDF does not wait for it; `false` starts it with the first PDF. |
 | `Redaction__Ocr__Enabled` | `true` | Read screenshots on the server to find personal data to blur (Tesseract, included in the image; nothing leaves the server). `false` masks step text only ([redaction.md](redaction.md)) |
+| `Redaction__Ocr__Engine` | `Tesseract` | The OCR program; `None` turns OCR off, as `Redaction__Ocr__Enabled=false` does |
 | `Redaction__Ocr__Languages` | `eng` | Tesseract languages, joined with `+` (such as `eng+deu`); each needs its language data installed in the image |
+| `Redaction__Ocr__TessdataPath` | none | A folder of Tesseract language data (`eng.traineddata`...) to use instead of the data installed with Tesseract |
+| `Telemetry__Enabled`, `Telemetry__OtlpEndpoint` | `false`, none | Send traces, metrics and logs to an OpenTelemetry collector ([observability.md](observability.md)) |
 | `Identity__Password__RequiredLength` | `12` | Minimum password length for local accounts (at least 8); no upper case, digits or symbols are required, and guessable passwords are turned down ([sign-in.md](sign-in.md#passwords)) |
 | `Identity__Password__BlockListPath` | none | A text file of more passwords and words to turn down, one on each line |
+| `Identity__Password__BreachedPasswordCheck__Enabled` | `false` | Turn down passwords found in Have I Been Pwned's breach list. Sends the first 5 characters of each new password's SHA-1 hash to `api.pwnedpasswords.com`; accepts the password if the service does not answer ([sign-in.md](sign-in.md#breached-passwords)) |
 | `Identity__Sessions__IdleTimeout` | `14.00:00:00` | A sign-in not used for this long ends ([sign-in.md](sign-in.md#sessions-and-signing-in-again)) |
 | `Identity__Sessions__AbsoluteLifetime` | `30.00:00:00` | A sign-in ends this long after it began, however much it is used |
 | `Identity__Sessions__ReauthenticationWindow` | `00:15:00` | Signing other browsers out, creating tokens and changing sign-in methods need a sign-in this recent |

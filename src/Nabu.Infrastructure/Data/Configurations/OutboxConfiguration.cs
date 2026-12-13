@@ -17,6 +17,9 @@ internal sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<Outb
         // Clean-up finds delivered events by age; delivery looks events up by ID.
         builder.HasIndex(m => m.DispatchedUtc).HasFilter("[DispatchedUtc] IS NOT NULL");
         builder.HasIndex(m => m.OccurredUtc);
+
+        // NFR-08: redelivery finds events still undelivered by age; only those are in this index.
+        builder.HasIndex(m => m.OccurredUtc, "IX_OutboxMessages_Undelivered").HasFilter("[DispatchedUtc] IS NULL");
     }
 }
 

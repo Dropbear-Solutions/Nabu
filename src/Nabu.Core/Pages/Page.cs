@@ -20,6 +20,12 @@ public enum PageBlockKind
 
     /// <summary>PAG-02: an uploaded file, offered for download.</summary>
     File = 5,
+
+    /// <summary>PAG-01 (ADR 0074): a note readers should not miss (tip, note, warning or danger), as guides have (EDT-07).</summary>
+    Callout = 6,
+
+    /// <summary>PAG-01 (ADR 0074): a line between two parts of the page.</summary>
+    Divider = 7,
 }
 
 /// <summary>PAG-02: where a video block's video is. Stored as numbers: never renumber.</summary>
@@ -52,9 +58,24 @@ public sealed class Page
 
     public string Title { get; set; } = string.Empty;
 
+    /// <summary>L10N-03: the language the page is written in (see <see cref="Nabu.Core.Guides.Guide.Language"/>).</summary>
+    public string Language { get; set; } = Nabu.Core.Guides.GuideLanguages.Default;
+
     public DateTime CreatedUtc { get; set; }
 
     public DateTime UpdatedUtc { get; set; }
+
+    /// <summary>
+    /// EDT-12 and COL-04 for pages (ADR 0074): Draft, Published, In review or Archived, as a guide's. Outside folders that
+    /// require approvals it is a label; in them, Published and In review are set by reviews only.
+    /// </summary>
+    public Nabu.Core.Guides.GuideStatus Status { get; set; }
+
+    /// <summary>COL-04 (ADR 0074): in a folder that requires approvals, the version its readers get; null while none was approved.</summary>
+    public int? PublishedVersionNumber { get; set; }
+
+    /// <summary>When the page was last published.</summary>
+    public DateTime? PublishedUtc { get; set; }
 
     /// <summary>LIB-08: in the trash since then.</summary>
     public DateTime? DeletedUtc { get; set; }
@@ -83,10 +104,10 @@ public sealed class PageBlock
 
     public PageBlockKind Kind { get; set; }
 
-    /// <summary>A text block's rich text, sanitised.</summary>
+    /// <summary>A text or callout block's rich text, sanitised.</summary>
     public string Html { get; set; } = string.Empty;
 
-    /// <summary>A heading's title; a text block's plain text; an image's alternative text; a video's or file's caption.</summary>
+    /// <summary>A heading's title; a text or callout block's plain text; an image's alternative text; a video's or file's caption.</summary>
     public string Text { get; set; } = string.Empty;
 
     /// <summary>A heading's level: 2 or 3 (the page's title is 1).</summary>
@@ -94,6 +115,15 @@ public sealed class PageBlock
 
     /// <summary>A guide block's guide.</summary>
     public Guid? GuideId { get; set; }
+
+    /// <summary>
+    /// PAG-03 (ADR 0074): the version of the guide a guide block is pinned to; null shows the guide live, as each reader
+    /// may read it now.
+    /// </summary>
+    public int? GuideVersionNumber { get; set; }
+
+    /// <summary>PAG-01: a callout's look (tip, note, warning or danger), as a guide's callouts (EDT-07).</summary>
+    public Nabu.Core.Guides.CalloutStyle? CalloutStyle { get; set; }
 
     public VideoProvider? VideoProvider { get; set; }
 
@@ -114,9 +144,23 @@ public sealed class PageBlock
 
     public int? Height { get; set; }
 
+    /// <summary>
+    /// GEN-07 (ADR 0074): what an image block's image looks like, as <see cref="Nabu.Core.Guides.Step.ImageSourceHash"/>
+    /// is for a step: the hash of <see cref="FileKey"/> with no layers, computed by the database
+    /// (<see cref="ImageSourceSql"/>), so its renditions are kept while the block shows it. Null for other blocks.
+    /// </summary>
+    public byte[]? ImageSourceHash { get; private set; }
+
     public DateTime CreatedUtc { get; set; }
 
     public DateTime UpdatedUtc { get; set; }
 
     public byte[] RowVersion { get; set; } = [];
+
+    /// <summary>
+    /// The SQL that computes <see cref="ImageSourceHash"/>: <see cref="Nabu.Core.Guides.ImageSource.Hash"/> of the
+    /// image's key and no view, for an image block (kind 4) with a file; a test keeps the two equal.
+    /// </summary>
+    public const string ImageSourceSql =
+        "CASE WHEN [Kind] = 4 AND [FileKey] IS NOT NULL THEN CAST(HASHBYTES('SHA2_256', [FileKey] + NCHAR(10)) AS binary(32)) END";
 }

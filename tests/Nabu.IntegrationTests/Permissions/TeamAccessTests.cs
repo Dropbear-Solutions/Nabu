@@ -158,6 +158,36 @@ public sealed class TeamAccessTests(SqlServerFixture sql) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_teams_edit_on_a_folder_edits_guides_in_its_subfolders_until_the_member_leaves_the_team_criterion_2()
+    {
+        // v0.5 acceptance criterion 2. Eve is an Editor who cannot see Board (Restricted) or Minutes inside it.
+        var leaders = await CreateTeamAsync("Board team", Eve);
+        var eveId = await _factory.UserIdAsync(Eve);
+        using var olive = await SignInAsync(Olive);
+        using var eve = await SignInAsync(Eve);
+        (await eve.SendJsonAsync(HttpMethod.Get, $"/api/v1/guides/{_q3.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        (await olive.SendJsonAsync(HttpMethod.Put, $"/api/v1/folders/{_board.Id}/access/teams/{leaders}", new { level = "Edit" })).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Edit on Board reaches Q3 minutes, in Minutes below it: Eve changes it.
+        var read = await (await eve.SendJsonAsync(HttpMethod.Get, $"/api/v1/guides/{_q3.Id}")).Content.ReadFromJsonAsync<JsonElement>(Ct);
+        read.GetProperty("permission").GetString().Should().Be("Edit");
+        var patched = await eve.SendJsonAsync(HttpMethod.Patch, $"/api/v1/guides/{_q3.Id}", new { rowVersion = read.GetProperty("rowVersion").GetString(), title = "Q3 minutes, corrected" });
+        patched.StatusCode.Should().Be(HttpStatusCode.OK, await patched.Content.ReadAsStringAsync(Ct));
+        (await _factory.QueryAsync(db => db.Guides.Where(g => g.Id == _q3.Id).Select(g => g.Title).SingleAsync(Ct))).Should().Be("Q3 minutes, corrected");
+        (await eve.GetAsync($"/guides/{_q3.Id}/edit")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Taken out of the team, her very next request is refused: no cache, no sign-in again needed.
+        (await olive.SendJsonAsync(HttpMethod.Delete, $"/api/v1/workspace/teams/{leaders}/members/{eveId}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await eve.SendJsonAsync(HttpMethod.Get, $"/api/v1/guides/{_q3.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        read = await (await olive.SendJsonAsync(HttpMethod.Get, $"/api/v1/guides/{_q3.Id}")).Content.ReadFromJsonAsync<JsonElement>(Ct);
+        (await eve.SendJsonAsync(HttpMethod.Patch, $"/api/v1/guides/{_q3.Id}", new { rowVersion = read.GetProperty("rowVersion").GetString(), title = "Too late" })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await eve.GetAsync($"/guides/{_q3.Id}/edit")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await FolderLevelsAsync(eve)).Should().NotContainKey("Board").And.NotContainKey("Minutes");
+        (await _factory.EventsAsync("team.member_removed")).Should().ContainSingle();
+    }
+
+    [Fact]
     public async Task Levels_are_capped_by_role_and_owners_and_admins_are_not_offered()
     {
         using var olive = await SignInAsync(Olive);
@@ -255,33 +285,46 @@ public sealed class TeamAccessTests(SqlServerFixture sql) : IAsyncLifetime
         await olive.SendJsonAsync(HttpMethod.Put, $"/api/v1/guides/{secret.Id}/tags", new { tags = new[] { "Restructuring" } });
 
         using var gus = await SignInAsync(Gus);
+
+        // v0.5 acceptance criterion 3: a Guest's home is "Shared with you"; the library, its search and the member
+        // list answer 404, in the browser and in the API.
+        var landing = await gus.GetAsync("/");
+        TestBrowser.Location(landing).Should().Be("/w/acme/shared", "a Guest lands on what is shared with them");
         var home = await gus.OpenAsync("/");
-        home.QuerySelector("#library-empty")!.TextContent.Should().Contain("Nothing is shared with you yet");
+        home.QuerySelector("#shared-empty")!.TextContent.Should().Contain("Nothing is shared with you yet");
         home.QuerySelector("#folder-tree").Should().BeNull();
         home.QuerySelector("#guest-note").Should().NotBeNull();
-        home.QuerySelector("#all-guides-view")!.TextContent.Should().Contain("Shared with you");
-        (await JsonAsync(gus, "/api/v1/folders")).GetArrayLength().Should().Be(0);
-        (await JsonAsync(gus, "/api/v1/guides")).GetProperty("total").GetInt32().Should().Be(0);
+        home.QuerySelector("#nav-shared")!.GetAttribute("href").Should().Be("/w/acme/shared");
+        home.QuerySelectorAll("a[href='/w/acme']").Should().BeEmpty("nothing links a Guest to the library");
+        foreach (var url in new[] { "/w/acme", "/w/acme?q=minutes", "/w/acme?view=favourites", "/w/acme/trash", "/w/acme/members", "/w/acme/teams" })
+        {
+            (await gus.GetAsync(url)).StatusCode.Should().Be(HttpStatusCode.NotFound, url);
+        }
+
+        foreach (var url in new[] { "/api/v1/guides", "/api/v1/guides?q=minutes", "/api/v1/pages", "/api/v1/folders", "/api/v1/workspace/members", "/api/v1/workspace/teams", "/api/v1/share-candidates?q=", "/api/v1/access-candidates?q=" })
+        {
+            (await gus.SendJsonAsync(HttpMethod.Get, url)).StatusCode.Should().Be(HttpStatusCode.NotFound, url);
+        }
+
         (await JsonAsync(gus, "/api/v1/tags")).GetArrayLength().Should().Be(0);
 
         var gusId = await _factory.UserIdAsync(Gus);
         (await olive.SendJsonAsync(HttpMethod.Put, $"/api/v1/guides/{_expenses.Id}/access/users/{gusId}", new { level = "View" })).StatusCode.Should().Be(HttpStatusCode.OK);
         (await olive.SendJsonAsync(HttpMethod.Put, $"/api/v1/folders/{_minutes.Id}/access/users/{gusId}", new { level = "Comment" })).StatusCode.Should().Be(HttpStatusCode.OK);
 
-        home = await gus.OpenAsync("/");
+        home = await gus.OpenAsync("/w/acme/shared");
         home.QuerySelectorAll("#guide-list .card-title").Select(t => t.TextContent.Trim()).Should().BeEquivalentTo("Expenses", "Q3 minutes");
         home.QuerySelector("#folder-tree").Should().BeNull("Guests never see the folder tree");
         (await gus.GetAsync($"/w/acme?folder={_minutes.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await JsonAsync(gus, "/api/v1/folders")).GetArrayLength().Should().Be(0);
+        (await gus.SendJsonAsync(HttpMethod.Get, "/api/v1/folders")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await JsonAsync(gus, "/api/v1/tags")).EnumerateArray().Select(t => t.GetProperty("name").GetString()).Should().Equal("Board", "Finance");
-        (await SearchWhenIndexedAsync(gus, "minutes", "Q3 minutes")).Should().Equal("Q3 minutes");
-        (await SearchWhenIndexedAsync(olive, "layoffs", "Layoffs")).Should().Equal("Layoffs");
-        (await JsonAsync(gus, "/api/v1/guides?q=layoffs")).GetProperty("total").GetInt32().Should().Be(0, "a Guest searches only what is shared with them");
+        (await gus.SendJsonAsync(HttpMethod.Get, "/api/v1/guides?q=minutes")).StatusCode.Should().Be(HttpStatusCode.NotFound, "a Guest has no search, even of what is shared with them");
+        (await gus.SendJsonAsync(HttpMethod.Get, $"/api/v1/guides/{_q3.Id}")).StatusCode.Should().Be(HttpStatusCode.OK, "what is shared opens");
         (await gus.SendJsonAsync(HttpMethod.Get, $"/api/v1/guides/{secret.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
 
         // No member list, no way to share, no folders.
-        TestBrowser.Location(await gus.GetAsync("/w/acme/members")).Should().StartWith("/Account/AccessDenied");
-        (await gus.SendJsonAsync(HttpMethod.Get, "/api/v1/share-candidates?q=")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await gus.GetAsync("/w/acme/members")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await gus.SendJsonAsync(HttpMethod.Get, "/api/v1/share-candidates?q=")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await gus.SendJsonAsync(HttpMethod.Get, $"/api/v1/guides/{_expenses.Id}/access/candidates?q=")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await gus.SendJsonAsync(HttpMethod.Get, $"/api/v1/folders/{_minutes.Id}/access/candidates?q=")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await gus.SendJsonAsync(HttpMethod.Get, $"/api/v1/folders/{_board.Id}/access")).StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -298,7 +341,7 @@ public sealed class TeamAccessTests(SqlServerFixture sql) : IAsyncLifetime
         var link = await olive.InviteAsync(_factory, "visitor@partner.example", WorkspaceRole.Guest);
         using var visitor = await _factory.AcceptAsNewUserAsync(link, "Val Visitor");
         var home = await visitor.OpenAsync("/");
-        home.QuerySelector("#library-empty")!.TextContent.Should().Contain("Nothing is shared with you yet");
+        home.QuerySelector("#shared-empty")!.TextContent.Should().Contain("Nothing is shared with you yet");
         home.Body!.TextContent.Should().Contain("Signed in as Val Visitor (Guest)");
         (await _factory.QueryAsync(db => db.WorkspaceMembers.CountAsync(m => m.WorkspaceId == _acme && m.Role == WorkspaceRole.Guest, Ct))).Should().Be(2);
     }
@@ -336,24 +379,6 @@ public sealed class TeamAccessTests(SqlServerFixture sql) : IAsyncLifetime
         var response = await browser.SendJsonAsync(HttpMethod.Get, url);
         response.StatusCode.Should().Be(HttpStatusCode.OK, url);
         return await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
-    }
-
-    /// <summary>The titles a search finds, once the full-text index (which fills in the background) has <paramref name="expected"/>, or after 30 seconds.</summary>
-    private static async Task<List<string>> SearchWhenIndexedAsync(TestBrowser browser, string query, string expected)
-    {
-        List<string> titles = [];
-        for (var attempt = 0; attempt < 60; attempt++)
-        {
-            titles = [.. (await JsonAsync(browser, "/api/v1/guides?q=" + Uri.EscapeDataString(query))).GetProperty("items").EnumerateArray().Select(g => g.GetProperty("title").GetString()!)];
-            if (titles.Contains(expected))
-            {
-                break;
-            }
-
-            await Task.Delay(500, Ct);
-        }
-
-        return titles;
     }
 
     /// <summary>The folders someone sees in the tree, by name, with their level.</summary>

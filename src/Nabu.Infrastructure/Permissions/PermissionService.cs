@@ -49,6 +49,12 @@ public interface IPermissionService
     /// </summary>
     IQueryable<Guid> EditableGuideIds(Guid workspaceId, Guid userId, WorkspaceRole role);
 
+    /// <summary>
+    /// COL-04 (ADR 0074): the IDs of the pages of a workspace the person can edit (Edit or Manage), as a query filtered
+    /// in SQL, as <see cref="EditableGuideIds"/> for guides; must agree with <see cref="GetLevelAsync"/>.
+    /// </summary>
+    IQueryable<Guid> EditablePageIds(Guid workspaceId, Guid userId, WorkspaceRole role);
+
     /// <summary>LIB-03: whether the person may add guides or folders to a folder.</summary>
     Task<bool> CanCreateInAsync(Guid userId, Guid folderId, CancellationToken cancellationToken);
 
@@ -314,6 +320,37 @@ internal sealed class PermissionService(NabuDbContext db) : IPermissionService
             .Where(g => editableFolders.Contains(g.FolderId)
                 || ((g.OwnerId == userId || grantedGuides.Contains(g.Id)) && liveFolders.Contains(g.FolderId)))
             .Select(g => g.Id);
+    }
+
+    public IQueryable<Guid> EditablePageIds(Guid workspaceId, Guid userId, WorkspaceRole role)
+    {
+        var pages = db.Pages.AsNoTracking().Where(p => p.WorkspaceId == workspaceId && p.DeletedUtc == null);
+        if (role >= WorkspaceRole.Admin)
+        {
+            return pages.Select(p => p.Id);
+        }
+
+        if (PermissionRules.Cap(role) < AccessLevel.Edit)
+        {
+            return pages.Where(p => false).Select(p => p.Id);
+        }
+
+        // As EditableGuideIds: a page's level is worked out as a guide's (ADR 0059).
+        var teams = db.TeamMembers.Where(m => m.UserId == userId).Select(m => m.TeamId);
+        var mine = db.Grants.Where(gr => gr.WorkspaceId == workspaceId && gr.Level >= AccessLevel.Edit
+            && ((gr.PrincipalType == PrincipalType.User && gr.PrincipalId == userId) || (gr.PrincipalType == PrincipalType.Team && teams.Contains(gr.PrincipalId))));
+        var editableFolders = db.Folders
+            .Where(f => f.WorkspaceId == workspaceId && f.DeletedUtc == null
+                && mine.Any(gr => gr.ItemType == ItemType.Folder && db.Folders.Any(gf => gf.Id == gr.ItemId
+                    && f.Path.StartsWith(gf.Path)
+                    && (f.BoundaryPath == null || gf.Path.StartsWith(f.BoundaryPath)))))
+            .Select(f => f.Id);
+        var liveFolders = db.Folders.Where(f => f.WorkspaceId == workspaceId && f.DeletedUtc == null).Select(f => f.Id);
+        var grantedPages = mine.Where(gr => gr.ItemType == ItemType.Page).Select(gr => gr.ItemId);
+        return pages
+            .Where(p => editableFolders.Contains(p.FolderId)
+                || ((p.OwnerId == userId || grantedPages.Contains(p.Id)) && liveFolders.Contains(p.FolderId)))
+            .Select(p => p.Id);
     }
 
     public async Task<bool> CanCreateInAsync(Guid userId, Guid folderId, CancellationToken cancellationToken)

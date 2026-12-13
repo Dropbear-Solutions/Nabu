@@ -1,6 +1,6 @@
 # 61. HTML and Word exports, branded exports, and a warm Chromium
 
-- Status: Accepted
+- Status: Accepted; callouts in Word amended by ADR 0077
 - Date: 2026-12-08
 - Requirement: EXP-03, EXP-04, BRD-02, NFR-05
 - Amends: ADR 0017 (Chromium is no longer started for each export; PDF images are no longer made PNG first)
@@ -34,7 +34,8 @@ names for Word export):
   is its label in bold. Word draws one box only round paragraphs indented alike, so inside a callout a list is
   written with its bullets or numbers as text and a quote is not indented. A one-cell table would have kept any
   content in one box, but Word's accessibility checker flags tables without a header row and Word's own PDF export
-  tags a bordered table as a data table.
+  tags a bordered table as a data table. *Amended by ADR 0077 (EXP-04, as the v1 brief asks): a callout is now a
+  shaded one-column table whose first row is a header row holding the label, which answers both points.*
 - Screenshots keep their size at 96 dpi, made smaller in proportion to fit the page beside the step's number and at
   most 190 mm high, with a thin border; each is described for screen readers ("Screenshot of step 3"), and a step's
   text is kept on the page of its screenshot.
@@ -69,7 +70,9 @@ yet); an import checks them as the settings page does.
 export gets a browser context of its own (its own cookies, storage and request routing, shared with no other export),
 closed when the export is done; JavaScript stays off and every request is still answered from memory or refused
 (ADR 0017). A browser that crashed or was closed is started again by the next export. The limit of PDFs printed at
-once stays (`Export:MaxConcurrentPdfs`).
+once stays (`Export:MaxConcurrentPdfs`). *Amended 2026-12-10:* a server that runs background jobs starts Chromium
+five seconds after it starts (`Export:StartChromiumAtStartup`, on by default), so not even the first PDF after a start
+or an update pays for the launch; the brief asks for a warm instance, and the first export used to wait for it.
 
 **Images as they are stored, for PDF and HTML (NFR-05).** Full-size renditions are lossless WebP (ADR 0028), which
 Chromium and every current browser read, so the PDF and HTML exports use them as they are: the same pixels as the PNG
@@ -83,7 +86,8 @@ asking to the file being ready (12.2 before), on the development container. The 
 
 ## Consequences
 
-- After its first PDF, the server keeps a Chromium process running (about 150 MB), until the server stops.
+- A server that runs jobs keeps a Chromium process running (about 150 MB) from shortly after it starts until it stops
+  (from its first PDF with `Export:StartChromiumAtStartup` off).
 - An HTML export is large: each image in base64 is a third bigger than the image itself.
 - HTML and PDF exports embed WebP. Every browser released since 2020 shows it; older ones show no screenshots.
 - A Word document follows the guide's structure, not the print view's look: Word's fonts, numbers as coloured text.

@@ -20,12 +20,7 @@ public sealed class AnalyticsModel(AnalyticsReports reports, IOptions<AnalyticsO
 {
     public GuideAccess Access { get; private set; } = null!;
 
-    public GuideAnalytics Report { get; private set; } = null!;
-
-    public ViewsChart Chart { get; private set; } = null!;
-
-    /// <summary>How many days readings are kept, so the page can say how far back its list of readers goes.</summary>
-    public int RetentionDays => options.Value.ViewRetentionDays;
+    public ItemAnalyticsView View { get; private set; } = null!;
 
     [BindProperty(SupportsGet = true)]
     public int? Days { get; set; }
@@ -33,7 +28,6 @@ public sealed class AnalyticsModel(AnalyticsReports reports, IOptions<AnalyticsO
     public async Task OnGetAsync(CancellationToken cancellationToken)
     {
         Access = HttpContext.GetGuideAccess();
-        Report = await reports.ForGuideAsync(Access.Guide.Id, Access.Guide.WorkspaceId, AnalyticsReports.PeriodOf(Days), Access.CanManage, cancellationToken);
-        Chart = ViewsChart.For(Report.Days, l);
+        View = await ItemAnalyticsView.LoadAsync(Access, reports, options.Value, Days, l, cancellationToken);
     }
 }

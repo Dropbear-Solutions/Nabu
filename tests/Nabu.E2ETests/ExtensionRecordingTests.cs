@@ -369,10 +369,32 @@ public sealed class ExtensionRecordingTests(ExtensionServerFixture fixture) : IC
             await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
             editorOpened.IsCompleted.Should().BeFalse("the recording cannot complete while its steps cannot be sent");
 
+            // CAP-09: the popup lists the recording under "Pending uploads": its page, its steps, why it is waiting and
+            // when it tries again, with Retry now and Discard.
+            var waiting = await _browser.Context.NewPageAsync();
+            await waiting.GotoAsync(_browser.ExtensionUrl("popup/popup.html"));
+            await Assertions.Expect(waiting.Locator("#uploads")).ToBeVisibleAsync();
+            await Assertions.Expect(waiting.Locator("#uploads-heading")).ToHaveTextAsync("Pending uploads");
+            var pending = waiting.Locator("#upload-list > li");
+            await Assertions.Expect(pending).ToHaveCountAsync(1);
+            await Assertions.Expect(pending).ToContainTextAsync("Expenses");
+            await Assertions.Expect(pending).ToContainTextAsync($"{recorded} steps");
+            await Assertions.Expect(pending.Filter(new()
+            {
+                HasText = "The Nabu server could not be reached. Check your connection. Trying again at",
+                Has = waiting.GetByRole(AriaRole.Button, new() { Name = "Retry now" }),
+            })).ToBeVisibleAsync(new() { Timeout = 45_000 });
+            await Assertions.Expect(pending.GetByRole(AriaRole.Button, new() { Name = "Discard" })).ToBeVisibleAsync();
+
             // The network comes back: the next attempt, by itself, completes the recording.
             server.Requests.Drop = null;
             var editor = await editorOpened;
             var guideId = Guid.Parse(editor.Url.Split('/')[^2]);
+
+            // Once the server has the guide, nothing waits on this computer any more.
+            await Assertions.Expect(pending).ToHaveCountAsync(0);
+            await Assertions.Expect(waiting.Locator("#uploads")).ToBeHiddenAsync();
+
             // The recording's events are gone once the guide is made; the guide shows every step once, in order.
             var steps = await StepsAsync(guideId);
             steps.Should().Equal(
@@ -381,6 +403,79 @@ public sealed class ExtensionRecordingTests(ExtensionServerFixture fixture) : IC
                 "Type \"Taxi\" into Merchant | Taxi | image | highlight",
                 "Check Billable |  | image | highlight",
                 "Type \"Airport\" into Notes | Airport | image | highlight");
+        }
+        finally
+        {
+            server.Requests.Drop = null;
+        }
+
+        _browser.ConsoleErrors.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// CAP-09: the "Pending uploads" list's buttons. While the network is away, Retry now tries again at once rather than
+    /// at the time it shows, and Discard (once confirmed) deletes the recording from this computer: the list empties and
+    /// nothing is uploaded when the network comes back.
+    /// </summary>
+    [Fact]
+    public async Task Retry_now_and_discard_act_on_a_recording_waiting_to_upload()
+    {
+        var server = fixture.Server;
+        await ExtensionFlows.ConnectAsync(_browser, server, TestAccount.Owner);
+        var app = await _browser.Context.NewPageAsync();
+        await app.GotoAsync($"{AppOrigin}/expenses");
+        var popup = await ExtensionFlows.StartRecordingAsync(_browser, app);
+        await HumanPauseAsync();
+        await app.GetByRole(AriaRole.Button, new() { Name = "New expense" }).ClickAsync();
+        await Assertions.Expect(popup.Locator("#steps")).Not.ToHaveTextAsync("1", new() { Timeout = 15_000 });
+        await HumanPauseAsync();
+
+        // No step reaches the server.
+        server.Requests.Drop = context =>
+            HttpMethods.IsPut(context.Request.Method)
+            && context.Request.Path.StartsWithSegments("/api/v1/recordings")
+            && context.Request.Path.Value!.Contains("/steps/", StringComparison.Ordinal);
+        try
+        {
+            await popup.Locator("#stop").ClickAsync();
+            var pending = popup.Locator("#upload-list > li");
+            var retry = pending.GetByRole(AriaRole.Button, new() { Name = "Retry now" });
+            await Assertions.Expect(pending.Filter(new()
+            {
+                HasText = "Trying again at",
+                Has = popup.GetByRole(AriaRole.Button, new() { Name = "Retry now" }),
+            })).ToBeVisibleAsync(new() { Timeout = 30_000 });
+
+            // Retry now: the next attempt starts at once, not half a minute later.
+            var dropped = server.Requests.Dropped;
+            await retry.ClickAsync();
+            var deadline = DateTime.UtcNow.AddSeconds(10);
+            while (server.Requests.Dropped <= dropped)
+            {
+                DateTime.UtcNow.Should().BeBefore(deadline, "Retry now should try to upload at once");
+                await Task.Delay(100, TestContext.Current.CancellationToken);
+            }
+
+            // Discard asks first, then deletes the recording here, even while an attempt is running.
+            string? question = null;
+            popup.Dialog += async (_, dialog) =>
+            {
+                question = dialog.Message;
+                await dialog.AcceptAsync();
+            };
+            await pending.GetByRole(AriaRole.Button, new() { Name = "Discard" }).ClickAsync();
+            await Assertions.Expect(pending).ToHaveCountAsync(0);
+            await Assertions.Expect(popup.Locator("#uploads")).ToBeHiddenAsync();
+            question.Should().StartWith("Discard this recording?");
+
+            // Nothing is left to upload when the network comes back.
+            server.Requests.Drop = null;
+            (await popup.EvaluateAsync<string?>("async () => { const r = await chrome.runtime.sendMessage({ kind: 'nabu/retry-upload' }); return r.ok ? null : r.error; }"))
+                .Should().Be("There is no upload to retry.");
+            await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+            _browser.Context.Pages.Should().NotContain(p => p.Url.Contains("/guides/", StringComparison.Ordinal), "a discarded recording never becomes a guide");
+            await Assertions.Expect(pending).ToHaveCountAsync(0);
+            (await ExtensionStorageAsync(popup)).Should().NotContain("New expense", "the discarded recording's steps are gone from this computer");
         }
         finally
         {

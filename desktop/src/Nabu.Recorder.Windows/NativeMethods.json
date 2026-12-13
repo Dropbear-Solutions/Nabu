@@ -1,0 +1,12 @@
+{
+  "$schema": "https://aka.ms/CsWin32.schema.json",
+  "public": false,
+  "allowMarshaling": true,
+  "useSafeHandles": false,
+  "comInterop": {
+    "preserveSigMethods": [
+      "IGraphicsCaptureItemInterop",
+      "IDirect3DDxgiInterfaceAccess"
+    ]
+  }
+}

@@ -17,6 +17,9 @@ public static class WebhookSignatures
     /// <summary>The key's size: 256 bits, the size of the hash.</summary>
     public const int KeyBytes = 32;
 
+    /// <summary>EXT-03: the header of <see cref="NabuSignature"/>.</summary>
+    public const string NabuSignatureHeader = "X-Nabu-Signature";
+
     public static string NewSecret() => SecretPrefix + Convert.ToBase64String(RandomNumberGenerator.GetBytes(KeyBytes));
 
     /// <summary>One signature: <c>v1,</c> and the base64 of the HMAC-SHA256.</summary>
@@ -25,14 +28,42 @@ public static class WebhookSignatures
         ArgumentNullException.ThrowIfNull(secret);
         ArgumentNullException.ThrowIfNull(messageId);
         ArgumentNullException.ThrowIfNull(body);
+        var content = Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture, $"{messageId}.{timestamp}.{body}"));
+        return "v1," + Convert.ToBase64String(HMACSHA256.HashData(Key(secret), content));
+    }
+
+    /// <summary>
+    /// EXT-03 (the brief's header, beside the Standard Webhooks ones): <c>t=&lt;timestamp&gt;,v1=&lt;hex&gt;</c>, where
+    /// the hex is the lower-case HMAC-SHA256 of <c>"{timestamp}.{body}"</c> under the same key as
+    /// <see cref="Sign"/>, one <c>v1</c> per key while an old key still signs (ADR 0065). The timestamp is the
+    /// <c>webhook-timestamp</c> of the same try, for receivers to refuse old messages. A receiver that checks the
+    /// timestamp is a recent whole number cannot be given one signature as the other: here the text signed starts with
+    /// that number, there with the message's id (a GUID, with hyphens), whose timestamp would be the body's <c>{"type</c>.
+    /// </summary>
+    public static string NabuSignature(IEnumerable<string> secrets, long timestamp, string body)
+    {
+        ArgumentNullException.ThrowIfNull(secrets);
+        ArgumentNullException.ThrowIfNull(body);
+        var t = timestamp.ToString(CultureInfo.InvariantCulture);
+        var content = Encoding.UTF8.GetBytes(t + "." + body);
+        var header = new StringBuilder("t=").Append(t);
+        foreach (var secret in secrets)
+        {
+            ArgumentNullException.ThrowIfNull(secret);
+            header.Append(",v1=").Append(Convert.ToHexStringLower(HMACSHA256.HashData(Key(secret), content)));
+        }
+
+        return header.ToString();
+    }
+
+    private static byte[] Key(string secret)
+    {
         if (!secret.StartsWith(SecretPrefix, StringComparison.Ordinal))
         {
             throw new ArgumentException("A webhook key starts with whsec_.", nameof(secret));
         }
 
-        var key = Convert.FromBase64String(secret[SecretPrefix.Length..]);
-        var content = Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture, $"{messageId}.{timestamp}.{body}"));
-        return "v1," + Convert.ToBase64String(HMACSHA256.HashData(key, content));
+        return Convert.FromBase64String(secret[SecretPrefix.Length..]);
     }
 }
 

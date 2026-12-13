@@ -32,5 +32,21 @@
     $dialog.on('shown.bs.modal', function () {
       $select.trigger('focus');
     });
+
+    // ADM-09: an Owner can also erase their data; the email address confirms it, as on the deactivated list.
+    const $erase = $('#deactivate-erase');
+    const $confirm = $('#deactivate-erase-confirm');
+    function toggleErase() {
+      const on = $erase.prop('checked');
+      $confirm.prop('hidden', !on);
+      $('#deactivate-confirm-email').prop('required', on);
+    }
+
+    $erase.on('change', toggleErase);
+    $dialog.on('show.bs.modal', function () {
+      $erase.prop('checked', false);
+      $('#deactivate-confirm-email').val('');
+      toggleErase();
+    });
   });
 })(jQuery);

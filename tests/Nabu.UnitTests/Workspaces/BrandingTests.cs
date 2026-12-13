@@ -56,6 +56,24 @@ public sealed class BrandingTests
     }
 
     [Theory]
+    [InlineData("#0d6efd", true)]
+    [InlineData("#767676", true)]
+    [InlineData("#000000", true)]
+    [InlineData("#777777", false)]
+    [InlineData("#ffcc00", false)]
+    [InlineData("#ffffff", false)]
+    public void BRD_01_the_settings_page_warns_about_colours_text_cannot_be_read_in_on_white(string colour, bool reads) =>
+        Branding.ReadsOnWhite(colour).Should().Be(reads);
+
+    [Theory]
+    [InlineData(4.478, "4.4")]
+    [InlineData(4.5, "4.5")]
+    [InlineData(1.512, "1.5")]
+    [InlineData(21, "21.0")]
+    public void Ratios_show_one_decimal_rounded_down_so_a_shortfall_never_reads_as_4_5(double ratio, string shown) =>
+        Branding.FormatRatio(ratio, System.Globalization.CultureInfo.InvariantCulture).Should().Be(shown);
+
+    [Theory]
     [InlineData("#0d6efd", "#ffffff")]
     [InlineData("#ffc107", "#000000")]
     [InlineData("#ffffff", "#000000")]

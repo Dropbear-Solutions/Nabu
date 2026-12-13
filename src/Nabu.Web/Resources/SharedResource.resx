@@ -18,17 +18,32 @@
   <data name="(not set)" xml:space="preserve">
     <value>(not set)</value>
   </data>
+  <data name="(opens in a new tab)" xml:space="preserve">
+    <value>(opens in a new tab)</value>
+  </data>
   <data name="(restricted)" xml:space="preserve">
     <value>(restricted)</value>
   </data>
   <data name="1 approval" xml:space="preserve">
     <value>1 approval</value>
   </data>
+  <data name="1 area stays blurred." xml:space="preserve">
+    <value>1 area stays blurred.</value>
+  </data>
+  <data name="1 area waits for review." xml:space="preserve">
+    <value>1 area waits for review.</value>
+  </data>
   <data name="1 guide" xml:space="preserve">
     <value>1 guide</value>
   </data>
   <data name="1 guide matching “{0}”" xml:space="preserve">
     <value>1 guide matching “{0}”</value>
+  </data>
+  <data name="1 link that anyone can open has no password." xml:space="preserve">
+    <value>1 link that anyone can open has no password.</value>
+  </data>
+  <data name="1 link works for longer than allowed." xml:space="preserve">
+    <value>1 link works for longer than allowed.</value>
   </data>
   <data name="1 match would be masked." xml:space="preserve">
     <value>1 match would be masked.</value>
@@ -47,6 +62,9 @@
   </data>
   <data name="1 recovery code left." xml:space="preserve">
     <value>1 recovery code left.</value>
+  </data>
+  <data name="1 screenshot changed meanwhile and was left as it is: look at it again." xml:space="preserve">
+    <value>1 screenshot changed meanwhile and was left as it is: look at it again.</value>
   </data>
   <data name="1 share link was turned off." xml:space="preserve">
     <value>1 share link was turned off.</value>
@@ -105,14 +123,20 @@
   <data name="A comment can be at most {0} characters long." xml:space="preserve">
     <value>A comment can be at most {0} characters long.</value>
   </data>
-  <data name="A comment for the person who sent it (optional)" xml:space="preserve">
-    <value>A comment for the person who sent it (optional)</value>
+  <data name="A comment for the person who sent it: optional when you approve, required when you ask for changes." xml:space="preserve">
+    <value>A comment for the person who sent it: optional when you approve, required when you ask for changes.</value>
+  </data>
+  <data name="A document that brings these guides together." xml:space="preserve">
+    <value>A document that brings these guides together.</value>
   </data>
   <data name="A few words for the new colleague, and who to ask for help." xml:space="preserve">
     <value>A few words for the new colleague, and who to ask for help.</value>
   </data>
   <data name="A file can be at most {0} MB." xml:space="preserve">
     <value>A file can be at most {0} MB.</value>
+  </data>
+  <data name="A file shown in several places is stored once. Items in the trash count until they are deleted for good." xml:space="preserve">
+    <value>A file shown in several places is stored once. Items in the trash count until they are deleted for good.</value>
   </data>
   <data name="A folder cannot be moved into itself or into a folder inside it." xml:space="preserve">
     <value>A folder cannot be moved into itself or into a folder inside it.</value>
@@ -141,6 +165,9 @@
   <data name="A heading is of level 2 or 3." xml:space="preserve">
     <value>A heading is of level 2 or 3.</value>
   </data>
+  <data name="A link's last day can be at most this many days after the day it is set, and a new link gets that day unless someone chooses an earlier one. Leave it empty for no limit." xml:space="preserve">
+    <value>A link's last day can be at most this many days after the day it is set, and a new link gets that day unless someone chooses an earlier one. Leave it empty for no limit.</value>
+  </data>
   <data name="A link's password has {0} to {1} characters." xml:space="preserve">
     <value>A link's password has {0} to {1} characters.</value>
   </data>
@@ -153,11 +180,26 @@
   <data name="A number (0–9)" xml:space="preserve">
     <value>A number (0–9)</value>
   </data>
+  <data name="A page can have at most {0} tags." xml:space="preserve">
+    <value>A page can have at most {0} tags.</value>
+  </data>
   <data name="A page has at most {0} blocks." xml:space="preserve">
     <value>A page has at most {0} blocks.</value>
   </data>
+  <data name="A page is made." xml:space="preserve">
+    <value>A page is made.</value>
+  </data>
+  <data name="A page is moved to the trash." xml:space="preserve">
+    <value>A page is moved to the trash.</value>
+  </data>
+  <data name="A page is published." xml:space="preserve">
+    <value>A page is published.</value>
+  </data>
   <data name="A page puts guides, text, headings, videos, images and files together, with a table of contents for its readers." xml:space="preserve">
     <value>A page puts guides, text, headings, videos, images and files together, with a table of contents for its readers.</value>
+  </data>
+  <data name="A page's title, tags, status or folder change, it comes back from the trash, or its blocks change (once editing has paused for 10 minutes)." xml:space="preserve">
+    <value>A page's title, tags, status or folder change, it comes back from the trash, or its blocks change (once editing has paused for 10 minutes).</value>
   </data>
   <data name="A personal space cannot be deleted." xml:space="preserve">
     <value>A personal space cannot be deleted.</value>
@@ -186,23 +228,26 @@
   <data name="A reply to a common request, with the guide that solves it." xml:space="preserve">
     <value>A reply to a common request, with the guide that solves it.</value>
   </data>
-  <data name="A reviewer approves a guide you sent for review." xml:space="preserve">
-    <value>A reviewer approves a guide you sent for review.</value>
+  <data name="A reviewer approves a guide or a page you sent for review." xml:space="preserve">
+    <value>A reviewer approves a guide or a page you sent for review.</value>
   </data>
-  <data name="A reviewer asks for changes to a guide you sent for review." xml:space="preserve">
-    <value>A reviewer asks for changes to a guide you sent for review.</value>
+  <data name="A reviewer asks for changes to a guide or a page you sent for review." xml:space="preserve">
+    <value>A reviewer asks for changes to a guide or a page you sent for review.</value>
+  </data>
+  <data name="A row without a number" xml:space="preserve">
+    <value>A row without a number</value>
   </data>
   <data name="A screenshot can be at most {0} MB." xml:space="preserve">
     <value>A screenshot can be at most {0} MB.</value>
-  </data>
-  <data name="A screenshot shown in several steps is stored once." xml:space="preserve">
-    <value>A screenshot shown in several steps is stored once.</value>
   </data>
   <data name="A site the browser extension never records, follows or takes a screenshot of, for example &lt;code&gt;{0}&lt;/code&gt; for that site and every site under it, or &lt;code&gt;{1}&lt;/code&gt; for that site only. A blocked site wins over everything else." xml:space="preserve">
     <value>A site the browser extension never records, follows or takes a screenshot of, for example &lt;code&gt;{0}&lt;/code&gt; for that site and every site under it, or &lt;code&gt;{1}&lt;/code&gt; for that site only. A blocked site wins over everything else.</value>
   </data>
   <data name="A site the browser extension records, written the same way. With at least one allowed site, it records only on allowed sites." xml:space="preserve">
     <value>A site the browser extension records, written the same way. With at least one allowed site, it records only on allowed sites.</value>
+  </data>
+  <data name="A step from the desktop recorder must name its app." xml:space="preserve">
+    <value>A step from the desktop recorder must name its app.</value>
   </data>
   <data name="A step keeps the order it was first sent with." xml:space="preserve">
     <value>A step keeps the order it was first sent with.</value>
@@ -231,8 +276,14 @@
   <data name="A value is required." xml:space="preserve">
     <value>A value is required.</value>
   </data>
+  <data name="A video" xml:space="preserve">
+    <value>A video</value>
+  </data>
   <data name="A video can be at most {0} MB." xml:space="preserve">
     <value>A video can be at most {0} MB.</value>
+  </data>
+  <data name="A video. Watch it on the page in Nabu." xml:space="preserve">
+    <value>A video. Watch it on the page in Nabu.</value>
   </data>
   <data name="A webhook tells another system what happens in this workspace: when a guide is made, changed, published or deleted, or someone comments, Nabu sends it a message signed with the webhook's own key. Messages that are not taken are tried again for a day." xml:space="preserve">
     <value>A webhook tells another system what happens in this workspace: when a guide is made, changed, published or deleted, or someone comments, Nabu sends it a message signed with the webhook's own key. Messages that are not taken are tried again for a day.</value>
@@ -242,6 +293,27 @@
   </data>
   <data name="A workspace needs at least one owner." xml:space="preserve">
     <value>A workspace needs at least one owner.</value>
+  </data>
+  <data name="AI" xml:space="preserve">
+    <value>AI</value>
+  </data>
+  <data name="AI can suggest better step text, a title, description and summary, tips and warnings, and names for controls it reads from screenshots. Its suggestions change nothing until an editor accepts them. Text is masked with this workspace's redaction rules and screenshots are sent with their blurs, as readers see them." xml:space="preserve">
+    <value>AI can suggest better step text, a title, description and summary, tips and warnings, and names for controls it reads from screenshots. Its suggestions change nothing until an editor accepts them. Text is masked with this workspace's redaction rules and screenshots are sent with their blurs, as readers see them.</value>
+  </data>
+  <data name="AI is on, but no AI provider is set up. An admin can set one up in the workspace's AI settings." xml:space="preserve">
+    <value>AI is on, but no AI provider is set up. An admin can set one up in the workspace's AI settings.</value>
+  </data>
+  <data name="AI is turned off for this workspace." xml:space="preserve">
+    <value>AI is turned off for this workspace.</value>
+  </data>
+  <data name="AI is turned off on this server." xml:space="preserve">
+    <value>AI is turned off on this server.</value>
+  </data>
+  <data name="AI settings saved." xml:space="preserve">
+    <value>AI settings saved.</value>
+  </data>
+  <data name="AI suggestions" xml:space="preserve">
+    <value>AI suggestions</value>
   </data>
   <data name="API key" xml:space="preserve">
     <value>API key</value>
@@ -309,14 +381,26 @@
   <data name="Action on several guides" xml:space="preserve">
     <value>Action on several guides</value>
   </data>
+  <data name="Action on several guides finished" xml:space="preserve">
+    <value>Action on several guides finished</value>
+  </data>
   <data name="Actions" xml:space="preserve">
     <value>Actions</value>
   </data>
   <data name="Add" xml:space="preserve">
     <value>Add</value>
   </data>
+  <data name="Add a block before sending the page for review." xml:space="preserve">
+    <value>Add a block before sending the page for review.</value>
+  </data>
   <data name="Add a block below" xml:space="preserve">
     <value>Add a block below</value>
+  </data>
+  <data name="Add a blur" xml:space="preserve">
+    <value>Add a blur</value>
+  </data>
+  <data name="Add a callout below" xml:space="preserve">
+    <value>Add a callout below</value>
   </data>
   <data name="Add a comment" xml:space="preserve">
     <value>Add a comment</value>
@@ -342,11 +426,17 @@
   <data name="Add a rule" xml:space="preserve">
     <value>Add a rule</value>
   </data>
+  <data name="Add a section heading below" xml:space="preserve">
+    <value>Add a section heading below</value>
+  </data>
   <data name="Add a spotlight" xml:space="preserve">
     <value>Add a spotlight</value>
   </data>
   <data name="Add a step before sending the guide for review." xml:space="preserve">
     <value>Add a step before sending the guide for review.</value>
+  </data>
+  <data name="Add a step below (at the end when no row has the focus)" xml:space="preserve">
+    <value>Add a step below (at the end when no row has the focus)</value>
   </data>
   <data name="Add a symbol, such as ! or #." xml:space="preserve">
     <value>Add a symbol, such as ! or #.</value>
@@ -357,6 +447,9 @@
   <data name="Add a text label" xml:space="preserve">
     <value>Add a text label</value>
   </data>
+  <data name="Add a text label, a numbered badge or a spotlight" xml:space="preserve">
+    <value>Add a text label, a numbered badge or a spotlight</value>
+  </data>
   <data name="Add a webhook" xml:space="preserve">
     <value>Add a webhook</value>
   </data>
@@ -365,6 +458,9 @@
   </data>
   <data name="Add an arrow" xml:space="preserve">
     <value>Add an arrow</value>
+  </data>
+  <data name="Add an arrow, a rectangle, an ellipse or a line" xml:space="preserve">
+    <value>Add an arrow, a rectangle, an ellipse or a line</value>
   </data>
   <data name="Add an ellipse" xml:space="preserve">
     <value>Add an ellipse</value>
@@ -486,14 +582,17 @@
   <data name="Already have an account? &lt;a href=&quot;{0}&quot;&gt;Sign in&lt;/a&gt;" xml:space="preserve">
     <value>Already have an account? &lt;a href="{0}"&gt;Sign in&lt;/a&gt;</value>
   </data>
+  <data name="Also erase their data" xml:space="preserve">
+    <value>Also erase their data</value>
+  </data>
   <data name="Alt" xml:space="preserve">
     <value>Alt</value>
   </data>
   <data name="Alternative text" xml:space="preserve">
     <value>Alternative text</value>
   </data>
-  <data name="An API key is a Viewer or an Editor of the workspace." xml:space="preserve">
-    <value>An API key is a Viewer or an Editor of the workspace.</value>
+  <data name="An API key is a Viewer, an Editor or an Admin of the workspace." xml:space="preserve">
+    <value>An API key is a Viewer, an Editor or an Admin of the workspace.</value>
   </data>
   <data name="An API key lets another system use the Nabu API in this workspace. It acts as a member of its own, with the role you choose, and keeps working when people leave. Give it access to Restricted folders and guides from their share dialogs, as you would a person." xml:space="preserve">
     <value>An API key lets another system use the Nabu API in this workspace. It acts as a member of its own, with the role you choose, and keeps working when people leave. Give it access to Restricted folders and guides from their share dialogs, as you would a person.</value>
@@ -531,8 +630,17 @@
   <data name="Another workspace on this server already lets people from this Microsoft organisation join." xml:space="preserve">
     <value>Another workspace on this server already lets people from this Microsoft organisation join.</value>
   </data>
+  <data name="Answered" xml:space="preserve">
+    <value>Answered</value>
+  </data>
+  <data name="Anthropic" xml:space="preserve">
+    <value>Anthropic</value>
+  </data>
   <data name="Any app or site" xml:space="preserve">
     <value>Any app or site</value>
+  </data>
+  <data name="Any desktop app" xml:space="preserve">
+    <value>Any desktop app</value>
   </data>
   <data name="Any tag" xml:space="preserve">
     <value>Any tag</value>
@@ -567,8 +675,8 @@
   <data name="Approvals" xml:space="preserve">
     <value>Approvals</value>
   </data>
-  <data name="Approvals of your guides" xml:space="preserve">
-    <value>Approvals of your guides</value>
+  <data name="Approvals of your guides and pages" xml:space="preserve">
+    <value>Approvals of your guides and pages</value>
   </data>
   <data name="Approve" xml:space="preserve">
     <value>Approve</value>
@@ -578,6 +686,9 @@
   </data>
   <data name="Arrow" xml:space="preserve">
     <value>Arrow</value>
+  </data>
+  <data name="As an Owner of the server's workspace, you also see the failed sign-ins that match no account: an address no account has, or someone a sign-in provider vouched for whom Nabu turned away. Owners of other workspaces never see them." xml:space="preserve">
+    <value>As an Owner of the server's workspace, you also see the failed sign-ins that match no account: an address no account has, or someone a sign-in provider vouched for whom Nabu turned away. Owners of other workspaces never see them.</value>
   </data>
   <data name="Ask an owner or admin of your workspace if you need access." xml:space="preserve">
     <value>Ask an owner or admin of your workspace if you need access.</value>
@@ -594,11 +705,20 @@
   <data name="Ask your administrator for an invitation. When you accept it, the workspace's guides appear here." xml:space="preserve">
     <value>Ask your administrator for an invitation. When you accept it, the workspace's guides appear here.</value>
   </data>
+  <data name="Asking the AI…" xml:space="preserve">
+    <value>Asking the AI…</value>
+  </data>
   <data name="At least {0} characters" xml:space="preserve">
     <value>At least {0} characters</value>
   </data>
   <data name="At least {0} different characters" xml:space="preserve">
     <value>At least {0} different characters</value>
+  </data>
+  <data name="Attached file: {0}. Download it from the page in Nabu." xml:space="preserve">
+    <value>Attached file: {0}. Download it from the page in Nabu.</value>
+  </data>
+  <data name="Attempts: {0}" xml:space="preserve">
+    <value>Attempts: {0}</value>
   </data>
   <data name="Audit log" xml:space="preserve">
     <value>Audit log</value>
@@ -627,14 +747,23 @@
   <data name="Automatic redaction is off, so nothing would be masked." xml:space="preserve">
     <value>Automatic redaction is off, so nothing would be masked.</value>
   </data>
+  <data name="Azure OpenAI" xml:space="preserve">
+    <value>Azure OpenAI</value>
+  </data>
   <data name="Back" xml:space="preserve">
     <value>Back</value>
   </data>
   <data name="Back to sign in" xml:space="preserve">
     <value>Back to sign in</value>
   </data>
+  <data name="Back to the editor" xml:space="preserve">
+    <value>Back to the editor</value>
+  </data>
   <data name="Back to the guide" xml:space="preserve">
     <value>Back to the guide</value>
+  </data>
+  <data name="Back to the page" xml:space="preserve">
+    <value>Back to the page</value>
   </data>
   <data name="Back to your guides" xml:space="preserve">
     <value>Back to your guides</value>
@@ -648,6 +777,9 @@
   <data name="Badge number" xml:space="preserve">
     <value>Badge number</value>
   </data>
+  <data name="Becomes part of the screenshot for good on {0}, unless the guide is published or the review finished sooner." xml:space="preserve">
+    <value>Becomes part of the screenshot for good on {0}, unless the guide is published or the review finished sooner.</value>
+  </data>
   <data name="Before readers get a change to a guide in this folder" xml:space="preserve">
     <value>Before readers get a change to a guide in this folder</value>
   </data>
@@ -656,6 +788,9 @@
   </data>
   <data name="Blocked site" xml:space="preserve">
     <value>Blocked site</value>
+  </data>
+  <data name="Blocks" xml:space="preserve">
+    <value>Blocks</value>
   </data>
   <data name="Blocks of the page" xml:space="preserve">
     <value>Blocks of the page</value>
@@ -666,6 +801,9 @@
   <data name="Blur" xml:space="preserve">
     <value>Blur</value>
   </data>
+  <data name="Blurred area" xml:space="preserve">
+    <value>Blurred area</value>
+  </data>
   <data name="Blurred areas" xml:space="preserve">
     <value>Blurred areas</value>
   </data>
@@ -674,6 +812,9 @@
   </data>
   <data name="Bold, italic, underline" xml:space="preserve">
     <value>Bold, italic, underline</value>
+  </data>
+  <data name="Both steps have a screenshot. Which one should the merged step keep?" xml:space="preserve">
+    <value>Both steps have a screenshot. Which one should the merged step keep?</value>
   </data>
   <data name="Branding" xml:space="preserve">
     <value>Branding</value>
@@ -690,8 +831,14 @@
   <data name="Browsers" xml:space="preserve">
     <value>Browsers</value>
   </data>
+  <data name="By {0} · updated {1}" xml:space="preserve">
+    <value>By {0} · updated {1}</value>
+  </data>
   <data name="CSS selector" xml:space="preserve">
     <value>CSS selector</value>
+  </data>
+  <data name="Callout" xml:space="preserve">
+    <value>Callout</value>
   </data>
   <data name="Callout style" xml:space="preserve">
     <value>Callout style</value>
@@ -720,6 +867,15 @@
   <data name="Caption (optional)" xml:space="preserve">
     <value>Caption (optional)</value>
   </data>
+  <data name="Capture a tab with the browser extension" xml:space="preserve">
+    <value>Capture a tab with the browser extension</value>
+  </data>
+  <data name="Capture for this step" xml:space="preserve">
+    <value>Capture for this step</value>
+  </data>
+  <data name="Capture for this step with the browser extension" xml:space="preserve">
+    <value>Capture for this step with the browser extension</value>
+  </data>
   <data name="Card number" xml:space="preserve">
     <value>Card number</value>
   </data>
@@ -738,8 +894,14 @@
   <data name="Change how long they stay" xml:space="preserve">
     <value>Change how long they stay</value>
   </data>
+  <data name="Change pages: create and edit pages and their blocks, tags and favourites, and move them to the trash." xml:space="preserve">
+    <value>Change pages: create and edit pages and their blocks, tags and favourites, and move them to the trash.</value>
+  </data>
   <data name="Change password" xml:space="preserve">
     <value>Change password</value>
+  </data>
+  <data name="Change them in their guide's share dialog, or turn them off under Share links below." xml:space="preserve">
+    <value>Change them in their guide's share dialog, or turn them off under Share links below.</value>
   </data>
   <data name="Change this in the settings" xml:space="preserve">
     <value>Change this in the settings</value>
@@ -747,11 +909,17 @@
   <data name="Change your password" xml:space="preserve">
     <value>Change your password</value>
   </data>
-  <data name="Changes asked for in your guides" xml:space="preserve">
-    <value>Changes asked for in your guides</value>
+  <data name="Changed for this workspace" xml:space="preserve">
+    <value>Changed for this workspace</value>
+  </data>
+  <data name="Changes asked for in your guides and pages" xml:space="preserve">
+    <value>Changes asked for in your guides and pages</value>
   </data>
   <data name="Check the checkbox" xml:space="preserve">
     <value>Check the checkbox</value>
+  </data>
+  <data name="Check this step: it happened inside a frame from another site that the extension could not reach, so what was done there was not recorded." xml:space="preserve">
+    <value>Check this step: it happened inside a frame from another site that the extension could not reach, so what was done there was not recorded.</value>
   </data>
   <data name="Check this step: the recorder could not tell what was clicked." xml:space="preserve">
     <value>Check this step: the recorder could not tell what was clicked.</value>
@@ -767,6 +935,9 @@
   </data>
   <data name="Choose Immediately, Daily digest or Never." xml:space="preserve">
     <value>Choose Immediately, Daily digest or Never.</value>
+  </data>
+  <data name="Choose PDF, Word, HTML or Markdown." xml:space="preserve">
+    <value>Choose PDF, Word, HTML or Markdown.</value>
   </data>
   <data name="Choose PDF, Word, HTML, Markdown or Nabu guide file." xml:space="preserve">
     <value>Choose PDF, Word, HTML, Markdown or Nabu guide file.</value>
@@ -801,14 +972,26 @@
   <data name="Choose a guide of this workspace that you can see." xml:space="preserve">
     <value>Choose a guide of this workspace that you can see.</value>
   </data>
+  <data name="Choose a language by its code, such as en, fr or pt-BR." xml:space="preserve">
+    <value>Choose a language by its code, such as en, fr or pt-BR.</value>
+  </data>
   <data name="Choose a language from the list." xml:space="preserve">
     <value>Choose a language from the list.</value>
   </data>
   <data name="Choose a new password" xml:space="preserve">
     <value>Choose a new password</value>
   </data>
+  <data name="Choose a person or a team, not both." xml:space="preserve">
+    <value>Choose a person or a team, not both.</value>
+  </data>
+  <data name="Choose a person or a team." xml:space="preserve">
+    <value>Choose a person or a team.</value>
+  </data>
   <data name="Choose a person." xml:space="preserve">
     <value>Choose a person.</value>
+  </data>
+  <data name="Choose a provider." xml:space="preserve">
+    <value>Choose a provider.</value>
   </data>
   <data name="Choose a reviewer." xml:space="preserve">
     <value>Choose a reviewer.</value>
@@ -818,6 +1001,12 @@
   </data>
   <data name="Choose a time zone from the list." xml:space="preserve">
     <value>Choose a time zone from the list.</value>
+  </data>
+  <data name="Choose a version of the guide that you can see." xml:space="preserve">
+    <value>Choose a version of the guide that you can see.</value>
+  </data>
+  <data name="Choose an MP4 file of up to {0} MB" xml:space="preserve">
+    <value>Choose an MP4 file of up to {0} MB</value>
   </data>
   <data name="Choose an active editor, admin or owner of this workspace to receive their guides and personal space." xml:space="preserve">
     <value>Choose an active editor, admin or owner of this workspace to receive their guides and personal space.</value>
@@ -861,11 +1050,20 @@
   <data name="Choose at most {0} guides at a time." xml:space="preserve">
     <value>Choose at most {0} guides at a time.</value>
   </data>
+  <data name="Choose at most {0} guides." xml:space="preserve">
+    <value>Choose at most {0} guides.</value>
+  </data>
   <data name="Choose at most {0} reviewers." xml:space="preserve">
     <value>Choose at most {0} reviewers.</value>
   </data>
+  <data name="Choose at most {0} steps." xml:space="preserve">
+    <value>Choose at most {0} steps.</value>
+  </data>
   <data name="Choose from 0 to {0} approvals." xml:space="preserve">
     <value>Choose from 0 to {0} approvals.</value>
+  </data>
+  <data name="Choose how many days links can work: 1 to {0}, or leave it empty for no limit." xml:space="preserve">
+    <value>Choose how many days links can work: 1 to {0}, or leave it empty for no limit.</value>
   </data>
   <data name="Choose one of the colours offered." xml:space="preserve">
     <value>Choose one of the colours offered.</value>
@@ -876,20 +1074,29 @@
   <data name="Choose reviewers from the people who can edit this guide." xml:space="preserve">
     <value>Choose reviewers from the people who can edit this guide.</value>
   </data>
+  <data name="Choose reviewers from the people who can edit this page." xml:space="preserve">
+    <value>Choose reviewers from the people who can edit this page.</value>
+  </data>
   <data name="Choose someone else to receive their guides and personal space." xml:space="preserve">
     <value>Choose someone else to receive their guides and personal space.</value>
   </data>
   <data name="Choose the guide to insert steps from." xml:space="preserve">
     <value>Choose the guide to insert steps from.</value>
   </data>
+  <data name="Choose tip, note, warning or danger." xml:space="preserve">
+    <value>Choose tip, note, warning or danger.</value>
+  </data>
   <data name="Choose what analytics record." xml:space="preserve">
     <value>Choose what analytics record.</value>
   </data>
-  <data name="Choose what the rule matches: a pattern, a CSS selector, a window name, or a blocked or allowed site." xml:space="preserve">
-    <value>Choose what the rule matches: a pattern, a CSS selector, a window name, or a blocked or allowed site.</value>
+  <data name="Choose what the rule matches: a pattern, a CSS selector, a window or control name, or a blocked or allowed site." xml:space="preserve">
+    <value>Choose what the rule matches: a pattern, a CSS selector, a window or control name, or a blocked or allowed site.</value>
   </data>
   <data name="Choose what to do with the guides: move, tag, delete, share, unshare or export." xml:space="preserve">
     <value>Choose what to do with the guides: move, tag, delete, share, unshare or export.</value>
+  </data>
+  <data name="Choose what to suggest: StepText, Overview, Tips or ControlLabels." xml:space="preserve">
+    <value>Choose what to suggest: StepText, Overview, Tips or ControlLabels.</value>
   </data>
   <data name="Choose when Nabu emails you about each kind of notification. You always find them here and under the bell." xml:space="preserve">
     <value>Choose when Nabu emails you about each kind of notification. You always find them here and under the bell.</value>
@@ -899,6 +1106,9 @@
   </data>
   <data name="Choose whether to keep the original screenshots." xml:space="preserve">
     <value>Choose whether to keep the original screenshots.</value>
+  </data>
+  <data name="Choose which screenshot to keep." xml:space="preserve">
+    <value>Choose which screenshot to keep.</value>
   </data>
   <data name="Choose who can open the link: workspace members or anyone with the link." xml:space="preserve">
     <value>Choose who can open the link: workspace members or anyone with the link.</value>
@@ -924,17 +1134,35 @@
   <data name="Click here" xml:space="preserve">
     <value>Click here</value>
   </data>
+  <data name="Click in {0}" xml:space="preserve">
+    <value>Click in {0}</value>
+  </data>
   <data name="Click the {0} button" xml:space="preserve">
     <value>Click the {0} button</value>
+  </data>
+  <data name="Click the {0} button in {1}" xml:space="preserve">
+    <value>Click the {0} button in {1}</value>
   </data>
   <data name="Click the {0} link" xml:space="preserve">
     <value>Click the {0} link</value>
   </data>
+  <data name="Click the {0} link in {1}" xml:space="preserve">
+    <value>Click the {0} link in {1}</value>
+  </data>
+  <data name="Click the {0} menu item in {1}" xml:space="preserve">
+    <value>Click the {0} menu item in {1}</value>
+  </data>
   <data name="Click the {0} tab" xml:space="preserve">
     <value>Click the {0} tab</value>
   </data>
+  <data name="Click the {0} tab in {1}" xml:space="preserve">
+    <value>Click the {0} tab in {1}</value>
+  </data>
   <data name="Click {0}" xml:space="preserve">
     <value>Click {0}</value>
+  </data>
+  <data name="Click {0} in {1}" xml:space="preserve">
+    <value>Click {0} in {1}</value>
   </data>
   <data name="Client ID" xml:space="preserve">
     <value>Client ID</value>
@@ -957,6 +1185,12 @@
   <data name="Code to show the guide in another site" xml:space="preserve">
     <value>Code to show the guide in another site</value>
   </data>
+  <data name="Code to show the page in another site" xml:space="preserve">
+    <value>Code to show the page in another site</value>
+  </data>
+  <data name="Collapse section" xml:space="preserve">
+    <value>Collapse section</value>
+  </data>
   <data name="Colour" xml:space="preserve">
     <value>Colour</value>
   </data>
@@ -972,8 +1206,8 @@
   <data name="Comments" xml:space="preserve">
     <value>Comments</value>
   </data>
-  <data name="Comments on your guides" xml:space="preserve">
-    <value>Comments on your guides</value>
+  <data name="Comments on your guides and pages" xml:space="preserve">
+    <value>Comments on your guides and pages</value>
   </data>
   <data name="Confirm email" xml:space="preserve">
     <value>Confirm email</value>
@@ -996,8 +1230,20 @@
   <data name="Confirm your email address for Nabu" xml:space="preserve">
     <value>Confirm your email address for Nabu</value>
   </data>
+  <data name="Connection test" xml:space="preserve">
+    <value>Connection test</value>
+  </data>
   <data name="Contents" xml:space="preserve">
     <value>Contents</value>
+  </data>
+  <data name="Control name" xml:space="preserve">
+    <value>Control name</value>
+  </data>
+  <data name="Control names" xml:space="preserve">
+    <value>Control names</value>
+  </data>
+  <data name="Controls the Windows desktop recorder blurs in the same way, and whose names and values it leaves out of steps. A rule matches a control whose name or automation ID is the same, ignoring case." xml:space="preserve">
+    <value>Controls the Windows desktop recorder blurs in the same way, and whose names and values it leaves out of steps. A rule matches a control whose name or automation ID is the same, ignoring case.</value>
   </data>
   <data name="Copy" xml:space="preserve">
     <value>Copy</value>
@@ -1011,8 +1257,8 @@
   <data name="Copy it now: it is shown only this once. Nabu keeps only a fingerprint of it and cannot show it again." xml:space="preserve">
     <value>Copy it now: it is shown only this once. Nabu keeps only a fingerprint of it and cannot show it again.</value>
   </data>
-  <data name="Count views, and name the members who read each guide" xml:space="preserve">
-    <value>Count views, and name the members who read each guide</value>
+  <data name="Count views, and name the members who read each guide or page" xml:space="preserve">
+    <value>Count views, and name the members who read each guide or page</value>
   </data>
   <data name="Count views, without names (recommended)" xml:space="preserve">
     <value>Count views, without names (recommended)</value>
@@ -1110,11 +1356,17 @@
   <data name="Days deleted guides and folders stay in the trash" xml:space="preserve">
     <value>Days deleted guides and folders stay in the trash</value>
   </data>
-  <data name="Days run from midnight to midnight UTC. A viewer is counted once a day for each guide they read, and a guide's owner is not counted." xml:space="preserve">
-    <value>Days run from midnight to midnight UTC. A viewer is counted once a day for each guide they read, and a guide's owner is not counted.</value>
+  <data name="Days run from midnight to midnight UTC. A recording counts on the day it started." xml:space="preserve">
+    <value>Days run from midnight to midnight UTC. A recording counts on the day it started.</value>
+  </data>
+  <data name="Days run from midnight to midnight UTC. A viewer is counted once a day for each guide or page they read, and its owner is not counted." xml:space="preserve">
+    <value>Days run from midnight to midnight UTC. A viewer is counted once a day for each guide or page they read, and its owner is not counted.</value>
   </data>
   <data name="Days run from midnight to midnight UTC. Someone who reads the guide again within half an hour counts once, and someone who comes back on another day counts as another viewer. The guide's owner is not counted." xml:space="preserve">
     <value>Days run from midnight to midnight UTC. Someone who reads the guide again within half an hour counts once, and someone who comes back on another day counts as another viewer. The guide's owner is not counted.</value>
+  </data>
+  <data name="Days run from midnight to midnight UTC. Someone who reads the page again within half an hour counts once, and someone who comes back on another day counts as another viewer. The page's owner is not counted." xml:space="preserve">
+    <value>Days run from midnight to midnight UTC. Someone who reads the page again within half an hour counts once, and someone who comes back on another day counts as another viewer. The page's owner is not counted.</value>
   </data>
   <data name="Deactivate" xml:space="preserve">
     <value>Deactivate</value>
@@ -1167,6 +1419,9 @@
   <data name="Delete the folder “{0}” and everything in it forever? This cannot be undone." xml:space="preserve">
     <value>Delete the folder “{0}” and everything in it forever? This cannot be undone.</value>
   </data>
+  <data name="Delete the row (Undo brings it back)" xml:space="preserve">
+    <value>Delete the row (Undo brings it back)</value>
+  </data>
   <data name="Delete the rule {0}" xml:space="preserve">
     <value>Delete the rule {0}</value>
   </data>
@@ -1184,6 +1439,12 @@
   </data>
   <data name="Delete the team “{0}”? The access it was given is removed; its members keep their own." xml:space="preserve">
     <value>Delete the team “{0}”? The access it was given is removed; its members keep their own.</value>
+  </data>
+  <data name="Delete the template {0}" xml:space="preserve">
+    <value>Delete the template {0}</value>
+  </data>
+  <data name="Delete the template “{0}”? Pages made from it do not change." xml:space="preserve">
+    <value>Delete the template “{0}”? Pages made from it do not change.</value>
   </data>
   <data name="Delete the webhook “{0}” and its log? Nothing more is sent to it." xml:space="preserve">
     <value>Delete the webhook “{0}” and its log? Nothing more is sent to it.</value>
@@ -1230,8 +1491,17 @@
   <data name="Description" xml:space="preserve">
     <value>Description</value>
   </data>
+  <data name="Desktop app" xml:space="preserve">
+    <value>Desktop app</value>
+  </data>
   <data name="Details" xml:space="preserve">
     <value>Details</value>
+  </data>
+  <data name="Divider" xml:space="preserve">
+    <value>Divider</value>
+  </data>
+  <data name="Documents" xml:space="preserve">
+    <value>Documents</value>
   </data>
   <data name="Don't ask again on this browser for 30 days" xml:space="preserve">
     <value>Don't ask again on this browser for 30 days</value>
@@ -1242,8 +1512,14 @@
   <data name="Double-click here" xml:space="preserve">
     <value>Double-click here</value>
   </data>
+  <data name="Double-click in {0}" xml:space="preserve">
+    <value>Double-click in {0}</value>
+  </data>
   <data name="Double-click {0}" xml:space="preserve">
     <value>Double-click {0}</value>
+  </data>
+  <data name="Double-click {0} in {1}" xml:space="preserve">
+    <value>Double-click {0} in {1}</value>
   </data>
   <data name="Down" xml:space="preserve">
     <value>Down</value>
@@ -1254,11 +1530,17 @@
   <data name="Download CSV" xml:space="preserve">
     <value>Download CSV</value>
   </data>
-  <data name="Download everything Nabu holds about you as one file: your profile, workspaces, the guides you own, your comments, notifications, signed-in devices, tokens and what you did." xml:space="preserve">
-    <value>Download everything Nabu holds about you as one file: your profile, workspaces, the guides you own, your comments, notifications, signed-in devices, tokens and what you did.</value>
+  <data name="Download data" xml:space="preserve">
+    <value>Download data</value>
+  </data>
+  <data name="Download everything Nabu holds about you as a zip file: your profile, workspaces, the guides and pages you own, your comments, notifications, signed-in devices, tokens and what you did, with your profile picture and the screenshots of recordings that did not become guides." xml:space="preserve">
+    <value>Download everything Nabu holds about you as a zip file: your profile, workspaces, the guides and pages you own, your comments, notifications, signed-in devices, tokens and what you did, with your profile picture and the screenshots of recordings that did not become guides.</value>
   </data>
   <data name="Download your data" xml:space="preserve">
     <value>Download your data</value>
+  </data>
+  <data name="Download {0}'s data" xml:space="preserve">
+    <value>Download {0}'s data</value>
   </data>
   <data name="Draft" xml:space="preserve">
     <value>Draft</value>
@@ -1275,6 +1557,9 @@
   <data name="Draw freehand" xml:space="preserve">
     <value>Draw freehand</value>
   </data>
+  <data name="Draw freehand, or stop drawing" xml:space="preserve">
+    <value>Draw freehand, or stop drawing</value>
+  </data>
   <data name="Duplicate" xml:space="preserve">
     <value>Duplicate</value>
   </data>
@@ -1284,20 +1569,32 @@
   <data name="Duplicate step" xml:space="preserve">
     <value>Duplicate step</value>
   </data>
+  <data name="Duplicate the step or callout" xml:space="preserve">
+    <value>Duplicate the step or callout</value>
+  </data>
   <data name="Each new screenshot, recorded or added in the editor, is read on this server, and what the detectors below find in it is blurred before anyone else sees it. The same detectors mask the text of recorded steps, such as what was typed and page titles. Changes apply from now on: guides already made keep what was found in them." xml:space="preserve">
     <value>Each new screenshot, recorded or added in the editor, is read on this server, and what the detectors below find in it is blurred before anyone else sees it. The same detectors mask the text of recorded steps, such as what was typed and page titles. Changes apply from now on: guides already made keep what was found in them.</value>
   </data>
   <data name="Each number is checked as its country checks it. Formats that are a plain nine-digit number are off by default: order and customer numbers would match them too often." xml:space="preserve">
     <value>Each number is checked as its country checks it. Formats that are a plain nine-digit number are off by default: order and customer numbers would match them too often.</value>
   </data>
-  <data name="Each screenshot of a newly recorded guide starts cropped to the area around what was clicked. The whole screenshot is kept, and editors can change or remove the crop." xml:space="preserve">
-    <value>Each screenshot of a newly recorded guide starts cropped to the area around what was clicked. The whole screenshot is kept, and editors can change or remove the crop.</value>
+  <data name="Each screenshot of a newly recorded guide starts cropped to the area around what was clicked. The whole screenshot is kept, and editors can change or remove the crop. When this is off, editors can apply the same crop with one button." xml:space="preserve">
+    <value>Each screenshot of a newly recorded guide starts cropped to the area around what was clicked. The whole screenshot is kept, and editors can change or remove the crop. When this is off, editors can apply the same crop with one button.</value>
+  </data>
+  <data name="Each sign-in is listed with the browser and address it came from. Signing one out signs out only that one." xml:space="preserve">
+    <value>Each sign-in is listed with the browser and address it came from. Signing one out signs out only that one.</value>
+  </data>
+  <data name="Earlier failures not listed: {0}" xml:space="preserve">
+    <value>Earlier failures not listed: {0}</value>
   </data>
   <data name="Edit" xml:space="preserve">
     <value>Edit</value>
   </data>
   <data name="Edit image" xml:space="preserve">
     <value>Edit image</value>
+  </data>
+  <data name="Edit the image" xml:space="preserve">
+    <value>Edit the image</value>
   </data>
   <data name="Edit {0}" xml:space="preserve">
     <value>Edit {0}</value>
@@ -1344,14 +1641,29 @@
   <data name="Email is working" xml:space="preserve">
     <value>Email is working</value>
   </data>
+  <data name="Empty for OpenAI and Anthropic. For Ollama, such as http://ollama:11434/v1; for Azure OpenAI, the resource's address. Addresses on a private network work only if the server's administrator allows them." xml:space="preserve">
+    <value>Empty for OpenAI and Anthropic. For Ollama, such as http://ollama:11434/v1; for Azure OpenAI, the resource's address. Addresses on a private network work only if the server's administrator allows them.</value>
+  </data>
+  <data name="Empty to use the model above." xml:space="preserve">
+    <value>Empty to use the model above.</value>
+  </data>
   <data name="End" xml:space="preserve">
     <value>End</value>
+  </data>
+  <data name="Endpoint" xml:space="preserve">
+    <value>Endpoint</value>
   </data>
   <data name="Enter" xml:space="preserve">
     <value>Enter</value>
   </data>
   <data name="Enter a CSS selector of up to {0} characters." xml:space="preserve">
     <value>Enter a CSS selector of up to {0} characters.</value>
+  </data>
+  <data name="Enter a control name of up to {0} characters." xml:space="preserve">
+    <value>Enter a control name of up to {0} characters.</value>
+  </data>
+  <data name="Enter a description of up to {0} characters." xml:space="preserve">
+    <value>Enter a description of up to {0} characters.</value>
   </data>
   <data name="Enter a folder name of up to {0} characters." xml:space="preserve">
     <value>Enter a folder name of up to {0} characters.</value>
@@ -1401,6 +1713,9 @@
   <data name="Enter a workspace name." xml:space="preserve">
     <value>Enter a workspace name.</value>
   </data>
+  <data name="Enter an API key, or the endpoint of a server such as Ollama that needs none." xml:space="preserve">
+    <value>Enter an API key, or the endpoint of a server such as Ollama that needs none.</value>
+  </data>
   <data name="Enter one of the recovery codes you saved when you set up two-factor sign-in. Each code works once." xml:space="preserve">
     <value>Enter one of the recovery codes you saved when you set up two-factor sign-in. Each code works once.</value>
   </data>
@@ -1410,11 +1725,23 @@
   <data name="Enter the 6-digit code the app shows, and your password, to finish." xml:space="preserve">
     <value>Enter the 6-digit code the app shows, and your password, to finish.</value>
   </data>
+  <data name="Enter the API key." xml:space="preserve">
+    <value>Enter the API key.</value>
+  </data>
+  <data name="Enter the address of the Azure OpenAI resource." xml:space="preserve">
+    <value>Enter the address of the Azure OpenAI resource.</value>
+  </data>
+  <data name="Enter the endpoint as an http:// or https:// address." xml:space="preserve">
+    <value>Enter the endpoint as an http:// or https:// address.</value>
+  </data>
   <data name="Enter the full address the events go to, starting with https:// or http://." xml:space="preserve">
     <value>Enter the full address the events go to, starting with https:// or http://.</value>
   </data>
   <data name="Enter the full address the events go to, starting with https://." xml:space="preserve">
     <value>Enter the full address the events go to, starting with https://.</value>
+  </data>
+  <data name="Enter the model's name." xml:space="preserve">
+    <value>Enter the model's name.</value>
   </data>
   <data name="Enter the one-time code" xml:space="preserve">
     <value>Enter the one-time code</value>
@@ -1458,6 +1785,12 @@
   <data name="Events" xml:space="preserve">
     <value>Events</value>
   </data>
+  <data name="Every action" xml:space="preserve">
+    <value>Every action</value>
+  </data>
+  <data name="Every area in that screenshot stays blurred." xml:space="preserve">
+    <value>Every area in that screenshot stays blurred.</value>
+  </data>
   <data name="Every call of Nabu's API, from the server's own OpenAPI document. Calls need a personal access token (in the menu under your name) or a workspace API key, sent as a bearer token, and name the workspace in the X-Nabu-Workspace header when the token reaches more than one." xml:space="preserve">
     <value>Every call of Nabu's API, from the server's own OpenAPI document. Calls need a personal access token (in the menu under your name) or a workspace API key, sent as a bearer token, and name the workspace in the X-Nabu-Workspace header when the token reaches more than one.</value>
   </data>
@@ -1466,6 +1799,9 @@
   </data>
   <data name="Every link, links for members too" xml:space="preserve">
     <value>Every link, links for members too</value>
+  </data>
+  <data name="Every screenshot in the workspace with areas Nabu blurred because they look like personal data, guide by guide. Keep those that are, remove those that are not. Until a guide's review ends, what is kept stays a layer that can still be removed in the editor." xml:space="preserve">
+    <value>Every screenshot in the workspace with areas Nabu blurred because they look like personal data, guide by guide. Keep those that are, remove those that are not. Until a guide's review ends, what is kept stays a layer that can still be removed in the editor.</value>
   </data>
   <data name="Every share link turned off at once" xml:space="preserve">
     <value>Every share link turned off at once</value>
@@ -1478,6 +1814,9 @@
   </data>
   <data name="Everything" xml:space="preserve">
     <value>Everything</value>
+  </data>
+  <data name="Everything blurred in this guide's screenshots becomes part of them for good, and nobody can remove it afterwards. Publishing the guide does the same." xml:space="preserve">
+    <value>Everything blurred in this guide's screenshots becomes part of them for good, and nobody can remove it afterwards. Publishing the guide does the same.</value>
   </data>
   <data name="Everything people did in this workspace that could matter later: sharing, deletions, exports, changes to members and settings, and the sign-ins of its members. Nobody can change or delete these entries, admins included." xml:space="preserve">
     <value>Everything people did in this workspace that could matter later: sharing, deletions, exports, changes to members and settings, and the sign-ins of its members. Nobody can change or delete these entries, admins included.</value>
@@ -1497,14 +1836,23 @@
   <data name="Export" xml:space="preserve">
     <value>Export</value>
   </data>
+  <data name="Exporting a guide or page" xml:space="preserve">
+    <value>Exporting a guide or page</value>
+  </data>
   <data name="Exports and downloads" xml:space="preserve">
     <value>Exports and downloads</value>
   </data>
-  <data name="Extensions signed in with the same account share one sign-in, so signing out here signs out each of them." xml:space="preserve">
-    <value>Extensions signed in with the same account share one sign-in, so signing out here signs out each of them.</value>
-  </data>
   <data name="Failed" xml:space="preserve">
     <value>Failed</value>
+  </data>
+  <data name="Failed background work" xml:space="preserve">
+    <value>Failed background work</value>
+  </data>
+  <data name="Failed background work tried again" xml:space="preserve">
+    <value>Failed background work tried again</value>
+  </data>
+  <data name="Favourite" xml:space="preserve">
+    <value>Favourite</value>
   </data>
   <data name="Favourite: {0}" xml:space="preserve">
     <value>Favourite: {0}</value>
@@ -1524,8 +1872,8 @@
   <data name="Find a guide" xml:space="preserve">
     <value>Find a guide</value>
   </data>
-  <data name="Find a person by name or email" xml:space="preserve">
-    <value>Find a person by name or email</value>
+  <data name="Find a person or a team" xml:space="preserve">
+    <value>Find a person or a team</value>
   </data>
   <data name="Find and hide sensitive data automatically" xml:space="preserve">
     <value>Find and hide sensitive data automatically</value>
@@ -1533,11 +1881,17 @@
   <data name="Find people who can edit this guide" xml:space="preserve">
     <value>Find people who can edit this guide</value>
   </data>
+  <data name="Find people who can edit this page" xml:space="preserve">
+    <value>Find people who can edit this page</value>
+  </data>
   <data name="Find reviewers" xml:space="preserve">
     <value>Find reviewers</value>
   </data>
   <data name="Finish review" xml:space="preserve">
     <value>Finish review</value>
+  </data>
+  <data name="Finish the review? Everything blurred in this guide's screenshots becomes part of them for good, and nobody can remove it afterwards." xml:space="preserve">
+    <value>Finish the review? Everything blurred in this guide's screenshots becomes part of them for good, and nobody can remove it afterwards.</value>
   </data>
   <data name="First checks" xml:space="preserve">
     <value>First checks</value>
@@ -1572,6 +1926,9 @@
   <data name="Folder restriction changed" xml:space="preserve">
     <value>Folder restriction changed</value>
   </data>
+  <data name="Folder {0}" xml:space="preserve">
+    <value>Folder {0}</value>
+  </data>
   <data name="Folder:" xml:space="preserve">
     <value>Folder:</value>
   </data>
@@ -1584,8 +1941,14 @@
   <data name="Footer text" xml:space="preserve">
     <value>Footer text</value>
   </data>
+  <data name="For" xml:space="preserve">
+    <value>For</value>
+  </data>
   <data name="For a day, each message carries a signature with the old key and one with this key, so the receiver can switch to it without missing any." xml:space="preserve">
     <value>For a day, each message carries a signature with the old key and one with this key, so the receiver can switch to it without missing any.</value>
+  </data>
+  <data name="For example: &quot;A procedure for the front desk, with what to check first.&quot; The guides' text is sent to your workspace's AI, masked as its redaction rules say; screenshots are not. You get a draft page of your own to read and correct before anyone else sees it." xml:space="preserve">
+    <value>For example: "A procedure for the front desk, with what to check first." The guides' text is sent to your workspace's AI, masked as its redaction rules say; screenshots are not. You get a draft page of your own to read and correct before anyone else sees it.</value>
   </data>
   <data name="For when a link has reached the wrong people. Each guide's owner can also turn off its own link in its share dialog." xml:space="preserve">
     <value>For when a link has reached the wrong people. Each guide's owner can also turn off its own link in its share dialog.</value>
@@ -1619,6 +1982,9 @@
   </data>
   <data name="Give “{0}” a new signing key? For a day, messages are signed with both keys; after that, only with the new one." xml:space="preserve">
     <value>Give “{0}” a new signing key? For a day, messages are signed with both keys; after that, only with the new one.</value>
+  </data>
+  <data name="Go back to the server's" xml:space="preserve">
+    <value>Go back to the server's</value>
   </data>
   <data name="Go to Nabu" xml:space="preserve">
     <value>Go to Nabu</value>
@@ -1671,6 +2037,9 @@
   <data name="Guide moved to the trash" xml:space="preserve">
     <value>Guide moved to the trash</value>
   </data>
+  <data name="Guide or page" xml:space="preserve">
+    <value>Guide or page</value>
+  </data>
   <data name="Guide restored from the trash" xml:space="preserve">
     <value>Guide restored from the trash</value>
   </data>
@@ -1701,8 +2070,8 @@
   <data name="Guides" xml:space="preserve">
     <value>Guides</value>
   </data>
-  <data name="Guides given to you" xml:space="preserve">
-    <value>Guides given to you</value>
+  <data name="Guides and pages given to you" xml:space="preserve">
+    <value>Guides and pages given to you</value>
   </data>
   <data name="Guides made in the last 30 days" xml:space="preserve">
     <value>Guides made in the last 30 days</value>
@@ -1757,6 +2126,12 @@
   </data>
   <data name="Home" xml:space="preserve">
     <value>Home</value>
+  </data>
+  <data name="How it was shown" xml:space="preserve">
+    <value>How it was shown</value>
+  </data>
+  <data name="How readers had the guide shown when they opened it. Single readings are kept for {0} days, so this counts at most the last {0} days." xml:space="preserve">
+    <value>How readers had the guide shown when they opened it. Single readings are kept for {0} days, so this counts at most the last {0} days.</value>
   </data>
   <data name="How to create a new {0}" xml:space="preserve">
     <value>How to create a new {0}</value>
@@ -1824,6 +2199,9 @@
   <data name="Image tools" xml:space="preserve">
     <value>Image tools</value>
   </data>
+  <data name="Images, videos and files" xml:space="preserve">
+    <value>Images, videos and files</value>
+  </data>
   <data name="Immediately" xml:space="preserve">
     <value>Immediately</value>
   </data>
@@ -1835,6 +2213,12 @@
   </data>
   <data name="Imported team" xml:space="preserve">
     <value>Imported team</value>
+  </data>
+  <data name="Improve the steps' text" xml:space="preserve">
+    <value>Improve the steps' text</value>
+  </data>
+  <data name="Improves the steps' text." xml:space="preserve">
+    <value>Improves the steps' text.</value>
   </data>
   <data name="In review" xml:space="preserve">
     <value>In review</value>
@@ -1850,6 +2234,9 @@
   </data>
   <data name="In the editor, outside text boxes" xml:space="preserve">
     <value>In the editor, outside text boxes</value>
+  </data>
+  <data name="In the extension's settings, add this server, {0}, and sign in." xml:space="preserve">
+    <value>In the extension's settings, add this server, {0}, and sign in.</value>
   </data>
   <data name="In the image editor" xml:space="preserve">
     <value>In the image editor</value>
@@ -1874,6 +2261,9 @@
   </data>
   <data name="Insert steps from another guide below" xml:space="preserve">
     <value>Insert steps from another guide below</value>
+  </data>
+  <data name="Install the Nabu browser extension for Chrome, Edge or Firefox. Your administrator can tell you where to find it." xml:space="preserve">
+    <value>Install the Nabu browser extension for Chrome, Edge or Firefox. Your administrator can tell you where to find it.</value>
   </data>
   <data name="Introduction" xml:space="preserve">
     <value>Introduction</value>
@@ -1905,11 +2295,17 @@
   <data name="It has expired. Invitations last seven days." xml:space="preserve">
     <value>It has expired. Invitations last seven days.</value>
   </data>
+  <data name="It is not installed in this browser, or this page was opened before it was. To use it:" xml:space="preserve">
+    <value>It is not installed in this browser, or this page was opened before it was. To use it:</value>
+  </data>
   <data name="It was withdrawn, or a newer invitation replaced it." xml:space="preserve">
     <value>It was withdrawn, or a newer invitation replaced it.</value>
   </data>
   <data name="Its folder requires approvals: a review publishes the guide." xml:space="preserve">
     <value>Its folder requires approvals: a review publishes the guide.</value>
+  </data>
+  <data name="Its folder requires approvals: a review publishes the page." xml:space="preserve">
+    <value>Its folder requires approvals: a review publishes the page.</value>
   </data>
   <data name="Its folder requires approvals: readers cannot see this guide until a version of it is approved." xml:space="preserve">
     <value>Its folder requires approvals: readers cannot see this guide until a version of it is approved.</value>
@@ -1926,8 +2322,23 @@
   <data name="Joined" xml:space="preserve">
     <value>Joined</value>
   </data>
+  <data name="Keep" xml:space="preserve">
+    <value>Keep</value>
+  </data>
   <data name="Keep all" xml:space="preserve">
     <value>Keep all</value>
+  </data>
+  <data name="Keep all listed blurred" xml:space="preserve">
+    <value>Keep all listed blurred</value>
+  </data>
+  <data name="Keep all {0} blurred" xml:space="preserve">
+    <value>Keep all {0} blurred</value>
+  </data>
+  <data name="Keep area {0} blurred" xml:space="preserve">
+    <value>Keep area {0} blurred</value>
+  </data>
+  <data name="Keep every area listed here blurred?" xml:space="preserve">
+    <value>Keep every area listed here blurred?</value>
   </data>
   <data name="Keep me signed in" xml:space="preserve">
     <value>Keep me signed in</value>
@@ -1941,11 +2352,20 @@
   <data name="Keep the original screenshot, for owners and admins only" xml:space="preserve">
     <value>Keep the original screenshot, for owners and admins only</value>
   </data>
+  <data name="Keeping a version of a guide or page" xml:space="preserve">
+    <value>Keeping a version of a guide or page</value>
+  </data>
   <data name="Keeping no original deletes the original kept now, and that cannot be undone. Confirm it to go on." xml:space="preserve">
     <value>Keeping no original deletes the original kept now, and that cannot be undone. Confirm it to go on.</value>
   </data>
   <data name="Keeping no original deletes the {0} originals kept now, and that cannot be undone. Confirm it to go on." xml:space="preserve">
     <value>Keeping no original deletes the {0} originals kept now, and that cannot be undone. Confirm it to go on.</value>
+  </data>
+  <data name="Kept" xml:space="preserve">
+    <value>Kept</value>
+  </data>
+  <data name="Kept encrypted, used only to call the provider, and never shown again." xml:space="preserve">
+    <value>Kept encrypted, used only to call the provider, and never shown again.</value>
   </data>
   <data name="Key" xml:space="preserve">
     <value>Key</value>
@@ -2000,6 +2420,9 @@
   </data>
   <data name="Latest activity" xml:space="preserve">
     <value>Latest activity</value>
+  </data>
+  <data name="Latest calls" xml:space="preserve">
+    <value>Latest calls</value>
   </data>
   <data name="Least viewed" xml:space="preserve">
     <value>Least viewed</value>
@@ -2061,6 +2484,15 @@
   <data name="Linked. You can sign in with {0}." xml:space="preserve">
     <value>Linked. You can sign in with {0}.</value>
   </data>
+  <data name="Links in this workspace stop working within {0} days, so this one needs a last day." xml:space="preserve">
+    <value>Links in this workspace stop working within {0} days, so this one needs a last day.</value>
+  </data>
+  <data name="Links in this workspace work for at most {0} days. Choose an earlier day." xml:space="preserve">
+    <value>Links in this workspace work for at most {0} days. Choose an earlier day.</value>
+  </data>
+  <data name="Links made before these rules keep working as they are:" xml:space="preserve">
+    <value>Links made before these rules keep working as they are:</value>
+  </data>
   <data name="Links work for 3 hours. &lt;a href=&quot;{0}&quot;&gt;Send a new link&lt;/a&gt;." xml:space="preserve">
     <value>Links work for 3 hours. &lt;a href="{0}"&gt;Send a new link&lt;/a&gt;.</value>
   </data>
@@ -2100,6 +2532,9 @@
   <data name="Made with Nabu" xml:space="preserve">
     <value>Made with Nabu</value>
   </data>
+  <data name="Make a document with AI" xml:space="preserve">
+    <value>Make a document with AI</value>
+  </data>
   <data name="Make a token with that scope, or ask an admin for an API key that has it." xml:space="preserve">
     <value>Make a token with that scope, or ask an admin for an API key that has it.</value>
   </data>
@@ -2115,8 +2550,17 @@
   <data name="Make one with New manual guide, or move guides here by dragging them onto the folder." xml:space="preserve">
     <value>Make one with New manual guide, or move guides here by dragging them onto the folder.</value>
   </data>
+  <data name="Make the document" xml:space="preserve">
+    <value>Make the document</value>
+  </data>
+  <data name="Making a guide from a recording" xml:space="preserve">
+    <value>Making a guide from a recording</value>
+  </data>
   <data name="Manage notifications" xml:space="preserve">
     <value>Manage notifications</value>
+  </data>
+  <data name="Manage templates" xml:space="preserve">
+    <value>Manage templates</value>
   </data>
   <data name="Manage two-factor sign-in" xml:space="preserve">
     <value>Manage two-factor sign-in</value>
@@ -2132,6 +2576,9 @@
   </data>
   <data name="Match device" xml:space="preserve">
     <value>Match device</value>
+  </data>
+  <data name="Matches a rule of your workspace" xml:space="preserve">
+    <value>Matches a rule of your workspace</value>
   </data>
   <data name="Medium" xml:space="preserve">
     <value>Medium</value>
@@ -2154,6 +2601,9 @@
   <data name="Member removed." xml:space="preserve">
     <value>Member removed.</value>
   </data>
+  <data name="Member signed out everywhere" xml:space="preserve">
+    <value>Member signed out everywhere</value>
+  </data>
   <data name="Members" xml:space="preserve">
     <value>Members</value>
   </data>
@@ -2172,11 +2622,26 @@
   <data name="Members of {0}" xml:space="preserve">
     <value>Members of {0}</value>
   </data>
+  <data name="Members see these templates next to the built-in ones when they make a page. To add one, open a page and choose “Save as template”. Deleting a template does not change the pages made from it." xml:space="preserve">
+    <value>Members see these templates next to the built-in ones when they make a page. To add one, open a page and choose “Save as template”. Deleting a template does not change the pages made from it.</value>
+  </data>
   <data name="Members who sign in with a password must set up an authenticator app before they can open this workspace. People who sign in with Microsoft or another identity provider are not asked: their provider's own sign-in protects them." xml:space="preserve">
     <value>Members who sign in with a password must set up an authenticator app before they can open this workspace. People who sign in with Microsoft or another identity provider are not asked: their provider's own sign-in protects them.</value>
   </data>
+  <data name="Members will see this template when they make a page, and start with a copy of this page as it is now. Guides on it are left out for people who cannot see them." xml:space="preserve">
+    <value>Members will see this template when they make a page, and start with a copy of this page as it is now. Guides on it are left out for people who cannot see them.</value>
+  </data>
   <data name="Mentions" xml:space="preserve">
     <value>Mentions</value>
+  </data>
+  <data name="Merge" xml:space="preserve">
+    <value>Merge</value>
+  </data>
+  <data name="Merge steps" xml:space="preserve">
+    <value>Merge steps</value>
+  </data>
+  <data name="Merge the step with the next step" xml:space="preserve">
+    <value>Merge the step with the next step</value>
   </data>
   <data name="Merge with the next step" xml:space="preserve">
     <value>Merge with the next step</value>
@@ -2223,11 +2688,26 @@
   <data name="Microsoft sign-in for Nabu stops working tomorrow" xml:space="preserve">
     <value>Microsoft sign-in for Nabu stops working tomorrow</value>
   </data>
+  <data name="Model" xml:space="preserve">
+    <value>Model</value>
+  </data>
+  <data name="Model for screenshots" xml:space="preserve">
+    <value>Model for screenshots</value>
+  </data>
+  <data name="Monthly token limit" xml:space="preserve">
+    <value>Monthly token limit</value>
+  </data>
   <data name="More" xml:space="preserve">
     <value>More</value>
   </data>
   <data name="More actions" xml:space="preserve">
     <value>More actions</value>
+  </data>
+  <data name="More screenshots wait for review. Decide on these to see the next ones." xml:space="preserve">
+    <value>More screenshots wait for review. Decide on these to see the next ones.</value>
+  </data>
+  <data name="Most days a link can work" xml:space="preserve">
+    <value>Most days a link can work</value>
   </data>
   <data name="Most viewed" xml:space="preserve">
     <value>Most viewed</value>
@@ -2283,14 +2763,17 @@
   <data name="Nabu" xml:space="preserve">
     <value>Nabu</value>
   </data>
-  <data name="Nabu also keeps a version after ten minutes without changes. Named versions are kept for good; the others are thinned out as they get older." xml:space="preserve">
-    <value>Nabu also keeps a version after ten minutes without changes. Named versions are kept for good; the others are thinned out as they get older.</value>
+  <data name="Nabu also keeps a version after ten minutes without changes. Versions you save are kept for good; the others are thinned out as they get older." xml:space="preserve">
+    <value>Nabu also keeps a version after ten minutes without changes. Versions you save are kept for good; the others are thinned out as they get older.</value>
   </data>
   <data name="Nabu browser extension" xml:space="preserve">
     <value>Nabu browser extension</value>
   </data>
   <data name="Nabu could not connect to the receiver." xml:space="preserve">
     <value>Nabu could not connect to the receiver.</value>
+  </data>
+  <data name="Nabu desktop recorder" xml:space="preserve">
+    <value>Nabu desktop recorder</value>
   </data>
   <data name="Nabu does not know the national ID format “{0}”." xml:space="preserve">
     <value>Nabu does not know the national ID format “{0}”.</value>
@@ -2316,14 +2799,26 @@
   <data name="Nabu turns processes recorded in the browser into step-by-step guides." xml:space="preserve">
     <value>Nabu turns processes recorded in the browser into step-by-step guides.</value>
   </data>
+  <data name="Nabu's own wording of this prompt has changed since this one was saved. Compare them by going back to the server's, then change it again if you still need to." xml:space="preserve">
+    <value>Nabu's own wording of this prompt has changed since this one was saved. Compare them by going back to the server's, then change it again if you still need to.</value>
+  </data>
   <data name="Name" xml:space="preserve">
     <value>Name</value>
+  </data>
+  <data name="Name (optional), such as Before the audit" xml:space="preserve">
+    <value>Name (optional), such as Before the audit</value>
   </data>
   <data name="Name of the tag {0}" xml:space="preserve">
     <value>Name of the tag {0}</value>
   </data>
   <data name="Name of the team {0}" xml:space="preserve">
     <value>Name of the team {0}</value>
+  </data>
+  <data name="Name the controls of steps marked &quot;label unknown&quot;" xml:space="preserve">
+    <value>Name the controls of steps marked "label unknown"</value>
+  </data>
+  <data name="Name the version." xml:space="preserve">
+    <value>Name the version.</value>
   </data>
   <data name="Name, A to Z" xml:space="preserve">
     <value>Name, A to Z</value>
@@ -2334,8 +2829,8 @@
   <data name="Name, email or team" xml:space="preserve">
     <value>Name, email or team</value>
   </data>
-  <data name="Name, such as Before the audit" xml:space="preserve">
-    <value>Name, such as Before the audit</value>
+  <data name="Names a control from part of a screenshot." xml:space="preserve">
+    <value>Names a control from part of a screenshot.</value>
   </data>
   <data name="National ID number" xml:space="preserve">
     <value>National ID number</value>
@@ -2369,6 +2864,9 @@
   </data>
   <data name="New guides" xml:space="preserve">
     <value>New guides</value>
+  </data>
+  <data name="New links for anyone, and links changed to anyone, must have a password, and theirs cannot be removed. A link with a password cannot be shown in other sites." xml:space="preserve">
+    <value>New links for anyone, and links changed to anyone, must have a password, and theirs cannot be removed. A link with a password cannot be shown in other sites.</value>
   </data>
   <data name="New manual guide" xml:space="preserve">
     <value>New manual guide</value>
@@ -2409,11 +2907,17 @@
   <data name="No" xml:space="preserve">
     <value>No</value>
   </data>
+  <data name="No AI calls yet." xml:space="preserve">
+    <value>No AI calls yet.</value>
+  </data>
   <data name="No access" xml:space="preserve">
     <value>No access</value>
   </data>
   <data name="No access to your phone?" xml:space="preserve">
     <value>No access to your phone?</value>
+  </data>
+  <data name="No account" xml:space="preserve">
+    <value>No account</value>
   </data>
   <data name="No approval needed" xml:space="preserve">
     <value>No approval needed</value>
@@ -2433,8 +2937,8 @@
   <data name="No folders yet." xml:space="preserve">
     <value>No folders yet.</value>
   </data>
-  <data name="No guide was read in this period." xml:space="preserve">
-    <value>No guide was read in this period.</value>
+  <data name="No guide or page was read in this period." xml:space="preserve">
+    <value>No guide or page was read in this period.</value>
   </data>
   <data name="No guides match these filters" xml:space="preserve">
     <value>No guides match these filters</value>
@@ -2460,11 +2964,20 @@
   <data name="No pending invitations." xml:space="preserve">
     <value>No pending invitations.</value>
   </data>
+  <data name="No recordings yet." xml:space="preserve">
+    <value>No recordings yet.</value>
+  </data>
   <data name="No rules yet." xml:space="preserve">
     <value>No rules yet.</value>
   </data>
+  <data name="No step with a screenshot is marked &quot;label unknown&quot;." xml:space="preserve">
+    <value>No step with a screenshot is marked "label unknown".</value>
+  </data>
   <data name="No steps were recorded: clicks on empty parts of a page are skipped." xml:space="preserve">
     <value>No steps were recorded: clicks on empty parts of a page are skipped.</value>
+  </data>
+  <data name="No suggestions waiting." xml:space="preserve">
+    <value>No suggestions waiting.</value>
   </data>
   <data name="No tags yet." xml:space="preserve">
     <value>No tags yet.</value>
@@ -2472,8 +2985,14 @@
   <data name="No teams yet." xml:space="preserve">
     <value>No teams yet.</value>
   </data>
+  <data name="No templates yet." xml:space="preserve">
+    <value>No templates yet.</value>
+  </data>
   <data name="No unread notifications" xml:space="preserve">
     <value>No unread notifications</value>
+  </data>
+  <data name="No versions yet. Nabu keeps one after ten quiet minutes of editing." xml:space="preserve">
+    <value>No versions yet. Nabu keeps one after ten quiet minutes of editing.</value>
   </data>
   <data name="No versions yet. Nabu keeps the guide as it was before your first change." xml:space="preserve">
     <value>No versions yet. Nabu keeps the guide as it was before your first change.</value>
@@ -2487,11 +3006,17 @@
   <data name="Nobody is in this team yet." xml:space="preserve">
     <value>Nobody is in this team yet.</value>
   </data>
+  <data name="None" xml:space="preserve">
+    <value>None</value>
+  </data>
   <data name="None (not encrypted)" xml:space="preserve">
     <value>None (not encrypted)</value>
   </data>
   <data name="None yet" xml:space="preserve">
     <value>None yet</value>
+  </data>
+  <data name="None yet. Open a page and choose “Save as template” to add one." xml:space="preserve">
+    <value>None yet. Open a page and choose “Save as template” to add one.</value>
   </data>
   <data name="Not known" xml:space="preserve">
     <value>Not known</value>
@@ -2508,11 +3033,23 @@
   <data name="Nothing has been sent to this webhook yet." xml:space="preserve">
     <value>Nothing has been sent to this webhook yet.</value>
   </data>
+  <data name="Nothing in this guide waits for review." xml:space="preserve">
+    <value>Nothing in this guide waits for review.</value>
+  </data>
+  <data name="Nothing in this guide's screenshots was waiting to be drawn in." xml:space="preserve">
+    <value>Nothing in this guide's screenshots was waiting to be drawn in.</value>
+  </data>
   <data name="Nothing in this text would be masked." xml:space="preserve">
     <value>Nothing in this text would be masked.</value>
   </data>
+  <data name="Nothing in this workspace waits for review." xml:space="preserve">
+    <value>Nothing in this workspace waits for review.</value>
+  </data>
   <data name="Nothing is shared with you yet" xml:space="preserve">
     <value>Nothing is shared with you yet</value>
+  </data>
+  <data name="Nothing waits for review." xml:space="preserve">
+    <value>Nothing waits for review.</value>
   </data>
   <data name="Nothing was recorded that matches." xml:space="preserve">
     <value>Nothing was recorded that matches.</value>
@@ -2541,23 +3078,38 @@
   <data name="Older entries" xml:space="preserve">
     <value>Older entries</value>
   </data>
+  <data name="On the step, heading or callout that has the focus, outside its text" xml:space="preserve">
+    <value>On the step, heading or callout that has the focus, outside its text</value>
+  </data>
   <data name="Onboarding checklist" xml:space="preserve">
     <value>Onboarding checklist</value>
   </data>
   <data name="Once a review ends, nobody can see what was blurred: the original is deleted." xml:space="preserve">
     <value>Once a review ends, nobody can see what was blurred: the original is deleted.</value>
   </data>
-  <data name="One address per line, such as https://intranet.example.com or https://*.example.com for every site under it; at most {0}. These sites can show any guide whose link anyone can open without a password, with the code from its share dialog. Leave it empty to allow none." xml:space="preserve">
-    <value>One address per line, such as https://intranet.example.com or https://*.example.com for every site under it; at most {0}. These sites can show any guide whose link anyone can open without a password, with the code from its share dialog. Leave it empty to allow none.</value>
+  <data name="One address per line, such as https://intranet.example.com or https://*.example.com for every site under it; at most {0}. These sites can show any guide whose link anyone can open without a password, with the code from its share dialog; a link can also list sites of its own there. Leave it empty to allow none." xml:space="preserve">
+    <value>One address per line, such as https://intranet.example.com or https://*.example.com for every site under it; at most {0}. These sites can show any guide whose link anyone can open without a password, with the code from its share dialog; a link can also list sites of its own there. Leave it empty to allow none.</value>
+  </data>
+  <data name="One address per line, such as https://partner.example.com, at most {0}. They can show this guide only, as well as the sites your workspace lists for every guide." xml:space="preserve">
+    <value>One address per line, such as https://partner.example.com, at most {0}. They can show this guide only, as well as the sites your workspace lists for every guide.</value>
+  </data>
+  <data name="One address per line, such as https://partner.example.com, at most {0}. They can show this page only, as well as the sites your workspace lists for every page." xml:space="preserve">
+    <value>One address per line, such as https://partner.example.com, at most {0}. They can show this page only, as well as the sites your workspace lists for every page.</value>
   </data>
   <data name="One line, such as your organisation's name or “For internal use only”; up to {0} characters." xml:space="preserve">
     <value>One line, such as your organisation's name or “For internal use only”; up to {0} characters.</value>
+  </data>
+  <data name="One of the guides was not found." xml:space="preserve">
+    <value>One of the guides was not found.</value>
   </data>
   <data name="One zip with a file for each guide you can see." xml:space="preserve">
     <value>One zip with a file for each guide you can see.</value>
   </data>
   <data name="Only Editors and admins can make new tags." xml:space="preserve">
     <value>Only Editors and admins can make new tags.</value>
+  </data>
+  <data name="Only a recording from the desktop recorder can name apps and controls." xml:space="preserve">
+    <value>Only a recording from the desktop recorder can name apps and controls.</value>
   </data>
   <data name="Only a step can have an image." xml:space="preserve">
     <value>Only a step can have an image.</value>
@@ -2568,11 +3120,23 @@
   <data name="Only a workspace's owners can erase a deactivated member's data." xml:space="preserve">
     <value>Only a workspace's owners can erase a deactivated member's data.</value>
   </data>
+  <data name="Only a workspace's owners can erase a member's data." xml:space="preserve">
+    <value>Only a workspace's owners can erase a member's data.</value>
+  </data>
+  <data name="Only access can be changed on many folders at once." xml:space="preserve">
+    <value>Only access can be changed on many folders at once.</value>
+  </data>
+  <data name="Only admins can delete templates." xml:space="preserve">
+    <value>Only admins can delete templates.</value>
+  </data>
   <data name="Only admins can manage teams." xml:space="preserve">
     <value>Only admins can manage teams.</value>
   </data>
   <data name="Only admins can rename or delete tags." xml:space="preserve">
     <value>Only admins can rename or delete tags.</value>
+  </data>
+  <data name="Only admins can save pages as templates." xml:space="preserve">
+    <value>Only admins can save pages as templates.</value>
   </data>
   <data name="Only an owner can change another owner." xml:space="preserve">
     <value>Only an owner can change another owner.</value>
@@ -2607,6 +3171,12 @@
   <data name="Only steps and callouts can be duplicated." xml:space="preserve">
     <value>Only steps and callouts can be duplicated.</value>
   </data>
+  <data name="Only the first {0} steps were read. Ask again for the others." xml:space="preserve">
+    <value>Only the first {0} steps were read. Ask again for the others.</value>
+  </data>
+  <data name="Only the first {0} steps were sent. Select the steps you want improved to send others." xml:space="preserve">
+    <value>Only the first {0} steps were sent. Select the steps you want improved to send others.</value>
+  </data>
   <data name="Only the guide's owner and workspace admins can share it." xml:space="preserve">
     <value>Only the guide's owner and workspace admins can share it.</value>
   </data>
@@ -2616,14 +3186,26 @@
   <data name="Only the guide's owner or a workspace owner or admin can transfer it." xml:space="preserve">
     <value>Only the guide's owner or a workspace owner or admin can transfer it.</value>
   </data>
+  <data name="Only the page's owner and workspace admins can share it." xml:space="preserve">
+    <value>Only the page's owner and workspace admins can share it.</value>
+  </data>
   <data name="Only the page's owner or a workspace admin can delete it." xml:space="preserve">
     <value>Only the page's owner or a workspace admin can delete it.</value>
+  </data>
+  <data name="Only the page's owner or a workspace owner or admin can transfer it." xml:space="preserve">
+    <value>Only the page's owner or a workspace owner or admin can transfer it.</value>
   </data>
   <data name="Only the person who wrote a comment can change it." xml:space="preserve">
     <value>Only the person who wrote a comment can change it.</value>
   </data>
   <data name="Only the person who wrote a comment, or someone who manages the guide, can delete it." xml:space="preserve">
     <value>Only the person who wrote a comment, or someone who manages the guide, can delete it.</value>
+  </data>
+  <data name="Only the person who wrote a comment, or someone who manages the page, can delete it." xml:space="preserve">
+    <value>Only the person who wrote a comment, or someone who manages the page, can delete it.</value>
+  </data>
+  <data name="Only the workspace's Owners and Admins can try failed work again." xml:space="preserve">
+    <value>Only the workspace's Owners and Admins can try failed work again.</value>
   </data>
   <data name="Only two steps next to each other can be merged." xml:space="preserve">
     <value>Only two steps next to each other can be merged.</value>
@@ -2655,11 +3237,17 @@
   <data name="Open the comment" xml:space="preserve">
     <value>Open the comment</value>
   </data>
+  <data name="Open the draft" xml:space="preserve">
+    <value>Open the draft</value>
+  </data>
   <data name="Open the folder" xml:space="preserve">
     <value>Open the folder</value>
   </data>
   <data name="Open the guide" xml:space="preserve">
     <value>Open the guide</value>
+  </data>
+  <data name="Open the page" xml:space="preserve">
+    <value>Open the page</value>
   </data>
   <data name="Open the review" xml:space="preserve">
     <value>Open the review</value>
@@ -2667,11 +3255,20 @@
   <data name="Open the screenshot of step {0} full size" xml:space="preserve">
     <value>Open the screenshot of step {0} full size</value>
   </data>
+  <data name="Open to anyone" xml:space="preserve">
+    <value>Open to anyone</value>
+  </data>
   <data name="Open workspace settings" xml:space="preserve">
     <value>Open workspace settings</value>
   </data>
   <data name="Open your notifications" xml:space="preserve">
     <value>Open your notifications</value>
+  </data>
+  <data name="OpenAI or compatible (Ollama, LM Studio, vLLM)" xml:space="preserve">
+    <value>OpenAI or compatible (Ollama, LM Studio, vLLM)</value>
+  </data>
+  <data name="Opening it is recorded in the audit log." xml:space="preserve">
+    <value>Opening it is recorded in the audit log.</value>
   </data>
   <data name="Option" xml:space="preserve">
     <value>Option</value>
@@ -2694,6 +3291,15 @@
   <data name="Original screenshots" xml:space="preserve">
     <value>Original screenshots</value>
   </data>
+  <data name="Other background work" xml:space="preserve">
+    <value>Other background work</value>
+  </data>
+  <data name="Other sites that may show this guide" xml:space="preserve">
+    <value>Other sites that may show this guide</value>
+  </data>
+  <data name="Other sites that may show this page" xml:space="preserve">
+    <value>Other sites that may show this page</value>
+  </data>
   <data name="Owner" xml:space="preserve">
     <value>Owner</value>
   </data>
@@ -2712,6 +3318,9 @@
   <data name="PDF export is turned off on this server. Export to Word, HTML or Markdown instead." xml:space="preserve">
     <value>PDF export is turned off on this server. Export to Word, HTML or Markdown instead.</value>
   </data>
+  <data name="Page" xml:space="preserve">
+    <value>Page</value>
+  </data>
   <data name="Page Down" xml:space="preserve">
     <value>Page Down</value>
   </data>
@@ -2720,6 +3329,12 @@
   </data>
   <data name="Page deleted for good" xml:space="preserve">
     <value>Page deleted for good</value>
+  </data>
+  <data name="Page media ({0})" xml:space="preserve">
+    <value>Page media ({0})</value>
+  </data>
+  <data name="Page moved" xml:space="preserve">
+    <value>Page moved</value>
   </data>
   <data name="Page moved to the trash" xml:space="preserve">
     <value>Page moved to the trash</value>
@@ -2730,11 +3345,44 @@
   <data name="Page restored from the trash" xml:space="preserve">
     <value>Page restored from the trash</value>
   </data>
+  <data name="Page restored to an older version" xml:space="preserve">
+    <value>Page restored to an older version</value>
+  </data>
+  <data name="Page review decided" xml:space="preserve">
+    <value>Page review decided</value>
+  </data>
+  <data name="Page review withdrawn" xml:space="preserve">
+    <value>Page review withdrawn</value>
+  </data>
+  <data name="Page sent for review" xml:space="preserve">
+    <value>Page sent for review</value>
+  </data>
+  <data name="Page status changed" xml:space="preserve">
+    <value>Page status changed</value>
+  </data>
+  <data name="Page template" xml:space="preserve">
+    <value>Page template</value>
+  </data>
+  <data name="Page template deleted" xml:space="preserve">
+    <value>Page template deleted</value>
+  </data>
+  <data name="Page template saved" xml:space="preserve">
+    <value>Page template saved</value>
+  </data>
+  <data name="Page templates" xml:space="preserve">
+    <value>Page templates</value>
+  </data>
+  <data name="Page templates of this workspace" xml:space="preserve">
+    <value>Page templates of this workspace</value>
+  </data>
   <data name="Page:" xml:space="preserve">
     <value>Page:</value>
   </data>
   <data name="Pages" xml:space="preserve">
     <value>Pages</value>
+  </data>
+  <data name="Pages are not exported as Nabu guide files: this export leaves them out." xml:space="preserve">
+    <value>Pages are not exported as Nabu guide files: this export leaves them out.</value>
   </data>
   <data name="Pages of guides" xml:space="preserve">
     <value>Pages of guides</value>
@@ -2742,14 +3390,26 @@
   <data name="Pages of notifications" xml:space="preserve">
     <value>Pages of notifications</value>
   </data>
+  <data name="Pages of the list of pages" xml:space="preserve">
+    <value>Pages of the list of pages</value>
+  </data>
+  <data name="Pages read" xml:space="preserve">
+    <value>Pages read</value>
+  </data>
   <data name="Parts of a web page the browser extension blurs in every screenshot on the person's own computer, before anything is uploaded, and whose text it leaves out of steps, for example &lt;code&gt;{0}&lt;/code&gt;." xml:space="preserve">
     <value>Parts of a web page the browser extension blurs in every screenshot on the person's own computer, before anything is uploaded, and whose text it leaves out of steps, for example &lt;code&gt;{0}&lt;/code&gt;.</value>
+  </data>
+  <data name="Passing an event on to the audit log, notifications and webhooks" xml:space="preserve">
+    <value>Passing an event on to the audit log, notifications and webhooks</value>
   </data>
   <data name="Password" xml:space="preserve">
     <value>Password</value>
   </data>
   <data name="Password changed" xml:space="preserve">
     <value>Password changed</value>
+  </data>
+  <data name="Password for the link" xml:space="preserve">
+    <value>Password for the link</value>
   </data>
   <data name="Password reset" xml:space="preserve">
     <value>Password reset</value>
@@ -2772,8 +3432,8 @@
   <data name="Pattern to try (optional)" xml:space="preserve">
     <value>Pattern to try (optional)</value>
   </data>
-  <data name="Pattern, CSS selector, window name or site" xml:space="preserve">
-    <value>Pattern, CSS selector, window name or site</value>
+  <data name="Pattern, CSS selector, window or control name, or site" xml:space="preserve">
+    <value>Pattern, CSS selector, window or control name, or site</value>
   </data>
   <data name="Pending invitations ({0})" xml:space="preserve">
     <value>Pending invitations ({0})</value>
@@ -2805,8 +3465,14 @@
   <data name="People who can edit a guide send it for review; readers keep the version approved last until enough people who can edit it approve a new one. This applies to the folders inside too; a folder above may require more. Guides readers can see now stay as they are." xml:space="preserve">
     <value>People who can edit a guide send it for review; readers keep the version approved last until enough people who can edit it approve a new one. This applies to the folders inside too; a folder above may require more. Guides readers can see now stay as they are.</value>
   </data>
+  <data name="People who can open the page's folder can open the page. Give others access to this page alone here." xml:space="preserve">
+    <value>People who can open the page's folder can open the page. Give others access to this page alone here.</value>
+  </data>
   <data name="People who can own this guide" xml:space="preserve">
     <value>People who can own this guide</value>
+  </data>
+  <data name="People who can own this page" xml:space="preserve">
+    <value>People who can own this page</value>
   </data>
   <data name="Period" xml:space="preserve">
     <value>Period</value>
@@ -2816,6 +3482,9 @@
   </data>
   <data name="Person ID" xml:space="preserve">
     <value>Person ID</value>
+  </data>
+  <data name="Person or team" xml:space="preserve">
+    <value>Person or team</value>
   </data>
   <data name="Personal access token" xml:space="preserve">
     <value>Personal access token</value>
@@ -2856,11 +3525,20 @@
   <data name="Play the video from YouTube" xml:space="preserve">
     <value>Play the video from YouTube</value>
   </data>
+  <data name="Preparing the images of a page" xml:space="preserve">
+    <value>Preparing the images of a page</value>
+  </data>
+  <data name="Preparing the screenshots of a guide" xml:space="preserve">
+    <value>Preparing the screenshots of a guide</value>
+  </data>
   <data name="Press a key" xml:space="preserve">
     <value>Press a key</value>
   </data>
   <data name="Press {0}" xml:space="preserve">
     <value>Press {0}</value>
+  </data>
+  <data name="Press {0} to submit" xml:space="preserve">
+    <value>Press {0} to submit</value>
   </data>
   <data name="Press {0} {1} times" xml:space="preserve">
     <value>Press {0} {1} times</value>
@@ -2880,11 +3558,26 @@
   <data name="Profile" xml:space="preserve">
     <value>Profile</value>
   </data>
+  <data name="Prompt" xml:space="preserve">
+    <value>Prompt</value>
+  </data>
+  <data name="Prompt saved." xml:space="preserve">
+    <value>Prompt saved.</value>
+  </data>
+  <data name="Prompts" xml:space="preserve">
+    <value>Prompts</value>
+  </data>
   <data name="Provider" xml:space="preserve">
     <value>Provider</value>
   </data>
+  <data name="Publish the guide, or send it for review when its folder requires approvals" xml:space="preserve">
+    <value>Publish the guide, or send it for review when its folder requires approvals</value>
+  </data>
   <data name="Published" xml:space="preserve">
     <value>Published</value>
+  </data>
+  <data name="Publishing the guides of a folder that now needs approval" xml:space="preserve">
+    <value>Publishing the guides of a folder that now needs approval</value>
   </data>
   <data name="Purple" xml:space="preserve">
     <value>Purple</value>
@@ -2910,11 +3603,17 @@
   <data name="Read guides: the library and search, guides with their steps and images, and exports." xml:space="preserve">
     <value>Read guides: the library and search, guides with their steps and images, and exports.</value>
   </data>
+  <data name="Read pages: pages with their blocks and files, versions and comments, and exports." xml:space="preserve">
+    <value>Read pages: pages with their blocks and files, versions and comments, and exports.</value>
+  </data>
   <data name="Read the audit log: what happened in the workspace, for its owners and admins." xml:space="preserve">
     <value>Read the audit log: what happened in the workspace, for its owners and admins.</value>
   </data>
-  <data name="Readers see the guide as it is now, as each of them may read it. Those who cannot see it see a note instead." xml:space="preserve">
-    <value>Readers see the guide as it is now, as each of them may read it. Those who cannot see it see a note instead.</value>
+  <data name="Readers see the guide as it is now, as each of them may read it, or the version you pin. Those who cannot see it see a note instead." xml:space="preserve">
+    <value>Readers see the guide as it is now, as each of them may read it, or the version you pin. Those who cannot see it see a note instead.</value>
+  </data>
+  <data name="Readers see this note until a version of the guide is approved." xml:space="preserve">
+    <value>Readers see this note until a version of the guide is approved.</value>
   </data>
   <data name="Reading screenshots" xml:space="preserve">
     <value>Reading screenshots</value>
@@ -2931,11 +3630,23 @@
   <data name="Record nothing" xml:space="preserve">
     <value>Record nothing</value>
   </data>
+  <data name="Recorded by {0}" xml:space="preserve">
+    <value>Recorded by {0}</value>
+  </data>
   <data name="Recording in the browser" xml:space="preserve">
     <value>Recording in the browser</value>
   </data>
   <data name="Recordings" xml:space="preserve">
     <value>Recordings</value>
+  </data>
+  <data name="Recordings per day from {0} to {1}: none." xml:space="preserve">
+    <value>Recordings per day from {0} to {1}: none.</value>
+  </data>
+  <data name="Recordings per day from {0} to {1}: {2} in all, the most on {3} ({4})." xml:space="preserve">
+    <value>Recordings per day from {0} to {1}: {2} in all, the most on {3} ({4}).</value>
+  </data>
+  <data name="Recordings per day, last 30 days" xml:space="preserve">
+    <value>Recordings per day, last 30 days</value>
   </data>
   <data name="Records and review" xml:space="preserve">
     <value>Records and review</value>
@@ -2979,11 +3690,17 @@
   <data name="Refresh" xml:space="preserve">
     <value>Refresh</value>
   </data>
+  <data name="Reject all" xml:space="preserve">
+    <value>Reject all</value>
+  </data>
   <data name="Reload" xml:space="preserve">
     <value>Reload</value>
   </data>
   <data name="Reload the page and try again." xml:space="preserve">
     <value>Reload the page and try again.</value>
+  </data>
+  <data name="Reload this page and try again." xml:space="preserve">
+    <value>Reload this page and try again.</value>
   </data>
   <data name="Reload to see their changes, then make yours again." xml:space="preserve">
     <value>Reload to see their changes, then make yours again.</value>
@@ -2993,6 +3710,9 @@
   </data>
   <data name="Remove annotation" xml:space="preserve">
     <value>Remove annotation</value>
+  </data>
+  <data name="Remove area {0}: it is not personal data" xml:space="preserve">
+    <value>Remove area {0}: it is not personal data</value>
   </data>
   <data name="Remove blur" xml:space="preserve">
     <value>Remove blur</value>
@@ -3012,6 +3732,9 @@
   <data name="Remove section heading" xml:space="preserve">
     <value>Remove section heading</value>
   </data>
+  <data name="Remove the access given to them" xml:space="preserve">
+    <value>Remove the access given to them</value>
+  </data>
   <data name="Remove the heading (its steps stay)" xml:space="preserve">
     <value>Remove the heading (its steps stay)</value>
   </data>
@@ -3020,6 +3743,9 @@
   </data>
   <data name="Remove the password" xml:space="preserve">
     <value>Remove the password</value>
+  </data>
+  <data name="Remove the saved key" xml:space="preserve">
+    <value>Remove the saved key</value>
   </data>
   <data name="Remove the selected blur or annotation" xml:space="preserve">
     <value>Remove the selected blur or annotation</value>
@@ -3060,8 +3786,17 @@
   <data name="Replace the image" xml:space="preserve">
     <value>Replace the image</value>
   </data>
+  <data name="Replace the screenshot with a file" xml:space="preserve">
+    <value>Replace the screenshot with a file</value>
+  </data>
+  <data name="Replace the screenshot with one you paste" xml:space="preserve">
+    <value>Replace the screenshot with one you paste</value>
+  </data>
   <data name="Replies" xml:space="preserve">
     <value>Replies</value>
+  </data>
+  <data name="Require a password on links that anyone can open" xml:space="preserve">
+    <value>Require a password on links that anyone can open</value>
   </data>
   <data name="Require strict mode" xml:space="preserve">
     <value>Require strict mode</value>
@@ -3102,8 +3837,20 @@
   <data name="Review" xml:space="preserve">
     <value>Review</value>
   </data>
+  <data name="Review all" xml:space="preserve">
+    <value>Review all</value>
+  </data>
   <data name="Review and publishing" xml:space="preserve">
     <value>Review and publishing</value>
+  </data>
+  <data name="Review blurred areas" xml:space="preserve">
+    <value>Review blurred areas</value>
+  </data>
+  <data name="Review blurred areas in {0}" xml:space="preserve">
+    <value>Review blurred areas in {0}</value>
+  </data>
+  <data name="Review every blurred area waiting in the workspace" xml:space="preserve">
+    <value>Review every blurred area waiting in the workspace</value>
   </data>
   <data name="Review time in days" xml:space="preserve">
     <value>Review time in days</value>
@@ -3198,6 +3945,9 @@
   <data name="Save" xml:space="preserve">
     <value>Save</value>
   </data>
+  <data name="Save as template" xml:space="preserve">
+    <value>Save as template</value>
+  </data>
   <data name="Save now" xml:space="preserve">
     <value>Save now</value>
   </data>
@@ -3206,6 +3956,12 @@
   </data>
   <data name="Save settings" xml:space="preserve">
     <value>Save settings</value>
+  </data>
+  <data name="Save sites" xml:space="preserve">
+    <value>Save sites</value>
+  </data>
+  <data name="Save template" xml:space="preserve">
+    <value>Save template</value>
   </data>
   <data name="Save the rule {0}" xml:space="preserve">
     <value>Save the rule {0}</value>
@@ -3216,8 +3972,20 @@
   <data name="Save to Sent Items" xml:space="preserve">
     <value>Save to Sent Items</value>
   </data>
-  <data name="Say “Made with Nabu” on shared guides" xml:space="preserve">
-    <value>Say “Made with Nabu” on shared guides</value>
+  <data name="Saved" xml:space="preserve">
+    <value>Saved</value>
+  </data>
+  <data name="Saved as the template “{0}”. Members can now start pages from it." xml:space="preserve">
+    <value>Saved as the template “{0}”. Members can now start pages from it.</value>
+  </data>
+  <data name="Saved. Leave empty to keep it." xml:space="preserve">
+    <value>Saved. Leave empty to keep it.</value>
+  </data>
+  <data name="Say what should change before you ask for changes." xml:space="preserve">
+    <value>Say what should change before you ask for changes.</value>
+  </data>
+  <data name="Say “Made with Nabu” on shared guides and pages, and in exports" xml:space="preserve">
+    <value>Say “Made with Nabu” on shared guides and pages, and in exports</value>
   </data>
   <data name="Scope" xml:space="preserve">
     <value>Scope</value>
@@ -3231,14 +3999,17 @@
   <data name="Screenshot of step {0}: {1}" xml:space="preserve">
     <value>Screenshot of step {0}: {1}</value>
   </data>
-  <data name="Screenshots" xml:space="preserve">
-    <value>Screenshots</value>
+  <data name="Screenshots ({0})" xml:space="preserve">
+    <value>Screenshots ({0})</value>
   </data>
   <data name="Screenshots are not read on this server, so only step text is masked. Install Tesseract (see docs/install.md)." xml:space="preserve">
     <value>Screenshots are not read on this server, so only step text is masked. Install Tesseract (see docs/install.md).</value>
   </data>
   <data name="Screenshots are read on this server with Tesseract, so what the detectors find in them is blurred. Nothing is sent to another service." xml:space="preserve">
     <value>Screenshots are read on this server with Tesseract, so what the detectors find in them is blurred. Nothing is sent to another service.</value>
+  </data>
+  <data name="Screenshots to review" xml:space="preserve">
+    <value>Screenshots to review</value>
   </data>
   <data name="Search" xml:space="preserve">
     <value>Search</value>
@@ -3258,6 +4029,9 @@
   <data name="Search titles, descriptions and steps" xml:space="preserve">
     <value>Search titles, descriptions and steps</value>
   </data>
+  <data name="Seconds" xml:space="preserve">
+    <value>Seconds</value>
+  </data>
   <data name="Section" xml:space="preserve">
     <value>Section</value>
   </data>
@@ -3269,6 +4043,9 @@
   </data>
   <data name="See all notifications and email settings" xml:space="preserve">
     <value>See all notifications and email settings</value>
+  </data>
+  <data name="See the screenshot without blurs" xml:space="preserve">
+    <value>See the screenshot without blurs</value>
   </data>
   <data name="Select all on this page" xml:space="preserve">
     <value>Select all on this page</value>
@@ -3296,6 +4073,9 @@
   </data>
   <data name="Send again" xml:space="preserve">
     <value>Send again</value>
+  </data>
+  <data name="Send again: the {0} message of {1}" xml:space="preserve">
+    <value>Send again: the {0} message of {1}</value>
   </data>
   <data name="Send eventCount or stepIds, not both." xml:space="preserve">
     <value>Send eventCount or stepIds, not both.</value>
@@ -3363,17 +4143,23 @@
   <data name="Send the step with the size of its screenshot before the screenshot." xml:space="preserve">
     <value>Send the step with the size of its screenshot before the screenshot.</value>
   </data>
-  <data name="Send the {0} message of {1} again" xml:space="preserve">
-    <value>Send the {0} message of {1} again</value>
-  </data>
   <data name="Sender mailbox" xml:space="preserve">
     <value>Sender mailbox</value>
   </data>
   <data name="Sending" xml:space="preserve">
     <value>Sending</value>
   </data>
+  <data name="Sending a webhook" xml:space="preserve">
+    <value>Sending a webhook</value>
+  </data>
+  <data name="Sends one short question with nothing from this workspace in it." xml:space="preserve">
+    <value>Sends one short question with nothing from this workspace in it.</value>
+  </data>
   <data name="Server" xml:space="preserve">
     <value>Server</value>
+  </data>
+  <data name="Service" xml:space="preserve">
+    <value>Service</value>
   </data>
   <data name="Set &lt;code&gt;Authentication:Microsoft:ClientSecretExpiresOn&lt;/code&gt; to the day the secret expires, and admins are warned before it does." xml:space="preserve">
     <value>Set &lt;code&gt;Authentication:Microsoft:ClientSecretExpiresOn&lt;/code&gt; to the day the secret expires, and admins are warned before it does.</value>
@@ -3456,12 +4242,6 @@
   <data name="Share “{0}”" xml:space="preserve">
     <value>Share “{0}”</value>
   </data>
-  <data name="Share: can edit" xml:space="preserve">
-    <value>Share: can edit</value>
-  </data>
-  <data name="Share: can view" xml:space="preserve">
-    <value>Share: can view</value>
-  </data>
   <data name="Share: see and change who can open guides and folders, and share links." xml:space="preserve">
     <value>Share: see and change who can open guides and folders, and share links.</value>
   </data>
@@ -3489,6 +4269,9 @@
   <data name="Show older" xml:space="preserve">
     <value>Show older</value>
   </data>
+  <data name="Show or hide the highlight, turn cropping on or off" xml:space="preserve">
+    <value>Show or hide the highlight, turn cropping on or off</value>
+  </data>
   <data name="Show the figures as a table" xml:space="preserve">
     <value>Show the figures as a table</value>
   </data>
@@ -3503,6 +4286,9 @@
   </data>
   <data name="Showing guides in other sites" xml:space="preserve">
     <value>Showing guides in other sites</value>
+  </data>
+  <data name="Shown as" xml:space="preserve">
+    <value>Shown as</value>
   </data>
   <data name="Sign in" xml:space="preserve">
     <value>Sign in</value>
@@ -3534,6 +4320,9 @@
   <data name="Sign out" xml:space="preserve">
     <value>Sign out</value>
   </data>
+  <data name="Sign out everywhere" xml:space="preserve">
+    <value>Sign out everywhere</value>
+  </data>
   <data name="Sign out of Nabu" xml:space="preserve">
     <value>Sign out of Nabu</value>
   </data>
@@ -3549,11 +4338,20 @@
   <data name="Sign out of {0}, last active {1}" xml:space="preserve">
     <value>Sign out of {0}, last active {1}</value>
   </data>
-  <data name="Sign out the browser extension" xml:space="preserve">
-    <value>Sign out the browser extension</value>
+  <data name="Sign out the browser extension on {0}" xml:space="preserve">
+    <value>Sign out the browser extension on {0}</value>
+  </data>
+  <data name="Sign out the desktop recorder on {0}" xml:space="preserve">
+    <value>Sign out the desktop recorder on {0}</value>
   </data>
   <data name="Sign out, then open the link again." xml:space="preserve">
     <value>Sign out, then open the link again.</value>
+  </data>
+  <data name="Sign {0} out everywhere" xml:space="preserve">
+    <value>Sign {0} out everywhere</value>
+  </data>
+  <data name="Sign {0} out of every browser and browser extension? They stay a member and can sign in again." xml:space="preserve">
+    <value>Sign {0} out of every browser and browser extension? They stay a member and can sign in again.</value>
   </data>
   <data name="Sign-in" xml:space="preserve">
     <value>Sign-in</value>
@@ -3597,6 +4395,12 @@
   <data name="Signing key" xml:space="preserve">
     <value>Signing key</value>
   </data>
+  <data name="Site is a host name, such as app.example.com, or a web address that starts with http:// or https://." xml:space="preserve">
+    <value>Site is a host name, such as app.example.com, or a web address that starts with http:// or https://.</value>
+  </data>
+  <data name="Sites that may show a share link changed" xml:space="preserve">
+    <value>Sites that may show a share link changed</value>
+  </data>
   <data name="Sites that may show guides" xml:space="preserve">
     <value>Sites that may show guides</value>
   </data>
@@ -3621,14 +4425,17 @@
   <data name="Someone asked to reset the password for your Nabu account. Use the button below to choose a new password. The link works for 3 hours." xml:space="preserve">
     <value>Someone asked to reset the password for your Nabu account. Use the button below to choose a new password. The link works for 3 hours.</value>
   </data>
-  <data name="Someone asks you to review a guide before readers get it." xml:space="preserve">
-    <value>Someone asks you to review a guide before readers get it.</value>
+  <data name="Someone asks you to review a guide or a page before readers get it." xml:space="preserve">
+    <value>Someone asks you to review a guide or a page before readers get it.</value>
   </data>
-  <data name="Someone comments on a guide you own." xml:space="preserve">
-    <value>Someone comments on a guide you own.</value>
+  <data name="Someone changed that screenshot meanwhile. Here it is as it is now: decide again." xml:space="preserve">
+    <value>Someone changed that screenshot meanwhile. Here it is as it is now: decide again.</value>
   </data>
-  <data name="Someone comments on a guide." xml:space="preserve">
-    <value>Someone comments on a guide.</value>
+  <data name="Someone comments on a guide or a page you own." xml:space="preserve">
+    <value>Someone comments on a guide or a page you own.</value>
+  </data>
+  <data name="Someone comments on a guide or a page." xml:space="preserve">
+    <value>Someone comments on a guide or a page.</value>
   </data>
   <data name="Someone else changed this account in the meantime. Try again." xml:space="preserve">
     <value>Someone else changed this account in the meantime. Try again.</value>
@@ -3642,11 +4449,17 @@
   <data name="Someone else changed this guide in the meantime. Try again." xml:space="preserve">
     <value>Someone else changed this guide in the meantime. Try again.</value>
   </data>
+  <data name="Someone else changed this guide. Reload it and try again." xml:space="preserve">
+    <value>Someone else changed this guide. Reload it and try again.</value>
+  </data>
   <data name="Someone else changed this in the meantime." xml:space="preserve">
     <value>Someone else changed this in the meantime.</value>
   </data>
   <data name="Someone else changed this page in the meantime." xml:space="preserve">
     <value>Someone else changed this page in the meantime.</value>
+  </data>
+  <data name="Someone else changed this page in the meantime. Try again." xml:space="preserve">
+    <value>Someone else changed this page in the meantime. Try again.</value>
   </data>
   <data name="Someone else changed this step in the meantime." xml:space="preserve">
     <value>Someone else changed this step in the meantime.</value>
@@ -3654,14 +4467,23 @@
   <data name="Someone else sent this guide for review at the same moment." xml:space="preserve">
     <value>Someone else sent this guide for review at the same moment.</value>
   </data>
-  <data name="Someone gives you access to a guide or a folder." xml:space="preserve">
-    <value>Someone gives you access to a guide or a folder.</value>
+  <data name="Someone else sent this page for review at the same moment." xml:space="preserve">
+    <value>Someone else sent this page for review at the same moment.</value>
   </data>
-  <data name="Someone makes you the owner of a guide." xml:space="preserve">
-    <value>Someone makes you the owner of a guide.</value>
+  <data name="Someone gives you access to a guide, a page or a folder." xml:space="preserve">
+    <value>Someone gives you access to a guide, a page or a folder.</value>
+  </data>
+  <data name="Someone makes you the owner of a guide or a page." xml:space="preserve">
+    <value>Someone makes you the owner of a guide or a page.</value>
   </data>
   <data name="Someone mentions you in a comment." xml:space="preserve">
     <value>Someone mentions you in a comment.</value>
+  </data>
+  <data name="Someone no longer here" xml:space="preserve">
+    <value>Someone no longer here</value>
+  </data>
+  <data name="Someone not signed in" xml:space="preserve">
+    <value>Someone not signed in</value>
   </data>
   <data name="Someone replies in a thread you started or replied in." xml:space="preserve">
     <value>Someone replies in a thread you started or replied in.</value>
@@ -3684,14 +4506,20 @@
   <data name="Source code (AGPL-3.0)" xml:space="preserve">
     <value>Source code (AGPL-3.0)</value>
   </data>
-  <data name="Space used by screenshots" xml:space="preserve">
-    <value>Space used by screenshots</value>
+  <data name="Sources" xml:space="preserve">
+    <value>Sources</value>
+  </data>
+  <data name="Space used" xml:space="preserve">
+    <value>Space used</value>
   </data>
   <data name="Spain DNI and NIE (12345678Z)" xml:space="preserve">
     <value>Spain DNI and NIE (12345678Z)</value>
   </data>
   <data name="Split at the cursor" xml:space="preserve">
     <value>Split at the cursor</value>
+  </data>
+  <data name="Split the step where the cursor was in its text" xml:space="preserve">
+    <value>Split the step where the cursor was in its text</value>
   </data>
   <data name="Spotlight" xml:space="preserve">
     <value>Spotlight</value>
@@ -3711,6 +4539,9 @@
   <data name="Start from nothing." xml:space="preserve">
     <value>Start from nothing.</value>
   </data>
+  <data name="Starting the review of blurred screenshots" xml:space="preserve">
+    <value>Starting the review of blurred screenshots</value>
+  </data>
   <data name="Status" xml:space="preserve">
     <value>Status</value>
   </data>
@@ -3720,11 +4551,17 @@
   <data name="Step by step" xml:space="preserve">
     <value>Step by step</value>
   </data>
+  <data name="Step text" xml:space="preserve">
+    <value>Step text</value>
+  </data>
   <data name="Step {0}" xml:space="preserve">
     <value>Step {0}</value>
   </data>
   <data name="Steps" xml:space="preserve">
     <value>Steps</value>
+  </data>
+  <data name="Steps of this section" xml:space="preserve">
+    <value>Steps of this section</value>
   </data>
   <data name="Steps to insert" xml:space="preserve">
     <value>Steps to insert</value>
@@ -3747,11 +4584,17 @@
   <data name="Stop restricting “{0}”? People who can see the folders above it will see what is in it again." xml:space="preserve">
     <value>Stop restricting “{0}”? People who can see the folders above it will see what is in it again.</value>
   </data>
-  <data name="Stop sharing with them" xml:space="preserve">
-    <value>Stop sharing with them</value>
-  </data>
   <data name="Subheading" xml:space="preserve">
     <value>Subheading</value>
+  </data>
+  <data name="Suggest tips, warnings and prerequisites" xml:space="preserve">
+    <value>Suggest tips, warnings and prerequisites</value>
+  </data>
+  <data name="Suggestions" xml:space="preserve">
+    <value>Suggestions</value>
+  </data>
+  <data name="Suggests tips, warnings and prerequisites." xml:space="preserve">
+    <value>Suggests tips, warnings and prerequisites.</value>
   </data>
   <data name="Summary" xml:space="preserve">
     <value>Summary</value>
@@ -3759,8 +4602,14 @@
   <data name="Switch to another tab" xml:space="preserve">
     <value>Switch to another tab</value>
   </data>
+  <data name="Switch to another window" xml:space="preserve">
+    <value>Switch to another window</value>
+  </data>
   <data name="Switch to tab: {0}" xml:space="preserve">
     <value>Switch to tab: {0}</value>
+  </data>
+  <data name="Switch to {0}" xml:space="preserve">
+    <value>Switch to {0}</value>
   </data>
   <data name="Switch workspace" xml:space="preserve">
     <value>Switch workspace</value>
@@ -3789,11 +4638,17 @@
   <data name="Tags of this guide" xml:space="preserve">
     <value>Tags of this guide</value>
   </data>
+  <data name="Tags of this page" xml:space="preserve">
+    <value>Tags of this page</value>
+  </data>
   <data name="Tags of this workspace" xml:space="preserve">
     <value>Tags of this workspace</value>
   </data>
   <data name="Take a new screenshot" xml:space="preserve">
     <value>Take a new screenshot</value>
+  </data>
+  <data name="Take a new screenshot with screen sharing" xml:space="preserve">
+    <value>Take a new screenshot with screen sharing</value>
   </data>
   <data name="Target ID" xml:space="preserve">
     <value>Target ID</value>
@@ -3831,6 +4686,15 @@
   <data name="Teams" xml:space="preserve">
     <value>Teams</value>
   </data>
+  <data name="Template" xml:space="preserve">
+    <value>Template</value>
+  </data>
+  <data name="Template deleted." xml:space="preserve">
+    <value>Template deleted.</value>
+  </data>
+  <data name="Templates of this workspace" xml:space="preserve">
+    <value>Templates of this workspace</value>
+  </data>
   <data name="Tenant" xml:space="preserve">
     <value>Tenant</value>
   </data>
@@ -3843,11 +4707,20 @@
   <data name="Test at most {0} characters at a time." xml:space="preserve">
     <value>Test at most {0} characters at a time.</value>
   </data>
+  <data name="Test the connection" xml:space="preserve">
+    <value>Test the connection</value>
+  </data>
   <data name="Test what is masked" xml:space="preserve">
     <value>Test what is masked</value>
   </data>
   <data name="Text" xml:space="preserve">
     <value>Text</value>
+  </data>
+  <data name="Text in this colour has a contrast of {0}:1 with white, less than the 4.5:1 that WCAG asks for. Nabu uses a darker shade of it wherever text has to be read, in the app and in exports. You can still save it." xml:space="preserve">
+    <value>Text in this colour has a contrast of {0}:1 with white, less than the 4.5:1 that WCAG asks for. Nabu uses a darker shade of it wherever text has to be read, in the app and in exports. You can still save it.</value>
+  </data>
+  <data name="Text is masked and screenshots are sent with their blurs, as readers see them. Nothing changes until you accept a suggestion, and Nabu keeps a version of the guide first." xml:space="preserve">
+    <value>Text is masked and screenshots are sent with their blurs, as readers see them. Nothing changes until you accept a suggestion, and Nabu keeps a version of the guide first.</value>
   </data>
   <data name="Text only" xml:space="preserve">
     <value>Text only</value>
@@ -3855,8 +4728,17 @@
   <data name="Thanks. You can sign in now." xml:space="preserve">
     <value>Thanks. You can sign in now.</value>
   </data>
+  <data name="That area is no longer blurred." xml:space="preserve">
+    <value>That area is no longer blurred.</value>
+  </data>
+  <data name="That area stays blurred." xml:space="preserve">
+    <value>That area stays blurred.</value>
+  </data>
   <data name="That browser is signed out. It has to sign in again." xml:space="preserve">
     <value>That browser is signed out. It has to sign in again.</value>
+  </data>
+  <data name="That change could not be saved." xml:space="preserve">
+    <value>That change could not be saved.</value>
   </data>
   <data name="That code is not right, or it was already used. Wait for the next code in your app and try again." xml:space="preserve">
     <value>That code is not right, or it was already used. Wait for the next code in your app and try again.</value>
@@ -3891,6 +4773,12 @@
   <data name="That role name is not valid." xml:space="preserve">
     <value>That role name is not valid.</value>
   </data>
+  <data name="That screenshot can no longer be brought back. The version history keeps older ones." xml:space="preserve">
+    <value>That screenshot can no longer be brought back. The version history keeps older ones.</value>
+  </data>
+  <data name="That step was deleted meanwhile." xml:space="preserve">
+    <value>That step was deleted meanwhile.</value>
+  </data>
   <data name="That tag no longer exists." xml:space="preserve">
     <value>That tag no longer exists.</value>
   </data>
@@ -3899,6 +4787,27 @@
   </data>
   <data name="That team no longer exists." xml:space="preserve">
     <value>That team no longer exists.</value>
+  </data>
+  <data name="That work is not waiting to be tried again: it was tried again already, or is no longer kept." xml:space="preserve">
+    <value>That work is not waiting to be tried again: it was tried again already, or is no longer kept.</value>
+  </data>
+  <data name="The AI could not tell what was clicked in {0} of the screenshots." xml:space="preserve">
+    <value>The AI could not tell what was clicked in {0} of the screenshots.</value>
+  </data>
+  <data name="The AI had nothing to suggest." xml:space="preserve">
+    <value>The AI had nothing to suggest.</value>
+  </data>
+  <data name="The AI provider answered." xml:space="preserve">
+    <value>The AI provider answered.</value>
+  </data>
+  <data name="The AI service did not answer. Try again later, or ask an admin to check the workspace's AI settings." xml:space="preserve">
+    <value>The AI service did not answer. Try again later, or ask an admin to check the workspace's AI settings.</value>
+  </data>
+  <data name="The AI service did not answer: {0}" xml:space="preserve">
+    <value>The AI service did not answer: {0}</value>
+  </data>
+  <data name="The AI's answer could not be used. Try again, or try a different model." xml:space="preserve">
+    <value>The AI's answer could not be used. Try again, or try a different model.</value>
   </data>
   <data name="The API key is deleted, with the access it was given." xml:space="preserve">
     <value>The API key is deleted, with the access it was given.</value>
@@ -3911,6 +4820,9 @@
   </data>
   <data name="The Microsoft account could not be unlinked. Try again." xml:space="preserve">
     <value>The Microsoft account could not be unlinked. Try again.</value>
+  </data>
+  <data name="The Nabu browser extension can take this step's screenshot from any tab you choose, blurred as your workspace's redaction rules ask." xml:space="preserve">
+    <value>The Nabu browser extension can take this step's screenshot from any tab you choose, blurred as your workspace's redaction rules ask.</value>
   </data>
   <data name="The OpenAPI document" xml:space="preserve">
     <value>The OpenAPI document</value>
@@ -3978,6 +4890,12 @@
   <data name="The description is too long." xml:space="preserve">
     <value>The description is too long.</value>
   </data>
+  <data name="The desktop recorder is signed out. It has to sign in again before it can record." xml:space="preserve">
+    <value>The desktop recorder is signed out. It has to sign in again before it can record.</value>
+  </data>
+  <data name="The desktop recorder uploads steps with PUT and event format version 2." xml:space="preserve">
+    <value>The desktop recorder uploads steps with PUT and event format version 2.</value>
+  </data>
   <data name="The email address or password is incorrect. After {0} failed attempts an account is locked for {1} minutes." xml:space="preserve">
     <value>The email address or password is incorrect. After {0} failed attempts an account is locked for {1} minutes.</value>
   </data>
@@ -3986,6 +4904,12 @@
   </data>
   <data name="The export could not be created. Try again." xml:space="preserve">
     <value>The export could not be created. Try again.</value>
+  </data>
+  <data name="The export is no longer kept; export it again." xml:space="preserve">
+    <value>The export is no longer kept; export it again.</value>
+  </data>
+  <data name="The extension is installed but not signed in to this server. In its settings, add {0} if it is not there, sign in, and try again." xml:space="preserve">
+    <value>The extension is installed but not signed in to this server. In its settings, add {0} if it is not there, sign in, and try again.</value>
   </data>
   <data name="The field must be a number." xml:space="preserve">
     <value>The field must be a number.</value>
@@ -4001,6 +4925,9 @@
   </data>
   <data name="The form part 'event' with the event JSON is missing or too large." xml:space="preserve">
     <value>The form part 'event' with the event JSON is missing or too large.</value>
+  </data>
+  <data name="The guide as it is now" xml:space="preserve">
+    <value>The guide as it is now</value>
   </data>
   <data name="The guide becomes as it was in this version: its title, description, steps, headings and callouts. Nabu first keeps the guide as it is now as a version, so you can go back." xml:space="preserve">
     <value>The guide becomes as it was in this version: its title, description, steps, headings and callouts. Nabu first keeps the guide as it is now as a version, so you can go back.</value>
@@ -4065,11 +4992,17 @@
   <data name="The message is too long." xml:space="preserve">
     <value>The message is too long.</value>
   </data>
+  <data name="The monthly limit must be between 0 and {0} tokens, the most this server allows." xml:space="preserve">
+    <value>The monthly limit must be between 0 and {0} tokens, the most this server allows.</value>
+  </data>
   <data name="The name is too long." xml:space="preserve">
     <value>The name is too long.</value>
   </data>
   <data name="The new owner manages the guide. If it is in the current owner's personal space, it moves to the new owner's. The current owner can still edit it, unless they are a workspace owner or admin (who can do everything anyway)." xml:space="preserve">
     <value>The new owner manages the guide. If it is in the current owner's personal space, it moves to the new owner's. The current owner can still edit it, unless they are a workspace owner or admin (who can do everything anyway).</value>
+  </data>
+  <data name="The new owner manages the page. If it is in the current owner's personal space, it moves to the new owner's. The current owner can still edit it, unless they are a workspace owner or admin (who can do everything anyway)." xml:space="preserve">
+    <value>The new owner manages the page. If it is in the current owner's personal space, it moves to the new owner's. The current owner can still edit it, unless they are a workspace owner or admin (who can do everything anyway).</value>
   </data>
   <data name="The new owner must be an active editor, admin or owner of this workspace." xml:space="preserve">
     <value>The new owner must be an active editor, admin or owner of this workspace.</value>
@@ -4077,8 +5010,17 @@
   <data name="The new signing key of “{0}”" xml:space="preserve">
     <value>The new signing key of “{0}”</value>
   </data>
+  <data name="The page becomes as it was in this version: its title and blocks, with their files. Nabu first keeps the page as it is now as a version, so you can go back." xml:space="preserve">
+    <value>The page becomes as it was in this version: its title and blocks, with their files. Nabu first keeps the page as it is now as a version, so you can go back.</value>
+  </data>
+  <data name="The page could not be saved as a version." xml:space="preserve">
+    <value>The page could not be saved as a version.</value>
+  </data>
   <data name="The page doesn't exist, or you don't have access to it." xml:space="preserve">
     <value>The page doesn't exist, or you don't have access to it.</value>
+  </data>
+  <data name="The page was not found." xml:space="preserve">
+    <value>The page was not found.</value>
   </data>
   <data name="The page's blocks changed in the meantime. Reload to see them." xml:space="preserve">
     <value>The page's blocks changed in the meantime. Reload to see them.</value>
@@ -4095,8 +5037,17 @@
   <data name="The pattern ends with a backslash that escapes nothing." xml:space="preserve">
     <value>The pattern ends with a backslash that escapes nothing.</value>
   </data>
-  <data name="The people who manage a guide also see which members of the workspace read it in the last {0} days. Tell your members before you turn this on." xml:space="preserve">
-    <value>The people who manage a guide also see which members of the workspace read it in the last {0} days. Tell your members before you turn this on.</value>
+  <data name="The people who manage a guide or a page also see which members of the workspace read it in the last {0} days. Tell your members before you turn this on." xml:space="preserve">
+    <value>The people who manage a guide or a page also see which members of the workspace read it in the last {0} days. Tell your members before you turn this on.</value>
+  </data>
+  <data name="The prompt can be at most {0} characters long." xml:space="preserve">
+    <value>The prompt can be at most {0} characters long.</value>
+  </data>
+  <data name="The prompt is back to the server's." xml:space="preserve">
+    <value>The prompt is back to the server's.</value>
+  </data>
+  <data name="The prompt needs a [system] part and a [user] part, each on a line of its own." xml:space="preserve">
+    <value>The prompt needs a [system] part and a [user] part, each on a line of its own.</value>
   </data>
   <data name="The readings recorded so far are deleted; the number of views on each day stays." xml:space="preserve">
     <value>The readings recorded so far are deleted; the number of views on each day stays.</value>
@@ -4107,8 +5058,8 @@
   <data name="The receiver answered {0}." xml:space="preserve">
     <value>The receiver answered {0}.</value>
   </data>
-  <data name="The receiver checks the &lt;code&gt;webhook-signature&lt;/code&gt; header of each message with it, as the Standard Webhooks libraries do." xml:space="preserve">
-    <value>The receiver checks the &lt;code&gt;webhook-signature&lt;/code&gt; header of each message with it, as the Standard Webhooks libraries do.</value>
+  <data name="The receiver checks the &lt;code&gt;webhook-signature&lt;/code&gt; header of each message with it, as the Standard Webhooks libraries do, or the &lt;code&gt;X-Nabu-Signature&lt;/code&gt; header." xml:space="preserve">
+    <value>The receiver checks the &lt;code&gt;webhook-signature&lt;/code&gt; header of each message with it, as the Standard Webhooks libraries do, or the &lt;code&gt;X-Nabu-Signature&lt;/code&gt; header.</value>
   </data>
   <data name="The receiver did not answer in time." xml:space="preserve">
     <value>The receiver did not answer in time.</value>
@@ -4118,6 +5069,9 @@
   </data>
   <data name="The receiver's host name could not be found." xml:space="preserve">
     <value>The receiver's host name could not be found.</value>
+  </data>
+  <data name="The recording is no longer kept, so its guide cannot be made. Record it again." xml:space="preserve">
+    <value>The recording is no longer kept, so its guide cannot be made. Record it again.</value>
   </data>
   <data name="The recording is not accepting this change." xml:space="preserve">
     <value>The recording is not accepting this change.</value>
@@ -4137,8 +5091,17 @@
   <data name="The request is missing a valid antiforgery token." xml:space="preserve">
     <value>The request is missing a valid antiforgery token.</value>
   </data>
+  <data name="The review is finished: what was blurred becomes part of the screenshots in a moment." xml:space="preserve">
+    <value>The review is finished: what was blurred becomes part of the screenshots in a moment.</value>
+  </data>
+  <data name="The scopes audit:read and admin work only for an Admin key." xml:space="preserve">
+    <value>The scopes audit:read and admin work only for an Admin key.</value>
+  </data>
   <data name="The screenshot continues from byte {0}." xml:space="preserve">
     <value>The screenshot continues from byte {0}.</value>
+  </data>
+  <data name="The screenshots of this recording are no longer kept, so its guide cannot be made. Record it again." xml:space="preserve">
+    <value>The screenshots of this recording are no longer kept, so its guide cannot be made. Record it again.</value>
   </data>
   <data name="The section title is too long." xml:space="preserve">
     <value>The section title is too long.</value>
@@ -4149,17 +5112,23 @@
   <data name="The server printed a one-time setup code in its log when it started. With Docker, run &lt;code&gt;docker compose logs web&lt;/code&gt;." xml:space="preserve">
     <value>The server printed a one-time setup code in its log when it started. With Docker, run &lt;code&gt;docker compose logs web&lt;/code&gt;.</value>
   </data>
+  <data name="The server's provider" xml:space="preserve">
+    <value>The server's provider</value>
+  </data>
   <data name="The setup code is not correct. Copy it from the server log (docker compose logs web)." xml:space="preserve">
     <value>The setup code is not correct. Copy it from the server log (docker compose logs web).</value>
   </data>
   <data name="The signing key of “{0}”" xml:space="preserve">
     <value>The signing key of “{0}”</value>
   </data>
-  <data name="The source must be browser." xml:space="preserve">
-    <value>The source must be browser.</value>
+  <data name="The source must be browser or desktop." xml:space="preserve">
+    <value>The source must be browser or desktop.</value>
   </data>
   <data name="The step changed while it was being uploaded. Send it again." xml:space="preserve">
     <value>The step changed while it was being uploaded. Send it again.</value>
+  </data>
+  <data name="The step this suggestion is for has been deleted." xml:space="preserve">
+    <value>The step this suggestion is for has been deleted.</value>
   </data>
   <data name="The step to add after was deleted in the meantime." xml:space="preserve">
     <value>The step to add after was deleted in the meantime.</value>
@@ -4172,6 +5141,9 @@
   </data>
   <data name="The text is too long." xml:space="preserve">
     <value>The text is too long.</value>
+  </data>
+  <data name="The text of both steps is kept. The other screenshot goes with its step, which Undo brings back." xml:space="preserve">
+    <value>The text of both steps is kept. The other screenshot goes with its step, which Undo brings back.</value>
   </data>
   <data name="The title contains characters that are not allowed." xml:space="preserve">
     <value>The title contains characters that are not allowed.</value>
@@ -4200,6 +5172,9 @@
   <data name="The value is not valid." xml:space="preserve">
     <value>The value is not valid.</value>
   </data>
+  <data name="The version of the guide shown here is not available to you." xml:space="preserve">
+    <value>The version of the guide shown here is not available to you.</value>
+  </data>
   <data name="The video is loaded from Vimeo only when you play it." xml:space="preserve">
     <value>The video is loaded from Vimeo only when you play it.</value>
   </data>
@@ -4211,6 +5186,9 @@
   </data>
   <data name="The webhook was turned off before the message was sent." xml:space="preserve">
     <value>The webhook was turned off before the message was sent.</value>
+  </data>
+  <data name="The work is being tried again. If it fails again, it comes back to this list." xml:space="preserve">
+    <value>The work is being tried again. If it fails again, it comes back to this list.</value>
   </data>
   <data name="The workspace is linked to your Microsoft organisation, so colleagues can join it without an invitation if this server allows that. You can change this in the workspace settings." xml:space="preserve">
     <value>The workspace is linked to your Microsoft organisation, so colleagues can join it without an invitation if this server allows that. You can change this in the workspace settings.</value>
@@ -4224,14 +5202,14 @@
   <data name="Their guides and their personal space go to the person you choose. Their shares and team memberships here end." xml:space="preserve">
     <value>Their guides and their personal space go to the person you choose. Their shares and team memberships here end.</value>
   </data>
-  <data name="Their name, email and everything that is only theirs are deleted for good; their comments are cleared. This cannot be undone." xml:space="preserve">
-    <value>Their name, email and everything that is only theirs are deleted for good; their comments are cleared. This cannot be undone.</value>
+  <data name="Their name, email and everything that is only theirs are deleted for good. Their comments stay, under “Deleted user”. This cannot be undone." xml:space="preserve">
+    <value>Their name, email and everything that is only theirs are deleted for good. Their comments stay, under “Deleted user”. This cannot be undone.</value>
   </data>
   <data name="Their personal space still holds folders, guides or pages. Deactivate them and choose who receives it." xml:space="preserve">
     <value>Their personal space still holds folders, guides or pages. Deactivate them and choose who receives it.</value>
   </data>
-  <data name="There are no guides yet." xml:space="preserve">
-    <value>There are no guides yet.</value>
+  <data name="There are no guides or pages yet." xml:space="preserve">
+    <value>There are no guides or pages yet.</value>
   </data>
   <data name="There is already a tag called {0}." xml:space="preserve">
     <value>There is already a tag called {0}.</value>
@@ -4247,6 +5225,9 @@
   </data>
   <data name="These areas look like personal data, so they are blurred for everyone. Keep the ones that are, and remove the others: a removed area shows again once you apply." xml:space="preserve">
     <value>These areas look like personal data, so they are blurred for everyone. Keep the ones that are, and remove the others: a removed area shows again once you apply.</value>
+  </data>
+  <data name="They are a member of another workspace too. The server's operator can download or erase their data." xml:space="preserve">
+    <value>They are a member of another workspace too. The server's operator can download or erase their data.</value>
   </data>
   <data name="They are a member of another workspace too. The server's operator can erase them." xml:space="preserve">
     <value>They are a member of another workspace too. The server's operator can erase them.</value>
@@ -4272,8 +5253,8 @@
   <data name="They own {0} pages (in the trash too). Deactivate them and choose who receives their guides and pages." xml:space="preserve">
     <value>They own {0} pages (in the trash too). Deactivate them and choose who receives their guides and pages.</value>
   </data>
-  <data name="Things that happened in Nabu that concern you: mentions, replies, comments on your guides, access given to you and guides given to you." xml:space="preserve">
-    <value>Things that happened in Nabu that concern you: mentions, replies, comments on your guides, access given to you and guides given to you.</value>
+  <data name="Things that happened in Nabu that concern you: mentions, replies, comments on your guides and pages, access given to you and what was given to you." xml:space="preserve">
+    <value>Things that happened in Nabu that concern you: mentions, replies, comments on your guides and pages, access given to you and what was given to you.</value>
   </data>
   <data name="This Microsoft account is already linked to another Nabu account." xml:space="preserve">
     <value>This Microsoft account is already linked to another Nabu account.</value>
@@ -4310,6 +5291,9 @@
   </data>
   <data name="This guide could not be added to the zip. Export it again." xml:space="preserve">
     <value>This guide could not be added to the zip. Export it again.</value>
+  </data>
+  <data name="This guide has no steps to improve." xml:space="preserve">
+    <value>This guide has no steps to improve.</value>
   </data>
   <data name="This guide has no steps yet." xml:space="preserve">
     <value>This guide has no steps yet.</value>
@@ -4350,6 +5334,9 @@
   <data name="This is not a .NET regular expression." xml:space="preserve">
     <value>This is not a .NET regular expression.</value>
   </data>
+  <data name="This is the version of the guide approved last, which readers see. Its draft may have changes." xml:space="preserve">
+    <value>This is the version of the guide approved last, which readers see. Its draft may have changes.</value>
+  </data>
   <data name="This link can no longer be shown (the server's keys changed). It still works for people who have it: revoke it and create a new one." xml:space="preserve">
     <value>This link can no longer be shown (the server's keys changed). It still works for people who have it: revoke it and create a new one.</value>
   </data>
@@ -4359,14 +5346,38 @@
   <data name="This link has expired or is not valid. Ask for a new one." xml:space="preserve">
     <value>This link has expired or is not valid. Ask for a new one.</value>
   </data>
+  <data name="This order has no cursor: use page." xml:space="preserve">
+    <value>This order has no cursor: use page.</value>
+  </data>
+  <data name="This page cannot be shown here." xml:space="preserve">
+    <value>This page cannot be shown here.</value>
+  </data>
   <data name="This page is empty." xml:space="preserve">
     <value>This page is empty.</value>
   </data>
   <data name="This page is empty. Add a block below." xml:space="preserve">
     <value>This page is empty. Add a block below.</value>
   </data>
+  <data name="This page is protected" xml:space="preserve">
+    <value>This page is protected</value>
+  </data>
+  <data name="This page is waiting for approval. You can read it once a version of it is approved." xml:space="preserve">
+    <value>This page is waiting for approval. You can read it once a version of it is approved.</value>
+  </data>
+  <data name="This page is waiting for approval; it can be exported once a version of it is approved." xml:space="preserve">
+    <value>This page is waiting for approval; it can be exported once a version of it is approved.</value>
+  </data>
+  <data name="This page's folder does not require approvals: set its status to Published instead." xml:space="preserve">
+    <value>This page's folder does not require approvals: set its status to Published instead.</value>
+  </data>
+  <data name="This page's folder requires approvals: send the page for review to publish it." xml:space="preserve">
+    <value>This page's folder requires approvals: send the page for review to publish it.</value>
+  </data>
   <data name="This part of the screenshot is not the next one." xml:space="preserve">
     <value>This part of the screenshot is not the next one.</value>
+  </data>
+  <data name="This password has appeared in a data breach, so other people may know it. Choose a different one." xml:space="preserve">
+    <value>This password has appeared in a data breach, so other people may know it. Choose a different one.</value>
   </data>
   <data name="This password is too easy to guess: it is a common password or a pattern such as 123456 or qwerty. Three or four random words make a strong password." xml:space="preserve">
     <value>This password is too easy to guess: it is a common password or a pattern such as 123456 or qwerty. Three or four random words make a strong password.</value>
@@ -4386,8 +5397,14 @@
   <data name="This review is closed." xml:space="preserve">
     <value>This review is closed.</value>
   </data>
-  <data name="This server does not take recordings from the desktop recorder yet." xml:space="preserve">
-    <value>This server does not take recordings from the desktop recorder yet.</value>
+  <data name="This server allows at most: {0}. Choices that record more cannot be made here." xml:space="preserve">
+    <value>This server allows at most: {0}. Choices that record more cannot be made here.</value>
+  </data>
+  <data name="This server does not allow that much to be recorded about readers." xml:space="preserve">
+    <value>This server does not allow that much to be recorded about readers.</value>
+  </data>
+  <data name="This server does not let workspaces use a provider of their own." xml:space="preserve">
+    <value>This server does not let workspaces use a provider of their own.</value>
   </data>
   <data name="This server requires two-factor sign-in of everyone who signs in with a password." xml:space="preserve">
     <value>This server requires two-factor sign-in of everyone who signs in with a password.</value>
@@ -4398,17 +5415,44 @@
   <data name="This server requires two-factor sign-in, so it can't be turned off. You can move it to another app or phone." xml:space="preserve">
     <value>This server requires two-factor sign-in, so it can't be turned off. You can move it to another app or phone.</value>
   </data>
+  <data name="This server shows only uploaded videos. Upload an MP4 file." xml:space="preserve">
+    <value>This server shows only uploaded videos. Upload an MP4 file.</value>
+  </data>
   <data name="This sign-in is already linked to another account." xml:space="preserve">
     <value>This sign-in is already linked to another account.</value>
   </data>
   <data name="This step has no image." xml:space="preserve">
     <value>This step has no image.</value>
   </data>
+  <data name="This suggestion was already accepted or rejected." xml:space="preserve">
+    <value>This suggestion was already accepted or rejected.</value>
+  </data>
+  <data name="This template no longer exists." xml:space="preserve">
+    <value>This template no longer exists.</value>
+  </data>
   <data name="This test email was sent by Nabu through the {0} provider. No action is needed." xml:space="preserve">
     <value>This test email was sent by Nabu through the {0} provider. No action is needed.</value>
   </data>
   <data name="This token does not have the {0} scope this needs." xml:space="preserve">
     <value>This token does not have the {0} scope this needs.</value>
+  </data>
+  <data name="This video is on a site this server does not show." xml:space="preserve">
+    <value>This video is on a site this server does not show.</value>
+  </data>
+  <data name="This work for the workspace failed every time it was tried, in the last 30 days. Try it again once what stopped it is fixed; if it keeps failing, tell whoever runs the server." xml:space="preserve">
+    <value>This work for the workspace failed every time it was tried, in the last 30 days. Try it again once what stopped it is fixed; if it keeps failing, tell whoever runs the server.</value>
+  </data>
+  <data name="This workspace already has {0} templates. Delete one first." xml:space="preserve">
+    <value>This workspace already has {0} templates. Delete one first.</value>
+  </data>
+  <data name="This workspace asks for a password on links that anyone can open, so this one keeps its password." xml:space="preserve">
+    <value>This workspace asks for a password on links that anyone can open, so this one keeps its password.</value>
+  </data>
+  <data name="This workspace asks for a password on links that anyone can open. Set a password for the link." xml:space="preserve">
+    <value>This workspace asks for a password on links that anyone can open. Set a password for the link.</value>
+  </data>
+  <data name="This workspace asks for a password on links that anyone can open. Visitors must give it." xml:space="preserve">
+    <value>This workspace asks for a password on links that anyone can open. Visitors must give it.</value>
   </data>
   <data name="This workspace does not allow guests. An owner or admin can allow them in the workspace settings." xml:space="preserve">
     <value>This workspace does not allow guests. An owner or admin can allow them in the workspace settings.</value>
@@ -4425,6 +5469,9 @@
   <data name="This workspace does not name the people who read its guides. Its owners and admins can change that in the workspace's settings." xml:space="preserve">
     <value>This workspace does not name the people who read its guides. Its owners and admins can change that in the workspace's settings.</value>
   </data>
+  <data name="This workspace does not name the people who read its pages. Its owners and admins can change that in the workspace's settings." xml:space="preserve">
+    <value>This workspace does not name the people who read its pages. Its owners and admins can change that in the workspace's settings.</value>
+  </data>
   <data name="This workspace has 1 guest." xml:space="preserve">
     <value>This workspace has 1 guest.</value>
   </data>
@@ -4433,6 +5480,9 @@
   </data>
   <data name="This workspace has no webhooks yet." xml:space="preserve">
     <value>This workspace has no webhooks yet.</value>
+  </data>
+  <data name="This workspace has used its AI allowance for this month. AI is off until {0}." xml:space="preserve">
+    <value>This workspace has used its AI allowance for this month. AI is off until {0}.</value>
   </data>
   <data name="This workspace has {0} guests." xml:space="preserve">
     <value>This workspace has {0} guests.</value>
@@ -4446,8 +5496,14 @@
   <data name="This workspace requires two-factor sign-in of everyone who signs in with a password. Set it up under Profile, Two-factor sign-in, then try again." xml:space="preserve">
     <value>This workspace requires two-factor sign-in of everyone who signs in with a password. Set it up under Profile, Two-factor sign-in, then try again.</value>
   </data>
+  <data name="This workspace's own provider" xml:space="preserve">
+    <value>This workspace's own provider</value>
+  </data>
   <data name="This {0} account is already linked to another Nabu account." xml:space="preserve">
     <value>This {0} account is already linked to another Nabu account.</value>
+  </data>
+  <data name="This {0} account's email address isn't in a domain this server accepts for {0}." xml:space="preserve">
+    <value>This {0} account's email address isn't in a domain this server accepts for {0}.</value>
   </data>
   <data name="Thumbprint" xml:space="preserve">
     <value>Thumbprint</value>
@@ -4467,8 +5523,14 @@
   <data name="Tip" xml:space="preserve">
     <value>Tip</value>
   </data>
+  <data name="Tips and warnings" xml:space="preserve">
+    <value>Tips and warnings</value>
+  </data>
   <data name="Title" xml:space="preserve">
     <value>Title</value>
+  </data>
+  <data name="Title and description" xml:space="preserve">
+    <value>Title and description</value>
   </data>
   <data name="To" xml:space="preserve">
     <value>To</value>
@@ -4479,6 +5541,9 @@
   <data name="To let people from your Microsoft organisation join without an invitation, first link your work or school Microsoft account on your profile." xml:space="preserve">
     <value>To let people from your Microsoft organisation join without an invitation, first link your work or school Microsoft account on your profile.</value>
   </data>
+  <data name="To sign yourself out everywhere, use your Sessions page." xml:space="preserve">
+    <value>To sign yourself out everywhere, use your Sessions page.</value>
+  </data>
   <data name="Toggle navigation" xml:space="preserve">
     <value>Toggle navigation</value>
   </data>
@@ -4487,6 +5552,21 @@
   </data>
   <data name="Tokens cannot use this endpoint." xml:space="preserve">
     <value>Tokens cannot use this endpoint.</value>
+  </data>
+  <data name="Tokens in" xml:space="preserve">
+    <value>Tokens in</value>
+  </data>
+  <data name="Tokens in and out each calendar month. Empty for the server's limit of {0}; it cannot be higher. When the limit is reached, AI is off until the next month." xml:space="preserve">
+    <value>Tokens in and out each calendar month. Empty for the server's limit of {0}; it cannot be higher. When the limit is reached, AI is off until the next month.</value>
+  </data>
+  <data name="Tokens out" xml:space="preserve">
+    <value>Tokens out</value>
+  </data>
+  <data name="Tokens per day" xml:space="preserve">
+    <value>Tokens per day</value>
+  </data>
+  <data name="Tokens used this month" xml:space="preserve">
+    <value>Tokens used this month</value>
   </data>
   <data name="Too many attempts" xml:space="preserve">
     <value>Too many attempts</value>
@@ -4518,8 +5598,14 @@
   <data name="Tries" xml:space="preserve">
     <value>Tries</value>
   </data>
+  <data name="Try again" xml:space="preserve">
+    <value>Try again</value>
+  </data>
   <data name="Try again in a moment." xml:space="preserve">
     <value>Try again in a moment.</value>
+  </data>
+  <data name="Try again: {0}" xml:space="preserve">
+    <value>Try again: {0}</value>
   </data>
   <data name="Try fewer or shorter words; a word matches the start of words in titles, descriptions and steps." xml:space="preserve">
     <value>Try fewer or shorter words; a word matches the start of words in titles, descriptions and steps.</value>
@@ -4623,8 +5709,8 @@
   <data name="Uncheck {0}" xml:space="preserve">
     <value>Uncheck {0}</value>
   </data>
-  <data name="Under guides opened through a share link or embedded in another site. The link to Nabu's source code stays either way, as its licence asks." xml:space="preserve">
-    <value>Under guides opened through a share link or embedded in another site. The link to Nabu's source code stays either way, as its licence asks.</value>
+  <data name="Under guides and pages opened through a share link or embedded in another site, and at the foot of PDF, Word and HTML exports. The link to Nabu's source code stays either way, as its licence asks." xml:space="preserve">
+    <value>Under guides and pages opened through a share link or embedded in another site, and at the foot of PDF, Word and HTML exports. The link to Nabu's source code stays either way, as its licence asks.</value>
   </data>
   <data name="Undo" xml:space="preserve">
     <value>Undo</value>
@@ -4656,8 +5742,14 @@
   <data name="Unknown person" xml:space="preserve">
     <value>Unknown person</value>
   </data>
+  <data name="Unknown prompt." xml:space="preserve">
+    <value>Unknown prompt.</value>
+  </data>
   <data name="Unknown status." xml:space="preserve">
     <value>Unknown status.</value>
+  </data>
+  <data name="Unknown suggestion." xml:space="preserve">
+    <value>Unknown suggestion.</value>
   </data>
   <data name="Unlink" xml:space="preserve">
     <value>Unlink</value>
@@ -4713,6 +5805,12 @@
   <data name="Upload the video as an MP4 file." xml:space="preserve">
     <value>Upload the video as an MP4 file.</value>
   </data>
+  <data name="Usage" xml:space="preserve">
+    <value>Usage</value>
+  </data>
+  <data name="Use AI in this workspace" xml:space="preserve">
+    <value>Use AI in this workspace</value>
+  </data>
   <data name="Use a code from the authenticator app instead" xml:space="preserve">
     <value>Use a code from the authenticator app instead</value>
   </data>
@@ -4728,8 +5826,20 @@
   <data name="Use at most {0} characters for the title." xml:space="preserve">
     <value>Use at most {0} characters for the title.</value>
   </data>
+  <data name="Use the nextCursor of an earlier answer with the same sort, or leave cursor out." xml:space="preserve">
+    <value>Use the nextCursor of an earlier answer with the same sort, or leave cursor out.</value>
+  </data>
+  <data name="Use the nextCursor of an earlier answer, or leave cursor out." xml:space="preserve">
+    <value>Use the nextCursor of an earlier answer, or leave cursor out.</value>
+  </data>
   <data name="Use this video" xml:space="preserve">
     <value>Use this video</value>
+  </data>
+  <data name="Used another app" xml:space="preserve">
+    <value>Used another app</value>
+  </data>
+  <data name="Used {0}" xml:space="preserve">
+    <value>Used {0}</value>
   </data>
   <data name="User name" xml:space="preserve">
     <value>User name</value>
@@ -4737,11 +5847,20 @@
   <data name="Version history" xml:space="preserve">
     <value>Version history</value>
   </data>
+  <data name="Version {0} of this guide, which does not change when the guide does." xml:space="preserve">
+    <value>Version {0} of this guide, which does not change when the guide does.</value>
+  </data>
   <data name="Video" xml:space="preserve">
     <value>Video</value>
   </data>
   <data name="Video address" xml:space="preserve">
     <value>Video address</value>
+  </data>
+  <data name="Video: {0}" xml:space="preserve">
+    <value>Video: {0}</value>
+  </data>
+  <data name="Video: {0}. Watch it on the page in Nabu." xml:space="preserve">
+    <value>Video: {0}. Watch it on the page in Nabu.</value>
   </data>
   <data name="View" xml:space="preserve">
     <value>View</value>
@@ -4790,6 +5909,9 @@
   </data>
   <data name="Wait a minute, then try again." xml:space="preserve">
     <value>Wait a minute, then try again.</value>
+  </data>
+  <data name="Waiting for review" xml:space="preserve">
+    <value>Waiting for review</value>
   </data>
   <data name="Waiting to try again" xml:space="preserve">
     <value>Waiting to try again</value>
@@ -4845,8 +5967,14 @@
   <data name="What" xml:space="preserve">
     <value>What</value>
   </data>
+  <data name="What Nabu asks the AI, for each task. Change the wording for this workspace if you need to, such as to follow a style guide. Keep the {{placeholders}}, and the [system] and [user] lines." xml:space="preserve">
+    <value>What Nabu asks the AI, for each task. Change the wording for this workspace if you need to, such as to follow a style guide. Keep the {{placeholders}}, and the [system] and [user] lines.</value>
+  </data>
   <data name="What a new colleague does in their first days, with the guides they need." xml:space="preserve">
     <value>What a new colleague does in their first days, with the guides they need.</value>
+  </data>
+  <data name="What do you want? (optional)" xml:space="preserve">
+    <value>What do you want? (optional)</value>
   </data>
   <data name="What else to try, and how to reply to this ticket." xml:space="preserve">
     <value>What else to try, and how to reply to this ticket.</value>
@@ -4854,8 +5982,8 @@
   <data name="What is blurred stays a layer until its review ends; then it is drawn into the screenshot for good. Choose whether the screenshot as it was is kept." xml:space="preserve">
     <value>What is blurred stays a layer until its review ends; then it is drawn into the screenshot for good. Choose whether the screenshot as it was is kept.</value>
   </data>
-  <data name="What is recorded when someone reads a guide" xml:space="preserve">
-    <value>What is recorded when someone reads a guide</value>
+  <data name="What is recorded when someone reads a guide or a page" xml:space="preserve">
+    <value>What is recorded when someone reads a guide or a page</value>
   </data>
   <data name="What it is for, so you can tell your tokens apart." xml:space="preserve">
     <value>What it is for, so you can tell your tokens apart.</value>
@@ -4871,6 +5999,9 @@
   </data>
   <data name="What they should be able to do on their own by the end of the month." xml:space="preserve">
     <value>What they should be able to do on their own by the end of the month.</value>
+  </data>
+  <data name="What this suggestion would change has been edited since. Ask for a new suggestion." xml:space="preserve">
+    <value>What this suggestion would change has been edited since. Ask for a new suggestion.</value>
   </data>
   <data name="What this training covers, and what the reader can do afterwards." xml:space="preserve">
     <value>What this training covers, and what the reader can do afterwards.</value>
@@ -4893,8 +6024,8 @@
   <data name="When" xml:space="preserve">
     <value>When</value>
   </data>
-  <data name="When someone shares a guide or a folder with you, its guides appear here." xml:space="preserve">
-    <value>When someone shares a guide or a folder with you, its guides appear here.</value>
+  <data name="When someone shares a guide, a page or a folder with you, it appears here." xml:space="preserve">
+    <value>When someone shares a guide, a page or a folder with you, it appears here.</value>
   </data>
   <data name="When to use this runbook" xml:space="preserve">
     <value>When to use this runbook</value>
@@ -4941,8 +6072,8 @@
   <data name="Window name" xml:space="preserve">
     <value>Window name</value>
   </data>
-  <data name="Windows the desktop recorder covers, by their title. They apply once the Windows desktop recorder is available, in version 1.0." xml:space="preserve">
-    <value>Windows the desktop recorder covers, by their title. They apply once the Windows desktop recorder is available, in version 1.0.</value>
+  <data name="Windows the Windows desktop recorder blurs in every screenshot on the person's own computer, before anything is uploaded, and whose titles it leaves out of steps. A rule matches every window whose title contains it, ignoring case." xml:space="preserve">
+    <value>Windows the Windows desktop recorder blurs in every screenshot on the person's own computer, before anything is uploaded, and whose titles it leaves out of steps. A rule matches every window whose title contains it, ignoring case.</value>
   </data>
   <data name="With two-factor sign-in, signing in with your password also needs a code from an authenticator app on your phone, such as Microsoft Authenticator, Google Authenticator or a password manager." xml:space="preserve">
     <value>With two-factor sign-in, signing in with your password also needs a code from an authenticator app on your phone, such as Microsoft Authenticator, Google Authenticator or a password manager.</value>
@@ -4995,6 +6126,12 @@
   <data name="Workspace: {0}" xml:space="preserve">
     <value>Workspace: {0}</value>
   </data>
+  <data name="Write a title, description and summary" xml:space="preserve">
+    <value>Write a title, description and summary</value>
+  </data>
+  <data name="Write at most {0} characters." xml:space="preserve">
+    <value>Write at most {0} characters.</value>
+  </data>
   <data name="Write each site as its address, such as https://intranet.example.com, one per line." xml:space="preserve">
     <value>Write each site as its address, such as https://intranet.example.com, one per line.</value>
   </data>
@@ -5006,6 +6143,12 @@
   </data>
   <data name="Write the colour as # and six hexadecimal digits, such as #1a73e8." xml:space="preserve">
     <value>Write the colour as # and six hexadecimal digits, such as #1a73e8.</value>
+  </data>
+  <data name="Writes a document page from guides." xml:space="preserve">
+    <value>Writes a document page from guides.</value>
+  </data>
+  <data name="Writes a guide's title, description and summary." xml:space="preserve">
+    <value>Writes a guide's title, description and summary.</value>
   </data>
   <data name="Written with + or 00, or grouped with spaces, dashes, dots or brackets." xml:space="preserve">
     <value>Written with + or 00, or grouped with spaces, dashes, dots or brackets.</value>
@@ -5040,8 +6183,8 @@
   <data name="You already have {0} working tokens, the most you can have. Revoke one you no longer use first." xml:space="preserve">
     <value>You already have {0} working tokens, the most you can have. Revoke one you no longer use first.</value>
   </data>
-  <data name="You are a guest in this workspace: you see the guides shared with you." xml:space="preserve">
-    <value>You are a guest in this workspace: you see the guides shared with you.</value>
+  <data name="You are a guest in {0}: you see the guides and pages shared with you." xml:space="preserve">
+    <value>You are a guest in {0}: you see the guides and pages shared with you.</value>
   </data>
   <data name="You are its owner now: you can edit it, share it, move it and delete it." xml:space="preserve">
     <value>You are its owner now: you can edit it, share it, move it and delete it.</value>
@@ -5052,11 +6195,20 @@
   <data name="You are seeing the guide as it is now. Its folder requires approvals, so readers see version {0}, published {1}." xml:space="preserve">
     <value>You are seeing the guide as it is now. Its folder requires approvals, so readers see version {0}, published {1}.</value>
   </data>
+  <data name="You can also paste or drop an image on the step, or take a new screenshot with your browser's screen sharing." xml:space="preserve">
+    <value>You can also paste or drop an image on the step, or take a new screenshot with your browser's screen sharing.</value>
+  </data>
+  <data name="You can download the data of members you manage only." xml:space="preserve">
+    <value>You can download the data of members you manage only.</value>
+  </data>
   <data name="You can no longer create guides in this workspace." xml:space="preserve">
     <value>You can no longer create guides in this workspace.</value>
   </data>
   <data name="You can no longer open this guide." xml:space="preserve">
     <value>You can no longer open this guide.</value>
+  </data>
+  <data name="You can no longer open this page." xml:space="preserve">
+    <value>You can no longer open this page.</value>
   </data>
   <data name="You can now open it in Nabu." xml:space="preserve">
     <value>You can now open it in Nabu.</value>
@@ -5067,8 +6219,14 @@
   <data name="You can read the comments on this guide, but not add any." xml:space="preserve">
     <value>You can read the comments on this guide, but not add any.</value>
   </data>
+  <data name="You can read the comments on this page, but not add any." xml:space="preserve">
+    <value>You can read the comments on this page, but not add any.</value>
+  </data>
   <data name="You can read this guide's comments, but not add any." xml:space="preserve">
     <value>You can read this guide's comments, but not add any.</value>
+  </data>
+  <data name="You can read this page's comments, but not add any." xml:space="preserve">
+    <value>You can read this page's comments, but not add any.</value>
   </data>
   <data name="You can't change your own membership. Ask another owner or admin." xml:space="preserve">
     <value>You can't change your own membership. Ask another owner or admin.</value>
@@ -5093,6 +6251,9 @@
   </data>
   <data name="You cannot move guides into that folder." xml:space="preserve">
     <value>You cannot move guides into that folder.</value>
+  </data>
+  <data name="You cannot move pages into that folder." xml:space="preserve">
+    <value>You cannot move pages into that folder.</value>
   </data>
   <data name="You cannot review your own request." xml:space="preserve">
     <value>You cannot review your own request.</value>
@@ -5151,8 +6312,14 @@
   <data name="You need Edit access to this guide to change its tags." xml:space="preserve">
     <value>You need Edit access to this guide to change its tags.</value>
   </data>
+  <data name="You need Edit access to this page to change its tags." xml:space="preserve">
+    <value>You need Edit access to this page to change its tags.</value>
+  </data>
   <data name="You need Manage access to change who can open this." xml:space="preserve">
     <value>You need Manage access to change who can open this.</value>
+  </data>
+  <data name="You need Manage access to each item: the others are skipped. A person's role still limits what they can do." xml:space="preserve">
+    <value>You need Manage access to each item: the others are skipped. A person's role still limits what they can do.</value>
   </data>
   <data name="You need Manage access to this folder to change what it requires." xml:space="preserve">
     <value>You need Manage access to this folder to change what it requires.</value>
@@ -5168,6 +6335,9 @@
   </data>
   <data name="You need Manage access to this guide to move it." xml:space="preserve">
     <value>You need Manage access to this guide to move it.</value>
+  </data>
+  <data name="You need Manage access to this page to move it." xml:space="preserve">
+    <value>You need Manage access to this page to move it.</value>
   </data>
   <data name="You signed in with a recovery code, which now no longer works. Set up your authenticator app again, or make new recovery codes, under Two-factor sign-in on your profile." xml:space="preserve">
     <value>You signed in with a recovery code, which now no longer works. Set up your authenticator app again, or make new recovery codes, under Two-factor sign-in on your profile.</value>
@@ -5268,8 +6438,8 @@
   <data name="Your name" xml:space="preserve">
     <value>Your name</value>
   </data>
-  <data name="Your name, email and everything that is only yours are deleted, and you can no longer sign in. Guides and comments others rely on stay: your comments are cleared, and guides must first be given to someone else. This cannot be undone." xml:space="preserve">
-    <value>Your name, email and everything that is only yours are deleted, and you can no longer sign in. Guides and comments others rely on stay: your comments are cleared, and guides must first be given to someone else. This cannot be undone.</value>
+  <data name="Your name, email and everything that is only yours are deleted, and you can no longer sign in. Guides and comments others rely on stay: your comments stay under “Deleted user”, and guides must first be given to someone else. This cannot be undone." xml:space="preserve">
+    <value>Your name, email and everything that is only yours are deleted, and you can no longer sign in. Guides and comments others rely on stay: your comments stay under “Deleted user”, and guides must first be given to someone else. This cannot be undone.</value>
   </data>
   <data name="Your new API key “{0}”" xml:space="preserve">
     <value>Your new API key “{0}”</value>
@@ -5340,6 +6510,12 @@
   <data name="Your {0} account isn't linked to a Nabu account. If you already have one, sign in another way, then link {0} from your profile. Otherwise, ask your administrator for an invitation to the email address {0} has verified for you." xml:space="preserve">
     <value>Your {0} account isn't linked to a Nabu account. If you already have one, sign in another way, then link {0} from your profile. Otherwise, ask your administrator for an invitation to the email address {0} has verified for you.</value>
   </data>
+  <data name="Your {0} account's email address isn't in a domain this server accepts. Ask your administrator." xml:space="preserve">
+    <value>Your {0} account's email address isn't in a domain this server accepts. Ask your administrator.</value>
+  </data>
+  <data name="Zoom in as suggested, or show the whole screenshot" xml:space="preserve">
+    <value>Zoom in as suggested, or show the whole screenshot</value>
+  </data>
   <data name="Zoom screenshots to what was clicked" xml:space="preserve">
     <value>Zoom screenshots to what was clicked</value>
   </data>
@@ -5352,11 +6528,17 @@
   <data name="a guide you can no longer open" xml:space="preserve">
     <value>a guide you can no longer open</value>
   </data>
+  <data name="a page you can no longer open" xml:space="preserve">
+    <value>a page you can no longer open</value>
+  </data>
   <data name="by {0}" xml:space="preserve">
     <value>by {0}</value>
   </data>
   <data name="in the colours" xml:space="preserve">
     <value>in the colours</value>
+  </data>
+  <data name="none set up" xml:space="preserve">
+    <value>none set up</value>
   </data>
   <data name="or" xml:space="preserve">
     <value>or</value>
@@ -5378,6 +6560,9 @@
   </data>
   <data name="{0} (you)" xml:space="preserve">
     <value>{0} (you)</value>
+  </data>
+  <data name="{0} AI tokens used in the last {1} days." xml:space="preserve">
+    <value>{0} AI tokens used in the last {1} days.</value>
   </data>
   <data name="{0} B" xml:space="preserve">
     <value>{0} B</value>
@@ -5409,6 +6594,15 @@
   <data name="{0} approved {1}" xml:space="preserve">
     <value>{0} approved {1}</value>
   </data>
+  <data name="{0} areas in 1 screenshot stay blurred." xml:space="preserve">
+    <value>{0} areas in 1 screenshot stay blurred.</value>
+  </data>
+  <data name="{0} areas in {1} screenshots stay blurred." xml:space="preserve">
+    <value>{0} areas in {1} screenshots stay blurred.</value>
+  </data>
+  <data name="{0} areas wait for review." xml:space="preserve">
+    <value>{0} areas wait for review.</value>
+  </data>
   <data name="{0} asked for changes to {1}" xml:space="preserve">
     <value>{0} asked for changes to {1}</value>
   </data>
@@ -5417,6 +6611,9 @@
   </data>
   <data name="{0} cannot edit this guide, so cannot review it." xml:space="preserve">
     <value>{0} cannot edit this guide, so cannot review it.</value>
+  </data>
+  <data name="{0} cannot edit this page, so cannot review it." xml:space="preserve">
+    <value>{0} cannot edit this page, so cannot review it.</value>
   </data>
   <data name="{0} commented on {1}" xml:space="preserve">
     <value>{0} commented on {1}</value>
@@ -5508,8 +6705,17 @@
   <data name="{0} is required." xml:space="preserve">
     <value>{0} is required.</value>
   </data>
+  <data name="{0} is signed out of every browser and browser extension. They can sign in again." xml:space="preserve">
+    <value>{0} is signed out of every browser and browser extension. They can sign in again.</value>
+  </data>
   <data name="{0} is your only way to sign in to this server, so it can't be unlinked." xml:space="preserve">
     <value>{0} is your only way to sign in to this server, so it can't be unlinked.</value>
+  </data>
+  <data name="{0} links that anyone can open have no password." xml:space="preserve">
+    <value>{0} links that anyone can open have no password.</value>
+  </data>
+  <data name="{0} links work for longer than allowed." xml:space="preserve">
+    <value>{0} links work for longer than allowed.</value>
   </data>
   <data name="{0} made you the owner of {1}" xml:space="preserve">
     <value>{0} made you the owner of {1}</value>
@@ -5556,11 +6762,17 @@
   <data name="{0} of {1}" xml:space="preserve">
     <value>{0} of {1}</value>
   </data>
+  <data name="{0} of {1} tokens used this month." xml:space="preserve">
+    <value>{0} of {1} tokens used this month.</value>
+  </data>
   <data name="{0} on {1}" xml:space="preserve">
     <value>{0} on {1}</value>
   </data>
   <data name="{0} owns this guide." xml:space="preserve">
     <value>{0} owns this guide.</value>
+  </data>
+  <data name="{0} owns this page." xml:space="preserve">
+    <value>{0} owns this page.</value>
   </data>
   <data name="{0} ran out of time on this text, so it found nothing. What runs out of time masks nothing: make the pattern simpler." xml:space="preserve">
     <value>{0} ran out of time on this text, so it found nothing. What runs out of time masks nothing: make the pattern simpler.</value>
@@ -5576,6 +6788,9 @@
   </data>
   <data name="{0} requires two-factor sign-in, so it can't be turned off. You can move it to another app or phone." xml:space="preserve">
     <value>{0} requires two-factor sign-in, so it can't be turned off. You can move it to another app or phone.</value>
+  </data>
+  <data name="{0} screenshots changed meanwhile and were left as they are: look at them again." xml:space="preserve">
+    <value>{0} screenshots changed meanwhile and were left as they are: look at them again.</value>
   </data>
   <data name="{0} share links were turned off." xml:space="preserve">
     <value>{0} share links were turned off.</value>
@@ -5594,6 +6809,12 @@
   </data>
   <data name="{0} was deactivated and can no longer sign in, as this was their only workspace. {1} now has their guides and personal space." xml:space="preserve">
     <value>{0} was deactivated and can no longer sign in, as this was their only workspace. {1} now has their guides and personal space.</value>
+  </data>
+  <data name="{0} was deactivated and their data erased. {1} now has their guides and personal space." xml:space="preserve">
+    <value>{0} was deactivated and their data erased. {1} now has their guides and personal space.</value>
+  </data>
+  <data name="{0} was deactivated, but their data could not be erased: {1}" xml:space="preserve">
+    <value>{0} was deactivated, but their data could not be erased: {1}</value>
   </data>
   <data name="{0} was deactivated. {1} now has their guides and personal space." xml:space="preserve">
     <value>{0} was deactivated. {1} now has their guides and personal space.</value>
@@ -5616,6 +6837,9 @@
   <data name="{0}'s personal space" xml:space="preserve">
     <value>{0}'s personal space</value>
   </data>
+  <data name="{0}: the screenshot, with the areas to review outlined and numbered as in the list." xml:space="preserve">
+    <value>{0}: the screenshot, with the areas to review outlined and numbered as in the list.</value>
+  </data>
   <data name="“{0}”" xml:space="preserve">
     <value>“{0}”</value>
   </data>
@@ -5630,5 +6854,8 @@
   </data>
   <data name="“{0}” was restored." xml:space="preserve">
     <value>“{0}” was restored.</value>
+  </data>
+  <data name="“{0}”: every screenshot with areas Nabu blurred because they look like personal data. Keep those that are, remove those that are not. Until the review ends, what is kept stays a layer that can still be removed in the editor." xml:space="preserve">
+    <value>“{0}”: every screenshot with areas Nabu blurred because they look like personal data. Keep those that are, remove those that are not. Until the review ends, what is kept stays a layer that can still be removed in the editor.</value>
   </data>
 </root>

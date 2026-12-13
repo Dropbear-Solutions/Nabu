@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DSK-10 (ADR 0069): the MSIX package of the Nabu desktop recorder, a full-trust desktop app. build-msix.ps1 fills in
+  the publisher (the signing certificate's subject) and the four-part version. The package can be deployed with
+  Intune, Configuration Manager or any tool that installs MSIX, or from the .appinstaller file, which keeps it up to date.
+-->
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap desktop rescap">
+  <Identity Name="Nabu.Recorder" Publisher="$(Publisher)" Version="$(Version)" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>Nabu recorder</DisplayName>
+    <PublisherDisplayName>Nabu</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+  <Applications>
+    <Application Id="Recorder" Executable="Nabu.Recorder.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="Nabu recorder"
+                          Description="Records how you use a Windows app as a step-by-step guide in Nabu."
+                          BackgroundColor="transparent"
+                          Square150x150Logo="Assets\Square150x150Logo.png"
+                          Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
+      </uap:VisualElements>
+      <Extensions>
+        <!-- Off until the person (or an administrator) turns it on in Settings, Apps, Startup. -->
+        <desktop:Extension Category="windows.startupTask" Executable="Nabu.Recorder.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="NabuRecorder" Enabled="false" DisplayName="Nabu recorder" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

@@ -83,4 +83,14 @@ public sealed class HtmlToMarkdownTests
     [Fact]
     public void Escape_leaves_ordinary_text_alone() =>
         HtmlToMarkdown.Escape("Open the Settings page, then choose Save (it's on the right).").Should().Be("Open the Settings page, then choose Save (it's on the right).");
+
+    [Theory]
+    [InlineData(
+        "<p>Open.</p><div class=\"nabu-callout\" data-callout=\"warning\"><p>Save <em>first</em>.</p><p>Really.</p></div><p>Then go.</p>",
+        "Open.\n\n> **Warning:** Save *first*.\n>\n> Really.\n\nThen go.")]
+    [InlineData(
+        "<div class=\"nabu-callout\" data-callout=\"tip\"><ul><li>One</li></ul></div>",
+        "> **Tip:**\n>\n> - One")]
+    public void EDT07_a_callout_in_a_steps_text_is_a_quote_that_starts_with_its_label(string html, string expected) =>
+        HtmlToMarkdown.Convert(html, new Nabu.Infrastructure.Localization.NeutralStringLocalizer()).Should().Be(expected);
 }

@@ -54,6 +54,15 @@ public sealed class MemberDeactivationTests(ServerFixture fixture) : IClassFixtu
         await Assertions.Expect(receiver.Locator("option", new() { HasText = "Linus Torvalds" })).ToBeDisabledAsync();
         await Assertions.Expect(receiver.Locator("option:checked")).ToHaveTextAsync("Ada Lovelace (you) · ada@example.com");
         await receiver.SelectOptionAsync(new SelectOptionValue { Label = "Grace Hopper · grace@example.com" });
+
+        // ADM-09: an owner can also erase his data in the same step; the email address to confirm shows only then.
+        var erase = dialog.GetByLabel("Also erase their data");
+        var confirm = dialog.GetByLabel("Type their email address to confirm");
+        await Assertions.Expect(confirm).ToBeHiddenAsync();
+        await erase.CheckAsync();
+        await Assertions.Expect(confirm).ToBeVisibleAsync();
+        await erase.UncheckAsync();
+        await Assertions.Expect(confirm).ToBeHiddenAsync();
         await Browser.CaptureAsync(page, "members-deactivate-dialog");
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Deactivate", Exact = true }).ClickAsync();
 

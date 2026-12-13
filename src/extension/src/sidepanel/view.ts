@@ -46,7 +46,19 @@ export function guideItems(document: Document, guides: GuideSummary[], origin: s
     const status = document.createElement('span');
     status.className = `badge ${BADGE[guide.status] ?? 'text-bg-secondary'}`;
     status.textContent = STATUS[guide.status]?.() ?? guide.status;
-    heading.append(title, status);
+    const badges = document.createElement('span');
+    badges.className = 'd-flex gap-1 flex-shrink-0';
+    // GUI-01 (ADR 0076): a guide with a step on the page in front says so, before its status.
+    const page = guide.onPage ? document.createElement('span') : undefined;
+    if (page) {
+      page.className = 'badge text-bg-info';
+      page.textContent = t('onThisPage');
+      page.id = `${list}-${index}-page`;
+      badges.append(page);
+    }
+
+    badges.append(status);
+    heading.append(title, badges);
 
     const meta = document.createElement('div');
     meta.className = 'small text-body-secondary';
@@ -55,7 +67,7 @@ export function guideItems(document: Document, guides: GuideSummary[], origin: s
 
     status.id = `${list}-${index}-status`;
     meta.id = `${list}-${index}-details`;
-    link.setAttribute('aria-describedby', `${status.id} ${meta.id}`);
+    link.setAttribute('aria-describedby', [page?.id, status.id, meta.id].filter(Boolean).join(' '));
     link.append(heading, meta);
     item.append(link);
     return item;

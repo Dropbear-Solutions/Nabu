@@ -17,7 +17,7 @@ holds.
 | Folders, personal spaces, Restricted folders, and every grant to a person or a team | The audit log: it stays in the server's audit database, and in its backups |
 | Guides: text, section headings, screenshots with their editing layers (crop, highlight, blurs, redactions), redaction reviews still open, and the originals kept for Owners and Admins | Exports already made, recordings, notifications |
 | Comments: threads, replies, resolved threads and mentions | The guides' version history (ADR 0057): an imported guide's history starts at its first change |
-| Pages: their headings, text, guides, videos (YouTube and Vimeo addresses, and uploaded MP4 files), images and files (ADR 0059) | Pages in the trash, and a page's block that shows a guide not in the file |
+| Pages: their headings, text, callouts, dividers, guides, videos (YouTube and Vimeo addresses, and uploaded MP4 files), images and files (ADR 0059, ADR 0074) | Pages in the trash, and a page's block that shows a guide not in the file |
 
 The screenshots are written decrypted and with their layers, not flattened, and the file holds the unredacted
 originals the workspace keeps for its Owners and Admins. **Keep a workspace file as safe as a backup**, and delete it
@@ -41,6 +41,44 @@ docker run --rm -v nabu_backups:/backups -v "$PWD":/out alpine cp /backups/acme.
 
 Without Docker: `dotnet Nabu.Web.dll workspace export acme acme.nabu-workspace.zip`, with the server's own settings
 (its connection strings, storage settings and encryption key).
+
+### Sealed with ML-KEM
+
+To move a workspace file through places you do not trust (email, a file share, a USB stick), seal it to the ML-KEM-768
+public key (FIPS 203, post-quantum; NFR-09, ADR 0087) of whoever imports it. Only the matching private key opens it.
+Make the key pair where the file will be imported, as for [sealed backups](backup.md#make-the-key-pair-and-keep-the-private-key-elsewhere),
+and copy only the public key to the server that exports:
+
+```bash
+docker compose --profile tools run --rm -v "$PWD/import-ml-kem-public.pem:/keys/public.pem:ro" tools workspace export acme /backups/acme.nabu-workspace.zip --seal-to /keys/public.pem
+```
+
+The command ends by naming the key:
+
+```text
+It is sealed with ML-KEM-768 to the public key with SHA-256 8833ca91...84b6: import it with --ml-kem-private-key and that key's private key.
+```
+
+- The zip is sealed as it is written, in one post-quantum envelope (ML-KEM-768, HKDF-SHA256 and AES-256-GCM, in 1 MiB
+  chunks): it never reaches the disk unsealed. A sealed file starts with `NPQE` rather than a zip's `PK`; its name
+  does not matter, and it may be renamed.
+- It needs ML-KEM on the server that exports and on the one that imports; the Docker image has it
+  ([post-quantum.md](post-quantum.md)).
+- Sealing keeps the workspace secret. It does not prove who wrote the file: anyone with the public key can seal one,
+  and the import checks it as it checks any file (below).
+- The export of a workspace can only be sealed from the command line: Nabu's web pages and API do not write workspace
+  files.
+
+To import it, give the private key as well (readable by uid 1654 in Docker; remove it from the server afterwards):
+
+```bash
+docker compose --profile tools run --rm -v "$PWD/import-ml-kem-private.pem:/keys/private.pem:ro" tools workspace import /backups/acme.nabu-workspace.zip --owner olive@example.com --ml-kem-private-key /keys/private.pem
+```
+
+The file is opened into a temporary file that only Nabu's user can read and that is deleted when the import ends;
+every check of the import then runs on what it holds. Without `--ml-kem-private-key`, the import says the file is
+sealed and imports nothing; with another key, or if the file was changed, it says the file does not open with that key
+(naming the SHA-256 of the key's public key, to compare with what the export printed) and imports nothing.
 
 ## Importing
 
@@ -110,7 +148,8 @@ A workspace file is treated as untrusted, whoever wrote it:
 
 ## The file format
 
-A workspace file is a zip archive, `<slug>.nabu-workspace.zip`:
+A workspace file is a zip archive, `<slug>.nabu-workspace.zip` (or, [sealed](#sealed-with-ml-kem), that zip in a
+post-quantum envelope, purpose `nabu-workspace-file/1`, laid out as in [ADR 0087](adr/0087-post-quantum-ml-kem.md)):
 
 ```text
 acme.nabu-workspace.zip
@@ -141,7 +180,7 @@ acme.nabu-workspace.zip
 | `format` | Always `nabu.workspace`. |
 | `schemaVersion` | `2` (version 2 added pages; Nabu still reads version 1 files, which have none). A version that changes the meaning of a property gets a new number; adding a property does not. Nabu refuses a version it does not know. |
 | `generator`, `exportedUtc` | What wrote the file, and when. |
-| `workspace` | `id`, `name`, `slug`, `createdUtc`, `logo` (a path in `files/`) and `settings`: `defaultLinkAccess` (`workspace` or `anyone`), `allowPublicLinks`, `allowGuests`, `trashRetentionDays`, `autoZoom`, `requireTwoFactor`, `originalsPolicy` (`keepForAdmins` or `keepNone`), `redactionReviewDays`, `redaction` (the detectors, as the redaction page sets them), and, when they are set, `embedSites` (the sites that may show guides, SHR-06), `brandColour` (`#rrggbb`) and `exportFooter` (BRD-02). An import checks each as the settings page does and leaves out one that fails. |
+| `workspace` | `id`, `name`, `slug`, `createdUtc`, `logo` (a path in `files/`) and `settings`: `defaultLinkAccess` (`workspace` or `anyone`), `allowPublicLinks`, `allowGuests`, `requirePublicLinkPassword`, `maxLinkExpiryDays` (ADM-03, left out for no limit), `trashRetentionDays`, `autoZoom`, `requireTwoFactor`, `originalsPolicy` (`keepForAdmins` or `keepNone`), `redactionReviewDays`, `redaction` (the detectors, as the redaction page sets them), and, when they are set, `embedSites` (the sites that may show guides, SHR-06), `brandColour` (`#rrggbb`) and `exportFooter` (BRD-02). An import checks each as the settings page does and leaves out one that fails. |
 | `people` | Everyone the file refers to: `id`, `name` and `email`. An erased person (ADM-09) has no `email`. |
 | `members` | `person`, `role` (`guest`, `viewer`, `editor`, `admin` or `owner`), `joinedUtc`, and `deactivatedUtc` for a deactivated member. |
 | `teams` | `id`, `name`, `createdUtc`, and `members` (person IDs). |
@@ -159,7 +198,8 @@ A grant is `{ "person": id, "level": "edit" }` or `{ "team": id, "level": "view"
 | Property | Notes |
 |---|---|
 | `id`, `folder`, `owner` | The guide, its folder, and its owner (a person ID). |
-| `title`, `descriptionHtml`, `status`, `sourceDomain`, `createdUtc`, `updatedUtc` | As in the [guide file](guide-format.md). `status` is `draft`, `published`, `inReview` or `archived`. |
+| `title`, `descriptionHtml`, `status`, `language`, `sourceDomain`, `createdUtc`, `updatedUtc` | As in the [guide file](guide-format.md). `status` is `draft`, `published`, `inReview` or `archived`. A file from before v1.0 has no `language`; the guide is read as `en`. |
+| `sourceApp` | Optional: the desktop app the guide was recorded in (LIB-05), e.g. `Notepad`. Files from before v1.0 have none. |
 | `tags`, `grants` | As for folders. |
 | `steps` | In order. Each has `id`, `kind` (`step`, `section` or `callout`, which also has its `calloutStyle`), `action`, `instructionHtml` (a section's title as one paragraph), `pageUrl`, `pageTitle`, `typedValue`, `target` (what was clicked, as the recorder described it), `needsReview`, `createdUtc`, `updatedUtc`, and for a screenshot: `image` (`path`, `width`, `height`), `view` (the editing layers), `original` (the path of the kept original), `flattenDueUtc` (when an open redaction review ends) and `flattenedUtc`. |
 | `comments` | Each thread's first comment before its replies: `id`, `thread` (the first comment's ID, for a reply), `step`, `author`, `body` (Markdown-lite, with mentions written `@[Name](user:id)`; left out once deleted), `createdUtc`, `editedUtc`, `resolvedUtc`, `resolvedBy`, `deletedUtc`, `deletedBy`. |
@@ -169,8 +209,8 @@ A grant is `{ "person": id, "level": "edit" }` or `{ "team": id, "level": "view"
 | Property | Notes |
 |---|---|
 | `id`, `folder`, `owner` | The page, its folder, and its owner (a person ID). |
-| `title`, `createdUtc`, `updatedUtc` | |
-| `blocks` | In order. Each has `id`, `kind` (`heading`, `text`, `guide`, `video`, `image` or `file`), `createdUtc` and `updatedUtc`, and the fields of its kind: a heading's `text` and `level` (2 or 3); a text's `html`; a guide block's `guide` (a guide ID in the file); a video's `videoProvider` (`youTube` and `vimeo` with a `videoId`, or `upload` with a `file`); an image's `file`, `width`, `height` and alternative text in `text`; a file's `file` and `fileName`. A video's or file's caption is its `text`. |
+| `title`, `language`, `createdUtc`, `updatedUtc` | `language` as for guides (L10N-03). |
+| `blocks` | In order. Each has `id`, `kind` (`heading`, `text`, `callout`, `divider`, `guide`, `video`, `image` or `file`), `createdUtc` and `updatedUtc`, and the fields of its kind: a heading's `text` and `level` (2 or 3); a text's `html`; a callout's `html` and `calloutStyle` (`tip`, `note`, `warning` or `danger`; a callout without one is imported as a tip); a divider has none; a guide block's `guide` (a guide ID in the file; a block pinned to a version of its guide is written live, since the file carries guides as they are and not their versions); a video's `videoProvider` (`youTube` and `vimeo` with a `videoId`, or `upload` with a `file`); an image's `file`, `width`, `height` and alternative text in `text`; a file's `file` and `fileName`. A video's or file's caption is its `text`. |
 
 Rich text is sanitised HTML as described in the [guide file format](guide-format.md#rich-text). A reader that shows
 it must sanitise it again.

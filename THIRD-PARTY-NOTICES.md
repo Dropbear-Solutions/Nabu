@@ -24,6 +24,9 @@ licence texts of bundled native libraries into `licenses/` next to the applicati
 | SkiaSharp | MIT | Decoding, checking and re-encoding uploaded images; rendering flattened step images |
 | HtmlSanitizer (Ganss.Xss) | MIT | Allow-list sanitising of rich text (SEC-14) |
 | DiffPlex 1.9.0 | Apache-2.0 | Word differences between versions of a guide (EDT-12, ADR 0057) |
+| Microsoft.Extensions.AI 10.11.1, Microsoft.Extensions.AI.Abstractions, Microsoft.Extensions.AI.OpenAI 10.11.1 | MIT | The one chat interface for every AI provider (AI-01, ADR 0062); called only while AI is on |
+| OpenAI 2.14.0 (with System.ClientModel) | MIT | Calls to OpenAI-compatible services (OpenAI, Ollama, LM Studio, vLLM) and Azure OpenAI, only while AI is on and set up (AI-01, ADR 0062) |
+| Anthropic 13.18.0 | Apache-2.0 | Anthropic's official C# library, for calls to Anthropic, only while AI is on and set up (AI-01, ADR 0062) |
 | AngleSharp, AngleSharp.Css | MIT | HTML parsing for the sanitiser and plain-text extraction |
 | libSkiaSharp native library (`SkiaSharp.NativeAssets.Linux.NoDependencies`; `SkiaSharp.NativeAssets.Win32` in the Windows Server package) | MIT; bundles Skia (BSD-3-Clause) and other permissively licensed libraries (BSD, MIT, Apache-2.0, libpng, FreeType FTL, zlib, ICU, Adobe DNG SDK and others) | Native image codecs; the full list and licence texts ship as `licenses/SkiaSharp-native-THIRD-PARTY-NOTICES.txt` |
 | DocumentFormat.OpenXml 3.5.1 (the Open XML SDK, with DocumentFormat.OpenXml.Framework 3.5.1 and System.IO.Packaging) | MIT | Writing Word documents (EXP-04, ADR 0061); runs on the server and sends nothing anywhere |
@@ -49,7 +52,7 @@ licence texts of bundled native libraries into `licenses/` next to the applicati
 | Fabric.js | 6.9.1 | MIT |
 | @microsoft/signalr | 10.0.11 | MIT |
 | jsTree | 3.3.17 | MIT (the folder tree of the library, LIB-03) |
-| Chart.js (with @kurkle/color, MIT, bundled in its file) | 4.6.3 | MIT (the charts of the analytics pages, ANL-01, ADR 0063) |
+| Chart.js (with @kurkle/color, MIT, bundled in its file) | 4.6.3 | MIT (the charts of the analytics pages, ANL-01, ADR 0063, and of the workspace dashboard, ADM-01, ADR 0075) |
 | Swagger UI (`swagger-ui-dist`, SmartBear Software; its bundle holds React, DOMPurify and other libraries, listed in `swagger-ui-bundle.js.LICENSE.txt` beside it) | 5.36.0 | Apache-2.0, with its NOTICE file beside it; bundled libraries MIT, BSD-3-Clause, and Apache-2.0 or MPL-2.0 (DOMPurify) (the API reference page, EXT-01, ADR 0064) |
 
 ## Fonts
@@ -66,6 +69,22 @@ licence texts of bundled native libraries into `licenses/` next to the applicati
 
 The extension package also contains `LICENSE` and this file.
 
+## Windows desktop recorder (`desktop/`, shipped in the MSIX package)
+
+The recorder is a separate solution (OSS-13, ADR 0068) and is not part of the server or its image. DevExpress is the
+one component here that is not open source; see "The Windows desktop recorder" in README.md.
+
+| Component | Licence | Used for |
+|---|---|---|
+| .NET 10 runtime and Windows Desktop (WPF), self-contained in the package | MIT | Runtime and windows |
+| Microsoft.Windows.CsWin32 (build time only: generates the Win32 and COM declarations compiled into the recorder) | MIT | Hooks, UI Automation, capture and DPI calls (DSK-01 to DSK-04) |
+| Microsoft.Windows.SDK.NET (C#/WinRT projection, WinRT.Runtime) | MIT | Windows.Graphics.Capture (DSK-03) |
+| Duende.IdentityModel.OidcClient 7.1.1 (+ Duende.IdentityModel) | Apache-2.0 | OpenID Connect sign-in with PKCE through the system browser (DSK-06) |
+| System.Security.Cryptography.ProtectedData | MIT | Encrypting the refresh token with DPAPI (DSK-06) |
+| Microsoft.Extensions.Logging.Abstractions | MIT | Logging interfaces |
+| SkiaSharp (+ `SkiaSharp.NativeAssets.Win32`) | MIT; native library bundles Skia (BSD-3-Clause) and others, as for the server | Encoding and blurring step screenshots on the computer (PRV-04) |
+| DevExpress WPF v26.1 (DevExpress.Wpf.Core, Win11 themes, and the DevExpress libraries they need) | Commercial (DevExpress EULA), licensed to the maintainer; redistributed in the compiled app only, as the EULA allows | The recorder's windows and tray icon (DSK-14). Desktop only: never in the server, and not needed to build or test anything else (`desktop/Nabu.Recorder.Oss.slnf`) |
+
 ## Tests and tooling (not shipped)
 
 | Component | Licence |
@@ -79,6 +98,7 @@ The extension package also contains `LICENSE` and this file.
 | Microsoft.Extensions.TimeProvider.Testing | MIT |
 | Mailpit (`axllent/mailpit` image, used as an SMTP catcher in tests) | MIT |
 | Keycloak (`quay.io/keycloak/keycloak` image, an OpenID Connect provider in tests) | Apache-2.0 |
+| Ollama (`ollama/ollama` image, a local AI server in the "AI with a real Ollama server" tests, WP-13) and the Qwen2.5 0.5B Instruct model (`qwen2.5:0.5b`, downloaded by that test, not redistributed) | MIT (Ollama), Apache-2.0 (the model) |
 | Python (`python:3.13-alpine` image, runs the air-gapped test in CI, DEP-12) | PSF-2.0 |
 | SQL Server 2022 Express and the ASP.NET Core Hosting Bundle (installed by the Windows Server workflow in CI, DEP-02) | Microsoft licence terms (Express is free to use); MIT (.NET) |
 | PSScriptAnalyzer (checks the Windows install scripts in CI) | MIT |
@@ -87,7 +107,8 @@ The extension package also contains `LICENSE` and this file.
 | CycloneDX for .NET 6.3.2 and @cyclonedx/cyclonedx-npm 7.0.1 (make the release SBOMs in CI, NFR-12) | Apache-2.0 |
 | Chromium for the end-to-end tests (downloaded by Playwright) | BSD-3-Clause and others |
 | Selenium WebDriver 4.54.0 (drives Firefox in the end-to-end tests, CAP-19; Selenium Manager is never run) | Apache-2.0 |
-| geckodriver and Firefox (the end-to-end tests' Firefox; preinstalled on GitHub's runners, not redistributed) | MPL-2.0 |
+| geckodriver and Firefox (the end-to-end tests' Firefox: installed from Mozilla into the test runner image of `eng/airgap/run-e2e.sh`, DEP-12; not redistributed) | MPL-2.0 |
+| Node.js (`node:22-bookworm-slim` image, builds the extension inside that test runner image) | MIT |
 | Microsoft.AspNetCore.SignalR.Client | MIT |
 | PdfPig | Apache-2.0 |
 | Deque.AxeCore.Playwright 4.14.0 (runs axe-core in the end-to-end tests' browser, A11Y-01; nothing leaves the test machine) | MIT |
@@ -104,7 +125,7 @@ The extension package also contains `LICENSE` and this file.
 
 | Image | Licence |
 |---|---|
-| mcr.microsoft.com/dotnet/aspnet, mcr.microsoft.com/dotnet/sdk | MIT (.NET); Ubuntu packages under their own licences |
+| mcr.microsoft.com/dotnet/aspnet, mcr.microsoft.com/dotnet/sdk (tag `10.0-resolute`, Ubuntu 26.04 LTS) | MIT (.NET); Ubuntu packages, OpenSSL 3.5 (Apache-2.0) among them, under their own licences |
 | Chromium headless shell, installed into the Nabu image by Playwright for PDF export, with the Ubuntu libraries and fonts it needs | BSD-3-Clause and others (`/opt/playwright/chromium_headless_shell-*/*/LICENSE.headless_shell`); Ubuntu packages under their own licences |
 | mcr.microsoft.com/mssql/server + mssql-server-fts | Microsoft SQL Server licence terms (the admin accepts them with `MSSQL_ACCEPT_EULA=Y`) |
 | cloudflare/cloudflared | Apache-2.0 |

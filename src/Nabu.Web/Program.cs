@@ -6,7 +6,24 @@ if (args.Contains("--healthcheck"))
     return await HealthProbe.RunAsync();
 }
 
+// NFR-09 (ADR 0087): "--post-quantum-check" says whether ML-KEM is available here, with no settings or database.
+if (args.Contains("--post-quantum-check"))
+{
+    Console.WriteLine(Nabu.Web.Security.PostQuantumSupport.Describe());
+    return Nabu.Web.Security.PostQuantumSupport.IsAvailable ? 0 : 1;
+}
+
+// NFR-09 (ADR 0087): "keys new-ml-kem <private-key-file> <public-key-file>" writes a new ML-KEM-768 key pair for
+// post-quantum encryption at rest. It needs no settings or database.
+if (args.Length >= 2 && args[0] == "keys" && args[1] == "new-ml-kem")
+{
+    return await Nabu.Web.Configuration.KeyCommands.NewMlKemAsync(args[2..], Console.Out);
+}
+
 var builder = WebApplication.CreateBuilder(args);
+
+// ADR 0081: secrets can also come from files, such as Docker secrets in /run/secrets (Email__Smtp__Password and so on).
+Nabu.Web.Configuration.SecretFiles.Add(builder.Configuration);
 
 // ADR 0023: "db provision" creates the databases, Nabu's own login and the audit database's permissions, with an
 // administrator's connection (ConnectionStrings:Admin) that the running server is never given. Docker Compose runs it
@@ -43,11 +60,11 @@ if (args.Length >= 2 && args[0] == "user" && args[1] == "sign-out")
     return await Nabu.Web.Accounts.SignOutCommand.RunAsync(app.Services, args[2..], Console.Out);
 }
 
-// ADM-09 (ADR 0044): "user export <email>" and "user erase <email> --yes", for the server's operator.
+// ADM-09 (ADRs 0044, 0075): "user export <email> [<file>]" and "user erase <email> --yes", for the server's operator.
 if (args.Length >= 2 && args[0] == "user" && args[1] == "export")
 {
     await using var output = Console.OpenStandardOutput();
-    return await Nabu.Web.Accounts.PersonalDataCommands.ExportAsync(app.Services, args.Length >= 3 ? args[2] : null, output, Console.Error);
+    return await Nabu.Web.Accounts.PersonalDataCommands.ExportAsync(app.Services, args.Length >= 3 ? args[2] : null, args.Length >= 4 ? args[3] : null, output, Console.Error);
 }
 
 if (args.Length >= 2 && args[0] == "user" && args[1] == "erase")
@@ -64,6 +81,18 @@ if (args.Length >= 1 && args[0] == "backup")
 if (args.Length >= 1 && args[0] == "restore")
 {
     return await Nabu.Web.Configuration.BackupCommands.RestoreAsync(app.Services, args, Console.Out);
+}
+
+// NFR-08: "jobs list [--all]" shows background work that failed for good; "jobs retry <id>" and "jobs retry --failed
+// --yes" put it back in the queue, for the running server's workers to take.
+if (args.Length >= 2 && args[0] == "jobs" && args[1] == "list")
+{
+    return await Nabu.Web.Configuration.JobCommands.ListAsync(app.Services, args[2..], Console.Out);
+}
+
+if (args.Length >= 2 && args[0] == "jobs" && args[1] == "retry")
+{
+    return await Nabu.Web.Configuration.JobCommands.RetryAsync(app.Services, args[2..], Console.Out);
 }
 
 // DEP-06 (ADR 0050): "storage migrate --to AzureBlob" (or LocalDisk) copies every stored file to the other store.

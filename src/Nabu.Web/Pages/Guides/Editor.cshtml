@@ -1,6 +1,8 @@
 ﻿@page "/guides/{guideId:guid}/edit"
 @model Nabu.Web.Pages.Guides.EditorModel
+@using Nabu.Infrastructure.Configuration
 @using Nabu.Web.Security
+@inject IPublicUrls Urls
 @{
     ViewData["Title"] = L["Edit {0}", Model.Access.Guide.Title];
 }
@@ -53,6 +55,13 @@
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="open-review" aria-controls="review-panel">
                     <i class="bi bi-patch-check me-1" aria-hidden="true"></i>@L["Review"]
                     <span class="badge rounded-pill text-bg-warning ms-1" id="review-badge" hidden></span>
+                </button>
+            }
+            @if (Model.ShowAi)
+            {
+                @* AI-02 to AI-05 (ADR 0062): only while AI is on for the server and the workspace. *@
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="open-ai" aria-controls="ai-panel">
+                    <i class="bi bi-stars me-1" aria-hidden="true"></i>@L["AI"]
                 </button>
             }
             @* EDT-12 (ADR 0057): the guide's versions. *@
@@ -109,6 +118,8 @@
                 <h2 class="h6 mb-1" id="redaction-review-title">@L["Blurred areas"]</h2>
                 <p class="mb-2 small" id="redaction-review-text"></p>
                 <button type="button" class="btn btn-sm btn-outline-primary" id="finish-review">@L["Finish review"]</button>
+                @* ADR 0075: every area waiting for review in the guide, on one page. *@
+                <a class="btn btn-sm btn-outline-secondary ms-1" id="review-all" href="/guides/@Model.Access.Guide.Id/redactions">@L["Review all"]</a>
             </div>
         </div>
     </section>
@@ -133,31 +144,37 @@
                 <span class="step-number badge rounded-pill text-bg-primary"></span>
                 <div class="flex-grow-1 min-w-0">
                     <div class="step-review alert alert-warning py-1 px-2 small mb-2" hidden>
-                        <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>@L["Check this step: the recorder could not tell what was clicked."]
+                        <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i><span class="step-review-text">@L["Check this step: the recorder could not tell what was clicked."]</span>
+                        @* CAP-14 (ADR 0076): a click into a frame the extension could not get into. *@
+                        <span class="step-frame-text" hidden>@L["Check this step: it happened inside a frame from another site that the extension could not reach, so what was done there was not recorded."]</span>
                     </div>
                     <div class="rich-text-editor step-text-editor">
                         <div class="step-editor"></div>
                     </div>
+                    @* EDT-11 (ADR 0077): where a copied row came from; editor.js fills it in. *@
+                    <p class="step-source small text-body-secondary mt-1 mb-0" hidden></p>
                 </div>
                 <div class="step-actions d-flex gap-1 flex-shrink-0">
-                    <button type="button" class="btn btn-sm btn-outline-secondary" data-action="duplicate" title="@L["Duplicate"]"><i class="bi bi-copy" aria-hidden="true"></i><span class="visually-hidden">@L["Duplicate step"]</span></button>
-                    <button type="button" class="btn btn-sm btn-outline-danger" data-action="delete" title="@L["Delete"]"><i class="bi bi-trash" aria-hidden="true"></i><span class="visually-hidden">@L["Delete step"]</span></button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-action="duplicate" title="@L["Duplicate"]" aria-keyshortcuts="D"><i class="bi bi-copy" aria-hidden="true"></i><span class="visually-hidden">@L["Duplicate step"]</span></button>
+                    <button type="button" class="btn btn-sm btn-outline-danger" data-action="delete" title="@L["Delete"]" aria-keyshortcuts="Delete"><i class="bi bi-trash" aria-hidden="true"></i><span class="visually-hidden">@L["Delete step"]</span></button>
                     <div class="dropdown">
                         <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false" title="@L["More"]"><i class="bi bi-three-dots" aria-hidden="true"></i><span class="visually-hidden">@L["More actions"]</span></button>
                         <ul class="dropdown-menu dropdown-menu-end">
-                            <li><button type="button" class="dropdown-item" data-action="insert-below"><i class="bi bi-plus-lg me-2" aria-hidden="true"></i>@L["Add step below"]</button></li>
-                            <li><button type="button" class="dropdown-item" data-action="insert-section-below"><i class="bi bi-type-h2 me-2" aria-hidden="true"></i>@L["Add section heading below"]</button></li>
-                            <li><button type="button" class="dropdown-item" data-action="insert-callout-below"><i class="bi bi-lightbulb me-2" aria-hidden="true"></i>@L["Add callout below"]</button></li>
+                            <li><button type="button" class="dropdown-item" data-action="insert-below" aria-keyshortcuts="N"><i class="bi bi-plus-lg me-2" aria-hidden="true"></i>@L["Add step below"]</button></li>
+                            <li><button type="button" class="dropdown-item" data-action="insert-section-below" aria-keyshortcuts="H"><i class="bi bi-type-h2 me-2" aria-hidden="true"></i>@L["Add section heading below"]</button></li>
+                            <li><button type="button" class="dropdown-item" data-action="insert-callout-below" aria-keyshortcuts="C"><i class="bi bi-lightbulb me-2" aria-hidden="true"></i>@L["Add callout below"]</button></li>
                             <li><hr class="dropdown-divider" /></li>
                             <li><button type="button" class="dropdown-item" data-action="move-up"><i class="bi bi-arrow-up me-2" aria-hidden="true"></i>@L["Move up"]</button></li>
                             <li><button type="button" class="dropdown-item" data-action="move-down"><i class="bi bi-arrow-down me-2" aria-hidden="true"></i>@L["Move down"]</button></li>
-                            <li><button type="button" class="dropdown-item" data-action="insert-from-guide-below"><i class="bi bi-box-arrow-in-down me-2" aria-hidden="true"></i>@L["Insert steps from another guide below"]</button></li>
+                            <li><button type="button" class="dropdown-item" data-action="insert-from-guide-below" aria-keyshortcuts="I"><i class="bi bi-box-arrow-in-down me-2" aria-hidden="true"></i>@L["Insert steps from another guide below"]</button></li>
                             <li><hr class="dropdown-divider" /></li>
-                            <li><button type="button" class="dropdown-item" data-action="merge-next"><i class="bi bi-union me-2" aria-hidden="true"></i>@L["Merge with the next step"]</button></li>
-                            <li><button type="button" class="dropdown-item" data-action="split"><i class="bi bi-scissors me-2" aria-hidden="true"></i>@L["Split at the cursor"]</button></li>
+                            <li><button type="button" class="dropdown-item" data-action="merge-next" aria-keyshortcuts="M"><i class="bi bi-union me-2" aria-hidden="true"></i>@L["Merge with the next step"]</button></li>
+                            <li><button type="button" class="dropdown-item" data-action="split" aria-keyshortcuts="S"><i class="bi bi-scissors me-2" aria-hidden="true"></i>@L["Split at the cursor"]</button></li>
                             <li><hr class="dropdown-divider" /></li>
-                            <li class="step-has-image-only"><button type="button" class="dropdown-item" data-action="replace-image"><i class="bi bi-image me-2" aria-hidden="true"></i>@L["Replace image"]</button></li>
-                            <li class="step-can-capture" hidden><button type="button" class="dropdown-item" data-action="capture-image"><i class="bi bi-camera me-2" aria-hidden="true"></i>@L["Take a new screenshot"]</button></li>
+                            <li class="step-has-image-only"><button type="button" class="dropdown-item" data-action="replace-image" aria-keyshortcuts="R"><i class="bi bi-image me-2" aria-hidden="true"></i>@L["Replace image"]</button></li>
+                            <li class="step-can-capture" hidden><button type="button" class="dropdown-item" data-action="capture-image" aria-keyshortcuts="T"><i class="bi bi-camera me-2" aria-hidden="true"></i>@L["Take a new screenshot"]</button></li>
+                            @* EDT-10 (ADR 0076): the browser extension captures a tab the person chooses; the number is the step's. *@
+                            <li><button type="button" class="dropdown-item" data-action="extension-capture" aria-keyshortcuts="X"><i class="bi bi-window-stack me-2" aria-hidden="true"></i><span class="step-extension-capture">@L["Capture for this step"]</span></button></li>
                             <li class="step-has-image-only"><button type="button" class="dropdown-item text-danger" data-action="remove-image"><i class="bi bi-x-square me-2" aria-hidden="true"></i>@L["Remove screenshot"]</button></li>
                         </ul>
                     </div>
@@ -169,7 +186,9 @@
                         <img class="step-original" alt="" draggable="false" loading="lazy" decoding="async" />
                     </button>
                     <div class="mt-2 d-flex flex-wrap align-items-center gap-2">
-                        <button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-image"><i class="bi bi-crop me-1" aria-hidden="true"></i>@L["Edit image"]</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-image" aria-keyshortcuts="E"><i class="bi bi-crop me-1" aria-hidden="true"></i>@L["Edit image"]</button>
+                        @* GEN-05 (ADR 0033, amended): applies the crop generation suggested, or shows the whole screenshot; editor.js names it. *@
+                        <button type="button" class="btn btn-sm btn-outline-secondary step-suggested-crop" data-action="toggle-suggested-crop" aria-keyshortcuts="Z" hidden></button>
                         <span class="badge text-bg-warning step-redactions-pending" hidden></span>
                     </div>
                 </div>
@@ -185,14 +204,17 @@
     </li>
 </template>
 
-@* GEN-06 and EDT-08 (ADR 0033): a section heading. It is renamed in place, moved alone or with its steps, and removed with its steps left where they are. *@
+@* GEN-06 and EDT-08 (ADR 0033): a section heading. It is renamed in place, moved alone or with its steps, and removed with its steps left where they are.
+   EDT-08: its toggle hides or shows the rows under it, for this person in this browser only (editor.js keeps it). *@
 <template id="section-template">
     <li class="step-card section-card mb-3">
         <div class="d-flex align-items-center gap-2">
             <span class="step-handle text-body-secondary" title="@L["Drag to reorder"]" aria-hidden="true"><i class="bi bi-grip-vertical"></i></span>
+            <button type="button" class="btn btn-sm btn-outline-secondary section-toggle flex-shrink-0" data-action="toggle-section" aria-expanded="true" title="@L["Collapse section"]"><i class="bi bi-chevron-down" aria-hidden="true"></i><span class="visually-hidden">@L["Steps of this section"]</span></button>
             <h2 class="section-heading flex-grow-1 min-w-0 mb-0">
                 <input type="text" class="form-control section-title" maxlength="@Nabu.Core.Guides.Step.SectionTitleMaxLength" autocomplete="off" required aria-label="@L["Section title"]" />
             </h2>
+            <span class="section-hidden-count small text-body-secondary flex-shrink-0" hidden></span>
             <button type="button" class="btn btn-sm btn-outline-danger flex-shrink-0" data-action="delete" title="@L["Remove the heading (its steps stay)"]"><i class="bi bi-x-lg" aria-hidden="true"></i><span class="visually-hidden">@L["Remove section heading"]</span></button>
             <div class="dropdown flex-shrink-0">
                 <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false" title="@L["More"]"><i class="bi bi-three-dots" aria-hidden="true"></i><span class="visually-hidden">@L["More actions"]</span></button>
@@ -208,6 +230,7 @@
             </div>
         </div>
         <div class="invalid-feedback d-block section-title-feedback"></div>
+        <p class="step-source small text-body-secondary mb-0 ms-4 ps-1" hidden></p>
     </li>
 </template>
 
@@ -228,6 +251,7 @@
                     <div class="rich-text-editor step-text-editor">
                         <div class="step-editor"></div>
                     </div>
+                    <p class="step-source small text-body-secondary mt-1 mb-0" hidden></p>
                 </div>
                 <div class="step-actions d-flex gap-1 flex-shrink-0">
                     <button type="button" class="btn btn-sm btn-outline-secondary" data-action="duplicate" title="@L["Duplicate"]"><i class="bi bi-copy" aria-hidden="true"></i><span class="visually-hidden">@L["Duplicate callout"]</span></button>
@@ -272,6 +296,77 @@
     </div>
 </div>
 
+@* EDT-10 (ADR 0076): "Capture for step N" when the browser extension is not here, or not signed in to this server.
+   The server is named by its public address, never by the Host header. *@
+<div class="modal fade" id="extension-capture-dialog" tabindex="-1" aria-labelledby="extension-capture-title" aria-hidden="true" data-workspace="@Model.Access.Guide.WorkspaceId">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="extension-capture-title">@L["Capture a tab with the browser extension"]</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Close"]"></button>
+            </div>
+            <div class="modal-body">
+                <p>@L["The Nabu browser extension can take this step's screenshot from any tab you choose, blurred as your workspace's redaction rules ask."]</p>
+                <div id="extension-missing">
+                    <p class="mb-1">@L["It is not installed in this browser, or this page was opened before it was. To use it:"]</p>
+                    <ol>
+                        <li>@L["Install the Nabu browser extension for Chrome, Edge or Firefox. Your administrator can tell you where to find it."]</li>
+                        <li>@L["In the extension's settings, add this server, {0}, and sign in.", Urls.BaseUri.GetLeftPart(UriPartial.Authority)]</li>
+                        <li>@L["Reload this page and try again."]</li>
+                    </ol>
+                </div>
+                <p id="extension-signed-out" hidden>@L["The extension is installed but not signed in to this server. In its settings, add {0} if it is not there, sign in, and try again.", Urls.BaseUri.GetLeftPart(UriPartial.Authority)]</p>
+                <p class="small text-body-secondary mb-0">@L["You can also paste or drop an image on the step, or take a new screenshot with your browser's screen sharing."]</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary" data-bs-dismiss="modal">@L["Close"]</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@* EDT-09: when both steps being merged have a screenshot, which one the merged step keeps. *@
+<div class="modal fade" id="merge-steps-dialog" tabindex="-1" aria-labelledby="merge-steps-title" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="merge-steps-title">@L["Merge steps"]</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Close"]"></button>
+            </div>
+            <div class="modal-body">
+                <fieldset>
+                    <legend class="fs-6">@L["Both steps have a screenshot. Which one should the merged step keep?"]</legend>
+                    <div class="row row-cols-1 row-cols-sm-2 g-3">
+                        <div class="col">
+                            <label class="card h-100 merge-choice">
+                                <img class="card-img-top merge-choice-image" id="merge-steps-this-image" alt="" />
+                                <span class="card-body d-flex gap-2 align-items-start">
+                                    <input type="radio" class="form-check-input flex-shrink-0" name="merge-keep" value="this" checked />
+                                    <span id="merge-steps-this-label"></span>
+                                </span>
+                            </label>
+                        </div>
+                        <div class="col">
+                            <label class="card h-100 merge-choice">
+                                <img class="card-img-top merge-choice-image" id="merge-steps-next-image" alt="" />
+                                <span class="card-body d-flex gap-2 align-items-start">
+                                    <input type="radio" class="form-check-input flex-shrink-0" name="merge-keep" value="next" />
+                                    <span id="merge-steps-next-label"></span>
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+                </fieldset>
+                <p class="small text-body-secondary mt-3 mb-0">@L["The text of both steps is kept. The other screenshot goes with its step, which Undo brings back."]</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@L["Cancel"]</button>
+                <button type="button" class="btn btn-primary" id="merge-steps-confirm">@L["Merge"]</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 @* EDT-13 (ADR 0056): every shortcut of the editor. Ctrl is shown as ⌘ on a Mac. *@
 <div class="modal fade" id="shortcuts-dialog" tabindex="-1" aria-labelledby="shortcuts-title" aria-hidden="true">
     <div class="modal-dialog modal-dialog-scrollable">
@@ -288,7 +383,28 @@
                         <tr><td>@L["Undo"]</td><td><kbd data-command-key>@L["Ctrl"]</kbd>+<kbd>Z</kbd></td></tr>
                         <tr><td>@L["Redo"]</td><td><kbd data-command-key>@L["Ctrl"]</kbd>+<kbd>@L["Shift"]</kbd>+<kbd>Z</kbd><span data-not-mac> @L["or"] <kbd>@L["Ctrl"]</kbd>+<kbd>Y</kbd></span></td></tr>
                         <tr><td>@L["Move the step up or down"]</td><td><kbd>@L["Alt"]</kbd>+<kbd>↑</kbd> / <kbd>@L["Alt"]</kbd>+<kbd>↓</kbd></td></tr>
+                        <tr><td>@L["Publish the guide, or send it for review when its folder requires approvals"]</td><td><kbd data-command-key>@L["Ctrl"]</kbd>+<kbd>@L["Shift"]</kbd>+<kbd>@L["Enter"]</kbd></td></tr>
                         <tr><td>@L["Show these shortcuts"]</td><td><kbd>?</kbd></td></tr>
+                    </tbody>
+                </table>
+                @* EDT-13 (ADR 0056, amended): single keys act on the row the focus is in (one of its buttons or its screenshot), never in a text box. *@
+                <table class="table table-sm align-middle shortcuts-table mb-3">
+                    <caption class="caption-top">@L["On the step, heading or callout that has the focus, outside its text"]</caption>
+                    <tbody>
+                        <tr><td>@L["Add a step below (at the end when no row has the focus)"]</td><td><kbd>N</kbd></td></tr>
+                        <tr><td>@L["Add a section heading below"]</td><td><kbd>H</kbd></td></tr>
+                        <tr><td>@L["Add a callout below"]</td><td><kbd>C</kbd></td></tr>
+                        <tr><td>@L["Insert steps from another guide below"]</td><td><kbd>I</kbd></td></tr>
+                        <tr><td>@L["Duplicate the step or callout"]</td><td><kbd>D</kbd></td></tr>
+                        <tr><td>@L["Delete the row (Undo brings it back)"]</td><td><kbd>@L["Del"]</kbd> @L["or"] <kbd>@L["Backspace"]</kbd></td></tr>
+                        <tr><td>@L["Merge the step with the next step"]</td><td><kbd>M</kbd></td></tr>
+                        <tr><td>@L["Split the step where the cursor was in its text"]</td><td><kbd>S</kbd></td></tr>
+                        <tr><td>@L["Edit the image"]</td><td><kbd>E</kbd></td></tr>
+                        <tr><td>@L["Zoom in as suggested, or show the whole screenshot"]</td><td><kbd>Z</kbd></td></tr>
+                        <tr><td>@L["Replace the screenshot with a file"]</td><td><kbd>R</kbd></td></tr>
+                        <tr><td>@L["Replace the screenshot with one you paste"]</td><td><kbd data-command-key>@L["Ctrl"]</kbd>+<kbd>V</kbd></td></tr>
+                        <tr data-needs-capture hidden><td>@L["Take a new screenshot with screen sharing"]</td><td><kbd>T</kbd></td></tr>
+                        <tr><td>@L["Capture for this step with the browser extension"]</td><td><kbd>X</kbd></td></tr>
                     </tbody>
                 </table>
                 <table class="table table-sm align-middle shortcuts-table mb-3">
@@ -309,6 +425,11 @@
                         <tr><td>@L["Remove the selected blur or annotation"]</td><td><kbd>@L["Del"]</kbd></td></tr>
                         <tr><td>@L["Stop drawing"]</td><td><kbd>@L["Esc"]</kbd></td></tr>
                         <tr><td>@L["Choose a colour"]</td><td><kbd>←</kbd> / <kbd>→</kbd> @L["in the colours"]</td></tr>
+                        <tr><td>@L["Add an arrow, a rectangle, an ellipse or a line"]</td><td><kbd>A</kbd>, <kbd>R</kbd>, <kbd>O</kbd>, <kbd>L</kbd></td></tr>
+                        <tr><td>@L["Add a text label, a numbered badge or a spotlight"]</td><td><kbd>T</kbd>, <kbd>N</kbd>, <kbd>S</kbd></td></tr>
+                        <tr><td>@L["Draw freehand, or stop drawing"]</td><td><kbd>P</kbd></td></tr>
+                        <tr><td>@L["Add a blur"]</td><td><kbd>B</kbd></td></tr>
+                        <tr><td>@L["Show or hide the highlight, turn cropping on or off"]</td><td><kbd>H</kbd>, <kbd>C</kbd></td></tr>
                     </tbody>
                 </table>
             </div>
@@ -326,30 +447,30 @@
             <div class="modal-body">
                 <div class="btn-toolbar gap-2 mb-2" role="toolbar" aria-label="@L["Image tools"]">
                     <div class="btn-group" role="group" aria-label="@L["Highlight"]">
-                        <input type="checkbox" class="btn-check" id="ie-highlight" autocomplete="off" />
+                        <input type="checkbox" class="btn-check" id="ie-highlight" autocomplete="off" aria-keyshortcuts="H" />
                         <label class="btn btn-sm btn-outline-secondary" for="ie-highlight"><i class="bi bi-bounding-box me-1" aria-hidden="true"></i>@L["Highlight"]</label>
                     </div>
                     <div class="btn-group" role="group" aria-label="@L["Crop"]">
-                        <input type="checkbox" class="btn-check" id="ie-crop" autocomplete="off" />
+                        <input type="checkbox" class="btn-check" id="ie-crop" autocomplete="off" aria-keyshortcuts="C" />
                         <label class="btn btn-sm btn-outline-secondary" for="ie-crop"><i class="bi bi-crop me-1" aria-hidden="true"></i>@L["Crop"]</label>
                         <button type="button" class="btn btn-sm btn-outline-secondary" id="ie-zoom"><i class="bi bi-zoom-in me-1" aria-hidden="true"></i>@L["Zoom to highlight"]</button>
                     </div>
                     <div class="btn-group" role="group" aria-label="@L["Blur"]">
-                        <button type="button" class="btn btn-sm btn-outline-secondary" id="ie-add-blur"><i class="bi bi-eye-slash me-1" aria-hidden="true"></i>@L["Add blur"]</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="ie-add-blur" aria-keyshortcuts="B"><i class="bi bi-eye-slash me-1" aria-hidden="true"></i>@L["Add blur"]</button>
                         <button type="button" class="btn btn-sm btn-outline-danger" id="ie-remove-blur" disabled><i class="bi bi-x-lg me-1" aria-hidden="true"></i>@L["Remove blur"]</button>
                     </div>
                 </div>
                 @* IMG-04 to IMG-07 and A11Y-04 (ADR 0055): annotations. Each button adds one in the middle, to move and resize. *@
                 <div class="btn-toolbar gap-2 mb-2 align-items-center" role="toolbar" aria-label="@L["Annotate"]" id="ie-annotate">
                     <div class="btn-group" role="group" aria-label="@L["Add an annotation"]">
-                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Arrow" title="@L["Arrow"]"><i class="bi bi-arrow-up-right" aria-hidden="true"></i><span class="visually-hidden">@L["Add an arrow"]</span></button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Rectangle" title="@L["Rectangle"]"><i class="bi bi-square" aria-hidden="true"></i><span class="visually-hidden">@L["Add a rectangle"]</span></button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Ellipse" title="@L["Ellipse"]"><i class="bi bi-circle" aria-hidden="true"></i><span class="visually-hidden">@L["Add an ellipse"]</span></button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Line" title="@L["Line"]"><i class="bi bi-slash-lg" aria-hidden="true"></i><span class="visually-hidden">@L["Add a line"]</span></button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Freehand" aria-pressed="false" title="@L["Draw"]"><i class="bi bi-pencil" aria-hidden="true"></i><span class="visually-hidden">@L["Draw freehand"]</span></button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Text" title="@L["Text"]"><i class="bi bi-fonts" aria-hidden="true"></i><span class="visually-hidden">@L["Add a text label"]</span></button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Badge" title="@L["Number"]"><i class="bi bi-1-circle" aria-hidden="true"></i><span class="visually-hidden">@L["Add a numbered badge"]</span></button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Spotlight" title="@L["Spotlight"]"><i class="bi bi-brightness-high" aria-hidden="true"></i><span class="visually-hidden">@L["Add a spotlight"]</span></button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Arrow" aria-keyshortcuts="A" title="@L["Arrow"]"><i class="bi bi-arrow-up-right" aria-hidden="true"></i><span class="visually-hidden">@L["Add an arrow"]</span></button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Rectangle" aria-keyshortcuts="R" title="@L["Rectangle"]"><i class="bi bi-square" aria-hidden="true"></i><span class="visually-hidden">@L["Add a rectangle"]</span></button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Ellipse" aria-keyshortcuts="O" title="@L["Ellipse"]"><i class="bi bi-circle" aria-hidden="true"></i><span class="visually-hidden">@L["Add an ellipse"]</span></button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Line" aria-keyshortcuts="L" title="@L["Line"]"><i class="bi bi-slash-lg" aria-hidden="true"></i><span class="visually-hidden">@L["Add a line"]</span></button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Freehand" aria-keyshortcuts="P" aria-pressed="false" title="@L["Draw"]"><i class="bi bi-pencil" aria-hidden="true"></i><span class="visually-hidden">@L["Draw freehand"]</span></button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Text" aria-keyshortcuts="T" title="@L["Text"]"><i class="bi bi-fonts" aria-hidden="true"></i><span class="visually-hidden">@L["Add a text label"]</span></button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Badge" aria-keyshortcuts="N" title="@L["Number"]"><i class="bi bi-1-circle" aria-hidden="true"></i><span class="visually-hidden">@L["Add a numbered badge"]</span></button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-annotation="Spotlight" aria-keyshortcuts="S" title="@L["Spotlight"]"><i class="bi bi-brightness-high" aria-hidden="true"></i><span class="visually-hidden">@L["Add a spotlight"]</span></button>
                     </div>
                     <div class="btn-group ie-colours" role="radiogroup" aria-label="@L["Colour"]" id="ie-colours"></div>
                     <label class="visually-hidden" for="ie-size">@L["Size"]</label>
@@ -396,6 +517,10 @@
 
 <partial name="/Pages/Guides/_CommentsPanel.cshtml" model="Model.Access" />
 <partial name="/Pages/Guides/_HistoryPanel.cshtml" model="Model.Access" />
+@if (Model.ShowAi)
+{
+    <partial name="/Pages/Guides/_AiPanel.cshtml" model="Model" />
+}
 @if (Model.RequiredApprovals > 0)
 {
     <partial name="/Pages/Guides/_ReviewPanel.cshtml" model="Model.Access" />
@@ -418,6 +543,10 @@
     <script src="~/js/pages/editor.js" asp-append-version="true"></script>
     <script src="~/js/pages/comments.js" asp-append-version="true"></script>
     <script src="~/js/pages/versions.js" asp-append-version="true"></script>
+    @if (Model.ShowAi)
+    {
+        <script src="~/js/pages/ai-suggestions.js" asp-append-version="true"></script>
+    }
     @if (Model.RequiredApprovals > 0)
     {
         <script src="~/js/pages/reviews.js" asp-append-version="true"></script>

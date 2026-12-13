@@ -6,7 +6,8 @@ namespace Nabu.Infrastructure.Webhooks;
 
 /// <summary>
 /// EXT-03 (ADR 0065), SSRF defence: which addresses a webhook may connect to. Only public unicast addresses, unless the
-/// operator lists the host in <see cref="WebhookOptions.AllowedPrivateHosts"/>. The check is made on the address the
+/// operator lists the host in <see cref="WebhookOptions.AllowedPrivateHosts"/> or lets every private network address
+/// through (<see cref="WebhookOptions.AllowPrivateNetworkTargets"/>). The check is made on the address the
 /// connection is opened to, after the name is looked up, so a name that later points somewhere else (DNS rebinding)
 /// gains nothing.
 /// </summary>
@@ -16,7 +17,34 @@ public sealed class WebhookAddresses(IOptionsMonitor<WebhookOptions> options)
     public bool Allows(string host, IPAddress address)
     {
         ArgumentNullException.ThrowIfNull(address);
-        return IsPublic(address) || AllowsPrivate(host);
+        return IsPublic(address)
+            || (options.CurrentValue.AllowPrivateNetworkTargets && IsPrivateNetwork(address))
+            || AllowsPrivate(host);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="address"/> is on a private network: RFC 1918, carrier-grade NAT (RFC 6598) or IPv6
+    /// unique local (fc00::/7). Loopback and link-local addresses are not: they reach the server itself and the cloud
+    /// metadata service.
+    /// </summary>
+    public static bool IsPrivateNetwork(IPAddress address)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        if (address.IsIPv4MappedToIPv6)
+        {
+            address = address.MapToIPv4();
+        }
+
+        var b = address.GetAddressBytes();
+        return address.AddressFamily switch
+        {
+            AddressFamily.InterNetwork => b[0] == 10
+                || (b[0] == 172 && (b[1] & 0xF0) == 16)
+                || (b[0] == 192 && b[1] == 168)
+                || (b[0] == 100 && (b[1] & 0xC0) == 64),
+            AddressFamily.InterNetworkV6 => (b[0] & 0xFE) == 0xFC,
+            _ => false,
+        };
     }
 
     /// <summary>Whether the operator lets <paramref name="host"/> be on a private network.</summary>

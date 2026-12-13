@@ -1,6 +1,6 @@
 // EXP-01 to EXP-04 and EXP-09: the viewer's Export menu. Starts an export, shows how it is getting on (pushed over
 // SignalR from /hubs/exports, and polled as well, so a missed or blocked push never leaves it hanging) and downloads
-// the file as soon as it is ready.
+// the file as soon as it is ready. ADR 0074: the page viewer's menu too; data-url names the guide or the page.
 (function ($) {
   'use strict';
 
@@ -12,8 +12,8 @@
     return;
   }
 
-  const guideId = String($menu.data('guide-id'));
-  const base = '/api/v1/guides/' + guideId + '/exports';
+  const itemId = String($menu.attr('data-item-id'));
+  const base = $menu.attr('data-url') + '/exports';
   const $list = $('#export-list');
   const $announcer = $('#export-announcer');
   const names = { Pdf: t('PDF'), Word: t('Word'), Html: t('Web page'), Markdown: t('Markdown'), Native: t('Nabu guide file') };
@@ -124,7 +124,7 @@
       .configureLogging(signalR.LogLevel.None)
       .build();
     connection.on('exportUpdated', function (item) {
-      if (item && String(item.guideId) === guideId) {
+      if (item && String(item.pageId || item.guideId) === itemId) {
         render(item);
       }
     });

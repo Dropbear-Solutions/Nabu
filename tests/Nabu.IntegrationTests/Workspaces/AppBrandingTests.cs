@@ -110,6 +110,38 @@ public sealed class AppBrandingTests(OwnerFixture app) : IClassFixture<OwnerFixt
         await SaveBrandingAsync(colour: string.Empty, credit: true);
     }
 
+    [Fact]
+    public async Task BRD_01_the_settings_page_warns_about_a_colour_text_cannot_be_read_in_and_still_saves_it()
+    {
+        // While the colour is chosen, the page asks the server, which uses the contrast code the app's colours use.
+        await app.Owner.OpenAsync("/w/acme/settings");
+        (await WarningAsync(app.Owner, "#ffcc00")).Should().Contain("1.5:1").And.Contain("4.5:1");
+        (await WarningAsync(app.Owner, "fc0")).Should().Contain("1.5:1", "written short, it is the same colour");
+        (await WarningAsync(app.Owner, "#0d6efd")).Should().BeNull("Nabu's blue reads on white at 4.5:1");
+        (await WarningAsync(app.Owner, "not a colour")).Should().BeNull("the field's own check says what is wrong");
+        (await WarningAsync(app.Owner, string.Empty)).Should().BeNull();
+
+        // It warns and does not block: the colour is saved, and the page says so again when it opens.
+        await SaveBrandingAsync("#ffcc00", credit: true);
+        (await GuideData.QueryAsync(app.Factory, db => db.Workspaces.Where(w => w.Slug == "acme").Select(w => w.BrandColour).SingleAsync(Ct))).Should().Be("#ffcc00");
+        var settings = await app.Owner.OpenAsync("/w/acme/settings");
+        settings.QuerySelector("#brand-colour-contrast")!.GetAttribute("role").Should().Be("status");
+        settings.QuerySelector("#brand-colour-contrast .alert")!.TextContent.Should().Contain("1.5:1");
+        settings.QuerySelector("#brand-colour")!.GetAttribute("aria-describedby").Should().Contain("brand-colour-contrast");
+
+        await SaveBrandingAsync("#198754", credit: true);
+        (await app.Owner.OpenAsync("/w/acme/settings")).QuerySelector("#brand-colour-contrast .alert").Should().BeNull();
+        await SaveBrandingAsync(colour: string.Empty, credit: true);
+    }
+
+    private static async Task<string?> WarningAsync(TestBrowser browser, string colour)
+    {
+        var response = await browser.GetAsync("/w/acme/settings?handler=Contrast&colour=" + Uri.EscapeDataString(colour));
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        return body.TryGetProperty("warning", out var warning) && warning.ValueKind == JsonValueKind.String ? warning.GetString() : null;
+    }
+
     private async Task SaveBrandingAsync(string colour, bool credit)
     {
         await app.Owner.OpenAsync("/w/acme/settings");

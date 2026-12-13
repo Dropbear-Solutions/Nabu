@@ -22,7 +22,10 @@ public enum ExportStatus
     Failed = 3,
 }
 
-/// <summary>An export requested by one person. The file is built by a job, stored as a blob and expires.</summary>
+/// <summary>
+/// An export requested by one person. The file is built by a job, stored as a blob and expires. ADR 0074: the export
+/// of a page has <see cref="PageId"/> and no <see cref="GuideId"/>.
+/// </summary>
 public sealed class ExportFile
 {
     public const int FileNameMaxLength = 200;
@@ -34,7 +37,15 @@ public sealed class ExportFile
 
     public Guid Id { get; set; } = Guid.CreateVersion7();
 
-    public Guid GuideId { get; set; }
+    public Guid? GuideId { get; set; }
+
+    /// <summary>ADR 0074: the page exported, for the export of a page.</summary>
+    public Guid? PageId { get; set; }
+
+    /// <summary>The guide or page exported.</summary>
+    public Nabu.Core.Permissions.ItemRef Item => PageId is { } page
+        ? Nabu.Core.Permissions.ItemRef.Page(page)
+        : Nabu.Core.Permissions.ItemRef.Guide(GuideId ?? Guid.Empty);
 
     public Guid RequestedByUserId { get; set; }
 
@@ -57,4 +68,28 @@ public sealed class ExportFile
     public DateTime? CompletedUtc { get; set; }
 
     public DateTime? ExpiresUtc { get; set; }
+
+    /// <summary>
+    /// WP-1.1, SEC-15: for the export of a page, the guides whose steps went into the file (those the requester could
+    /// read when it was made), as <see cref="EmbeddedGuides"/> joins them. The file is served only while the requester
+    /// can still read every one of them, as it is only while they can read the page.
+    /// </summary>
+    public string? EmbeddedGuideIds { get; set; }
+
+    /// <summary>Joins guide IDs for <see cref="EmbeddedGuideIds"/>: null for none.</summary>
+    public static string? JoinGuideIds(IEnumerable<Guid> guideIds)
+    {
+        ArgumentNullException.ThrowIfNull(guideIds);
+        var ids = guideIds.Distinct().Select(id => id.ToString("D")).ToList();
+        return ids.Count == 0 ? null : string.Join(',', ids);
+    }
+
+    /// <summary>The guide IDs <see cref="JoinGuideIds"/> joined; what is not an ID is left out.</summary>
+    public static IReadOnlyList<Guid> SplitGuideIds(string? joined) =>
+        string.IsNullOrEmpty(joined)
+            ? []
+            : [.. joined.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(part => Guid.TryParse(part, out var id) ? id : Guid.Empty).Where(id => id != Guid.Empty).Distinct()];
+
+    /// <summary>The guides whose steps an export of a page holds (<see cref="EmbeddedGuideIds"/>).</summary>
+    public IReadOnlyList<Guid> EmbeddedGuides => SplitGuideIds(EmbeddedGuideIds);
 }

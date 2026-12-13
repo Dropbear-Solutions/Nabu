@@ -1,7 +1,10 @@
+using System.Diagnostics;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using Nabu.Core.Analytics;
 using Nabu.Core.Guides;
+using Nabu.Core.Permissions;
 using Nabu.E2ETests.Infrastructure;
 using Nabu.Infrastructure.Analytics;
 using Nabu.Infrastructure.Data;
@@ -40,6 +43,8 @@ public sealed class AnalyticsTests(ServerFixture fixture) : IClassFixture<Server
         await Assertions.Expect(page.Locator("#visitors-period")).ToHaveTextAsync("3");
         var chart = page.GetByRole(AriaRole.Img, new() { NameRegex = new System.Text.RegularExpressions.Regex("^Views per day from .+: 3 in all") });
         await Assertions.Expect(chart).ToBeVisibleAsync();
+        // The canvas and its label come with the page; Chart.js draws on it once its script has run.
+        await page.WaitForFunctionAsync("() => window.Chart && window.Chart.getChart(document.getElementById('views-chart'))");
         (await page.EvaluateAsync<int>("() => window.Chart.getChart(document.getElementById('views-chart')).data.datasets[0].data.reduce((a, b) => a + b, 0)"))
             .Should().Be(3, "the chart draws the page's figures");
         var box = await chart.BoundingBoxAsync();
@@ -72,7 +77,7 @@ public sealed class AnalyticsTests(ServerFixture fixture) : IClassFixture<Server
         await Assertions.Expect(page.GetByLabel("Count views, without names (recommended)")).ToBeCheckedAsync();
         await page.GetByLabel("Record nothing").CheckAsync();
         await page.Locator("#analytics-form").GetByRole(AriaRole.Button, new() { Name = "Save" }).ClickAsync();
-        await Assertions.Expect(page.Locator(".alert")).ToContainTextAsync("Settings saved.");
+        await Assertions.Expect(page.Locator(".alert-success")).ToContainTextAsync("Settings saved.");
         await Assertions.Expect(page.GetByLabel("Record nothing")).ToBeCheckedAsync();
         await page.GetByLabel("Count views, without names (recommended)").CheckAsync();
         await page.Locator("#analytics-form").GetByRole(AriaRole.Button, new() { Name = "Save" }).ClickAsync();
@@ -95,11 +100,23 @@ public sealed class AnalyticsTests(ServerFixture fixture) : IClassFixture<Server
         db.Guides.Add(guide);
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var recorder = services.GetRequiredService<GuideViewRecorder>();
+        var recorder = services.GetRequiredService<ViewRecorder>();
         foreach (var browser in new[] { "Firefox/140.0", "Chrome/140.0", "Safari/605.1.15" })
         {
-            var counted = await recorder.RecordAsync(new ViewRequest(guide.Id, workspace, owner, null, ViewSource.ShareLink, "203.0.113.7", "Mozilla/5.0 " + browser), TestContext.Current.CancellationToken);
+            var counted = await recorder.RecordAsync(new ViewRequest(ItemRef.Guide(guide.Id), workspace, owner, null, ViewSource.ShareLink, "203.0.113.7", "Mozilla/5.0 " + browser), TestContext.Current.CancellationToken);
             counted.Should().BeTrue();
+        }
+
+        // ADR 0080: the readings are counted once the outbox delivers them, which the server's job worker does at once.
+        for (var wait = Stopwatch.StartNew(); ; await Task.Delay(100, TestContext.Current.CancellationToken))
+        {
+            var counted = await db.GuideViewTotals.AsNoTracking().Where(t => t.GuideId == guide.Id).Select(t => (long?)t.Views).SingleOrDefaultAsync(TestContext.Current.CancellationToken);
+            if (counted == 3)
+            {
+                break;
+            }
+
+            wait.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(15), "the outbox delivers readings within seconds");
         }
 
         return guide.Id;

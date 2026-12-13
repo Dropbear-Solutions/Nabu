@@ -23,10 +23,14 @@ on paper (SHR-10). Until now every Nabu page refused to be framed (`frame-ancest
   password too. A right password sets a cookie for that link only (`HttpOnly`, `SameSite=Lax`), sealed with Data
   Protection for 12 hours and holding the link's ID and stamp: a new password (a new stamp) or a removed one ends
   every visitor's access at once, and the link is still checked on every request, so revoking it does too.
-- **Guessing.** Every wrong password counts against the link on that server: after 10 within 15 minutes, no password
-  is checked for that link, from anyone, until the 15 minutes have passed. With the per-address limit on link
+- **Guessing.** Every wrong password counts against the link and the client's address on that server (the address as
+  the rate limits see it, an IPv6 client by its /64): after 10 from one address within 15 minutes, no password from
+  that address is checked for that link until the 15 minutes have passed, while readers elsewhere can still open it.
+  After 100 from all addresses together, no password is checked for that link from anyone for the rest of the 15
+  minutes, so spreading the guesses over many addresses gets nowhere either. With the per-address limit on link
   requests and the hash's cost, guessing even an 8-character password takes far longer than any link should live.
-  The lock can keep the link's real readers out for a quarter of an hour, which is the cheaper failure.
+  *Amended 2026-12-10:* the first version counted per link only, so one visitor's ten guesses kept every real reader
+  out; the brief asks for attempts limited "per link and IP".
 - **Expiry.** A link can have a time after which it stops working; the share dialog asks for a day and the link works
   to the end of that day in its owner's time zone (`expiresOn`; API clients can give an exact `expiresUtc`). Up to
   ten years ahead. An expired link answers exactly like a revoked one (404, images included), so a link's address says

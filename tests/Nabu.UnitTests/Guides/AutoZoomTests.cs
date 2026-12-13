@@ -88,6 +88,54 @@ public sealed partial class AutoZoomTests
     }
 
     [Fact]
+    public void GEN05_the_suggested_crop_is_the_auto_zoom_crop_kept_apart_from_the_crop()
+    {
+        var view = new StepView { Highlight = new ImageRect(100, 50, 80, 30), Blurs = [new ImageRect(5, 5, 10, 10)] };
+
+        var suggested = view.WithSuggestedCrop(1280, 720);
+
+        suggested.SuggestedCrop.Should().Be(view.WithAutoZoom(1280, 720).Crop).And.Be(new ImageRect(7, 0, 267, 150));
+        suggested.Crop.Should().BeNull("only a workspace with auto zoom on applies it");
+        suggested.Should().BeEquivalentTo(view, o => o.Excluding(v => v.SuggestedCrop));
+
+        // A crop of the view's own does not stop the suggestion, and auto zoom applies the same crop.
+        var cropped = view with { Crop = new ImageRect(0, 0, 640, 360) };
+        cropped.WithSuggestedCrop(1280, 720).SuggestedCrop.Should().Be(new ImageRect(7, 0, 267, 150));
+        suggested.WithAutoZoom(1280, 720).Crop.Should().Be(suggested.SuggestedCrop);
+    }
+
+    [Fact]
+    public void GEN05_no_crop_is_suggested_without_a_visible_highlight_or_for_nearly_the_whole_screenshot()
+    {
+        StepView.Default.WithSuggestedCrop(1280, 720).Should().BeSameAs(StepView.Default, "a navigation step has no highlight");
+        var hidden = new StepView { Highlight = new ImageRect(100, 50, 80, 30), HighlightVisible = false };
+        hidden.WithSuggestedCrop(1280, 720).Should().BeSameAs(hidden);
+        var larger = new StepView { Highlight = new ImageRect(490, 285, 300, 150) };
+        larger.WithSuggestedCrop(1280, 720).SuggestedCrop.Should().BeNull("it would keep 83% of the width");
+    }
+
+    [Fact]
+    public void GEN05_a_suggested_crop_is_stored_clamped_and_views_from_before_it_read_without_one()
+    {
+        var view = new StepView { Highlight = new ImageRect(100, 50, 80, 30) }.WithSuggestedCrop(1280, 720);
+        var json = view.Normalize(1280, 720).ToJson();
+
+        json.Should().Contain("\"version\":3").And.Contain("\"suggestedCrop\":{\"x\":7,\"y\":0,\"width\":267,\"height\":150,");
+        StepView.Parse(json).SuggestedCrop.Should().Be(new ImageRect(7, 0, 267, 150));
+        (view with { SuggestedCrop = new ImageRect(1270, 0, 400, 300) }).Normalize(1280, 720).SuggestedCrop.Should().BeNull("10 pixels wide is too small a crop");
+        (view with { SuggestedCrop = new ImageRect(-20, -20, 300, 300) }).Normalize(1280, 720).SuggestedCrop.Should().Be(new ImageRect(0, 0, 280, 280));
+
+        // A view of version 2, stored before suggestions, reads as it was: no suggestion, the same layers.
+        var stored = """{"version":2,"highlight":{"x":100,"y":50,"width":80,"height":30},"highlightVisible":true,"crop":{"x":7,"y":0,"width":267,"height":150}}""";
+        var old = StepView.Parse(stored);
+        old.SuggestedCrop.Should().BeNull();
+        old.Crop.Should().Be(new ImageRect(7, 0, 267, 150));
+        old.Version.Should().Be(2);
+        StepView.TryParse(stored, out var sent).Should().BeTrue();
+        sent.Should().BeEquivalentTo(old);
+    }
+
+    [Fact]
     public void The_image_editor_zooms_by_the_same_rule()
     {
         // StepView.ZoomToHighlight is zoomToHighlight() in C#; this catches a change made on one side only.

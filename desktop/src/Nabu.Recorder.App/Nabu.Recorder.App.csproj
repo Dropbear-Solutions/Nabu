@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    DSK-01, DSK-14 (ADR 0068): the recorder's windows: the tray icon with Start, Pause, Stop and Settings, the step
+    preview, the settings and the recording indicator, all excluded from capture (CAP-13). It uses DevExpress WPF v26.1,
+    a commercial component: it builds only where the DevExpress NuGet feed and a licence key are configured (CI takes
+    both from repository secrets; see docs/desktop-recorder.md). Everything else of the recorder builds without it.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>$(NabuWindowsTargetFramework)</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>Nabu.Recorder.App</RootNamespace>
+    <AssemblyName>Nabu.Recorder</AssemblyName>
+    <AssemblyTitle>Nabu recorder</AssemblyTitle>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\nabu.ico</ApplicationIcon>
+    <!-- Self-contained, so the MSIX needs no .NET installed (DSK-10). -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <!-- DevExpress brings Windows Forms in; the WPF app sets Per-Monitor V2 in its manifest (DSK-04), as WPF requires. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="DevExpress.Wpf.Core" />
+    <PackageReference Include="DevExpress.Wpf.Themes.Win11Light" />
+    <PackageReference Include="DevExpress.Wpf.Themes.Win11Dark" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Nabu.Recorder.Windows\Nabu.Recorder.Windows.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\nabu.ico" />
+  </ItemGroup>
+</Project>

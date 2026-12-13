@@ -6,6 +6,7 @@ using Nabu.Core.Events;
 using Nabu.Core.Jobs;
 using Nabu.Core.Webhooks;
 using Nabu.Infrastructure.Data;
+using Nabu.Infrastructure.Security;
 
 namespace Nabu.Infrastructure.Webhooks;
 
@@ -56,6 +57,7 @@ public sealed class WebhookService(
     IDomainEvents events,
     WebhookSecrets secrets,
     WebhookAddresses addresses,
+    IHostLookup lookup,
     WebhookPayloads payloads,
     IJobQueue jobs,
     IOptionsMonitor<WebhookOptions> options,
@@ -98,7 +100,7 @@ public sealed class WebhookService(
     public async Task<(WebhookSecretView? Created, WebhookError? Error)> CreateAsync(Guid workspaceId, Guid actorId, WebhookInput input, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
-        if (Check(input) is { } invalid)
+        if (await CheckAsync(input, cancellationToken) is { } invalid)
         {
             return (null, invalid);
         }
@@ -139,7 +141,7 @@ public sealed class WebhookService(
             return (false, null);
         }
 
-        if (Check(input) is { } invalid)
+        if (await CheckAsync(input, cancellationToken) is { } invalid)
         {
             return (true, invalid);
         }
@@ -235,7 +237,7 @@ public sealed class WebhookService(
             NextAttemptUtc = Now,
         };
         db.WebhookDeliveries.Add(delivery);
-        jobs.Enqueue(new DeliverWebhookJob(delivery.Id));
+        jobs.Enqueue(new DeliverWebhookJob(delivery.Id), workspaceId: delivery.WorkspaceId);
         await db.SaveChangesAsync(cancellationToken);
         return delivery.Id;
     }
@@ -256,7 +258,7 @@ public sealed class WebhookService(
 
         delivery.Status = WebhookDeliveryStatus.Pending;
         delivery.NextAttemptUtc = Now;
-        jobs.Enqueue(new DeliverWebhookJob(delivery.Id));
+        jobs.Enqueue(new DeliverWebhookJob(delivery.Id), workspaceId: delivery.WorkspaceId);
         await db.SaveChangesAsync(cancellationToken);
         return true;
     }
@@ -284,7 +286,7 @@ public sealed class WebhookService(
     }
 
     /// <summary>The first problem with <paramref name="input"/>, or null when it can be saved.</summary>
-    private WebhookError? Check(WebhookInput input)
+    private async Task<WebhookError?> CheckAsync(WebhookInput input, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(input.Name) || input.Name.Trim().Length > Webhook.NameMaxLength)
         {
@@ -309,10 +311,17 @@ public sealed class WebhookService(
             return new WebhookError("url", l["Leave the user name and password out of the address: the signature proves the messages are from Nabu."]);
         }
 
-        // Names are checked again on every connection; addresses and localhost can be refused now.
+        // Addresses and localhost are refused now; a name is looked up now and refused if every address it has is one
+        // a webhook may not reach. A name that cannot be looked up yet is taken: every connection is checked again on
+        // the address it is opened to, because DNS can change (ADR 0065).
         var host = url.IdnHost;
         var looksLocal = host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase);
-        if ((IPAddress.TryParse(host, out var literal) && !addresses.Allows(host, literal)) || (looksLocal && !addresses.AllowsPrivate(host)))
+        var isLiteral = IPAddress.TryParse(host, out var literal);
+        if ((isLiteral && !addresses.Allows(host, literal!))
+            || (looksLocal && !addresses.AllowsPrivate(host))
+            || (!isLiteral && !looksLocal && !addresses.AllowsPrivate(host)
+                && await lookup.FindAsync(host, cancellationToken) is { Length: > 0 } found
+                && !found.Any(a => addresses.Allows(host, a))))
         {
             return new WebhookError("url", l["Webhooks only go to public addresses. To reach a system on a private network, the server's operator must allow its host."]);
         }

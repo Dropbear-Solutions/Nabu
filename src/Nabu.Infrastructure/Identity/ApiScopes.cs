@@ -19,6 +19,15 @@ public static class ApiScopes
     /// <summary>Creating and changing guides, steps, folders, tags and favourites, and moving them to the trash.</summary>
     public const string GuidesWrite = "guides:write";
 
+    /// <summary>
+    /// ADR 0074: pages with their blocks and files, versions, comments and exports. ADR 0084: only this scope reads
+    /// pages; tokens made while <see cref="GuidesRead"/> reached pages too were given it when Nabu was upgraded.
+    /// </summary>
+    public const string PagesRead = "pages:read";
+
+    /// <summary>ADR 0074: creating and changing pages. ADR 0084: only this scope, as <see cref="PagesRead"/>.</summary>
+    public const string PagesWrite = "pages:write";
+
     /// <summary>Who can open a guide or folder (shares, access) and share links.</summary>
     public const string Sharing = "sharing";
 
@@ -30,27 +39,39 @@ public static class ApiScopes
 
     /// <summary>
     /// PRV-03, PRV-05 and PRV-07 (ADR 0042): the workspace's settings that only its Owners and Admins change, such as
-    /// redaction, which can delete kept originals: no other scope reaches them.
+    /// redaction, which can delete kept originals: no other scope reaches them. SEC-08 (ADR 0084): named <c>admin</c>,
+    /// as the brief names it; it was <c>workspace:admin</c> (<see cref="FormerAdmin"/>) before.
     /// </summary>
-    public const string WorkspaceAdmin = "workspace:admin";
+    public const string Admin = "admin";
+
+    /// <summary>
+    /// ADR 0084: the name <see cref="Admin"/> had until it was renamed. Still accepted when a token is made, and read as
+    /// <see cref="Admin"/> wherever scopes are read, so nothing that names it stops working.
+    /// </summary>
+    public const string FormerAdmin = "workspace:admin";
 
     /// <summary>Every scope, in the order the pages list them.</summary>
     public static IReadOnlyList<ApiScope> All { get; } =
     [
         new(GuidesRead, l => l["Read guides: the library and search, guides with their steps and images, and exports."]),
         new(GuidesWrite, l => l["Change guides: create and edit guides, steps, folders, tags and favourites, and move them to the trash."]),
+        new(PagesRead, l => l["Read pages: pages with their blocks and files, versions and comments, and exports."]),
+        new(PagesWrite, l => l["Change pages: create and edit pages and their blocks, tags and favourites, and move them to the trash."]),
         new(Sharing, l => l["Share: see and change who can open guides and folders, and share links."]),
         new(RecordingsWrite, l => l["Upload recordings: send recordings to be made into guides, as the browser extension does."]),
         new(AuditRead, l => l["Read the audit log: what happened in the workspace, for its owners and admins."]),
-        new(WorkspaceAdmin, l => l["Administer the workspace: its members, invitations and teams, its webhooks, and its redaction settings and rules, for its owners and admins."]),
+        new(Admin, l => l["Administer the workspace: its members, invitations and teams, its webhooks, and its redaction settings and rules, for its owners and admins."]),
     ];
 
     public static bool IsKnown(string? scope) => All.Any(s => string.Equals(s.Name, scope, StringComparison.Ordinal));
 
-    /// <summary>The known scopes among <paramref name="scopes"/>, each once, in the order of <see cref="All"/>.</summary>
+    /// <summary>
+    /// The known scopes among <paramref name="scopes"/>, each once, in the order of <see cref="All"/>. ADR 0084: a former
+    /// name (<see cref="FormerAdmin"/>) counts as the scope it became.
+    /// </summary>
     public static IReadOnlyList<string> Normalize(IEnumerable<string?>? scopes)
     {
-        var chosen = (scopes ?? []).Select(s => s?.Trim()).ToHashSet(StringComparer.Ordinal);
+        var chosen = (scopes ?? []).Select(s => s?.Trim()).Select(s => s == FormerAdmin ? Admin : s).ToHashSet(StringComparer.Ordinal);
         return [.. All.Select(s => s.Name).Where(name => chosen.Contains(name))];
     }
 

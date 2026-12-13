@@ -1,3 +1,5 @@
+import { LocalisedError, msg } from '../shared/i18n';
+
 /**
  * SEC-09: sign-in with OpenID Connect authorization code + PKCE through chrome.identity.launchWebAuthFlow. The
  * person signs in on the server's own login page (password or "Sign in with Microsoft"); the extension never sees a
@@ -39,7 +41,8 @@ interface TokenResponse {
   error_description?: string;
 }
 
-export class SignInError extends Error {}
+/** Why signing in did not work, for the person (L10N-01): the extension's words, or the server's own description. */
+export class SignInError extends LocalisedError {}
 
 export function base64Url(bytes: Uint8Array): string {
   let binary = '';
@@ -77,22 +80,22 @@ export function authorizeUrl(origin: string, redirectUri: string, challenge: str
 /** The code from the redirect, after checking it answers our own request (state) and comes back to our URI. */
 export function parseRedirect(redirect: string, redirectUri: string, expectedState: string): string {
   if (!redirect.startsWith(redirectUri)) {
-    throw new SignInError('The sign-in came back to an unexpected address.');
+    throw new SignInError(msg('errorSignInWrongAddress'));
   }
 
   const parameters = new URL(redirect).searchParams;
   if (parameters.get('state') !== expectedState) {
-    throw new SignInError('The sign-in response did not match the request. Try again.');
+    throw new SignInError(msg('errorSignInMismatch'));
   }
 
   const error = parameters.get('error');
   if (error) {
-    throw new SignInError(parameters.get('error_description') ?? `Sign-in failed (${error}).`);
+    throw new SignInError(parameters.get('error_description') ?? msg('errorSignInFailed', error));
   }
 
   const code = parameters.get('code');
   if (!code) {
-    throw new SignInError('The server did not return a sign-in code.');
+    throw new SignInError(msg('errorSignInNoCode'));
   }
 
   return code;
@@ -115,11 +118,11 @@ export class Auth {
     try {
       redirect = await this.deps.launchWebAuthFlow({ url, interactive: true });
     } catch (error) {
-      throw new SignInError(`Sign-in was cancelled or the server could not be reached (${(error as Error).message}).`);
+      throw new SignInError(msg('errorSignInCancelledOrUnreachable', (error as Error).message));
     }
 
     if (!redirect) {
-      throw new SignInError('Sign-in was cancelled.');
+      throw new SignInError(msg('errorSignInCancelled'));
     }
 
     const code = parseRedirect(redirect, this.deps.redirectUri, state);
@@ -131,7 +134,7 @@ export class Auth {
       code_verifier: verifier,
     });
     if (!tokens.access_token || !tokens.refresh_token) {
-      throw new SignInError(tokens.error_description ?? 'The server did not issue tokens.');
+      throw new SignInError(tokens.error_description ?? msg('errorSignInNoTokens'));
     }
 
     await this.store(origin, tokens.access_token, tokens.refresh_token, tokens.expires_in);
@@ -206,7 +209,7 @@ export class Auth {
       body: new URLSearchParams(form),
     });
     if (response.status >= 500) {
-      throw new SignInError(`The server could not sign you in (HTTP ${response.status}). Try again later.`);
+      throw new SignInError(msg('errorSignInServer', response.status));
     }
 
     return (await response.json()) as TokenResponse;

@@ -68,7 +68,8 @@ public sealed record CommentResult(CommentOutcome Outcome, string? Error = null,
 /// author, and deleting for the author or someone who manages the guide. Mentions (COL-02) name active members of the
 /// workspace: someone who can see the guide is notified (through <see cref="CommentAdded"/>); a member who cannot is
 /// named back to the author, because a mention never gives access; a guest who cannot see it, a non-member or an API
-/// key is not a mention at all, and stays as plain text.
+/// key is not a mention at all, and stays as plain text. ADR 0074: pages and their blocks are commented on by the same
+/// code (<see cref="IItemAccess"/>); a page's block takes the place of a guide's step.
 /// </summary>
 public sealed partial class CommentService(
     NabuDbContext db,
@@ -81,15 +82,14 @@ public sealed partial class CommentService(
     /// <summary>The most comments one item shows; older threads beyond it are left out.</summary>
     public const int MaxComments = 2000;
 
-    private const string ItemTypeName = nameof(ItemType.Guide);
-
     private DateTime Now => time.GetUtcNow().UtcDateTime;
 
-    public async Task<CommentList> ListAsync(GuideAccess access, CommentStatusFilter status, Guid? stepId, CancellationToken cancellationToken)
+    public async Task<CommentList> ListAsync(IItemAccess access, CommentStatusFilter status, Guid? stepId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(access);
+        var item = access.Item;
         var rows = await db.Comments.AsNoTracking()
-            .Where(c => c.ItemType == ItemType.Guide && c.ItemId == access.Guide.Id)
+            .Where(c => c.ItemType == item.Type && c.ItemId == item.Id)
             .OrderBy(c => c.CreatedUtc)
             .Take(MaxComments)
             .ToListAsync(cancellationToken);
@@ -123,14 +123,19 @@ public sealed partial class CommentService(
             access.CanComment);
     }
 
-    /// <summary>Starts a thread on the guide or one of its steps, or replies in a thread (which reopens it if it was resolved).</summary>
-    public async Task<CommentResult> AddAsync(GuideAccess access, string? body, Guid? stepId, Guid? threadId, CancellationToken cancellationToken)
+    /// <summary>
+    /// Starts a thread on the guide or one of its steps (a page or one of its blocks), or replies in a thread (which
+    /// reopens it if it was resolved).
+    /// </summary>
+    public async Task<CommentResult> AddAsync(IItemAccess access, string? body, Guid? stepId, Guid? threadId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(access);
         if (!access.CanComment)
         {
-            return new(CommentOutcome.Forbidden, l["You can read this guide's comments, but not add any."]);
+            return new(CommentOutcome.Forbidden, ReadOnly(access));
         }
+
+        var item = access.Item;
 
         if (Validate(body) is { } invalid)
         {
@@ -140,7 +145,7 @@ public sealed partial class CommentService(
         Comment? thread = null;
         if (threadId is { } id)
         {
-            thread = await db.Comments.SingleOrDefaultAsync(c => c.Id == id && c.ThreadId == null && c.ItemType == ItemType.Guide && c.ItemId == access.Guide.Id, cancellationToken);
+            thread = await db.Comments.SingleOrDefaultAsync(c => c.Id == id && c.ThreadId == null && c.ItemType == item.Type && c.ItemId == item.Id, cancellationToken);
             if (thread is null)
             {
                 return new(CommentOutcome.NotFound);
@@ -148,7 +153,9 @@ public sealed partial class CommentService(
 
             stepId = thread.StepId;
         }
-        else if (stepId is { } step && !await db.Steps.AnyAsync(s => s.Id == step && s.GuideId == access.Guide.Id, cancellationToken))
+        else if (stepId is { } step && !(item.Type == ItemType.Page
+            ? await db.PageBlocks.AnyAsync(b => b.Id == step && b.PageId == item.Id, cancellationToken)
+            : await db.Steps.AnyAsync(s => s.Id == step && s.GuideId == item.Id, cancellationToken)))
         {
             return new(CommentOutcome.NotFound);
         }
@@ -156,9 +163,9 @@ public sealed partial class CommentService(
         var mentions = await ResolveMentionsAsync(access, body!, cancellationToken);
         var comment = new Comment
         {
-            WorkspaceId = access.Guide.WorkspaceId,
-            ItemType = ItemType.Guide,
-            ItemId = access.Guide.Id,
+            WorkspaceId = access.WorkspaceId,
+            ItemType = item.Type,
+            ItemId = item.Id,
             StepId = stepId,
             ThreadId = thread?.Id,
             AuthorId = access.UserId,
@@ -169,16 +176,16 @@ public sealed partial class CommentService(
         {
             db.Comments.Add(comment);
             db.CommentMentions.AddRange(mentions.Members.Select(m => new CommentMention { CommentId = comment.Id, UserId = m.Id }));
-            events.Raise(new CommentAdded(comment.Id, ItemTypeName, access.Guide.Id, stepId, thread?.Id, access.UserId, mentions.Notified)
+            events.Raise(new CommentAdded(comment.Id, item.Type.ToString(), item.Id, stepId, thread?.Id, access.UserId, mentions.Notified)
             {
-                WorkspaceId = access.Guide.WorkspaceId,
+                WorkspaceId = access.WorkspaceId,
                 ActorUserId = access.UserId,
             });
             if (thread is { ResolvedUtc: not null })
             {
                 thread.ResolvedUtc = null;
                 thread.ResolvedById = null;
-                events.Raise(new CommentThreadReopened(thread.Id, ItemTypeName, access.Guide.Id) { WorkspaceId = access.Guide.WorkspaceId, ActorUserId = access.UserId });
+                events.Raise(new CommentThreadReopened(thread.Id, item.Type.ToString(), item.Id) { WorkspaceId = access.WorkspaceId, ActorUserId = access.UserId });
             }
 
             return await db.SaveChangesAsync(ct);
@@ -189,7 +196,7 @@ public sealed partial class CommentService(
     }
 
     /// <summary>The author changes their comment; people it now mentions for the first time are notified.</summary>
-    public async Task<CommentResult> EditAsync(GuideAccess access, Guid commentId, string? body, CancellationToken cancellationToken)
+    public async Task<CommentResult> EditAsync(IItemAccess access, Guid commentId, string? body, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(access);
         var comment = await FindAsync(access, commentId, cancellationToken);
@@ -223,7 +230,7 @@ public sealed partial class CommentService(
             var now = mentions.Members.Select(m => m.Id).ToHashSet();
             await db.CommentMentions.Where(m => m.CommentId == comment.Id && !now.Contains(m.UserId)).ExecuteDeleteAsync(ct);
             db.CommentMentions.AddRange(now.Where(id => !before.Contains(id)).Select(id => new CommentMention { CommentId = comment.Id, UserId = id }));
-            events.Raise(new CommentEdited(comment.Id, ItemTypeName, access.Guide.Id, newlyNotified) { WorkspaceId = access.Guide.WorkspaceId, ActorUserId = access.UserId });
+            events.Raise(new CommentEdited(comment.Id, access.Item.Type.ToString(), access.Item.Id, newlyNotified) { WorkspaceId = access.WorkspaceId, ActorUserId = access.UserId });
             return await db.SaveChangesAsync(ct);
         }, cancellationToken);
 
@@ -231,8 +238,8 @@ public sealed partial class CommentService(
         return new(CommentOutcome.Done, Comment: View(comment, access, names), CannotSee: mentions.CannotSee);
     }
 
-    /// <summary>The author, or someone who manages the guide, deletes a comment. Its text is gone at once; audited.</summary>
-    public async Task<CommentResult> DeleteAsync(GuideAccess access, Guid commentId, CancellationToken cancellationToken)
+    /// <summary>The author, or someone who manages the item, deletes a comment. Its text is gone at once; audited.</summary>
+    public async Task<CommentResult> DeleteAsync(IItemAccess access, Guid commentId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(access);
         var comment = await FindAsync(access, commentId, cancellationToken);
@@ -243,7 +250,9 @@ public sealed partial class CommentService(
 
         if (comment.AuthorId != access.UserId && !access.CanManage)
         {
-            return new(CommentOutcome.Forbidden, l["Only the person who wrote a comment, or someone who manages the guide, can delete it."]);
+            return new(CommentOutcome.Forbidden, access.Item.Type == ItemType.Page
+                ? l["Only the person who wrote a comment, or someone who manages the page, can delete it."]
+                : l["Only the person who wrote a comment, or someone who manages the guide, can delete it."]);
         }
 
         await db.InTransactionAsync(async ct =>
@@ -252,9 +261,9 @@ public sealed partial class CommentService(
             comment.DeletedUtc = Now;
             comment.DeletedById = access.UserId;
             await db.CommentMentions.Where(m => m.CommentId == comment.Id).ExecuteDeleteAsync(ct);
-            events.Raise(new CommentDeleted(comment.Id, ItemTypeName, access.Guide.Id, access.Guide.Title, comment.AuthorId)
+            events.Raise(new CommentDeleted(comment.Id, access.Item.Type.ToString(), access.Item.Id, access.Title, comment.AuthorId)
             {
-                WorkspaceId = access.Guide.WorkspaceId,
+                WorkspaceId = access.WorkspaceId,
                 ActorUserId = access.UserId,
             });
             return await db.SaveChangesAsync(ct);
@@ -262,11 +271,12 @@ public sealed partial class CommentService(
         return new(CommentOutcome.Done);
     }
 
-    /// <summary>COL-03: resolves or reopens a thread; anyone who can comment on the guide may.</summary>
-    public async Task<CommentResult> SetResolvedAsync(GuideAccess access, Guid threadId, bool resolved, CancellationToken cancellationToken)
+    /// <summary>COL-03: resolves or reopens a thread; anyone who can comment on the item may.</summary>
+    public async Task<CommentResult> SetResolvedAsync(IItemAccess access, Guid threadId, bool resolved, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(access);
-        var thread = await db.Comments.SingleOrDefaultAsync(c => c.Id == threadId && c.ThreadId == null && c.ItemType == ItemType.Guide && c.ItemId == access.Guide.Id, cancellationToken);
+        var item = access.Item;
+        var thread = await db.Comments.SingleOrDefaultAsync(c => c.Id == threadId && c.ThreadId == null && c.ItemType == item.Type && c.ItemId == item.Id, cancellationToken);
         if (thread is null)
         {
             return new(CommentOutcome.NotFound);
@@ -274,7 +284,7 @@ public sealed partial class CommentService(
 
         if (!access.CanComment)
         {
-            return new(CommentOutcome.Forbidden, l["You can read this guide's comments, but not add any."]);
+            return new(CommentOutcome.Forbidden, ReadOnly(access));
         }
 
         if ((thread.ResolvedUtc is not null) == resolved)
@@ -287,30 +297,31 @@ public sealed partial class CommentService(
             thread.ResolvedUtc = resolved ? Now : null;
             thread.ResolvedById = resolved ? access.UserId : null;
             events.Raise(resolved
-                ? new CommentThreadResolved(thread.Id, ItemTypeName, access.Guide.Id) { WorkspaceId = access.Guide.WorkspaceId, ActorUserId = access.UserId }
-                : new CommentThreadReopened(thread.Id, ItemTypeName, access.Guide.Id) { WorkspaceId = access.Guide.WorkspaceId, ActorUserId = access.UserId });
+                ? new CommentThreadResolved(thread.Id, item.Type.ToString(), item.Id) { WorkspaceId = access.WorkspaceId, ActorUserId = access.UserId }
+                : new CommentThreadReopened(thread.Id, item.Type.ToString(), item.Id) { WorkspaceId = access.WorkspaceId, ActorUserId = access.UserId });
             return await db.SaveChangesAsync(ct);
         }, cancellationToken);
         return new(CommentOutcome.Done);
     }
 
     /// <summary>
-    /// COL-02 and C9: people to offer when the author types <c>@</c> and a name: first those who can see the guide, then
-    /// members who cannot (marked, so the author is warned). Guests who cannot see it, other workspaces' people and API
-    /// keys are never offered.
+    /// COL-02 and C9: people to offer when the author types <c>@</c> and a name: only those who can see the item. A
+    /// member who cannot see it is offered only when the author types their whole email address (marked, so the author
+    /// is warned that a mention gives no access), so the typeahead never lists who else is in the workspace. Guests are
+    /// offered nobody (USR-07: they never see the member list); other workspaces' people and API keys never appear.
     /// </summary>
-    public async Task<IReadOnlyList<MentionCandidate>> MentionCandidatesAsync(GuideAccess access, string? query, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<MentionCandidate>> MentionCandidatesAsync(IItemAccess access, string? query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(access);
         var text = (query ?? string.Empty).Trim();
-        if (!access.CanComment || text.Length is 0 or > 100)
+        if (!access.CanComment || access.Role == WorkspaceRole.Guest || text.Length is 0 or > 100)
         {
             return [];
         }
 
         var members = await (from m in db.WorkspaceMembers
                              join u in db.Users on m.UserId equals u.Id
-                             where m.WorkspaceId == access.Guide.WorkspaceId && u.DeactivatedUtc == null && !u.IsServiceAccount && u.Id != access.UserId
+                             where m.WorkspaceId == access.WorkspaceId && u.DeactivatedUtc == null && !u.IsServiceAccount && u.Id != access.UserId
                                    && (u.DisplayName.Contains(text) || u.Email!.StartsWith(text))
                              orderby u.DisplayName
                              select new { u.Id, u.DisplayName, Email = u.Email ?? string.Empty, m.Role })
@@ -321,11 +332,11 @@ public sealed partial class CommentService(
         var cannotSee = new List<MentionCandidate>();
         foreach (var member in members)
         {
-            if (await permissions.GetLevelAsync(member.Id, ItemRef.Guide(access.Guide.Id), cancellationToken) >= AccessLevel.View)
+            if (await permissions.GetLevelAsync(member.Id, access.Item, cancellationToken) >= AccessLevel.View)
             {
                 canSee.Add(new MentionCandidate(member.Id, member.DisplayName, member.Email, true));
             }
-            else if (member.Role != WorkspaceRole.Guest)
+            else if (member.Role != WorkspaceRole.Guest && string.Equals(member.Email, text, StringComparison.OrdinalIgnoreCase))
             {
                 cannotSee.Add(new MentionCandidate(member.Id, member.DisplayName, member.Email, false));
             }
@@ -347,15 +358,23 @@ public sealed partial class CommentService(
             : null;
     }
 
-    private Task<Comment?> FindAsync(GuideAccess access, Guid commentId, CancellationToken cancellationToken) =>
-        db.Comments.SingleOrDefaultAsync(c => c.Id == commentId && c.ItemType == ItemType.Guide && c.ItemId == access.Guide.Id && c.DeletedUtc == null, cancellationToken);
+    private Task<Comment?> FindAsync(IItemAccess access, Guid commentId, CancellationToken cancellationToken)
+    {
+        var item = access.Item;
+        return db.Comments.SingleOrDefaultAsync(c => c.Id == commentId && c.ItemType == item.Type && c.ItemId == item.Id && c.DeletedUtc == null, cancellationToken);
+    }
+
+    /// <summary>Why someone who can read the item's comments cannot add any.</summary>
+    private string ReadOnly(IItemAccess access) => access.Item.Type == ItemType.Page
+        ? l["You can read this page's comments, but not add any."]
+        : l["You can read this guide's comments, but not add any."];
 
     /// <summary>
     /// The text with its mentions checked: a mention of an active member who is not an API key stays a mention (and is
     /// notified if they can see the guide); any other mention token becomes the plain text <c>@Name</c>.
     /// </summary>
     private async Task<(string Body, IReadOnlyList<CommentPerson> Members, IReadOnlyList<Guid> Notified, IReadOnlyList<CommentPerson> CannotSee)> ResolveMentionsAsync(
-        GuideAccess access, string body, CancellationToken cancellationToken)
+        IItemAccess access, string body, CancellationToken cancellationToken)
     {
         var text = body.Trim();
         var ids = MarkdownLite.MentionedUserIds(text);
@@ -366,7 +385,7 @@ public sealed partial class CommentService(
 
         var people = await (from m in db.WorkspaceMembers
                             join u in db.Users on m.UserId equals u.Id
-                            where m.WorkspaceId == access.Guide.WorkspaceId && ids.Contains(u.Id) && u.DeactivatedUtc == null && !u.IsServiceAccount
+                            where m.WorkspaceId == access.WorkspaceId && ids.Contains(u.Id) && u.DeactivatedUtc == null && !u.IsServiceAccount
                             select new { u.Id, u.DisplayName, m.Role })
             .ToListAsync(cancellationToken);
 
@@ -375,7 +394,7 @@ public sealed partial class CommentService(
         var cannotSee = new List<CommentPerson>();
         foreach (var person in people)
         {
-            var sees = await permissions.GetLevelAsync(person.Id, ItemRef.Guide(access.Guide.Id), cancellationToken) >= AccessLevel.View;
+            var sees = await permissions.GetLevelAsync(person.Id, access.Item, cancellationToken) >= AccessLevel.View;
             if (!sees && person.Role == WorkspaceRole.Guest)
             {
                 continue;
@@ -414,7 +433,7 @@ public sealed partial class CommentService(
     private static CommentPerson Person(Guid id, Dictionary<Guid, string> names) =>
         new(id, names.TryGetValue(id, out var name) ? name : "?");
 
-    private CommentView View(Comment comment, GuideAccess access, Dictionary<Guid, string> names)
+    private CommentView View(Comment comment, IItemAccess access, Dictionary<Guid, string> names)
     {
         var deleted = comment.DeletedUtc is not null;
         var own = comment.AuthorId == access.UserId;

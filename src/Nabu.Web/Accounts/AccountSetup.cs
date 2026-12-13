@@ -58,6 +58,7 @@ internal static class AccountSetup
             .AddDefaultTokenProviders()
             .AddTokenProvider<NabuAuthenticatorTokenProvider>(NabuAuthenticatorTokenProvider.ProviderName)
             .AddPasswordValidator<GuessablePasswordValidator>() // NFR-09 (ADR 0073)
+            .AddPasswordValidator<BreachedPasswordValidator>() // NFR-09 (Q14): off unless the operator turns it on
             .AddClaimsPrincipalFactory<NabuClaimsPrincipalFactory>()
             .AddErrorDescriber<Localization.LocalizedIdentityErrorDescriber>();
 
@@ -115,6 +116,7 @@ internal static class AccountSetup
         services.AddAuthorizationBuilder()
             .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
             .AddPolicy(Policies.WorkspaceMember, policy => policy.RequireAuthenticatedUser().AddRequirements(new WorkspaceRoleRequirement(WorkspaceRole.Guest)))
+            .AddPolicy(Policies.LibraryReader, policy => policy.RequireAuthenticatedUser().AddRequirements(new WorkspaceRoleRequirement(WorkspaceRole.Viewer)))
             .AddPolicy(Policies.WorkspaceEditor, policy => policy.RequireAuthenticatedUser().AddRequirements(new WorkspaceRoleRequirement(WorkspaceRole.Editor)))
             .AddPolicy(Policies.WorkspaceAdmin, policy => policy.RequireAuthenticatedUser().AddRequirements(new WorkspaceRoleRequirement(WorkspaceRole.Admin)))
             .AddPolicy(Policies.GuideView, policy => policy.RequireAuthenticatedUser().AddRequirements(new GuidePermissionRequirement(AccessLevel.View)))
@@ -122,6 +124,7 @@ internal static class AccountSetup
             .AddPolicy(Policies.GuideEdit, policy => policy.RequireAuthenticatedUser().AddRequirements(new GuidePermissionRequirement(AccessLevel.Edit)))
             .AddPolicy(Policies.GuideManage, policy => policy.RequireAuthenticatedUser().AddRequirements(new GuidePermissionRequirement(AccessLevel.Manage)))
             .AddPolicy(Policies.PageView, policy => policy.RequireAuthenticatedUser().AddRequirements(new PagePermissionRequirement(AccessLevel.View)))
+            .AddPolicy(Policies.PageComment, policy => policy.RequireAuthenticatedUser().AddRequirements(new PagePermissionRequirement(AccessLevel.Comment)))
             .AddPolicy(Policies.PageEdit, policy => policy.RequireAuthenticatedUser().AddRequirements(new PagePermissionRequirement(AccessLevel.Edit)))
             .AddPolicy(Policies.PageManage, policy => policy.RequireAuthenticatedUser().AddRequirements(new PagePermissionRequirement(AccessLevel.Manage)))
             .AddPolicy(Policies.RecordingOwner, policy => policy.RequireAuthenticatedUser().AddRequirements(new RecordingOwnerRequirement()));

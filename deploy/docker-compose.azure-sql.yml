@@ -1,0 +1,111 @@
+# ADR 0086: Nabu with its databases on Azure SQL Database instead of the SQL Server container. Use this file
+# in place of docker-compose.yml, with the same overlays, for example in .env:
+#
+#   COMPOSE_FILE=docker-compose.azure-sql.yml:docker-compose.cloudflare.yml
+#
+# Make the two databases first (Nabu does not choose their service tier, and so their price): see docs/install.md,
+# "Azure SQL Database". Like docker-compose.yml, no service publishes a host port (DEP-15). The web service's settings
+# are the same as in docker-compose.yml: keep the two in step (CI compares them).
+name: nabu
+
+# ADR 0023: Nabu signs in as its own SQL login, never as the server's administrator. "provision" creates that login on
+# the Azure SQL server and its users in both databases, and the audit database's tables, before the web server starts.
+# Encrypt=True with the server's certificate checked: Azure SQL's certificates are publicly trusted.
+x-nabu-connections: &nabu-connections
+  ConnectionStrings__Default: Server=tcp:${AZURE_SQL_SERVER:?Set AZURE_SQL_SERVER in .env to your Azure SQL server, e.g. nabu-sql.database.windows.net},1433;Database=${NABU_DB_NAME:-Nabu};User Id=${NABU_DB_USER:-nabu_app};Password=${NABU_DB_PASSWORD:?Set NABU_DB_PASSWORD in .env, a new password for Nabu's own database login};Encrypt=True;TrustServerCertificate=False;Connect Timeout=60
+  ConnectionStrings__Audit: Server=tcp:${AZURE_SQL_SERVER},1433;Database=${NABU_AUDIT_DB_NAME:-NabuAudit};User Id=${NABU_DB_USER:-nabu_app};Password=${NABU_DB_PASSWORD};Encrypt=True;TrustServerCertificate=False;Connect Timeout=60
+
+# The Azure SQL server's administrator (the "server admin" login made with the server), only for provision and tools.
+x-azure-sql-admin: &azure-sql-admin
+  ConnectionStrings__Admin: Server=tcp:${AZURE_SQL_SERVER},1433;Database=master;User Id=${AZURE_SQL_ADMIN_USER:?Set AZURE_SQL_ADMIN_USER in .env to the Azure SQL server's administrator login};Password=${AZURE_SQL_ADMIN_PASSWORD:?Set AZURE_SQL_ADMIN_PASSWORD in .env};Encrypt=True;TrustServerCertificate=False;Connect Timeout=60
+
+services:
+  # Runs once before every start and exits; safe to run again. It is the only service given the administrator's password.
+  provision:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: ${NABU_IMAGE:-ghcr.io/benringrose/nabu}:${NABU_VERSION:-latest}
+    command: ["db", "provision"]
+    restart: "no"
+    environment:
+      <<: [*nabu-connections, *azure-sql-admin]
+    networks:
+      - edge
+
+  # DEP-09 (ADR 0051, ADR 0086): backups of the files, run when needed, never started with the rest. Azure SQL keeps
+  # the databases' backups itself: a backup records the time to restore them to (docs/backup.md, "Azure SQL").
+  #   docker compose --profile tools run --rm tools backup
+  #   docker compose stop web && docker compose --profile tools run --rm tools restore nabu-20261207-120000 --files-only --yes
+  tools:
+    profiles: ["tools"]
+    image: ${NABU_IMAGE:-ghcr.io/benringrose/nabu}:${NABU_VERSION:-latest}
+    restart: "no"
+    environment:
+      <<: [*nabu-connections, *azure-sql-admin]
+      PublicBaseUrl: ${PublicBaseUrl:-https://localhost}
+      Storage__Encryption__Enabled: ${Storage__Encryption__Enabled:-false}
+      Storage__Encryption__Key: ${Storage__Encryption__Key:-}
+      Backup__MlKemPublicKeyPath: ${Backup__MlKemPublicKeyPath:-}
+    env_file:
+      - path: ./web.env
+        required: false
+    volumes:
+      - blobs:/data/blobs
+      - backups:/backups
+    networks:
+      - edge
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: ${NABU_IMAGE:-ghcr.io/benringrose/nabu}:${NABU_VERSION:-latest}
+    restart: unless-stopped
+    depends_on:
+      provision:
+        condition: service_completed_successfully
+    environment:
+      <<: *nabu-connections
+      PublicBaseUrl: ${PublicBaseUrl:?Set PublicBaseUrl in .env, e.g. https://nabu.example.com}
+      Proxy__Mode: ${Proxy__Mode:?Set Proxy__Mode in .env to cloudflare or nginx}
+      Database__AutoMigrate: ${Database__AutoMigrate:-true}
+      Authentication__Microsoft__Enabled: ${Authentication__Microsoft__Enabled:-true}
+      Authentication__Microsoft__TenantId: ${Authentication__Microsoft__TenantId:-}
+      Authentication__Microsoft__ClientId: ${Authentication__Microsoft__ClientId:-}
+      Authentication__Microsoft__ClientSecret: ${Authentication__Microsoft__ClientSecret:-}
+      Authentication__Microsoft__ClientSecretExpiresOn: ${Authentication__Microsoft__ClientSecretExpiresOn:-}
+      Email__Provider: ${Email__Provider:-Graph}
+      Email__FromAddress: ${Email__FromAddress:-}
+      Email__Graph__SenderUserIdOrUpn: ${Email__Graph__SenderUserIdOrUpn:-}
+      Email__Graph__TenantId: ${Email__Graph__TenantId:-}
+      Email__Smtp__Host: ${Email__Smtp__Host:-}
+      Email__Smtp__Port: ${Email__Smtp__Port:-587}
+      Email__Smtp__Security: ${Email__Smtp__Security:-StartTls}
+      Email__Smtp__Username: ${Email__Smtp__Username:-}
+      Email__Smtp__Password: ${Email__Smtp__Password:-}
+      Storage__Encryption__Enabled: ${Storage__Encryption__Enabled:-false}
+      Storage__Encryption__Key: ${Storage__Encryption__Key:-}
+      Export__PdfEnabled: ${Export__PdfEnabled:-true}
+    # Any other setting can be overridden with environment variables in web.env (optional), for example
+    # Identity__Password__RequiredLength=16, or in the mounted appsettings.Production.json.
+    env_file:
+      - path: ./web.env
+        required: false
+    volumes:
+      - blobs:/data/blobs
+      - ./appsettings.Production.json:/app/appsettings.Production.json:ro
+    networks:
+      - db
+      - edge
+
+volumes:
+  blobs:
+  backups:
+
+networks:
+  # Nothing but the web server is on it here; it is kept so the same overlays work with either file.
+  db:
+    internal: true
+  # Outbound access: Azure SQL (port 1433), Microsoft sign-in, Graph, SMTP. A plain bridge with no published ports.
+  edge:

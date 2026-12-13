@@ -51,7 +51,7 @@ public sealed class RedactionReviewTests(ServerFixture fixture) : IClassFixture<
 
         // An editor gets the screenshot with everything blurred drawn in (never the stored one, which only admins open).
         var card = page.Locator($".step-card[data-step-id='{stepId}']");
-        await Assertions.Expect(card.Locator("img.step-original")).ToHaveJSPropertyAsync("naturalWidth", ImageWidth);
+        await Images.ExpectWidthAsync(card.Locator("img.step-original"), ImageWidth);
         (await card.Locator("img.step-original").GetAttributeAsync("src")).Should().Contain("/editable");
         await Assertions.Expect(card.Locator(".step-redactions-pending")).ToHaveTextAsync("2 areas to review");
         var banner = page.Locator("#redaction-review");

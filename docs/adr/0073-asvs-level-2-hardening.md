@@ -11,7 +11,7 @@
 NFR-09 makes OWASP's Application Security Verification Standard level 2 the target. ASVS 5.0.0 (May 2025) has 17
 chapters and about 250 requirements at levels 1 and 2. The MVP was built with most of them in mind (ADRs 0009 to 0018)
 but had never been checked against the list. Going through every level 1 and level 2 requirement (the record is
-[`docs/asvs.md`](../asvs.md)) found these gaps:
+[`docs/security/asvs-l2.md`](../security/asvs-l2.md)) found these gaps:
 
 | ASVS | Gap |
 |---|---|
@@ -115,11 +115,15 @@ changes ask for a fresh sign-in whatever the session's age. An organisation that
 
 ### What remains
 
-These stay open, each recorded in `docs/asvs.md`:
+These stay open, each recorded in `docs/security/asvs-l2.md`:
 
 - **Breached passwords (6.2.12).** Checking new passwords against Have I Been Pwned (sending the first five characters
   of the password's SHA-1, k-anonymity) would send data outside the server, which needs the maintainer's approval.
-  Until then the operator's block list can hold a breached-password list.
+  Until then the operator's block list can hold a breached-password list. *Amended (Q14, 2026-12-09):* the maintainer
+  approved the check as an operator setting, off by default (`Identity:Password:BreachedPasswordCheck:Enabled`): only
+  the five-character prefix is sent, over HTTPS with padding, through an `IHttpClientFactory` client with a short
+  timeout and no request logging or tracing; a listed password is refused; when the service cannot be reached the
+  check fails open and logs that, without the password or its hash (`docs/sign-in.md`).
 - **The size of the built-in block list (6.2.4)** depends on the licence decision above.
 - **Antivirus (5.4.3).** Images are decoded and re-encoded and videos must be MP4, but files are not scanned for
   malware; operators who need it scan the storage volume or container.

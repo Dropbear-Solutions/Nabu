@@ -78,6 +78,20 @@ public static class Branding
     }
 
     /// <summary>
+    /// BRD-01 (ADR 0075): whether text in <paramref name="colour"/> reads on white, which is also whether white text
+    /// reads on it (the same ratio). The settings page warns when it does not: the app and exports then use a darker
+    /// shade where text must be read (<see cref="ReadableOnWhite"/>, ADR 0066), and the colour can still be saved.
+    /// </summary>
+    public static bool ReadsOnWhite(string colour) => Contrast(colour, "#ffffff") >= MinimumTextContrast;
+
+    /// <summary>
+    /// A contrast ratio as people read it, with one decimal, rounded down so that a ratio just short of 4.5 never
+    /// shows as 4.5.
+    /// </summary>
+    public static string FormatRatio(double ratio, IFormatProvider? provider) =>
+        (Math.Floor(ratio * 10) / 10).ToString("0.0", provider);
+
+    /// <summary>
     /// White if it reads on <paramref name="background"/> (4.5:1 or more), otherwise black, which then always does:
     /// the two ratios multiply to 21.
     /// </summary>

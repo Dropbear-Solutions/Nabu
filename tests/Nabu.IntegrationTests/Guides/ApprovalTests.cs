@@ -4,8 +4,13 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Nabu.Core.Guides;
 using Nabu.Core.Notifications;
+using Nabu.Core.Workspaces;
+using Nabu.Infrastructure.Data;
+using Nabu.Infrastructure.Guides;
 using Nabu.Infrastructure.Media;
 using Nabu.IntegrationTests.Infrastructure;
 using Nabu.IntegrationTests.Library;
@@ -29,6 +34,8 @@ public sealed class ApprovalTests(GuideFixture app) : IClassFixture<GuideFixture
     private TestBrowser Ada => app.Browser(GuideFixture.Ada);
 
     private TestBrowser Vic => app.Browser(GuideFixture.Vic);
+
+    private TestBrowser Nia => app.Browser(GuideFixture.Nia);
 
     [Fact]
     public async Task In_a_folder_requiring_two_approvals_readers_keep_the_published_version_until_the_second_approval_publishes_the_new_one()
@@ -111,6 +118,18 @@ public sealed class ApprovalTests(GuideFixture app) : IClassFixture<GuideFixture
         (await app.Browser(GuideFixture.Nia).SendJsonAsync(HttpMethod.Get, $"/api/v1/guides/{guide.Id}/reviews/current", antiforgery: false)).StatusCode.Should().Be(HttpStatusCode.Forbidden, "Nia can only read it");
         (await app.Browser(GuideFixture.Mallory).SendJsonAsync(HttpMethod.Get, $"/api/v1/guides/{guide.Id}/reviews/current", antiforgery: false)).StatusCode.Should().Be(HttpStatusCode.NotFound);
 
+        // COL-04: "reject with a comment". Asking for changes without saying what should change is refused, on the
+        // comment field, and changes nothing; a blank comment is no comment.
+        var changesUrl = $"/api/v1/guides/{guide.Id}/reviews/{review.GetProperty("id").GetGuid()}/request-changes";
+        foreach (var body in new object[] { new { }, new { comment = (string?)null }, new { comment = "   " } })
+        {
+            var refused = await Eve.SendJsonAsync(HttpMethod.Post, changesUrl, body);
+            refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            var problem = await refused.Content.ReadFromJsonAsync<JsonElement>(Token);
+            problem.GetProperty("errors").GetProperty("comment")[0].GetString().Should().Be("Say what should change before you ask for changes.");
+        }
+
+        (await StateAsync(Ed, guide.Id)).GetProperty("open").GetProperty("id").GetGuid().Should().Be(review.GetProperty("id").GetGuid(), "the review is still open");
         var changes = await DecideAsync(Eve, guide.Id, review, "request-changes", "Step 2 is missing a screenshot.");
         (changes.GetProperty("published").GetBoolean(), changes.GetProperty("status").GetString()).Should().Be((false, "Draft"));
         var closed = await Ada.SendJsonAsync(HttpMethod.Post, $"/api/v1/guides/{guide.Id}/reviews/{review.GetProperty("id").GetGuid()}/approve", new { });
@@ -207,6 +226,32 @@ public sealed class ApprovalTests(GuideFixture app) : IClassFixture<GuideFixture
     }
 
     [Fact]
+    public async Task SHR06_an_embed_shows_the_published_version_and_nothing_before_the_first_approval_COL_04()
+    {
+        var (_, guide) = await HandbookGuideAsync("Embedded once approved", required: 1);
+        var link = await (await Ed.SendJsonAsync(HttpMethod.Put, $"/api/v1/guides/{guide.Id}/link", new { access = "Anyone" })).Content.ReadFromJsonAsync<JsonElement>(Token);
+        var token = link.GetProperty("url").GetString()!.Split('/')[^1];
+        new Uri(link.GetProperty("embedUrl").GetString()!).AbsolutePath.Should().Be($"/embed/{token}");
+        using var site = new TestBrowser(app.Factory);
+
+        // Never approved: for the embed, as for the link's own page, the guide does not exist (ADR 0058).
+        (await site.GetAsync($"/embed/{token}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await site.GetAsync($"/s/{token}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // Approved, then changed: the embed shows the version approved, never the draft.
+        await RequestAsync(guide.Id, null, await app.Factory.UserIdAsync(GuideFixture.Eve));
+        (await DecideAsync(Eve, guide.Id, (await StateAsync(Ed, guide.Id)).GetProperty("open"), "approve")).GetProperty("published").GetBoolean().Should().BeTrue();
+        await EditAsync(Ed, guide.Id, guide.ImageStepId, "<p>Click <strong>New claim</strong></p>");
+        await RenameAsync(Ed, guide.Id, "Embedded, draft title");
+        (await ReaderTextAsync(Ed, guide.Id)).Should().Be("Click New claim", "the draft has changed");
+
+        var embed = await site.OpenAsync($"/embed/{token}");
+        embed.QuerySelector("#embed-unavailable").Should().BeNull();
+        embed.Title.Should().StartWith("Embedded once approved");
+        embed.DocumentElement.OuterHtml.Should().Contain("New expense").And.NotContain("New claim").And.NotContain("draft title");
+    }
+
+    [Fact]
     public async Task A_folder_requires_approvals_for_everything_below_it_and_guides_readers_could_see_stay_as_they_were()
     {
         var acme = await app.Factory.WorkspaceIdAsync(GuideFixture.Acme);
@@ -243,6 +288,8 @@ public sealed class ApprovalTests(GuideFixture app) : IClassFixture<GuideFixture
         await app.Factory.RunJobsAsync();
         (await ReaderTextAsync(Vic, kept.Id)).Should().Be("Click New expense", "a guide readers could see stays as they saw it");
         (await GuideData.QueryAsync(app.Factory, db => db.GuideVersions.Where(v => v.GuideId == kept.Id).Select(v => v.Kind).SingleAsync(Token))).Should().Be(GuideVersionKind.Published);
+        (await GuideData.QueryAsync(app.Factory, db => db.Database.SqlQuery<string>($"SELECT [SearchText] AS [Value] FROM [GuidePublishedSearchTexts] WHERE [GuideId] = {kept.Id}").SingleAsync(Token)))
+            .Should().Contain("Click New expense", "its readers search the version they keep (ADR 0058, amended 2026-12-10)");
 
         // With approvals, a guide is published through a review; going back to Draft takes it from readers.
         var current = await GuideAsync(Ed, kept.Id);
@@ -257,6 +304,84 @@ public sealed class ApprovalTests(GuideFixture app) : IClassFixture<GuideFixture
         (await ReaderTextAsync(Vic, kept.Id)).Should().Be("Click New expense");
         await RefusedAsync(Ed.SendJsonAsync(HttpMethod.Post, $"/api/v1/guides/{kept.Id}/reviews", new { reviewerIds = new[] { await app.Factory.UserIdAsync(GuideFixture.Eve) } }),
             "This guide's folder does not require approvals: set its status to Published instead.");
+    }
+
+    [Fact]
+    public async Task SHR10_print_gives_readers_the_published_version_and_nothing_before_one_is_published_ADR_0080()
+    {
+        var (_, guide) = await HandbookGuideAsync("Printed once approved", required: 1);
+        var print = $"/guides/{guide.Id}/print";
+
+        // Never published: readers have nothing to print; people who can edit it print the guide as it is.
+        (await Vic.GetAsync(print)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await PageAsync(Ed, print)).Should().Contain("New expense");
+
+        // Approved, then changed: readers print the published version, editors the guide as it is.
+        await RequestAsync(guide.Id, null, await app.Factory.UserIdAsync(GuideFixture.Eve));
+        (await DecideAsync(Eve, guide.Id, (await StateAsync(Ed, guide.Id)).GetProperty("open"), "approve")).GetProperty("published").GetBoolean().Should().BeTrue();
+        await EditAsync(Ed, guide.Id, guide.ImageStepId, "<p>Click <strong>New claim</strong></p>");
+        (await PageAsync(Vic, print)).Should().Contain("New expense").And.NotContain("New claim");
+        (await PageAsync(Ed, print)).Should().Contain("New claim");
+    }
+
+    [Fact]
+    public async Task Readers_find_a_guide_by_the_words_of_its_published_version_and_its_editors_by_its_draft_COL_04()
+    {
+        var (_, guide) = await HandbookGuideAsync("Ptarmigan checklist", required: 1);
+        await EditAsync(Ed, guide.Id, guide.ImageStepId, "<p>Press the <strong>Quillwort</strong> button</p>");
+        await RequestAsync(guide.Id, null, await app.Factory.UserIdAsync(GuideFixture.Eve));
+        var review = (await StateAsync(Ed, guide.Id)).GetProperty("open");
+        (await DecideAsync(Eve, guide.Id, review, "approve")).GetProperty("published").GetBoolean().Should().BeTrue();
+
+        // Ed changes the step after it was published: readers search the version they read, its editors the guide as it is.
+        await EditAsync(Ed, guide.Id, guide.ImageStepId, "<p>Press the <strong>Zebrafinch</strong> button</p>");
+        (await SearchUntilAsync(Ed, "zebrafinch", found => found.Contains(guide.Id))).Should().Contain(guide.Id, "its editors search its draft");
+        (await SearchUntilAsync(Vic, "quillwort", found => found.Contains(guide.Id))).Should().Contain(guide.Id, "readers search its published version");
+        (await SearchAsync(Vic, "zebrafinch")).Should().NotContain(guide.Id, "a word only in the draft does not find it for its readers");
+        (await SearchAsync(Nia, "zebrafinch")).Should().NotContain(guide.Id, "nor for an Editor of the workspace who only reads this guide");
+        (await SearchAsync(Nia, "quillwort")).Should().Contain(guide.Id);
+        (await SearchUntilAsync(Ed, "quillwort", found => !found.Contains(guide.Id))).Should().NotContain(guide.Id, "a word gone from the draft does not find it for its editors");
+        (await SearchAsync(Eve, "zebrafinch")).Should().Contain(guide.Id, "Eve can edit it");
+        (await SearchAsync(Ada, "zebrafinch")).Should().Contain(guide.Id, "admins edit every guide");
+        (await SearchAsync(Vic, "ptarmigan quillwort")).Should().Contain(guide.Id, "a word in both versions finds it for everyone");
+        (await SearchAsync(Ed, "ptarmigan zebrafinch")).Should().Contain(guide.Id);
+
+        // Without Full-Text Search, simple matching follows the same rule (ADR 0014).
+        await using (var scope = app.Factory.Services.CreateAsyncScope())
+        {
+            var off = new FullTextSearch(Options.Create(new DatabaseOptions { FullTextSearch = false }), TimeProvider.System, NullLogger<FullTextSearch>.Instance);
+            var library = ActivatorUtilities.CreateInstance<GuideLibrary>(scope.ServiceProvider, off);
+            var acme = await app.Factory.WorkspaceIdAsync(GuideFixture.Acme);
+            var vic = await app.Factory.UserIdAsync(GuideFixture.Vic);
+            var ed = await app.Factory.UserIdAsync(GuideFixture.Ed);
+            async Task<IEnumerable<Guid>> FindAsync(Guid userId, WorkspaceRole role, string q) =>
+                (await library.ListAsync(acme, userId, role, new LibraryQuery(q), Token)).Items.Select(i => i.Id);
+            (await FindAsync(vic, WorkspaceRole.Viewer, "quillwort")).Should().Contain(guide.Id);
+            (await FindAsync(vic, WorkspaceRole.Viewer, "zebrafinch")).Should().NotContain(guide.Id);
+            (await FindAsync(ed, WorkspaceRole.Editor, "zebrafinch")).Should().Contain(guide.Id);
+            (await FindAsync(ed, WorkspaceRole.Editor, "quillwort")).Should().NotContain(guide.Id);
+        }
+
+        // A version published before its words were kept (an upgrade) gets them in the background; until then readers do
+        // not find the guide by search, and never by its draft's words.
+        await GuideData.ExecuteAsync(app.Factory, db => db.Database.ExecuteSqlAsync($"DELETE FROM [GuidePublishedSearchTexts] WHERE [GuideId] = {guide.Id}", Token));
+        (await SearchUntilAsync(Vic, "quillwort", found => !found.Contains(guide.Id))).Should().NotContain(guide.Id);
+        (await SearchAsync(Vic, "zebrafinch")).Should().NotContain(guide.Id);
+        await using (var scope = app.Factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<PublishedSearchTextScheduler>().RunAsync(Token);
+        }
+
+        await app.Factory.RunJobsAsync();
+        (await SearchUntilAsync(Vic, "quillwort", found => found.Contains(guide.Id))).Should().Contain(guide.Id);
+        (await GuideData.QueryAsync(app.Factory, db => db.Database.SqlQuery<int>($"SELECT [VersionNumber] AS [Value] FROM [GuidePublishedSearchTexts] WHERE [GuideId] = {guide.Id}").SingleAsync(Token)))
+            .Should().Be(review.GetProperty("versionNumber").GetInt32());
+
+        // Back to Draft, nothing is published: its readers no longer have it, and its words go with it.
+        var rowVersion = (await GuideAsync(Ed, guide.Id)).GetProperty("rowVersion").GetString();
+        (await Ed.SendJsonAsync(HttpMethod.Patch, $"/api/v1/guides/{guide.Id}", new { rowVersion, status = "Draft" })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await GuideData.QueryAsync(app.Factory, db => db.Database.SqlQuery<int>($"SELECT COUNT(*) AS [Value] FROM [GuidePublishedSearchTexts] WHERE [GuideId] = {guide.Id}").SingleAsync(Token)))
+            .Should().Be(0, "the trigger drops the words of a version that is published no more");
     }
 
     /// <summary>A guide of Ed's in a new folder requiring <paramref name="required"/> approvals, editable by Eve, readable by Vic.</summary>
@@ -335,6 +460,30 @@ public sealed class ApprovalTests(GuideFixture app) : IClassFixture<GuideFixture
     {
         var rowVersion = (await GuideAsync(browser, guideId)).GetProperty("rowVersion").GetString();
         (await browser.SendJsonAsync(HttpMethod.Patch, $"/api/v1/guides/{guideId}", new { rowVersion, title })).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    /// <summary>The guides a search finds for the person, through the API.</summary>
+    private static async Task<List<Guid>> SearchAsync(TestBrowser browser, string q)
+    {
+        var response = await browser.SendJsonAsync(HttpMethod.Get, $"/api/v1/guides?q={Uri.EscapeDataString(q)}", antiforgery: false);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        return [.. (await response.Content.ReadFromJsonAsync<JsonElement>(Token)).GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetGuid())];
+    }
+
+    /// <summary>Searches until <paramref name="done"/> holds (Full-Text Search indexes in the background) or 45 seconds pass.</summary>
+    private static async Task<List<Guid>> SearchUntilAsync(TestBrowser browser, string q, Func<List<Guid>, bool> done)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(45);
+        while (true)
+        {
+            var found = await SearchAsync(browser, q);
+            if (done(found) || DateTime.UtcNow > deadline)
+            {
+                return found;
+            }
+
+            await Task.Delay(250, Token);
+        }
     }
 
     private static async Task<List<JsonElement>> LibraryAsync(TestBrowser browser, Guid folderId)

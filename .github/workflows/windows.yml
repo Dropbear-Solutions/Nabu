@@ -1,6 +1,9 @@
 # DEP-02 (ADR 0052): the Windows Server install, run for real on a Windows runner: SQL Server Express with Full-Text
 # Search, the ASP.NET Core Hosting Bundle, then deploy/windows/Install-Nabu.ps1 in Windows PowerShell, the first account
-# made through /Setup, and the script run again over the install, as an upgrade is.
+# made through /Setup, and the script run again over the install, as an upgrade is. IIS must answer Nabu only on
+# 127.0.0.1 (cloudflared's way in), and the upgrade must keep that and the proxy settings. Settings that are not secret
+# must be in appsettings.Production.json and the secrets only in the application pool; the upgrade installs
+# Playwright's Chromium for PDF export (-InstallChromium), as an install on a server without Edge does.
 name: Windows Server install
 
 on:
@@ -49,16 +52,19 @@ jobs:
           dotnet publish src/Nabu.Web -c Release -r win-x64 --self-contained false -p:PlaywrightPlatform=win -o "$env:RUNNER_TEMP\nabu"
           Compress-Archive -Path "$env:RUNNER_TEMP\nabu\*" -DestinationPath "$env:RUNNER_TEMP\nabu-win-x64.zip"
 
-      - name: Install SQL Server 2022 Express with Full-Text Search
+      # The Express package itself, as Microsoft's Express installer (SQL2025-SSEI-Expr.exe) lists it, checked against the
+      # hash that installer holds. SQL Server 2025 Express includes Full-Text Search (there is no separate "Advanced"
+      # package any more), and its installer's download option no longer fetches one, so the package is fetched directly.
+      - name: Install SQL Server 2025 Express with Full-Text Search
         shell: pwsh
         run: |
           $media = "$env:RUNNER_TEMP\sql"
-          Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/p/?linkid=2216019' -OutFile "$env:RUNNER_TEMP\sql-express.exe"
-          Start-Process -FilePath "$env:RUNNER_TEMP\sql-express.exe" -ArgumentList '/ACTION=Download', "/MEDIAPATH=$media", '/MEDIATYPE=Advanced', '/QUIET' -Wait
-          $package = Get-ChildItem -Path $media -Filter 'SQLEXPRADV*.exe' -Recurse | Select-Object -First 1
-          if (-not $package) { Get-ChildItem $media -Recurse; throw 'The Express with Advanced Services media was not downloaded.' }
-          Start-Process -FilePath $package.FullName -ArgumentList '/q', "/x:$media\setup" -Wait
-          $setup = Start-Process -FilePath "$media\setup\SETUP.EXE" -Wait -PassThru -ArgumentList '/Q', '/ACTION=Install', '/FEATURES=SQLENGINE,FULLTEXT', '/INSTANCENAME=SQLEXPRESS', '/SQLSYSADMINACCOUNTS=BUILTIN\Administrators', '/IACCEPTSQLSERVERLICENSETERMS', '/UPDATEENABLED=False'
+          $package = "$env:RUNNER_TEMP\SQLEXPR_x64_ENU.exe"
+          Invoke-WebRequest -Uri 'https://download.microsoft.com/download/dea8c210-c44a-4a9d-9d80-0c81578860c5/ENU/SQLEXPR_x64_ENU.exe' -OutFile $package
+          $hash = (Get-FileHash -Path $package -Algorithm SHA256).Hash
+          if ($hash -ne '74AA90C11202A5524E769B9BC22531BAEF22D91E9B2D2E8C3CB99E89A65C5297') { throw "The SQL Server Express package has an unexpected hash: $hash." }
+          Start-Process -FilePath $package -ArgumentList '/q', "/x:$media" -Wait
+          $setup = Start-Process -FilePath "$media\SETUP.EXE" -Wait -PassThru -ArgumentList '/Q', '/ACTION=Install', '/FEATURES=SQLENGINE,FULLTEXT', '/INSTANCENAME=SQLEXPRESS', '/SQLSYSADMINACCOUNTS=BUILTIN\Administrators', '/IACCEPTSQLSERVERLICENSETERMS', '/UPDATEENABLED=False'
           if ($setup.ExitCode -ne 0) {
             Get-ChildItem "$env:ProgramFiles\Microsoft SQL Server" -Recurse -Filter Summary.txt -ErrorAction SilentlyContinue | Get-Content
             throw "SQL Server setup failed with exit code $($setup.ExitCode)."
@@ -82,7 +88,7 @@ jobs:
 
       - name: Install Nabu (Windows PowerShell, as on a server)
         shell: powershell
-        run: .\deploy\windows\Install-Nabu.ps1 -PackagePath "$env:RUNNER_TEMP\nabu-win-x64.zip" -HostName nabu.test -CertificateThumbprint $env:NABU_CERT -SqlServer 'localhost\SQLEXPRESS' -HostingBundlePath "$env:RUNNER_TEMP\dotnet-hosting-win.exe" -EncryptFiles
+        run: .\deploy\windows\Install-Nabu.ps1 -PackagePath "$env:RUNNER_TEMP\nabu-win-x64.zip" -HostName nabu.test -CertificateThumbprint $env:NABU_CERT -SqlServer 'localhost\SQLEXPRESS' -HostingBundlePath "$env:RUNNER_TEMP\dotnet-hosting-win.exe" -EncryptFiles -ProxyMode Cloudflare -SmtpHost localhost -SmtpPort 25 -SmtpSecurity None -EmailFrom nabu@nabu.test
 
       - name: Create the first account through /Setup
         shell: powershell
@@ -117,7 +123,36 @@ jobs:
 
       - name: Run the script again, as an upgrade
         shell: powershell
-        run: .\deploy\windows\Install-Nabu.ps1 -PackagePath "$env:RUNNER_TEMP\nabu-win-x64.zip" -HostName nabu.test -CertificateThumbprint $env:NABU_CERT -SqlServer 'localhost\SQLEXPRESS'
+        run: .\deploy\windows\Install-Nabu.ps1 -PackagePath "$env:RUNNER_TEMP\nabu-win-x64.zip" -HostName nabu.test -CertificateThumbprint $env:NABU_CERT -SqlServer 'localhost\SQLEXPRESS' -InstallChromium
+
+      - name: IIS answers Nabu only on 127.0.0.1, and the upgrade kept the settings, with the secrets only in the pool
+        shell: powershell
+        run: |
+          Add-Type -Path "$env:windir\System32\inetsrv\Microsoft.Web.Administration.dll"
+          $manager = New-Object Microsoft.Web.Administration.ServerManager
+          $binding = [string] ($manager.Sites['Nabu'].Bindings | Where-Object { $_.Protocol -eq 'https' } | Select-Object -First 1).BindingInformation
+          if ($binding -ne '127.0.0.1:443:nabu.test') { throw "The site's HTTPS binding is '$binding'." }
+          $variables = @{}
+          foreach ($variable in @($manager.ApplicationPools['Nabu'].GetCollection('environmentVariables'))) { $variables[[string] $variable['name']] = [string] $variable['value'] }
+          $file = Get-Content -Raw 'C:\Nabu\app\appsettings.Production.json'
+          $settings = $file | ConvertFrom-Json
+          if ($settings.Proxy.Mode -ne 'Cloudflare' -or @($settings.Proxy.KnownNetworks)[0] -ne '127.0.0.1/32') { throw 'The upgrade did not keep the proxy settings.' }
+          if ($settings.Email.Smtp.Host -ne 'localhost' -or $settings.PublicBaseUrl -ne 'https://nabu.test') { throw 'appsettings.Production.json does not hold the settings.' }
+          if ($variables.ContainsKey('Proxy__Mode') -or $variables.ContainsKey('PublicBaseUrl')) { throw 'Settings that are not secret are still in the application pool.' }
+          if (-not $variables['Storage__Encryption__Key'] -or $file -match [regex]::Escape($variables['Storage__Encryption__Key'])) { throw 'The encryption key must be in the application pool, and only there.' }
+          if ($variables['PLAYWRIGHT_BROWSERS_PATH'] -ne 'C:\Nabu\playwright') { throw "PLAYWRIGHT_BROWSERS_PATH is '$($variables['PLAYWRIGHT_BROWSERS_PATH'])'." }
+          if (-not (Get-ChildItem 'C:\Nabu\playwright' -Recurse -Filter 'chrome-headless-shell.exe')) { throw "Playwright's Chromium was not installed." }
+          $curl = "$env:windir\System32\curl.exe"
+          $local = & $curl --silent --insecure --output NUL --write-out '%{http_code}' --resolve 'nabu.test:443:127.0.0.1' 'https://nabu.test/health/ready'
+          if ("$local" -ne '200') { throw "Nabu answered $local on 127.0.0.1." }
+          $other = Get-NetIPAddress -AddressFamily IPv4 -AddressState Preferred | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } | Select-Object -First 1
+          if ($other) {
+            $answer = & $curl --silent --insecure --output NUL --write-out '%{http_code}' --resolve "nabu.test:443:$($other.IPAddress)" 'https://nabu.test/health/ready'
+            if ("$answer" -eq '200') { throw "Nabu answered on $($other.IPAddress) as well." }
+            "On $($other.IPAddress), IIS answered '$answer' instead of Nabu."
+          }
+          # curl fails when IIS refuses the other address outright, which is as good; the step must not fail on it.
+          exit 0
 
       - name: What Windows logged
         if: failure()

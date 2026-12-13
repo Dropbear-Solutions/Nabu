@@ -24,7 +24,7 @@ public sealed class ApiVersioningTests(ApiKeyFixture app) : IClassFixture<ApiKey
         var info = document.GetProperty("info");
         info.GetProperty("title").GetString().Should().Be("Nabu API");
         info.GetProperty("version").GetString().Should().Be("v1");
-        info.GetProperty("description").GetString().Should().Contain("/api/v2").And.Contain("X-Nabu-Workspace").And.Contain("Deprecation");
+        info.GetProperty("description").GetString().Should().Contain("/api/v2").And.Contain("X-Nabu-Workspace").And.Contain("Deprecation").And.Contain("Sunset");
         var bearer = document.GetProperty("components").GetProperty("securitySchemes").GetProperty("Bearer");
         bearer.GetProperty("type").GetString().Should().Be("http");
         bearer.GetProperty("scheme").GetString().Should().Be("bearer");
@@ -40,6 +40,14 @@ public sealed class ApiVersioningTests(ApiKeyFixture app) : IClassFixture<ApiKey
         paths.GetProperty("/api/v1/server-info").GetProperty("get").GetProperty("security").GetArrayLength().Should().Be(0, "anyone may call it");
         paths.GetProperty("/api/v1/me").GetProperty("get").TryGetProperty("security", out _).Should().BeFalse("it needs the document's bearer token");
 
+        // SEC-08 (ADR 0084): each call names the scope a token needs, and the bearer scheme lists them all.
+        static IEnumerable<string?> Scopes(JsonElement operation) =>
+            operation.GetProperty("security").EnumerateArray().Single().GetProperty("Bearer").EnumerateArray().Select(s => s.GetString());
+        Scopes(paths.GetProperty("/api/v1/pages/{pageId}").GetProperty("get")).Should().Equal("pages:read");
+        Scopes(paths.GetProperty("/api/v1/guides/{guideId}").GetProperty("get")).Should().Equal("guides:read");
+        Scopes(paths.GetProperty("/api/v1/workspace/members").GetProperty("get")).Should().Equal("admin");
+        bearer.GetProperty("description").GetString().Should().Contain("`admin`").And.Contain("`pages:write`").And.NotContain("workspace:admin");
+
         var untagged = paths.EnumerateObject()
             .SelectMany(p => p.Value.EnumerateObject().Where(o => o.Value.ValueKind == JsonValueKind.Object).Select(o => (Path: p.Name, Method: o.Name, Operation: o.Value)))
             .Where(o => !o.Operation.TryGetProperty("tags", out var tags) || tags.GetArrayLength() != 1 || tags[0].GetString() is "Nabu.Web" or "Nabu API v1")
@@ -49,7 +57,7 @@ public sealed class ApiVersioningTests(ApiKeyFixture app) : IClassFixture<ApiKey
         foreach (var path in new[]
         {
             "/api/v1/workspace/members", "/api/v1/workspace/members/{userId}/role", "/api/v1/workspace/members/{userId}/deactivate",
-            "/api/v1/workspace/members/{userId}/reactivate", "/api/v1/workspace/invitations", "/api/v1/workspace/invitations/{invitationId}",
+            "/api/v1/workspace/members/{userId}/reactivate", "/api/v1/workspace/members/{userId}/sign-out", "/api/v1/workspace/invitations", "/api/v1/workspace/invitations/{invitationId}",
             "/api/v1/workspace/teams", "/api/v1/workspace/teams/{teamId}", "/api/v1/workspace/teams/{teamId}/members/{userId}",
         })
         {
@@ -65,11 +73,22 @@ public sealed class ApiVersioningTests(ApiKeyFixture app) : IClassFixture<ApiKey
         var old = await app.Owner.ApiGetAsync($"/api/v1/guides/{guide.Id}/shares");
         old.StatusCode.Should().Be(HttpStatusCode.OK, await old.Content.ReadAsStringAsync(Ct));
         old.Headers.GetValues("Deprecation").Should().Equal("@1796688000");
-        old.Headers.GetValues("Link").Should().Equal($"</api/v1/guides/{guide.Id}/access>; rel=\"successor-version\"");
+        if (Nabu.Web.Endpoints.ApiVersions.Version1Sunset is { } sunset)
+        {
+            // From the release that brings /api/v2: the day version 1 may stop, as an HTTP date (RFC 8594).
+            old.Headers.GetValues("Sunset").Should().Equal(new DateTimeOffset(sunset.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero).ToString("r", System.Globalization.CultureInfo.InvariantCulture));
+            old.Headers.GetValues("Link").Should().Contain($"</api/v1/guides/{guide.Id}/access>; rel=\"successor-version\"").And.Contain("</developers/api>; rel=\"sunset\"; type=\"text/html\"");
+        }
+        else
+        {
+            old.Headers.Contains("Sunset").Should().BeFalse("version 1 has no end yet, so nothing deprecated in it has one (ADR 0064)");
+            old.Headers.GetValues("Link").Should().Equal($"</api/v1/guides/{guide.Id}/access>; rel=\"successor-version\"");
+        }
 
         var current = await app.Owner.ApiGetAsync($"/api/v1/guides/{guide.Id}/access");
         current.StatusCode.Should().Be(HttpStatusCode.OK);
         current.Headers.Contains("Deprecation").Should().BeFalse();
         current.Headers.Contains("Link").Should().BeFalse();
+        current.Headers.Contains("Sunset").Should().BeFalse();
     }
 }

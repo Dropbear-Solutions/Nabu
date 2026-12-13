@@ -42,6 +42,7 @@ public sealed class RedactionChecksTests
     [InlineData(RedactionRuleKind.Pattern, "Enter a pattern of up to 500 characters.")]
     [InlineData(RedactionRuleKind.CssSelector, "Enter a CSS selector of up to 500 characters.")]
     [InlineData(RedactionRuleKind.WindowName, "Enter a window name of up to 500 characters.")]
+    [InlineData(RedactionRuleKind.ControlName, "Enter a control name of up to 500 characters.")]
     public void A_value_is_needed_and_has_a_length_limit(RedactionRuleKind kind, string reason)
     {
         RedactionChecks.CheckValue(kind, null, L).Error.Should().Be(reason);
@@ -96,6 +97,7 @@ public sealed class RedactionChecksTests
     [InlineData("Pattern", true, RedactionRuleKind.Pattern)]
     [InlineData("cssselector", true, RedactionRuleKind.CssSelector)]
     [InlineData(" WindowName ", true, RedactionRuleKind.WindowName)]
+    [InlineData("controlname", true, RedactionRuleKind.ControlName)]
     [InlineData("1", false, RedactionRuleKind.Pattern)]
     [InlineData("-1", false, RedactionRuleKind.Pattern)]
     [InlineData("Pattern,CssSelector", false, RedactionRuleKind.Pattern)]

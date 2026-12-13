@@ -6,7 +6,10 @@ using NSubstitute;
 
 namespace Nabu.UnitTests.Configuration;
 
-/// <summary>ADR 0020: unfinished features are off unless switched on, and each flag switches only its own feature.</summary>
+/// <summary>
+/// ADR 0020: unfinished features are off unless switched on. v1.0 has none left (the desktop recorder's flag went when
+/// it was finished); these tests hold for whichever flag is added next.
+/// </summary>
 public sealed class FeatureFlagsTests
 {
     [Fact]
@@ -14,18 +17,6 @@ public sealed class FeatureFlagsTests
     {
         var flags = Flags(new FeatureOptions());
         Enum.GetValues<Feature>().Should().AllSatisfy(f => flags.IsEnabled(f).Should().BeFalse());
-    }
-
-    [Theory]
-    [InlineData(Feature.Ai)]
-    [InlineData(Feature.DesktopUpload)]
-    public void A_flag_switches_on_its_own_feature_only(Feature feature)
-    {
-        var options = new FeatureOptions();
-        typeof(FeatureOptions).GetProperty(feature.ToString())!.SetValue(options, true);
-        var flags = Flags(options);
-
-        Enum.GetValues<Feature>().Should().AllSatisfy(f => flags.IsEnabled(f).Should().Be(f == feature));
     }
 
     [Fact]

@@ -1,6 +1,6 @@
 # 37. Personal access tokens and workspace API keys
 
-- Status: Accepted
+- Status: Accepted; amended 2026-12-10 (ADR 0084: the scopes as the brief names them)
 - Date: 2026-12-07
 - Requirement: SEC-08 (with SEC-11, USR-03, USR-08, ADM-04, EXT-01)
 - Amends: ADR 0010 (the policy scheme that routes `/api` bearer calls), ADR 0025 (who can be given access), ADR 0035
@@ -42,6 +42,11 @@ themselves: starting a bulk action needs `guides:write` to move, tag or delete a
 (exporting only reads); changing whether a folder is Restricted needs `sharing`. Scopes only narrow: a token never does
 more than its person (or its key's role and access) may. The sign-in cookie and the extension's tokens are not limited
 by scopes.
+
+*Amended 2026-12-10 (ADR 0084):* the scopes are those the brief lists, each reaching only its own calls. Pages have
+`pages:read` and `pages:write` (ADR 0074), which the guide scopes no longer reach, and the workspace's administration
+scope is `admin` (it was `workspace:admin`, still accepted as a synonym). A data migration gave existing tokens the page
+scopes where they had the guide scopes, and renamed the stored admin scope. The OpenAPI document names each call's scope.
 
 **Images.** The image addresses in a guide (`/media/…`, ADR 0027) are signed for a person and open only with that
 person's sign-in cookie, and tokens do not open them (below). API clients read a step's image from
@@ -115,6 +120,17 @@ database, ADR 0023); no event holds a token or any part of one.
 method, per token: `RateLimiting:ApiTokenPermitLimit` (600) per `RateLimiting:ApiTokenWindow` (one minute), then 429
 with `Retry-After`. The endpoints' own policies (uploads, exports, bulk actions, recording) apply as well. Requests
 with the cookie or the extension's tokens are not counted per token.
+
+## Amendment (2026-12-09): Admin keys
+
+A key could only be a Viewer or an Editor, so the `workspace:admin` and `audit:read` scopes, which need an Owner or an
+Admin, never worked for a key: a security tool could not collect the audit log without a person's token. Owners and
+Admins can now make a key with the role **Admin** too, never Owner and never above their own role. The scopes still
+decide what it reaches: an Admin key with only `guides:read` reads guides, nothing more. Hiding the admin scopes for
+keys was the other choice; it would have left integrations such as audit collection tied to a person. An Admin key is
+still never a person: it is left out of the members list, cannot make Owners (only an Owner can), and the audit log
+names it as the actor. The rest of this record stands; where it says a key's role is "Viewer or Editor", read "Viewer,
+Editor or Admin".
 
 ## Consequences
 

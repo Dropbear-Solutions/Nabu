@@ -1,4 +1,4 @@
-namespace Nabu.Core.Guides;
+﻿namespace Nabu.Core.Guides;
 
 /// <summary>What the person did in a step (GEN-02 chooses the sentence from this).</summary>
 public enum StepActionType
@@ -19,6 +19,12 @@ public enum StepActionType
 
     /// <summary>CAP-12: a screenshot the person asked for while recording; its text is for them to write.</summary>
     Screenshot = 7,
+
+    /// <summary>
+    /// DSK-07 (ADR 0068): the person used an app the desktop recorder must not capture, such as a password manager
+    /// ("Used <b>KeePassXC</b>"). It never has a screenshot.
+    /// </summary>
+    UsedApp = 8,
 }
 
 /// <summary>
@@ -98,6 +104,12 @@ public sealed class Step
 
     public string? PageUrl { get; set; }
 
+    /// <summary>
+    /// GUI-01: the host of <see cref="PageUrl"/> in lower case, computed by the database (<see cref="StepPageHost"/>), so
+    /// the extension's side panel finds a guide on any site one of its steps was recorded on, not only its first.
+    /// </summary>
+    public string? PageHost { get; private set; }
+
     public string? PageTitle { get; set; }
 
     /// <summary>The text typed in a Type step. PRV-01: never set for password or one-time-code fields.</summary>
@@ -148,6 +160,16 @@ public sealed class Step
     /// <summary>GEN-02: the generator could not name the target, so the text needs a human look.</summary>
     public bool NeedsReview { get; set; }
 
+    /// <summary>
+    /// EDT-11 (ADR 0077): the guide this row was copied from by "Insert steps from another guide", or null for a row
+    /// written, recorded or imported here. Not a foreign key: the source guide may be deleted and purged, and the copy
+    /// still says where it came from. Only its editors see it, and only the title of a guide they can read.
+    /// </summary>
+    public Guid? SourceGuideId { get; set; }
+
+    /// <summary>EDT-11: the row of <see cref="SourceGuideId"/> this row was copied from.</summary>
+    public Guid? SourceStepId { get; set; }
+
     public DateTime CreatedUtc { get; set; }
 
     public DateTime UpdatedUtc { get; set; }
@@ -162,6 +184,17 @@ public sealed class Step
     public byte[] RowVersion { get; set; } = [];
 }
 
+/// <summary>EDT-11 (ADR 0077): the guide and the row of it that a row was copied from.</summary>
+public sealed record StepSource(Guid GuideId, Guid StepId)
+{
+    /// <summary>Where <paramref name="step"/> was copied from; null when it was not copied from another guide.</summary>
+    public static StepSource? Of(Step step)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        return step is { SourceGuideId: { } guideId, SourceStepId: { } stepId } ? new StepSource(guideId, stepId) : null;
+    }
+}
+
 /// <summary>GEN-06 (ADR 0033): how the rows of a guide are numbered.</summary>
 public static class StepNumbers
 {
@@ -174,6 +207,37 @@ public static class StepNumbers
         ArgumentNullException.ThrowIfNull(kinds);
         var number = 0;
         return [.. kinds.Select(kind => kind == StepKind.Step ? ++number : (int?)null)];
+    }
+}
+
+/// <summary>GUI-01: the host of a step's page, as the database works it out from <see cref="Step.PageUrl"/>.</summary>
+public static class StepPageHost
+{
+    /// <summary>The longest host name DNS allows.</summary>
+    public const int MaxLength = 253;
+
+    /// <summary>
+    /// The SQL that computes <see cref="Step.PageHost"/>: what follows <c>://</c> up to the first <c>/</c>, <c>:</c>,
+    /// <c>?</c> or <c>#</c>, in lower case; null without an address. <see cref="Of"/> is the same function in .NET; a
+    /// test keeps them equal.
+    /// </summary>
+    public const string ComputedColumnSql =
+        "CASE WHEN CHARINDEX(N'://', [PageUrl]) > 0 THEN CAST(LOWER(LEFT(SUBSTRING([PageUrl], CHARINDEX(N'://', [PageUrl]) + 3, 2048), "
+        + "PATINDEX(N'%[:/?#]%', SUBSTRING([PageUrl], CHARINDEX(N'://', [PageUrl]) + 3, 2048) + N'/') - 1)) AS nvarchar(253)) END";
+
+    /// <summary>What <see cref="ComputedColumnSql"/> gives for <paramref name="pageUrl"/>.</summary>
+    public static string? Of(string? pageUrl)
+    {
+        var start = pageUrl?.IndexOf("://", StringComparison.Ordinal) ?? -1;
+        if (start < 0)
+        {
+            return null;
+        }
+
+        var rest = pageUrl![(start + 3)..];
+        var end = rest.IndexOfAny([':', '/', '?', '#']);
+        var host = (end < 0 ? rest : rest[..end]).ToLowerInvariant();
+        return host.Length > MaxLength ? host[..MaxLength] : host;
     }
 }
 

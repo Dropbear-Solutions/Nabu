@@ -85,7 +85,7 @@ internal static class RecordingEndpoints
         recordings.MapGet("/policy", GetPolicyAsync)
             .RequireAuthorization(Policies.WorkspaceEditor)
             .WithName("GetRecordingPolicy")
-            .WithSummary("What the current workspace asks of recorders (ADR 0047): whether strict mode is required, the detectors and the workspace's own patterns that strict mode uses, the CSS selectors whose elements are always blurred, window names for the desktop recorder, and the blocked and allowed sites. Editors and above only. Only enabled rules are listed.");
+            .WithSummary("What the current workspace asks of recorders (ADR 0047): whether strict mode is required, the detectors and the workspace's own patterns that strict mode uses, the CSS selectors whose elements are always blurred, the window and control names the desktop recorder blurs (ADR 0068), and the blocked and allowed sites. Editors and above only. Only enabled rules are listed.");
         return api;
     }
 
@@ -145,7 +145,7 @@ internal static class RecordingEndpoints
                 source = RecordingSource.Desktop;
                 break;
             default:
-                return Invalid(l["The source must be browser."], "source");
+                return Invalid(l["The source must be browser or desktop."], "source");
         }
 
         var result = await recordings.StartAsync(session.WorkspaceId, session.UserId, session.Role, new StartRecordingRequest(source, body?.ClientId), cancellationToken);
@@ -350,7 +350,10 @@ internal static class RecordingEndpoints
 }
 
 /// <summary>Optional body of <c>POST /recordings</c> (recording API v1.1).</summary>
-/// <param name="Source"><c>browser</c> (the default); <c>desktop</c> is reserved for the desktop recorder and refused for now.</param>
+/// <param name="Source">
+/// <c>browser</c> (the default), or <c>desktop</c> for the Windows desktop recorder (DSK-06, ADR 0068); anything
+/// else is refused (400).
+/// </param>
 /// <param name="ClientId">The client's id for the recording: starting again with it returns the same recording.</param>
 public sealed record StartRecordingBody(string? Source, Guid? ClientId);
 
@@ -366,7 +369,7 @@ public sealed record ImageChunkResponse(long ReceivedBytes, long TotalBytes, boo
 /// <param name="StrictMode">Everyone who records into this workspace does so in strict mode.</param>
 /// <param name="Detectors">What strict mode looks for on the person's computer.</param>
 /// <param name="Selectors">CSS selectors whose elements are blurred in every screenshot and whose text stays out of steps.</param>
-/// <param name="WindowNames">Windows the desktop recorder covers.</param>
+/// <param name="WindowNames">Windows the desktop recorder blurs and leaves out of steps, by a part of their title (ADR 0068).</param>
 /// <param name="Sites">Blocked and allowed sites.</param>
 public sealed record RecordingPolicyResponse(
     bool StrictMode,
@@ -375,6 +378,12 @@ public sealed record RecordingPolicyResponse(
     IReadOnlyList<string> WindowNames,
     RecordingSitesResponse Sites)
 {
+    /// <summary>
+    /// Controls the desktop recorder blurs and leaves out of steps, by their UI Automation name or automation id (ADR 0068;
+    /// <c>apiMinorVersion</c> 4).
+    /// </summary>
+    public IReadOnlyList<string> ControlNames { get; init; } = [];
+
     public static RecordingPolicyResponse From(RecordingPolicy policy)
     {
         ArgumentNullException.ThrowIfNull(policy);
@@ -392,7 +401,10 @@ public sealed record RecordingPolicyResponse(
                 [.. policy.Patterns.Select(p => new RecordingPatternResponse(p.RuleId, p.Pattern))]),
             policy.Selectors,
             policy.WindowNames,
-            new RecordingSitesResponse(policy.BlockedSites, policy.AllowedSites));
+            new RecordingSitesResponse(policy.BlockedSites, policy.AllowedSites))
+        {
+            ControlNames = policy.ControlNames,
+        };
     }
 }
 

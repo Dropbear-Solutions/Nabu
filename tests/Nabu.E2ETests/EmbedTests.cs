@@ -47,7 +47,7 @@ public sealed class EmbedTests(ServerFixture fixture) : IClassFixture<ServerFixt
         await page.GotoAsync(page.Url.Split('?')[0].TrimEnd('/') + "/settings");
         await page.GetByLabel("Sites that may show guides").FillAsync(intranetSite.Origin);
         await page.Locator("#embedding-form").GetByRole(AriaRole.Button, new() { Name = "Save" }).ClickAsync();
-        await Assertions.Expect(page.Locator(".alert")).ToContainTextAsync("Settings saved.");
+        await Assertions.Expect(page.Locator(".alert-success")).ToContainTextAsync("Settings saved.");
 
         // The share dialog gives the code for a link anyone can open.
         await page.GotoAsync($"{server.BaseUrl}/guides/{guideId}");
@@ -58,7 +58,7 @@ public sealed class EmbedTests(ServerFixture fixture) : IClassFixture<ServerFixt
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Create link" }).ClickAsync();
         var code = dialog.GetByLabel("Code to show the guide in another site");
         await Assertions.Expect(code).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("^<iframe src=\"https://localhost:\\d+/embed/[A-Za-z0-9_-]{43}\" title=\"Desk booking\""));
-        await Assertions.Expect(dialog.Locator("#share-link-embed-help")).ToHaveTextAsync("Only the sites your workspace lists can show it.");
+        await Assertions.Expect(dialog.Locator("#share-link-embed-help")).ToHaveTextAsync("Only the sites listed below or by your workspace can show it.");
         var snippet = await code.InputValueAsync();
         intranetSite.Html = elsewhereSite.Html = Page(snippet);
         await Browser.CaptureAsync(page, "share-dialog-embed");

@@ -17,7 +17,7 @@
         var secret = new Nabu.Web.Pages.NewSecretView(L["The signing key of “{0}”", created.Name], created.Secret, L["Signing key"])
         {
             Kept = Model.KeyKept,
-            Usage = L.Html("The receiver checks the <code>webhook-signature</code> header of each message with it, as the Standard Webhooks libraries do."),
+            Usage = L.Html("The receiver checks the <code>webhook-signature</code> header of each message with it, as the Standard Webhooks libraries do, or the <code>X-Nabu-Signature</code> header."),
         };
         <partial name="_NewSecret" model="secret" />
     }

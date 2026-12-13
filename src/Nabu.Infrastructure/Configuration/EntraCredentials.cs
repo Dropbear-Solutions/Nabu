@@ -37,7 +37,7 @@ public sealed class EntraCertificateException(string message, Exception? inner =
 /// SEC-19 and ADM-11 (ADR 0039): the credential of the Entra app registration used for Microsoft sign-in and Graph
 /// email. A certificate (a PFX file, or a thumbprint in the Windows certificate store) is loaded once and kept for the
 /// life of the process; replacing it needs a restart. Its expiry is read from the certificate; a client secret's comes
-/// from <see cref="MicrosoftAuthenticationOptions.ClientSecretExpiresOn"/>.
+/// from <see cref="MicrosoftAuthenticationOptions.SecretExpiresUtc"/> (<c>ClientSecretExpiresOn</c> or <c>ClientSecretExpiresUtc</c>).
 /// </summary>
 public sealed class EntraCredentials(IOptions<MicrosoftAuthenticationOptions> options, IOptions<Email.EmailOptions> email, TimeProvider time) : IDisposable
 {
@@ -95,7 +95,7 @@ public sealed class EntraCredentials(IOptions<MicrosoftAuthenticationOptions> op
         }
         else
         {
-            expires = options.Value.ClientSecretExpiresOn is { } day ? new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero) : null;
+            expires = options.Value.SecretExpiresUtc;
         }
 
         if (expires is not { } expiresOn)
@@ -159,9 +159,23 @@ public sealed class EntraCredentials(IOptions<MicrosoftAuthenticationOptions> op
             }
 
             var thumbprint = NormalizeThumbprint(settings.Thumbprint);
-            using var store = new X509Store(StoreName.My, location);
-            store.Open(OpenFlags.ReadOnly | OpenFlags.OpenExistingOnly);
-            var found = store.Certificates.Find(X509FindType.FindByThumbprint, thumbprint, validOnly: false);
+            X509Certificate2Collection found;
+            try
+            {
+                using var store = new X509Store(StoreName.My, location);
+                store.Open(OpenFlags.ReadOnly | OpenFlags.OpenExistingOnly);
+                found = store.Certificates.Find(X509FindType.FindByThumbprint, thumbprint, validOnly: false);
+            }
+            catch (CryptographicException ex)
+            {
+                // SEC-19: outside Windows there is no LocalMachine "Personal" store, and a user's exists only once .NET has
+                // put a certificate in it. Name the setting, as for every other certificate problem, rather than fail with
+                // the platform's words.
+                throw new EntraCertificateException(
+                    $"No certificate with the thumbprint {thumbprint} is in the {location} 'Personal' (My) store: this server cannot open that store ({ex.Message}). Outside Windows, use {Section}:Path with a PFX file instead.",
+                    ex);
+            }
+
             certificate = found.FirstOrDefault(c => c.HasPrivateKey)
                 ?? throw new EntraCertificateException(found.Count == 0
                     ? $"No certificate with the thumbprint {thumbprint} is in the {location} 'Personal' (My) store."

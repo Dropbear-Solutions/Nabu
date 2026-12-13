@@ -68,6 +68,21 @@ public sealed partial class RecordingService
             return new UploadResult(UploadOutcome.Invalid, error);
         }
 
+        // DSK-01 (ADR 0068): apps, controls and windows come only from the desktop recorder, which always sends them.
+        if (parsed.IsDesktop != (recording.Source == RecordingSource.Desktop))
+        {
+            return new UploadResult(
+                UploadOutcome.Invalid,
+                parsed.IsDesktop ? l["Only a recording from the desktop recorder can name apps and controls."] : l["A step from the desktop recorder must name its app."]);
+        }
+
+        // DSK-07: an app the recorder must not capture never has a screenshot, whatever the client sends.
+        if (parsed.Type == RecordedEventType.ExcludedApp)
+        {
+            image = null;
+            imageBytes = null;
+        }
+
         if (image is not null && imageBytes is not null)
         {
             return new UploadResult(UploadOutcome.Invalid, l["Send the screenshot with the step or announce its size, not both."], ImageError: true);

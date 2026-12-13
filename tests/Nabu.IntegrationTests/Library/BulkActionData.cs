@@ -37,7 +37,9 @@ public sealed record BulkActionDto(
     DateTime CreatedUtc,
     DateTime? CompletedUtc,
     DateTime? ExpiresUtc,
-    IReadOnlyList<SkippedGuideDto>? SkippedGuides);
+    IReadOnlyList<SkippedGuideDto>? SkippedGuides,
+    Guid? TeamId = null,
+    string? Level = null);
 
 public sealed record SkippedGuideDto(Guid GuideId, string? Title, string Reason);
 

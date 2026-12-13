@@ -1,19 +1,23 @@
 import '../shared/browser';
-import { ALL_SITES } from '../shared/messaging';
-import type { CommandMessage, ConcealReply, ContentConfig, ManagedStatus, MeasureMessage, MeasureReply, Message, PersonalStatus, Reply, ServerStatus, Status } from '../shared/protocol';
+import { msg, t, type Wording } from '../shared/i18n';
+import { ALL_SITES, failure } from '../shared/messaging';
+import type { BridgeResultMessage, CommandMessage, ConcealReply, ContentConfig, FrameHelloReply, ManagedStatus, MeasureMessage, MeasureReply, Message, PersonalStatus, Reply, ServerStatus, Status } from '../shared/protocol';
 import { ApiError, NabuApi, NotSignedInError, type Me } from './api';
-import { Auth, SignInError, type KeyValueStore } from './auth';
+import { Auth, type KeyValueStore } from './auth';
 import { badgeFor } from './badge';
+import { hideSiteBanner, showSiteBanner, type SiteBannerText } from './banner';
 import { CaptureQueue, dataUrlToBlob, guardedCapture } from './capture';
 import { RecordingStore } from './db';
-import { composeMeasurements, recordableFrames, type FrameInfo, type FrameLevel } from './frames';
+import { composeMeasurements, frameReach, recordableFrames, type FrameInfo, type FrameLevel } from './frames';
 import { guidesForSite, searchGuides, type GuideApi } from './guides';
-import { NO_RULES, type ManagedSettings, type RecordingRules } from './policy';
+import { NO_RULES, lockedServer, managedServerToUse, type ManagedSettings, type RecordingRules } from './policy';
 import { redactScreenshot } from './redact';
 import { UploadQueue } from './queue';
 import { Recorder, RecorderError, type BrowserPort, type TabInfo } from './recorder';
 import { RulesSource } from './rules';
 import { Settings, normaliseServer } from './settings';
+import { runShortcut } from './shortcuts';
+import { StepCapture } from './stepcapture';
 
 /*
  * The service worker (Chrome and Edge) or background page (Firefox, CAP-19). The browser may stop it at any time, so
@@ -34,6 +38,8 @@ const UPLOAD_ALARM = 'nabu/uploads';
 const CONCEAL_TIMEOUT_MS = 1_500;
 /** PRV-04 and CAP-14: how long the frames of a tab may take to say what must be blurred. */
 const MEASURE_TIMEOUT_MS = 1_500;
+/** CAP-14: how long the recorder in a frame may take to say it is there. */
+const REACH_TIMEOUT_MS = 500;
 
 const local = store(chrome.storage.local);
 const redirectUri = chrome.identity.getRedirectURL();
@@ -116,6 +122,7 @@ async function injectInto(tabId: number, frameIds: number[], rules: RecordingRul
       target,
       func: (config: ContentConfig, id: number) => {
         globalThis.__nabuConfig = config;
+        globalThis.__nabuFrameId = id;
         if (window.parent !== window) {
           window.parent.postMessage({ __nabuFrame: id }, '*');
         }
@@ -150,6 +157,55 @@ async function measureTab(tabId: number, rules: RecordingRules): Promise<ReturnT
   return composeMeasurements(frames, recorded, replies, rules.strict);
 }
 
+/** CAP-14 (ADR 0076): the id of the recorder's content script, registered for every frame while a recording runs. */
+const RECORDER_SCRIPT = 'nabu-recorder';
+let following: Promise<void> = Promise.resolve();
+
+/**
+ * CAP-14 (ADR 0076): while a recording runs, the browser loads the recorder into every frame (all_frames) as its
+ * document starts, including frames whose page has no address of its own (blob:, data:, about:) through
+ * match_origin_as_fallback, which only a content script the browser loads can have. It is registered at run time, not
+ * declared in the manifest, so the extension still asks for access to sites only when the person starts recording
+ * (CAP-25), and no page runs Nabu's code while nothing is recorded. A browser that does not know
+ * match_origin_as_fallback gets the script without it.
+ */
+function follow(on: boolean): Promise<void> {
+  following = following.then(async () => {
+    const scripting = chrome.scripting;
+    if (!scripting?.registerContentScripts) {
+      return;
+    }
+
+    const registered = await scripting.getRegisteredContentScripts({ ids: [RECORDER_SCRIPT] }).catch(() => []);
+    if (!on) {
+      if (registered.length > 0) {
+        await scripting.unregisterContentScripts({ ids: [RECORDER_SCRIPT] }).catch(() => undefined);
+      }
+
+      return;
+    }
+
+    if (registered.length > 0) {
+      return;
+    }
+
+    const script: chrome.scripting.RegisteredContentScript = {
+      id: RECORDER_SCRIPT,
+      js: ['content.js'],
+      matches: ALL_SITES,
+      allFrames: true,
+      runAt: 'document_start',
+      persistAcrossSessions: false,
+    };
+    try {
+      await scripting.registerContentScripts([{ ...script, matchOriginAsFallback: true }]);
+    } catch {
+      await scripting.registerContentScripts([script]).catch(() => undefined);
+    }
+  }).catch(() => undefined);
+  return following;
+}
+
 const captures = new CaptureQueue(guardedCapture({
   getTab: (tabId) => chrome.tabs.get(tabId),
   getWindow: (windowId) => chrome.windows.get(windowId),
@@ -161,6 +217,7 @@ const captures = new CaptureQueue(guardedCapture({
       new Promise((resolve) => setTimeout(resolve, CONCEAL_TIMEOUT_MS)),
     ]) as ConcealReply | undefined;
     if (reply?.concealed !== true) {
+      // Never shown to a person: the step is kept without a screenshot.
       throw new Error('The page did not answer.');
     }
   },
@@ -185,6 +242,91 @@ function tabInfo(tab: chrome.tabs.Tab | undefined): TabInfo | undefined {
     ...(tab.status ? { status: tab.status } : {}),
   };
 }
+
+/** EDT-10 (ADR 0076): the id of the bridge's content script, registered for the pages of the servers the extension knows. */
+const BRIDGE_SCRIPT = 'nabu-bridge';
+let bridging: Promise<void> = Promise.resolve();
+
+/**
+ * EDT-10 (ADR 0076): the bridge runs in the top page of every server the extension knows (whose access the person
+ * granted when adding it), and nowhere else, so that the guide editor can ask for a step's screenshot. Pages already
+ * open get it too. Called when the service worker starts and whenever the servers change.
+ */
+function syncBridge(): Promise<void> {
+  bridging = bridging.then(async () => {
+    const scripting = chrome.scripting;
+    if (!scripting?.registerContentScripts) {
+      return;
+    }
+
+    const servers = await settings.servers();
+    const allowed: string[] = [];
+    for (const origin of servers) {
+      if (await chrome.permissions.contains({ origins: [`${origin}/*`] }).catch(() => false)) {
+        allowed.push(origin);
+      }
+    }
+
+    const registered = await scripting.getRegisteredContentScripts({ ids: [BRIDGE_SCRIPT] }).catch(() => []);
+    if (registered.length > 0) {
+      await scripting.unregisterContentScripts({ ids: [BRIDGE_SCRIPT] }).catch(() => undefined);
+    }
+
+    if (allowed.length === 0) {
+      return;
+    }
+
+    const matches = allowed.map((origin) => `${origin}/*`);
+    await scripting.registerContentScripts([{ id: BRIDGE_SCRIPT, js: ['bridge.js'], matches, runAt: 'document_idle', allFrames: false, persistAcrossSessions: false }]).catch(() => undefined);
+    const open = await chrome.tabs.query({ url: matches }).catch(() => [] as chrome.tabs.Tab[]);
+    for (const tab of open) {
+      if (tab.id !== undefined) {
+        await scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, files: ['bridge.js'] }).catch(() => undefined);
+      }
+    }
+  }).catch(() => undefined);
+  return bridging;
+}
+
+/** EDT-10 (ADR 0076): "Capture for step N" from the guide editor. */
+const stepCapture = new StepCapture({
+  async getTab(tabId) {
+    const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+    const info = tabInfo(tab);
+    return info && tab?.favIconUrl ? { ...info, favIconUrl: tab.favIconUrl } : info;
+  },
+  async allTabs() {
+    return (await chrome.tabs.query({})).map(tabInfo).filter((tab): tab is TabInfo => tab !== undefined);
+  },
+  async openChooser(token) {
+    const window = await chrome.windows.create({ url: `${chrome.runtime.getURL('capture/capture.html')}#${token}`, type: 'popup', width: 480, height: 600, focused: true });
+    return window?.id;
+  },
+  async closeWindow(windowId) {
+    await chrome.windows.remove(windowId);
+  },
+  async showTab(tabId, windowId) {
+    await chrome.tabs.update(tabId, { active: true });
+    await chrome.windows.update(windowId, { focused: true });
+  },
+  inject: (tabId, rules) => browserPort.inject(tabId, rules),
+  async detach(tabId) {
+    await chrome.tabs.sendMessage(tabId, { kind: 'nabu/detach' } satisfies Message);
+  },
+  capture: (target) => captures.request(target, { fresh: true }),
+  async reply(tabId, message: BridgeResultMessage) {
+    await chrome.tabs.sendMessage(tabId, message, { frameId: 0 });
+  },
+  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+}, store(chrome.storage.session), {
+  servers: () => settings.servers(),
+  signedIn: (origin) => auth.isSignedIn(origin),
+  async rules(origin, workspaceId) {
+    await rulesSource.tryRefresh(origin, workspaceId);
+    return rulesSource.rules(origin, workspaceId);
+  },
+  recording: async () => (await (await recorder()).status()) !== undefined,
+});
 
 let storePromise: Promise<RecordingStore> | undefined;
 function recordings(): Promise<RecordingStore> {
@@ -264,8 +406,27 @@ const browserPort: BrowserPort = {
     // Every frame of the tab (CAP-14).
     await chrome.tabs.sendMessage(tabId, { kind: 'nabu/detach' } satisfies Message);
   },
+  follow,
+  async frameRecordable(tabId, frameId, rules) {
+    return recordableFrames(await framesOf(tabId), rules.sites).has(frameId);
+  },
+  async reachFrame(tabId, parentFrameId, entered, rules) {
+    // CAP-14 (ADR 0076): a recorder in the frame answers at once; one that does not answer is not there.
+    return frameReach(await framesOf(tabId), parentFrameId, entered, rules.sites, (frameId) =>
+      sendToFrame<MeasureReply>(tabId, frameId, { kind: 'nabu/measure', selectors: [], framesOnly: true }, REACH_TIMEOUT_MS).then((reply) => reply !== undefined));
+  },
   async indicate(tabId, message) {
     await send(tabId, message).catch(() => undefined);
+  },
+  async siteBanner(tabId, show) {
+    // CAP-16 (ADR 0076): only the banner goes into a page of a blocked site, never the recorder.
+    const target = { tabId, frameIds: [0] };
+    if (show) {
+      const text: SiteBannerText = { title: t('siteBannerTitle'), why: t('siteBannerWhy'), how: t('siteBannerHow'), hide: t('siteBannerHide') };
+      await chrome.scripting.executeScript({ target, func: showSiteBanner, args: [text] });
+    } else {
+      await chrome.scripting.executeScript({ target, func: hideSiteBanner });
+    }
   },
   refreshBadge,
   toBlob: dataUrlToBlob,
@@ -306,22 +467,22 @@ function recorder(): Promise<Recorder> {
 }
 
 /** The account on each server, cached briefly so the popup's status polling does not call the server each time. */
-const accounts = new Map<string, { me: Me | undefined; problem?: string; at: number }>();
+const accounts = new Map<string, { me: Me | undefined; problem?: Wording; at: number }>();
 const ACCOUNT_CACHE_MS = 60_000;
 
-async function account(origin: string, refresh = false): Promise<{ me: Me | undefined; problem?: string }> {
+async function account(origin: string, refresh = false): Promise<{ me: Me | undefined; problem?: Wording }> {
   const cached = accounts.get(origin);
   if (!refresh && cached && Date.now() - cached.at < ACCOUNT_CACHE_MS) {
     return cached;
   }
 
-  let entry: { me: Me | undefined; problem?: string; at: number };
+  let entry: { me: Me | undefined; problem?: Wording; at: number };
   try {
     entry = { me: await api.me(origin), at: Date.now() };
   } catch (error) {
     entry = error instanceof NotSignedInError
       ? { me: undefined, at: Date.now() }
-      : { me: undefined, problem: error instanceof ApiError ? error.message : 'The server could not be reached.', at: Date.now() - ACCOUNT_CACHE_MS + 5_000 };
+      : { me: undefined, problem: error instanceof ApiError ? error.wording : msg('errorServerNotReached'), at: Date.now() - ACCOUNT_CACHE_MS + 5_000 };
   }
 
   accounts.set(origin, entry);
@@ -343,16 +504,19 @@ async function ensureWorkspace(origin: string, me: Me): Promise<void> {
 const POLICY_MAX_AGE_MS = 10 * 60_000;
 const policyRefreshing = new Set<string>();
 
-/** ADM-08: the organisation's server, if it set one. */
+/** ADM-08: the organisation's server, if it set one and locked it (no other can be added or chosen). */
 async function managedServer(): Promise<string | undefined> {
-  return (await rulesSource.managed()).serverUrl;
+  return lockedServer(await rulesSource.managed());
 }
 
 async function status(): Promise<Status> {
   const result: Status = { servers: await settings.servers(), uploads: await (await uploads()).statuses(), redirectUri };
-  const managed = await managedServer();
-  if (managed) {
-    result.managedServer = managed;
+  const managed = await rulesSource.managed();
+  if (managed.serverUrl) {
+    result.managedServer = managed.serverUrl;
+    if (managed.lockServerUrl === false) {
+      result.managedServerUnlocked = true;
+    }
   }
 
   const origin = await settings.activeServer();
@@ -412,12 +576,13 @@ function managedStatus(managed: ManagedSettings): ManagedStatus {
 
 /** CAP-16, PRV-04 and ADM-08: the person's own settings, with what the organisation and the workspace already require. */
 async function personal(): Promise<PersonalStatus> {
-  const [mine, managed] = await Promise.all([settings.personal(), rulesSource.managed()]);
+  const [mine, managed, sidePanelAddress] = await Promise.all([settings.personal(), rulesSource.managed(), settings.sidePanelAddress()]);
   const origin = await settings.activeServer();
   const workspaceId = origin ? await settings.workspace(origin) : undefined;
   const workspace = origin && workspaceId ? await rulesSource.workspacePolicy(origin, workspaceId) : undefined;
   return {
     ...mine,
+    sidePanelAddress,
     managed: managedStatus(managed),
     workspaceStrict: workspace?.strictMode === true,
     workspaceBlockedSites: workspace?.blockedSites ?? [],
@@ -430,7 +595,7 @@ async function guideApi(): Promise<GuideApi> {
   const origin = await requireServer();
   const workspaceId = await settings.workspace(origin);
   if (!workspaceId) {
-    throw new RecorderError('Choose a workspace in the extension options first.');
+    throw new RecorderError(msg('errorChooseWorkspace'));
   }
 
   return { listGuides: (query) => api.listGuides(origin, workspaceId, query) };
@@ -442,7 +607,7 @@ async function command(message: CommandMessage): Promise<unknown> {
       return status();
     case 'nabu/start':
       if (message.tabId === undefined) {
-        throw new RecorderError('Open the page you want to record first.');
+        throw new RecorderError(msg('errorOpenPage'));
       }
 
       return (await recorder()).start(message.tabId, { countdown: message.countdown === true });
@@ -461,7 +626,7 @@ async function command(message: CommandMessage): Promise<unknown> {
     case 'nabu/retry-upload': {
       const id = message.id ?? (await (await recordings()).waiting()).find((r) => r.phase === 'failed')?.id;
       if (!id) {
-        throw new RecorderError('There is no upload to retry.');
+        throw new RecorderError(msg('errorNoUploadToRetry'));
       }
 
       return (await uploads()).retry(id);
@@ -479,34 +644,36 @@ async function command(message: CommandMessage): Promise<unknown> {
       const origin = normaliseServer(message.origin);
       const managed = await managedServer();
       if (managed && origin !== managed) {
-        throw new RecorderError('Your organisation set the Nabu server this extension uses.');
+        throw new RecorderError(msg('errorManagedServer'));
       }
 
       if (!(await chrome.permissions.contains({ origins: [`${origin}/*`] }))) {
-        throw new RecorderError('Allow the extension to reach this server, then try again.');
+        throw new RecorderError(msg('errorServerPermission'));
       }
 
       const info = await api.serverInfo(origin);
       if (info.product !== 'Nabu') {
-        throw new RecorderError('This address is not a Nabu server.');
+        throw new RecorderError(msg('errorNotNabuServer'));
       }
 
       await settings.addServer(origin);
+      await syncBridge();
       return origin;
     }
     case 'nabu/remove-server':
       if (await managedServer()) {
-        throw new RecorderError('Your organisation set the Nabu server this extension uses.');
+        throw new RecorderError(msg('errorManagedServer'));
       }
 
       await auth.signOut(message.origin);
       accounts.delete(message.origin);
       await settings.removeServer(message.origin);
+      await syncBridge();
       return undefined;
     case 'nabu/use-server': {
       const managed = await managedServer();
       if (managed && message.origin !== managed) {
-        throw new RecorderError('Your organisation set the Nabu server this extension uses.');
+        throw new RecorderError(msg('errorManagedServer'));
       }
 
       return settings.useServer(message.origin);
@@ -516,7 +683,7 @@ async function command(message: CommandMessage): Promise<unknown> {
       await auth.signIn(origin);
       const { me, problem } = await account(origin, true);
       if (!me) {
-        throw new RecorderError(problem ?? 'Signed in, but your account could not be loaded.');
+        throw new RecorderError(problem ?? msg('errorAccountNotLoaded'));
       }
 
       await ensureWorkspace(origin, me);
@@ -540,7 +707,7 @@ async function command(message: CommandMessage): Promise<unknown> {
       const origin = await requireServer();
       const { me } = await account(origin);
       if (!me?.workspaces.some((w) => w.id === message.workspaceId)) {
-        throw new RecorderError('You are not a member of that workspace.');
+        throw new RecorderError(msg('errorNotMember'));
       }
 
       await settings.setWorkspace(origin, message.workspaceId);
@@ -551,49 +718,32 @@ async function command(message: CommandMessage): Promise<unknown> {
       return personal();
     case 'nabu/save-personal':
       await settings.setPersonal({ strictMode: message.strictMode === true, blockedSites: message.blockedSites, allowedSites: message.allowedSites });
+      if (message.sidePanelAddress) {
+        await settings.setSidePanelAddress(message.sidePanelAddress);
+      }
+
       await (await recorder()).refreshRules();
       return personal();
     case 'nabu/guides-for-site':
-      return guidesForSite(await guideApi(), message.url);
+      return guidesForSite(await guideApi(), message.url, await settings.sidePanelAddress());
     case 'nabu/search-guides':
       return searchGuides(await guideApi(), message.query);
+    case 'nabu/capture-choices':
+      return stepCapture.choices(message.token);
+    case 'nabu/capture-choose':
+      return stepCapture.choose(message.token, message.tabId);
+    case 'nabu/capture-cancel':
+      return stepCapture.cancel(message.token);
   }
 }
 
-/**
- * CAP-12 and CAP-17: the keyboard shortcuts (chrome://extensions/shortcuts). Start (with the countdown) or stop, a
- * screenshot step, and deleting the last step. When one cannot be done (not set up, nothing recording), the popup
- * opens to say why, where the browser allows it.
- */
+/** CAP-12 and CAP-17: the keyboard shortcuts (chrome://extensions/shortcuts, about:addons in Firefox). */
 async function shortcut(name: string, tab: chrome.tabs.Tab | undefined): Promise<void> {
-  const r = await recorder();
-  try {
-    switch (name) {
-      case 'toggle-recording': {
-        const current = await r.status();
-        if (current?.phase === 'countdown') {
-          await r.cancelCountdown();
-        } else if (current) {
-          await r.stop();
-        } else if (tab?.id !== undefined && (await chrome.permissions.contains({ origins: ALL_SITES }))) {
-          await r.start(tab.id, { countdown: true });
-        } else {
-          // The first recording asks for access to the pages it records, which only the popup can do.
-          await openPopup();
-        }
-
-        return;
-      }
-      case 'take-screenshot':
-        await r.takeScreenshot();
-        return;
-      case 'delete-last-step':
-        await r.deleteLast();
-        return;
-    }
-  } catch {
-    await openPopup();
-  }
+  await runShortcut(name, tab?.id, {
+    recorder: await recorder(),
+    mayRecordPages: () => chrome.permissions.contains({ origins: ALL_SITES }),
+    openPopup,
+  });
 }
 
 async function openPopup(): Promise<void> {
@@ -607,7 +757,7 @@ async function openPopup(): Promise<void> {
 async function requireServer(): Promise<string> {
   const origin = await settings.activeServer();
   if (!origin) {
-    throw new RecorderError('Add your Nabu server first.');
+    throw new RecorderError(msg('errorAddServer'));
   }
 
   return origin;
@@ -615,12 +765,13 @@ async function requireServer(): Promise<string> {
 
 /**
  * ADM-08: the server the organisation set is the one in use, once the person connected to it (which asks the browser
- * to let Nabu reach it); no other server can be added or chosen.
+ * to let Nabu reach it); no other server can be added or chosen. With `lockServerUrl` false (ADR 0082) it is only
+ * suggested: it is used while no other server is.
  */
 async function applyManagedServer(): Promise<void> {
-  const managed = await managedServer();
-  if (managed && (await settings.servers()).includes(managed)) {
-    await settings.useServer(managed);
+  const server = managedServerToUse(await rulesSource.managed(), await settings.servers(), await settings.activeServer());
+  if (server) {
+    await settings.useServer(server);
   }
 }
 
@@ -628,15 +779,46 @@ function isExtensionPage(sender: chrome.runtime.MessageSender): boolean {
   return sender.id === chrome.runtime.id && (sender.url ?? '').startsWith(chrome.runtime.getURL(''));
 }
 
-function errorMessage(error: unknown): string {
-  if (error instanceof RecorderError || error instanceof SignInError || error instanceof ApiError) {
-    return error.message;
+chrome.runtime.onMessage.addListener((message: Message, sender, sendResponse) => {
+  if (message.kind === 'nabu/bridge-hello' || message.kind === 'nabu/bridge-capture') {
+    // EDT-10 (ADR 0076): only from the bridge, in the top page of a tab; StepCapture checks the page is a server's.
+    const tab = sender.tab;
+    if (sender.id !== chrome.runtime.id || tab?.id === undefined || sender.frameId !== 0 || isExtensionPage(sender)) {
+      return false;
+    }
+
+    const url = sender.url ?? tab.url ?? '';
+    const work = message.kind === 'nabu/bridge-hello'
+      ? stepCapture.hello(url)
+      : stepCapture.request({ tabId: tab.id, windowId: tab.windowId, frameId: 0, url, incognito: tab.incognito }, message);
+    work.then(
+      (value) => sendResponse({ ok: true, value } satisfies Reply<unknown>),
+      (error: unknown) => sendResponse(failure(error)),
+    );
+    return true;
   }
 
-  return error instanceof Error && error.message ? error.message : 'Something went wrong.';
-}
+  if (message.kind === 'nabu/bridge-result') {
+    return false;
+  }
 
-chrome.runtime.onMessage.addListener((message: Message, sender, sendResponse) => {
+  if (message.kind === 'nabu/frame-hello') {
+    // CAP-14 (ADR 0076): the recorder loaded itself into a frame; it records only in a recorded tab the rules allow.
+    if (sender.id !== chrome.runtime.id || sender.tab?.id === undefined || sender.frameId === undefined || isExtensionPage(sender)) {
+      return false;
+    }
+
+    const { id } = sender.tab;
+    const frameId = sender.frameId;
+    void recorder()
+      .then((r) => r.frameHello(id, frameId))
+      .then(
+        (rules) => sendResponse((rules ? { record: true, config: configOf(rules), frameId } : { record: false }) satisfies FrameHelloReply),
+        () => sendResponse({ record: false } satisfies FrameHelloReply),
+      );
+    return true;
+  }
+
   if (message.kind === 'nabu/captured' || message.kind === 'nabu/overlay-action') {
     // Only from the content script in a tab (CAP-14: in any of its frames; the overlay is in the top frame only); the
     // recorder checks the tab is being recorded and the frame may be.
@@ -659,7 +841,7 @@ chrome.runtime.onMessage.addListener((message: Message, sender, sendResponse) =>
 
   command(message).then(
     (value) => sendResponse({ ok: true, value } satisfies Reply<unknown>),
-    (error: unknown) => sendResponse({ ok: false, error: errorMessage(error) } satisfies Reply<unknown>),
+    (error: unknown) => sendResponse(failure(error)),
   );
   return true;
 });
@@ -694,7 +876,17 @@ chrome.windows.onFocusChanged.addListener((windowId) => {
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   void recorder().then((r) => r.onTabRemoved(tabId));
+  void stepCapture.onTabRemoved(tabId);
 });
+
+// EDT-10: the chooser's window closed without a choice.
+chrome.windows.onRemoved.addListener((windowId) => {
+  void stepCapture.onWindowRemoved(windowId);
+});
+
+// EDT-10: access to a server's pages granted or taken back: the bridge follows.
+chrome.permissions.onAdded?.addListener(() => void syncBridge());
+chrome.permissions.onRemoved?.addListener(() => void syncBridge());
 
 chrome.commands.onCommand.addListener((name, tab) => {
   void shortcut(name, tab);
@@ -732,3 +924,4 @@ chrome.runtime.onInstalled.addListener((details) => {
 void recorder().then((r) => r.resumePending());
 void uploads().then((queue) => queue.kick());
 void applyManagedServer();
+void syncBridge();

@@ -168,6 +168,8 @@ public sealed partial class WorkspaceImporter(
             workspace.DefaultLinkAccess = settings.DefaultLinkAccess;
             workspace.AllowPublicLinks = settings.AllowPublicLinks;
             workspace.AllowGuests = settings.AllowGuests;
+            workspace.RequirePublicLinkPassword = settings.RequirePublicLinkPassword;
+            workspace.MaxLinkExpiryDays = settings.MaxLinkExpiryDays;
             workspace.TrashRetentionDays = settings.TrashRetentionDays;
             workspace.AutoZoom = settings.AutoZoom;
             workspace.RequireTwoFactor = settings.RequireTwoFactor;
@@ -250,7 +252,7 @@ public sealed partial class WorkspaceImporter(
         // PRV-07: without originals kept, screenshots blurred but never reviewed start their review clock.
         if (run.Policy == OriginalsPolicy.KeepNone)
         {
-            jobs.Enqueue(new ScheduleRedactionReviewJob(run.WorkspaceId, Guid.Empty));
+            jobs.Enqueue(new ScheduleRedactionReviewJob(run.WorkspaceId, Guid.Empty), workspaceId: run.WorkspaceId);
         }
 
         var unmatched = run.UnmatchedPeople();
@@ -500,7 +502,9 @@ public sealed partial class WorkspaceImporter(
             Title = CleanName(record.Title, Guide.TitleMaxLength) ?? l["Untitled guide"].Value,
             DescriptionHtml = description.Html,
             DescriptionText = description.Text,
+            Language = GuideLanguages.For(record.Language),
             SourceDomain = record.SourceDomain is { Length: > 0 and <= Guide.SourceDomainMaxLength } domain && Uri.CheckHostName(domain) != UriHostNameType.Unknown ? domain : null,
+            SourceApp = CleanName(record.SourceApp, Guide.SourceAppMaxLength),
             Status = Enum.IsDefined(record.Status) ? record.Status : GuideStatus.Draft,
             CreatedUtc = Past(record.CreatedUtc),
             UpdatedUtc = Past(record.UpdatedUtc),
@@ -529,7 +533,7 @@ public sealed partial class WorkspaceImporter(
         AddComments(run, guide, record.Comments, steps);
         if (hasImages)
         {
-            jobs.Enqueue(new RenderStepImagesJob(guideId));
+            jobs.Enqueue(new RenderStepImagesJob(guideId), workspaceId: run.WorkspaceId);
         }
 
         run.GuidesAdded++;
@@ -545,6 +549,7 @@ public sealed partial class WorkspaceImporter(
             OwnerId = OwnerOf(run, record.Owner, page: true),
             FolderId = folder.Id,
             Title = CleanName(record.Title, Page.TitleMaxLength) ?? l["Untitled page"].Value,
+            Language = GuideLanguages.For(record.Language),
             CreatedUtc = Past(record.CreatedUtc),
             UpdatedUtc = Past(record.UpdatedUtc),
         };
@@ -590,6 +595,16 @@ public sealed partial class WorkspaceImporter(
             case PageBlockKind.Text:
                 var text = Rich(record.Html, PageBlock.TextMaxLength);
                 (block.Html, block.Text) = (text.Html, text.Text);
+                return block;
+
+            case PageBlockKind.Callout:
+                // PAG-01 (ADR 0074): its text checked as a text block's, and one of the four styles (a tip otherwise).
+                var callout = Rich(record.Html, PageBlock.TextMaxLength);
+                (block.Html, block.Text) = (callout.Html, callout.Text);
+                block.CalloutStyle = record.CalloutStyle is { } style && Enum.IsDefined(style) ? style : CalloutStyle.Tip;
+                return block;
+
+            case PageBlockKind.Divider:
                 return block;
 
             case PageBlockKind.Guide when record.Guide is { } guide && run.GuideIds.TryGetValue(guide, out var guideId):
@@ -666,7 +681,8 @@ public sealed partial class WorkspaceImporter(
             return step;
         }
 
-        var instruction = Rich(record.InstructionHtml, Step.InstructionMaxLength);
+        // EDT-07 (ADR 0077): a step's text may hold callouts; a callout's may not.
+        var instruction = Rich(record.InstructionHtml, Step.InstructionMaxLength, callouts: step.Kind == StepKind.Step);
         step.InstructionHtml = instruction.Html;
         step.InstructionText = instruction.Text;
         if (step.Kind == StepKind.Callout)
@@ -1191,6 +1207,8 @@ public sealed partial class WorkspaceImporter(
             DefaultLinkAccess = Enum.IsDefined(settings.DefaultLinkAccess) ? settings.DefaultLinkAccess : defaults.DefaultLinkAccess,
             AllowPublicLinks = settings.AllowPublicLinks,
             AllowGuests = settings.AllowGuests,
+            RequirePublicLinkPassword = settings.RequirePublicLinkPassword,
+            MaxLinkExpiryDays = LinkPolicy.IsValidMaxExpiryDays(settings.MaxLinkExpiryDays) ? settings.MaxLinkExpiryDays : null,
             TrashRetentionDays = settings.TrashRetentionDays is { } days and >= Workspace.MinTrashRetentionDays and <= Workspace.MaxTrashRetentionDays ? days : null,
             AutoZoom = settings.AutoZoom,
             RequireTwoFactor = settings.RequireTwoFactor,
@@ -1207,10 +1225,14 @@ public sealed partial class WorkspaceImporter(
         };
     }
 
-    /// <summary>Rich text through the sanitiser (SEC-14); text too long for its column is kept as plain text, shortened.</summary>
-    private RichText Rich(string? html, int maxText)
+    /// <summary>
+    /// Rich text through the sanitiser (SEC-14), with the callouts a step's text may hold when
+    /// <paramref name="callouts"/> (EDT-07); text too long for its column is kept as plain text, shortened.
+    /// </summary>
+    private RichText Rich(string? html, int maxText, bool callouts = false)
     {
-        var rich = sanitizer.Sanitize(Shorten(html ?? string.Empty, maxText * 4));
+        var source = Shorten(html ?? string.Empty, maxText * 4);
+        var rich = callouts ? sanitizer.SanitizeStep(source) : sanitizer.Sanitize(source);
         if (rich.Html.Length <= maxText * 2 && rich.Text.Length <= maxText)
         {
             return rich;

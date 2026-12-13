@@ -16,6 +16,12 @@ public sealed class ExportOptions
     /// </summary>
     public string? ChromiumExecutablePath { get; set; }
 
+    /// <summary>
+    /// NFR-05: start Chromium when the server starts (on servers that run background jobs), so no PDF export waits
+    /// for it to launch. Off, the first PDF export starts it.
+    /// </summary>
+    public bool StartChromiumAtStartup { get; set; } = true;
+
     /// <summary>How long printing one PDF may take before the attempt is abandoned.</summary>
     public TimeSpan PdfTimeout { get; set; } = TimeSpan.FromMinutes(2);
 

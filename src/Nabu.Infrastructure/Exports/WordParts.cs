@@ -50,6 +50,17 @@ internal sealed class WordNumbering
 
     public Numbering Element { get; }
 
+    /// <summary>ADR 0074: a new list of steps that starts at 1, for the next guide on a page.</summary>
+    public int NewStepsList()
+    {
+        var id = _next++;
+        Element.Append(new NumberingInstance(
+            new AbstractNumId { Val = StepsDefinition },
+            new LevelOverride(new StartOverrideNumberingValue { Val = 1 }) { LevelIndex = 0 })
+        { NumberID = id });
+        return id;
+    }
+
     /// <summary>A new numbered list whose <paramref name="level"/> starts at 1.</summary>
     public int NewOrderedList(int level)
     {
@@ -91,6 +102,9 @@ internal static class WordStyles
     public const string Normal = "Normal";
     public const string Title = "Title";
     public const string Heading1 = "Heading1";
+
+    /// <summary>ADR 0074: a page's smaller headings, and the sections of a guide on a page.</summary>
+    public const string Heading2 = "Heading2";
     public const string Details = "NabuDetails";
     public const string Quote = "Quote";
     public const string CodeBlock = "HTMLPreformatted";
@@ -101,6 +115,21 @@ internal static class WordStyles
 
     /// <summary>The paragraph style of a callout of <paramref name="style"/>: NabuCalloutTip and so on.</summary>
     public static string Callout(CalloutStyle style) => "NabuCallout" + (Enum.IsDefined(style) ? style : CalloutStyle.Note);
+
+    /// <summary>The colour of hyperlinks (<see cref="Hyperlink"/>), as hex digits.</summary>
+    public const string LinkColour = "0A58CA";
+
+    /// <summary>
+    /// EXP-04 (ADR 0061 amended): a callout's shading, border and text colours, as hex digits: the print view's, light
+    /// enough to print, with text and links that read on the shading at 4.5:1 or better (WCAG AA).
+    /// </summary>
+    public static (string Fill, string Border, string Text) CalloutColours(CalloutStyle style) => style switch
+    {
+        CalloutStyle.Tip => ("D1E7DD", "198754", "0A3622"),
+        CalloutStyle.Warning => ("FFF3CD", "FFC107", "664D03"),
+        CalloutStyle.Danger => ("F8D7DA", "DC3545", "58151C"),
+        _ => ("CFE2FF", "0D6EFD", "052C65"),
+    };
 
     /// <summary>The styles part: body text in the document's language, the title ruled in <paramref name="accent"/>.</summary>
     public static Styles Create(string language, string accent)
@@ -128,6 +157,13 @@ internal static class WordStyles
                     new SpacingBetweenLines { Before = "360", After = "120" },
                     new OutlineLevel { Val = 0 }),
                 run: new StyleRunProperties(new Bold(), new FontSize { Val = "28" }, new FontSizeComplexScript { Val = "28" })),
+            ParagraphStyle(Heading2, "heading 2", Normal,
+                paragraph: new StyleParagraphProperties(
+                    new KeepNext(),
+                    new KeepLines(),
+                    new SpacingBetweenLines { Before = "240", After = "80" },
+                    new OutlineLevel { Val = 1 }),
+                run: new StyleRunProperties(new Bold(), new FontSize { Val = "24" }, new FontSizeComplexScript { Val = "24" })),
             ParagraphStyle(Details, "Nabu guide details", Normal,
                 paragraph: new StyleParagraphProperties(new SpacingBetweenLines { After = "240" }),
                 run: new StyleRunProperties(new Color { Val = "595959" }, new FontSize { Val = "18" }, new FontSizeComplexScript { Val = "18" })),
@@ -145,29 +181,16 @@ internal static class WordStyles
             ParagraphStyle(Footer, "footer", Normal,
                 paragraph: new StyleParagraphProperties(new SpacingBetweenLines { After = "0" }),
                 run: new StyleRunProperties(new Color { Val = "6C757D" }, new FontSize { Val = "16" }, new FontSizeComplexScript { Val = "16" })),
-            CharacterStyle(Hyperlink, "Hyperlink", new StyleRunProperties(new Color { Val = "0A58CA" }, new Underline { Val = UnderlineValues.Single })),
+            CharacterStyle(Hyperlink, "Hyperlink", new StyleRunProperties(new Color { Val = LinkColour }, new Underline { Val = UnderlineValues.Single })),
             CharacterStyle(Code, "HTML Code", new StyleRunProperties(new RunFonts { Ascii = "Consolas", HighAnsi = "Consolas", ComplexScript = "Consolas" }, new FontSize { Val = "19" }, new FontSizeComplexScript { Val = "19" })));
 
-        // EDT-07: the colours of the print view's callouts; consecutive paragraphs of one callout share its box.
-        foreach (var (style, fill, border, text) in new[]
-        {
-            (CalloutStyle.Tip, "D1E7DD", "198754", "0A3622"),
-            (CalloutStyle.Note, "CFE2FF", "0D6EFD", "052C65"),
-            (CalloutStyle.Warning, "FFF3CD", "FFC107", "664D03"),
-            (CalloutStyle.Danger, "F8D7DA", "DC3545", "58151C"),
-        })
+        // EDT-07 and EXP-04 (ADR 0061 amended): a callout is a shaded table (WordGuideWriter.CalloutTable); its
+        // paragraphs have the style's text colour, which reads on its shading at WCAG AA, as links do.
+        foreach (var style in Enum.GetValues<CalloutStyle>())
         {
             styles.Append(ParagraphStyle(Callout(style), "Nabu callout " + Callouts.Name(style), Normal,
-                paragraph: new StyleParagraphProperties(
-                    new ParagraphBorders(
-                        new TopBorder { Val = BorderValues.Single, Size = 4, Space = 4, Color = border },
-                        new LeftBorder { Val = BorderValues.Single, Size = 24, Space = 6, Color = border },
-                        new BottomBorder { Val = BorderValues.Single, Size = 4, Space = 4, Color = border },
-                        new RightBorder { Val = BorderValues.Single, Size = 4, Space = 6, Color = border }),
-                    new Shading { Val = ShadingPatternValues.Clear, Color = "auto", Fill = fill },
-                    new SpacingBetweenLines { After = "0" },
-                    new Indentation { Left = "170", Right = "170" }),
-                run: new StyleRunProperties(new Color { Val = text })));
+                paragraph: new StyleParagraphProperties(new SpacingBetweenLines { Before = "0", After = "60" }),
+                run: new StyleRunProperties(new Color { Val = CalloutColours(style).Text })));
         }
 
         return styles;

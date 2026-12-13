@@ -1,0 +1,20 @@
+# The build context of eng/airgap/e2e.Dockerfile (used instead of the root .dockerignore, which leaves out the tests
+# and the extension): sources only, never build output, local settings or secrets.
+**/bin/
+**/obj/
+**/node_modules/
+**/TestResults/
+**/.vs/
+**/.vscode/
+**/.idea/
+.git/
+.github/
+desktop/
+docs/
+src/Nabu.Web/wwwroot/lib/
+src/Nabu.Web/data/
+src/extension/dist/
+deploy/.env
+**/*.local.json
+.claude/
+deploy/secrets/

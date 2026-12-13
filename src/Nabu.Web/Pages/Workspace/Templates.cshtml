@@ -1,0 +1,59 @@
+@page
+@model Nabu.Web.Pages.Workspace.TemplatesModel
+@using System.Globalization
+@{
+    ViewData["Title"] = L["Page templates"];
+}
+<div class="container py-4">
+    <h1 class="h3 mb-1">@L["Page templates"]</h1>
+    <p class="text-body-secondary">@L["Members see these templates next to the built-in ones when they make a page. To add one, open a page and choose “Save as template”. Deleting a template does not change the pages made from it."]</p>
+    <partial name="_StatusMessage" />
+    @if (Model.Templates.Count == 0)
+    {
+        <p class="text-body-secondary border rounded p-4 text-center" id="no-templates">@L["No templates yet."]</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table align-middle" id="template-table">
+                <caption class="visually-hidden">@L["Page templates of this workspace"]</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">@L["Name"]</th>
+                        <th scope="col" class="text-end">@L["Blocks"]</th>
+                        <th scope="col">@L["Saved"]</th>
+                        <th scope="col"><span class="visually-hidden">@L["Actions"]</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var template in Model.Templates)
+                    {
+                        <tr data-template-id="@template.Id">
+                            <td>
+                                <span class="fw-semibold d-block">@template.Name</span>
+                                @if (template.Description.Length > 0)
+                                {
+                                    <span class="small text-body-secondary">@template.Description</span>
+                                }
+                            </td>
+                            <td class="text-end">@template.Blocks.ToString("N0", CultureInfo.CurrentCulture)</td>
+                            <td class="small">
+                                <time datetime="@template.CreatedUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)">@Dates.MediumWithTime(User.ToUserTime(template.CreatedUtc))</time>
+                                @if (template.CreatedByName is { } by)
+                                {
+                                    <span class="d-block text-body-secondary">@by</span>
+                                }
+                            </td>
+                            <td class="text-end">
+                                <form method="post" asp-page-handler="Delete" asp-route-id="@template.Id" class="d-inline"
+                                      data-confirm="@L["Delete the template “{0}”? Pages made from it do not change.", template.Name]">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="@L["Delete the template {0}", template.Name]">@L["Delete"]</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

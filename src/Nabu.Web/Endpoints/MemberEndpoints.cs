@@ -12,7 +12,7 @@ namespace Nabu.Web.Endpoints;
 /// <summary>
 /// EXT-01 (ADR 0064): the people of the request's workspace (named by the <c>X-Nabu-Workspace</c> header), its
 /// invitations and its teams, for its Owners and Admins, as on the Members and Teams pages; tokens need the
-/// <c>workspace:admin</c> scope. Someone, an invitation or a team of another workspace answers 404. Refusals are
+/// <c>admin</c> scope. Someone, an invitation or a team of another workspace answers 404. Refusals are
 /// Problem Details with an error per field.
 /// </summary>
 internal static class MemberEndpoints
@@ -21,59 +21,63 @@ internal static class MemberEndpoints
     {
         var members = api.MapGroup("/workspace/members").WithTags("Members").RequireAuthorization(Policies.WorkspaceAdmin);
         members.MapGet("/", ListAsync)
-            .RequireApiScope(ApiScopes.WorkspaceAdmin)
+            .RequireApiScope(ApiScopes.Admin)
             .WithName("ListMembers")
             .WithSummary("The workspace's members with their role and when they joined, and its deactivated members (USR-08) with when.");
         members.MapPut("/{userId:guid}/role", ChangeRoleAsync)
-            .RequireApiScope(ApiScopes.WorkspaceAdmin)
+            .RequireApiScope(ApiScopes.Admin)
             .WithName("ChangeMemberRole")
             .WithSummary("Gives a member another role: Guest, Viewer, Editor, Admin or Owner (only an Owner makes Owners, and the last Owner stays one). Audited.");
         members.MapPost("/{userId:guid}/deactivate", DeactivateAsync)
-            .RequireApiScope(ApiScopes.WorkspaceAdmin)
+            .RequireApiScope(ApiScopes.Admin)
             .WithName("DeactivateMember")
             .WithSummary("Deactivates a member (USR-08): they lose access at once, and their guides, pages, folders and personal space go to receiverId, an active member. Audited.");
         members.MapPost("/{userId:guid}/reactivate", ReactivateAsync)
-            .RequireApiScope(ApiScopes.WorkspaceAdmin)
+            .RequireApiScope(ApiScopes.Admin)
             .WithName("ReactivateMember")
             .WithSummary("Gives a deactivated member their access back, with their role; what was handed over stays with whoever received it. Audited.");
+        members.MapPost("/{userId:guid}/sign-out", SignOutAsync)
+            .RequireApiScope(ApiScopes.Admin)
+            .WithName("SignOutMember")
+            .WithSummary("Signs a member out of every browser and browser extension without deactivating them (SEC-12): their sessions end and their extension tokens are revoked; they can sign in again. Not for yourself. Audited.");
 
         var invitations = api.MapGroup("/workspace/invitations").WithTags("Members").RequireAuthorization(Policies.WorkspaceAdmin);
         invitations.MapGet("/", ListInvitationsAsync)
-            .RequireApiScope(ApiScopes.WorkspaceAdmin)
+            .RequireApiScope(ApiScopes.Admin)
             .WithName("ListInvitations")
             .WithSummary("Invitations sent and not yet accepted, revoked or expired (they expire after seven days).");
         invitations.MapPost("/", InviteAsync)
-            .RequireApiScope(ApiScopes.WorkspaceAdmin)
+            .RequireApiScope(ApiScopes.Admin)
             .WithName("InviteMember")
             .WithSummary("Invites someone by email with a role; the invitation is emailed to them and answered with 201. Audited.");
         invitations.MapDelete("/{invitationId:guid}", RevokeInvitationAsync)
-            .RequireApiScope(ApiScopes.WorkspaceAdmin)
+            .RequireApiScope(ApiScopes.Admin)
             .WithName("RevokeInvitation")
             .WithSummary("Revokes an invitation that has not been accepted; its link stops working. Audited.");
 
         var teams = api.MapGroup("/workspace/teams").WithTags("Teams").RequireAuthorization(Policies.WorkspaceAdmin);
         teams.MapGet("/", ListTeamsAsync)
-            .RequireApiScope(ApiScopes.WorkspaceAdmin)
+            .RequireApiScope(ApiScopes.Admin)
             .WithName("ListTeams")
             .WithSummary("The workspace's teams (USR-05) with the people in them.");
         teams.MapPost("/", CreateTeamAsync)
-            .RequireApiScope(ApiScopes.WorkspaceAdmin)
+            .RequireApiScope(ApiScopes.Admin)
             .WithName("CreateTeam")
             .WithSummary("Makes a team with a name unique in the workspace (201). Audited.");
         teams.MapPatch("/{teamId:guid}", RenameTeamAsync)
-            .RequireApiScope(ApiScopes.WorkspaceAdmin)
+            .RequireApiScope(ApiScopes.Admin)
             .WithName("RenameTeam")
             .WithSummary("Renames a team. Audited.");
         teams.MapDelete("/{teamId:guid}", DeleteTeamAsync)
-            .RequireApiScope(ApiScopes.WorkspaceAdmin)
+            .RequireApiScope(ApiScopes.Admin)
             .WithName("DeleteTeam")
             .WithSummary("Deletes a team; the access it was given goes with it. Audited.");
         teams.MapPut("/{teamId:guid}/members/{userId:guid}", AddTeamMemberAsync)
-            .RequireApiScope(ApiScopes.WorkspaceAdmin)
+            .RequireApiScope(ApiScopes.Admin)
             .WithName("AddTeamMember")
             .WithSummary("Puts an active member of the workspace in the team. Audited.");
         teams.MapDelete("/{teamId:guid}/members/{userId:guid}", RemoveTeamMemberAsync)
-            .RequireApiScope(ApiScopes.WorkspaceAdmin)
+            .RequireApiScope(ApiScopes.Admin)
             .WithName("RemoveTeamMember")
             .WithSummary("Takes someone out of the team. Audited.");
         return api;
@@ -172,6 +176,30 @@ internal static class MemberEndpoints
 
         var result = await deactivation.ReactivateAsync(session.WorkspaceId, session.UserId, userId, cancellationToken);
         return result.Succeeded ? TypedResults.NoContent() : Invalid("userId", result.Error!);
+    }
+
+    /// <summary>SEC-12 (ADR 0075): ends every sign-in of a member, as the Members page does.</summary>
+    private static async Task<Results<Ok<SignOutResponse>, NotFound, ValidationProblem, ForbidHttpResult>> SignOutAsync(
+        Guid userId,
+        CurrentWorkspace current,
+        WorkspaceService workspaces,
+        MemberDeactivationService deactivation,
+        CancellationToken cancellationToken)
+    {
+        if (await current.GetAsync(cancellationToken) is not { IsAdmin: true } session)
+        {
+            return TypedResults.Forbid();
+        }
+
+        if (!(await workspaces.GetMembersAsync(session.WorkspaceId, cancellationToken)).Any(m => m.UserId == userId))
+        {
+            return TypedResults.NotFound();
+        }
+
+        var result = await deactivation.SignOutAsync(session.WorkspaceId, session.UserId, userId, cancellationToken);
+        return result is { Succeeded: true, Value: { } outcome }
+            ? TypedResults.Ok(new SignOutResponse(outcome.Sessions))
+            : Invalid("userId", result.Error!);
     }
 
     private static async Task<Results<Ok<IReadOnlyList<InvitationResponse>>, ForbidHttpResult>> ListInvitationsAsync(
@@ -327,6 +355,9 @@ internal sealed record DeactivateRequest(Guid? ReceiverId);
 
 /// <summary>What a deactivation handed over.</summary>
 internal sealed record DeactivationResponse(int GuidesHandedOver, int FoldersHandedOver, bool AccountDeactivated);
+
+/// <summary>SEC-12: how many browser sessions a sign-out ended (extension sign-ins are revoked as well).</summary>
+internal sealed record SignOutResponse(int SessionsEnded);
 
 internal sealed record InviteRequest(string? Email, WorkspaceRole? Role);
 

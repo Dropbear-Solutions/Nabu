@@ -69,7 +69,9 @@ some written by admins, run on text that people control, so no pattern may hold 
 **Text masking** (PRV-06).
 
 - What is masked: in a guide generated from a recording, the same detectors mask, as `••••••`, the step
-  instructions, typed values, page addresses, page titles and section headings.
+  instructions, typed values, page addresses, page titles and section headings. They also mask the guide's title
+  (made from what was clicked, GEN-04, and sent in `guide.created` and webhooks) and the words each step keeps
+  about its target: a page element's label, text and selector, or a desktop control's name.
 - Masking happens before the guide is saved, so the unmasked text is never stored.
 - Text people write in the editor is theirs and is not masked: masking it would fight the person typing it.
 

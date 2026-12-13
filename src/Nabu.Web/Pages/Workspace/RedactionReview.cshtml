@@ -1,0 +1,30 @@
+@page "/Workspace/Redaction/Review"
+@model Nabu.Web.Pages.Workspace.RedactionReviewModel
+@{
+    ViewData["Title"] = L["Review blurred areas"].Value;
+    var list = Model.List;
+}
+<div class="container py-4">
+    <a asp-page="/Workspace/Redaction" class="link-secondary text-decoration-none"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>@L["Redaction"]</a>
+    <h1 class="h3 mt-2 mb-1">@L["Review blurred areas"]</h1>
+    <p class="text-body-secondary mb-3">@L["Every screenshot in the workspace with areas Nabu blurred because they look like personal data, guide by guide. Keep those that are, remove those that are not. Until a guide's review ends, what is kept stays a layer that can still be removed in the editor."]</p>
+    <partial name="_StatusMessage" />
+    @if (list.Steps.Count == 0)
+    {
+        <p id="review-empty" class="alert alert-success">@L["Nothing in this workspace waits for review."]</p>
+    }
+    else
+    {
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3" id="review-summary">
+            <p class="mb-0 me-auto">@(list.Pending == 1 ? L["1 area waits for review."] : L["{0} areas wait for review.", list.Pending])</p>
+            <form method="post" asp-page-handler="KeepAll" data-confirm="@L["Keep every area listed here blurred?"]">
+                <button type="submit" class="btn btn-outline-success" id="keep-all-listed">@L["Keep all listed blurred"]</button>
+            </form>
+        </div>
+        <partial name="_RedactionReviewList" model="list" />
+        @if (list.More)
+        {
+            <p class="text-body-secondary" id="review-more">@L["More screenshots wait for review. Decide on these to see the next ones."]</p>
+        }
+    }
+</div>

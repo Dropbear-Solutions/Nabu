@@ -29,7 +29,7 @@ internal static class VersionEndpoints
         versions.MapPost("/", SaveAsync)
             .RequireApiScope(ApiScopes.GuidesWrite)
             .WithName("SaveGuideVersion")
-            .WithSummary("Keeps the guide as it is now as a version with a name; named versions are never thinned out.");
+            .WithSummary("Keeps the guide as it is now as a version, with a name or without one; versions kept this way are never thinned out.");
         versions.MapPatch("/{number:int}", RenameAsync)
             .RequireApiScope(ApiScopes.GuidesWrite)
             .WithName("RenameGuideVersion")
@@ -59,13 +59,14 @@ internal static class VersionEndpoints
         IStringLocalizer<SharedResource> l,
         CancellationToken cancellationToken)
     {
-        if (Validate(request.Name, l) is { } invalid)
+        // EDT-12: the name is optional when saving; a version saved without one is still kept for good.
+        if (Validate(request.Name, l, required: false) is { } invalid)
         {
             return invalid;
         }
 
         var access = context.GetGuideAccess();
-        var version = await versions.SaveNamedAsync(access, request.Name!, cancellationToken);
+        var version = await versions.SaveNamedAsync(access, request.Name, cancellationToken);
         if (version is null)
         {
             return Invalid(l["The guide could not be saved as a version."], "name");
@@ -155,11 +156,12 @@ internal static class VersionEndpoints
         };
     }
 
-    private static ValidationProblem? Validate(string? name, IStringLocalizer l)
+    /// <summary>A version's name: needed to name a version, optional when saving one.</summary>
+    internal static ValidationProblem? Validate(string? name, IStringLocalizer l, bool required = true)
     {
         if (string.IsNullOrWhiteSpace(name))
         {
-            return Invalid(l["Enter a name for the version."], "name");
+            return required ? Invalid(l["Enter a name for the version."], "name") : null;
         }
 
         return name.Length > GuideVersion.NameMaxLength * 2 ? Invalid(l["The name is too long."], "name") : null;
@@ -172,7 +174,10 @@ internal static class VersionEndpoints
         TypedResults.ValidationProblem(new Dictionary<string, string[]> { [field] = [error] }, title: error);
 }
 
-/// <summary>EDT-12: a version's name (one line; longer names are cut to 200 characters).</summary>
+/// <summary>
+/// EDT-12: a version's name (one line; longer names are cut to 200 characters). Optional when saving a version, needed
+/// when naming one.
+/// </summary>
 internal sealed record SaveVersionRequest(string? Name);
 
 internal sealed record VersionResponse(

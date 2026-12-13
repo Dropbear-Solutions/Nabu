@@ -1,6 +1,6 @@
 # 22. Domain events and the transactional outbox
 
-- Status: Accepted
+- Status: Accepted; amended 2026-12-10 (ADR 0084: the address a refused provider identity gave)
 - Date: 2026-12-07
 - Requirement: ADM-04, COL-06, EXT-03, INT-08, ANL-01
 
@@ -32,6 +32,8 @@ all covered; refreshing the cookie after a profile change is not a sign-in.
 Each message records who caused it (the signed-in person unless the event names someone), the workspace, and the
 request's client address and User-Agent (after trusted forwarded headers, DEP-18). A failed sign-in never records the
 address that was typed: it may not be the person's.
+*Amended 2026-12-10 (ADR 0084):* an identity a sign-in provider vouched for but Nabu refused records the address the
+provider gave (`providerEmail`), which nobody typed; it is the entry's personal data, which erasure clears.
 
 **Delivery.** The job `outbox.dispatch` delivers one message to every `IOutboxSubscriber` (the audit log in this
 release; notifications, webhooks and analytics later) and then marks it delivered. It uses the job queue's leases and
@@ -47,3 +49,19 @@ because they hold client addresses.
 - An event published after an Identity operation (a password change) could be lost if the server stopped between the
   two writes. Content changes never have that gap.
 - Autosave raises a `step.edited` event per save. That is cheap for the outbox; webhooks will coalesce them.
+
+*Amended 2026-12-10:* (NFR-08) A delivery that fails for good is no longer left for an administrator to find. With
+the hourly maintenance, `OutboxRedeliveryTask` delivers again every event still undelivered `Outbox:RedeliverAfter`
+(6 hours) after it happened and after its delivery last failed, when no delivery of it waits or runs: the failed job
+is put back in the queue with its attempts reset, and an event with no delivery job gets one. One server does this at a
+time, under an application lock, so an event never has two deliveries at once. An event that keeps failing is tried
+ten times about every ten hours, for 30 days after it happened; then it is left to the operator (`jobs retry`), so
+one that can never be delivered is not tried for ever and one from long ago does not notify people out of the blue.
+Its failure stays visible meanwhile. Every subscriber records a
+delivery once, so delivering again after a partial delivery reaches each of them once: the audit log and its personal
+data by the message ID under a unique index (ADR 0023), notifications by a unique index on event, person and type
+(their email is queued with them), webhook deliveries by a unique index on webhook and event, and automatic versions by
+their schedule (a late edit makes no version when nothing changed). Analytics does not read the outbox. New
+subscribers must keep this. Delivery jobs carry the event's workspace (`Jobs.WorkspaceId`), so the operator's
+`jobs list` and `jobs retry` and a workspace's dashboard show them too (Try again), and trying one again is audited
+(`job.retried`).

@@ -14,6 +14,21 @@ updates:
         update-types: [minor, patch]
     labels: [dependencies]
 
+  # OSS-13 (ADR 0068): the desktop recorder is its own solution with its own package versions. DevExpress versions
+  # are one property (DevExpressVersion) and are updated by hand.
+  - package-ecosystem: nuget
+    directory: /desktop
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      desktop-nuget-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "DevExpress.*"
+    labels: [dependencies]
+
   - package-ecosystem: npm
     directory: /src/extension
     schedule:
@@ -35,6 +50,9 @@ updates:
         update-types: [minor, patch]
     labels: [dependencies]
 
+  # Dependabot reads only tags written out on FROM lines: deploy/sqlserver's. deploy/Dockerfile's .NET images take their
+  # tag from ARG DOTNET_IMAGE_TAG (10.0-resolute, Ubuntu 26.04), a floating tag that each build pulls again (ADR 0072,
+  # amended 2026-12-13; ADR 0087).
   - package-ecosystem: docker
     directories:
       - /deploy

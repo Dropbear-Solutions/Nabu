@@ -183,15 +183,31 @@ public sealed class CommentTests(SqlServerFixture sql) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_mention_box_offers_people_who_can_see_first_and_never_guests_who_cannot()
+    public async Task The_mention_box_offers_only_people_who_can_see_and_guests_see_nobody()
     {
         var candidates = await (await _cora.SendJsonAsync(HttpMethod.Get, $"{Url}/mention-candidates?q=example.com", antiforgery: false)).Content.ReadFromJsonAsync<JsonElement>(Ct);
         candidates.ValueKind.Should().Be(JsonValueKind.Array);
         (await (await _cora.SendJsonAsync(HttpMethod.Get, $"{Url}/mention-candidates?q=", antiforgery: false)).Content.ReadFromJsonAsync<JsonElement>(Ct)).GetArrayLength().Should().Be(0);
 
+        // C9: the typeahead lists only people who can see the guide; Mia, who cannot, is not offered for a part of her name.
         var named = await (await _cora.SendJsonAsync(HttpMethod.Get, $"{Url}/mention-candidates?q=i", antiforgery: false)).Content.ReadFromJsonAsync<JsonElement>(Ct);
         var people = named.EnumerateArray().Select(c => (Name: c.GetProperty("displayName").GetString(), CanSee: c.GetProperty("canSee").GetBoolean())).ToList();
-        people.Should().Equal([("Olive Owner", true), ("vic", true), ("mia", false)], "people who can see come first; the guest Gus never shows, nor does Cora herself");
+        people.Should().Equal([("Olive Owner", true), ("vic", true)], "the guest Gus never shows, nor does Cora herself, nor Mia who cannot see the guide");
+
+        // Typing a member's whole address finds them, marked, so the author is warned that the mention gives no access.
+        var mia = await (await _cora.SendJsonAsync(HttpMethod.Get, $"{Url}/mention-candidates?q={Mia}", antiforgery: false)).Content.ReadFromJsonAsync<JsonElement>(Ct);
+        mia.EnumerateArray().Select(c => (c.GetProperty("displayName").GetString(), c.GetProperty("canSee").GetBoolean())).Should().Equal([("mia", false)]);
+
+        // USR-07: a Guest who may comment is offered nobody, so the mention box cannot list the workspace's people.
+        var olive = await _factory.UserIdAsync("owner@example.com");
+        await _factory.GrantAsync(_acme, ItemRef.Guide(_guide.Id), _gusId, AccessLevel.Comment, olive);
+        using var gus = await SignInAsync(Gus);
+        foreach (var q in new[] { "i", "example.com", Mia, Cora })
+        {
+            var offered = await gus.SendJsonAsync(HttpMethod.Get, $"{Url}/mention-candidates?q={Uri.EscapeDataString(q)}", antiforgery: false);
+            offered.StatusCode.Should().Be(HttpStatusCode.OK);
+            (await offered.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetArrayLength().Should().Be(0, $"a guest learns nothing about the workspace's people from '{q}'");
+        }
     }
 
     [Fact]

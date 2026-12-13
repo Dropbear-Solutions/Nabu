@@ -18,6 +18,9 @@
   const VIDEO = 'Video';
   const IMAGE = 'Image';
   const FILE = 'File';
+  const CALLOUT = 'Callout';
+  const DIVIDER = 'Divider';
+  const CALLOUT_ICONS = { Tip: 'bi-lightbulb', Note: 'bi-info-circle', Warning: 'bi-exclamation-triangle', Danger: 'bi-exclamation-octagon' };
   const UPLOAD = 'Upload';
   const YOUTUBE = 'YouTube';
   const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
@@ -203,7 +206,7 @@
 
   /** What a block holds on the server, to tell whether someone else changed it. */
   function snapshot(model) {
-    return JSON.stringify([model.kind, model.html, model.text, model.level, model.guideId, model.videoProvider, model.videoId, model.fileName, model.fileSize, model.width, model.height]);
+    return JSON.stringify([model.kind, model.html, model.text, model.level, model.guideId, model.guideVersion, model.calloutStyle, model.videoProvider, model.videoId, model.fileName, model.fileSize, model.width, model.height]);
   }
 
   /** Takes the row versions of an answer: every block's and the page's. */
@@ -366,7 +369,7 @@
       return;
     }
 
-    const typed = { html: block.model.html, text: block.model.text, level: block.model.level };
+    const typed = { html: block.model.html, text: block.model.text, level: block.model.level, calloutStyle: block.model.calloutStyle };
     block.model = $.extend({}, model, block.dirty ? typed : {});
     block.base = snapshot(model);
     if (block.refresh) {
@@ -517,9 +520,74 @@
     block.focus = function () { block.quill.focus(); };
   };
 
+  // PAG-01 (ADR 0074): a callout's style is saved at once, its text as typed (as in the guide editor, EDT-07).
+  kinds[CALLOUT] = function (block) {
+    const $style = block.$card.find('.block-callout-style');
+    function showStyle() {
+      const style = block.model.calloutStyle || 'Tip';
+      $style.val(style);
+      block.$card.attr('data-callout-style', style);
+      block.$card.find('.block-icon').attr('class', 'bi block-icon me-1 ' + (CALLOUT_ICONS[style] || CALLOUT_ICONS.Note));
+    }
+
+    showStyle();
+    block.quill = richText.create(block.$card.find('.block-editor')[0], t('Write the callout'), function () { scheduleBlock(block); });
+    richText.setHtml(block.quill, block.model.html);
+    block.quill.root.setAttribute('aria-label', t('Callout text'));
+    $style.on('change', function () {
+      block.model.calloutStyle = $style.val();
+      showStyle();
+      scheduleBlock(block, true);
+    });
+    block.refresh = showStyle;
+    block.changes = function () { return { html: richText.html(block.quill), calloutStyle: $style.val() }; };
+    block.focus = function () { block.quill.focus(); };
+  };
+
+  kinds[DIVIDER] = function (block) {
+    block.changes = function () { return {}; };
+    block.focus = function () { block.$card.find('[data-action="delete"]').trigger('focus'); };
+  };
+
+  /**
+   * PAG-03 (ADR 0074): the versions a guide block can be pinned to, read when the block shows a guide; "the guide as it
+   * is now" (0) keeps it live. The choice is saved at once.
+   */
+  function showVersions(block) {
+    const $select = block.$card.find('.block-guide-version');
+    const guideId = block.model.guideId;
+    const pinned = block.model.guideVersion || 0;
+    if (!guideId || block.versionsOf === guideId) {
+      $select.val(String(pinned));
+      return;
+    }
+
+    block.versionsOf = guideId;
+    $select.find('option').not('[value="0"]').remove();
+    send('GET', pageUrl + '/guides/' + guideId + '/versions').then(function (versions) {
+      (versions || []).forEach(function (version) {
+        const label = t('Version {0}', window.nabu.formatNumber(version.number)) + (version.name ? ' · ' + version.name : '') + ' · ' + window.nabu.formatDateTime(version.createdUtc);
+        $('<option>').val(String(version.number)).text(label).appendTo($select);
+      });
+      if (pinned && !$select.find('option[value="' + pinned + '"]').length) {
+        $('<option>').val(String(pinned)).text(t('Version {0}', window.nabu.formatNumber(pinned))).appendTo($select);
+      }
+
+      $select.val(String(block.model.guideVersion || 0));
+    }, function () { $select.val(String(block.model.guideVersion || 0)); });
+  }
+
   kinds[GUIDE] = function (block) {
+    const $version = block.$card.find('.block-guide-version');
+    const id = 'block-version-' + block.id;
+    $version.attr('id', id);
+    block.$card.find('.block-guide-version-label').attr('for', id);
     showGuide(block);
-    block.refresh = function () { showGuide(block); };
+    showVersions(block);
+    $version.on('change', function () {
+      enqueue(function () { return saveBlock(block, { guideVersion: parseInt($version.val(), 10) || 0 }, false); });
+    });
+    block.refresh = function () { showGuide(block); showVersions(block); };
     block.changes = function () { return { guideId: block.model.guideId }; };
     block.focus = function () { block.$card.find('[data-action="choose-guide"]').trigger('focus'); };
   };
@@ -556,7 +624,8 @@
         block.setVideo();
       }
     });
-    block.focus = function () { $url.trigger('focus'); };
+    // PAG-02 (ADR 0074): a server that shows uploaded videos only has no address field.
+    block.focus = function () { ($url.length ? $url : block.$card.find('[data-action="choose-file"]')).trigger('focus'); };
   };
 
   kinds[IMAGE] = function (block) {
@@ -874,6 +943,43 @@
       }
     }
   }) : null;
+
+  // EDT-12 and COL-04 for pages (ADR 0074): the status is saved in the same chain as the title, with the page's row
+  // version, so neither sends a stale one.
+  const $pageStatus = $('#page-status');
+  let savedStatus = $pageStatus.val();
+  $pageStatus.on('change', function () {
+    const status = $pageStatus.val();
+    enqueue(function () {
+      return send('PATCH', pageUrl, { rowVersion: page.rowVersion, status: status }).then(function (result) {
+        page.rowVersion = result.rowVersion;
+        savedStatus = result.status;
+        saving.error = null;
+      }, function (xhr) {
+        $pageStatus.val(savedStatus);
+        return xhr.status === 409 ? stop(t('Someone else changed this page while you were editing. Reload to see their changes.')) : fail(xhr);
+      });
+    });
+  });
+
+  /**
+   * COL-04 (ADR 0074): a review changed the page's status (and row version), so the next save is no conflict. While
+   * the folder requires approvals, a review publishes the page: the status follows it.
+   */
+  function itemChanged(change) {
+    if (change.rowVersion) {
+      page.rowVersion = change.rowVersion;
+    }
+
+    if (change.status) {
+      savedStatus = change.status;
+      $pageStatus.val(change.status);
+    }
+  }
+
+  /** For the history panel (versions.js) and the review panel (reviews.js): saves pending changes first. */
+  window.nabu.pageEditor = { flush: flushAll };
+  window.nabu.editor = { flush: flushAll, itemChanged: itemChanged };
 
   update();
   render();

@@ -98,7 +98,7 @@ action that does not exist (`BulkActionIdorTests`). An admin needs nothing from 
 
 **Finishing and housekeeping.** A finished bulk action, completed or failed, raises one audited `bulk.finished` event
 in the transaction that finishes it, with its action, status and counts, and what it was given without names
-(`folderId`, `userId`, `permission`, `format`). The bulk action, its report and its zip are kept for a day
+(`folderId`, `userId`, `teamId`, `permission`, `level`, `format`). The bulk action, its report and its zip are kept for a day
 (`BulkAction.Lifetime`, as exports). The hourly `BulkActionCleanupTask` then deletes them. It also fails bulk actions
 that have made no progress for an hour (their job died without saying why), which frees the person to start another,
 and deletes the parts they left. The storage sweep treats the zip and the parts as in use while a row names them.
@@ -108,6 +108,29 @@ View or Edit, or stops sharing them with that person. The share dialog's rules a
 manages; a Viewer gets View at most; a guide's owner and workspace admins cannot be given a share. Grants to teams and
 permissions on folders (ADR 0025) get their screens in a later milestone; they will become further kinds of bulk
 action on the same job.
+
+**Amendment, December 2026 (LIB-09, USR-05, USR-06): access for people and teams, on guides, pages and folders.** Two
+further kinds of bulk action do what the access dialog does, item by item, on the same job:
+
+- `GiveAccess` gives one person (`userId`) or one team (`teamId`) a level (`level`: View, Comment, Edit or Manage) on
+  each item, or changes the level they were given there. `RemoveAccess` takes away what they were given there; access
+  reaching them from elsewhere stays.
+- They take guides, pages and folders (`folderIds`, after the pages). No other action takes folders: a request that
+  names folders for another action is refused.
+- Each item goes through `GrantService`, as the access dialog does. So each needs Manage when its turn comes; one the
+  person can only see is skipped with "You need Manage access to change who can open this.", and one they cannot see,
+  or of another workspace, is "not found". Personal spaces are not shared this way (ADR 0025), so they are "not found"
+  too.
+- What the action is given is checked once, when it is asked for: the team must be in the workspace; the person must
+  be an active member below Admin, and the level must be within their role's cap (Viewers and Guests: Comment).
+- The bulk action stores the team (`TargetTeamId`) and the level (`Level`); `bulk.finished` adds `teamId` and `level`
+  to what it records. A folder is stored as an item with `ItemType` Folder: the item's type column now always gets its
+  value from the application, since Folder is 0.
+- `GET /api/v1/access-candidates?q=` lists the workspace's teams and people (not owners, admins or the person asking)
+  for the dialog. The library's "Access" button opens it; folders shown in the open folder can be selected for it when
+  the person manages them.
+
+`Share` and `Unshare` stay in the API, with their rules, for the clients that use them.
 
 ## Consequences
 

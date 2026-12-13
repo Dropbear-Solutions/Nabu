@@ -49,19 +49,19 @@ jobs:
       - name: Build (warnings are errors)
         run: dotnet build Nabu.sln --no-restore -c Release
       - name: Unit tests
-        run: dotnet test tests/Nabu.UnitTests --no-build -c Release --logger "trx;LogFileName=unit.trx"
+        run: dotnet test --project tests/Nabu.UnitTests --no-build -c Release --report-xunit-trx --report-xunit-trx-filename unit.trx
       - name: Install Chromium for PDF export (EXP-01)
         run: pwsh tests/Nabu.IntegrationTests/bin/Release/net10.0/playwright.ps1 install --with-deps --only-shell chromium
       - name: Install Tesseract for OCR (PRV-10)
         run: sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-eng
       - name: Build SQL Server image with Full-Text Search
-        run: docker build -t nabu-sqlserver-fts:2022 deploy/sqlserver
+        run: docker build -t nabu-sqlserver-fts:2025 deploy/sqlserver
       - name: Allow more file watchers (each test host has its own)
         run: sudo sysctl -w fs.inotify.max_user_instances=1024
       - name: Integration tests (Testcontainers SQL Server)
         env:
-          NABU_TEST_SQL_IMAGE: nabu-sqlserver-fts:2022
-        run: dotnet test tests/Nabu.IntegrationTests --no-build -c Release --filter "Category!=Upgrade&Category!=UpgradeBaseline&Category!=Performance" --logger "trx;LogFileName=integration.trx"
+          NABU_TEST_SQL_IMAGE: nabu-sqlserver-fts:2025
+        run: dotnet test --project tests/Nabu.IntegrationTests --no-build -c Release --filter "Category!=Upgrade&Category!=UpgradeBaseline&Category!=Performance&Category!=Ollama" --report-xunit-trx --report-xunit-trx-filename integration.trx
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
@@ -73,7 +73,7 @@ jobs:
   upgrade:
     # DEP-13 / ADR 0021: restore a database and blob store made by a released version, migrate them with this
     # commit's code and check that no data was lost and nobody's access changed.
-    name: Upgrade from v0.1 (restored database and blobs)
+    name: Upgrade from v0.1 and v0.5 (restored database and blobs)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -87,16 +87,53 @@ jobs:
       - name: Build the tests
         run: dotnet build tests/Nabu.IntegrationTests -c Release
       - name: Build SQL Server image with Full-Text Search
-        run: docker build -t nabu-sqlserver-fts:2022 deploy/sqlserver
+        run: docker build -t nabu-sqlserver-fts:2025 deploy/sqlserver
       - name: Upgrade tests
         env:
-          NABU_TEST_SQL_IMAGE: nabu-sqlserver-fts:2022
-        run: dotnet test tests/Nabu.IntegrationTests --no-build -c Release --filter "Category=Upgrade" --logger "trx;LogFileName=upgrade.trx"
+          NABU_TEST_SQL_IMAGE: nabu-sqlserver-fts:2025
+        run: dotnet test --project tests/Nabu.IntegrationTests --no-build -c Release --filter "Category=Upgrade" --report-xunit-trx --report-xunit-trx-filename upgrade.trx
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: upgrade-test-results
+          path: "**/TestResults/*.trx"
+          if-no-files-found: ignore
+
+  ai-ollama:
+    # v1.0 acceptance 3 (WP-13, ADR 0062): AI suggestions from a real model, an Ollama server with a very small open
+    # model (qwen2.5:0.5b, Apache-2.0) in a container, through Nabu's OpenAI-compatible client. The image and the model
+    # (about 400 MB, kept in the cache) are downloaded here only; nothing in the test leaves the runner.
+    name: AI with a real Ollama server
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Free disk space for SQL Server and Ollama (removes preinstalled toolchains this job does not use)
+        run: |
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL /usr/share/miniconda /usr/local/julia*
+          df -h /
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Build the tests
+        run: dotnet build tests/Nabu.IntegrationTests -c Release
+      - name: Build SQL Server image with Full-Text Search
+        run: docker build -t nabu-sqlserver-fts:2025 deploy/sqlserver
+      - name: Keep the model between runs
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ollama-models
+          key: ollama-qwen2.5-0.5b
+      - name: AI tests with Ollama
+        env:
+          NABU_TEST_SQL_IMAGE: nabu-sqlserver-fts:2025
+          NABU_TEST_OLLAMA_MODELS: ${{ runner.temp }}/ollama-models
+        run: dotnet test --project tests/Nabu.IntegrationTests --no-build -c Release --filter "Category=Ollama" --report-xunit-trx --report-xunit-trx-filename ollama.trx
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ollama-test-results
           path: "**/TestResults/*.trx"
           if-no-files-found: ignore
 
@@ -133,15 +170,35 @@ jobs:
           if-no-files-found: error
 
   e2e:
-    name: End-to-end tests (Playwright, web app and extension)
+    # DEP-12, v1.0 acceptance 15 (ADR 0054): the whole suite on a Docker network with internal: true. The test runner
+    # image holds the built tests, Chromium, Firefox, geckodriver and Tesseract; SQL Server runs next to it. Only the
+    # image builds reach the internet; the script proves the test network cannot before it runs the tests.
+    name: End-to-end tests with no route to the internet (Playwright, web app and extension)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Free disk space for SQL Server (removes preinstalled toolchains this job does not use)
+      - name: Free disk space for SQL Server and the test runner image (removes preinstalled toolchains this job does not use)
         run: |
           df -h /
           sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL /usr/share/miniconda /usr/local/julia*
           df -h /
+      - name: End-to-end tests on a network with no route out
+        run: eng/airgap/run-e2e.sh
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-test-results
+          path: TestResults/airgap-e2e/*.trx
+          if-no-files-found: ignore
+
+  e2e-edge:
+    # v0.5 acceptance 11 (CAP-18): the extension in Microsoft Edge, which GitHub's Ubuntu runner includes. Playwright
+    # starts the installed Edge (NABU_E2E_CHANNEL=msedge) instead of its own Chromium.
+    name: End-to-end tests of the extension in Microsoft Edge
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -157,25 +214,24 @@ jobs:
           npm run build:e2e
       - name: Build the tests
         run: dotnet build tests/Nabu.E2ETests -c Release
-      - name: Install Playwright Chromium
-        run: pwsh tests/Nabu.E2ETests/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
-      - name: Install Tesseract for OCR (PRV-10)
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-eng
-      - name: Firefox and geckodriver for the Firefox test (CAP-19), which GitHub's runner image includes
+      - name: Microsoft Edge, which GitHub's runner image includes, and the libraries Playwright needs
         run: |
-          firefox --version
-          "$GECKOWEBDRIVER/geckodriver" --version
+          microsoft-edge --version
+          pwsh tests/Nabu.E2ETests/bin/Release/net10.0/playwright.ps1 install-deps chromium
+      - name: Install Tesseract for OCR (the strict mode test reads the uploaded screenshots, PRV-10)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-eng
       - name: Build SQL Server image with Full-Text Search
-        run: docker build -t nabu-sqlserver-fts:2022 deploy/sqlserver
-      - name: End-to-end tests
+        run: docker build -t nabu-sqlserver-fts:2025 deploy/sqlserver
+      - name: Extension tests in Edge
         env:
-          NABU_TEST_SQL_IMAGE: nabu-sqlserver-fts:2022
-        run: dotnet test tests/Nabu.E2ETests --no-build -c Release --logger "trx;LogFileName=e2e.trx"
+          NABU_TEST_SQL_IMAGE: nabu-sqlserver-fts:2025
+          NABU_E2E_CHANNEL: msedge
+        run: dotnet test --project tests/Nabu.E2ETests --no-build -c Release --filter "FullyQualifiedName~Nabu.E2ETests.Extension" --report-xunit-trx --report-xunit-trx-filename e2e-edge.trx
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-test-results
+          name: e2e-edge-test-results
           path: "**/TestResults/*.trx"
           if-no-files-found: ignore
 
@@ -224,3 +280,60 @@ jobs:
           if docker compose -f cloudflare.rendered.yml config --format json | jq -e '.services | to_entries[] | select(.key != "provision" and .key != "sqlserver") | .value.environment | tostring | test("User Id=sa;")'; then
             echo "::error::A service other than provision signs in to SQL Server as sa (ADR 0023)"; exit 1
           fi
+      - name: Validate the Azure SQL Compose file (ADR 0086)
+        working-directory: deploy
+        run: |
+          cp .env.example .env
+          sed -i 's/^NABU_DB_PASSWORD=.*/NABU_DB_PASSWORD=Ci_Only_App_Passw0rd/; s/^TUNNEL_TOKEN=.*/TUNNEL_TOKEN=ci/; s/^#AZURE_SQL_SERVER=/AZURE_SQL_SERVER=/' .env
+          printf 'AZURE_SQL_ADMIN_USER=ci_admin\nAZURE_SQL_ADMIN_PASSWORD=Ci_Only_Admin_Passw0rd\n' >> .env
+          touch entra-certificate.pfx
+          COMPOSE_FILE=docker-compose.azure-sql.yml:docker-compose.cloudflare.yml docker compose --profile cloudflare config > azure-cloudflare.rendered.yml
+          PROXY_NETWORK=ci_proxy COMPOSE_FILE=docker-compose.azure-sql.yml:docker-compose.nginx.yml docker compose --profile nginx config > azure-nginx.rendered.yml
+          COMPOSE_FILE=docker-compose.azure-sql.yml:docker-compose.cloudflare.yml:docker-compose.entra-certificate.yml docker compose --profile cloudflare config > azure-certificate.rendered.yml
+          grep -q 'Authentication__Microsoft__Certificate__Path: /run/secrets/entra_certificate.pfx' azure-certificate.rendered.yml
+          if grep -nE '^\s+(ports|published):' azure-cloudflare.rendered.yml azure-nginx.rendered.yml azure-certificate.rendered.yml; then
+            echo "::error::A service publishes a host port (DEP-15)"; exit 1
+          fi
+          if grep -q 'sqlserver' azure-cloudflare.rendered.yml; then
+            echo "::error::The Azure SQL file still runs or points at the SQL Server container"; exit 1
+          fi
+          # ADR 0023: only provision (and the tools service, started by hand) gets the Azure SQL administrator.
+          if docker compose -f azure-cloudflare.rendered.yml config --format json | jq -e '.services | to_entries[] | select(.key != "provision") | .value.environment | tostring | test("ci_admin|Ci_Only_Admin_Passw0rd")'; then
+            echo "::error::A service other than provision signs in to Azure SQL as the administrator (ADR 0023)"; exit 1
+          fi
+          # The web service is the same in both files apart from where its databases are (keep them in step).
+          docker compose -f cloudflare.rendered.yml config --format json | jq -S '.services.web | del(.depends_on) | .environment |= with_entries(select(.key | startswith("ConnectionStrings__") | not))' > web.bundled.json
+          docker compose -f azure-cloudflare.rendered.yml config --format json | jq -S '.services.web | del(.depends_on) | .environment |= with_entries(select(.key | startswith("ConnectionStrings__") | not))' > web.azure.json
+          diff -u web.bundled.json web.azure.json || { echo "::error::docker-compose.azure-sql.yml's web service differs from docker-compose.yml's: keep them in step"; exit 1; }
+          diff <(docker compose -f cloudflare.rendered.yml config --format json | jq -r '.services.web.environment | keys[]') \
+               <(docker compose -f azure-cloudflare.rendered.yml config --format json | jq -r '.services.web.environment | keys[]')
+      - name: "The image can do post-quantum ML-KEM (NFR-09, ADR 0087): Ubuntu 26.04 with OpenSSL 3.5"
+        run: docker run --rm nabu:ci --post-quantum-check
+
+  post-quantum:
+    # NFR-09 (ADR 0087): GitHub's Ubuntu runner has OpenSSL 3.0, which has no ML-KEM, so .NET's MLKem is not supported
+    # there and the post-quantum tests skip. Here they run in the SDK image the Docker image is built from (Ubuntu 26.04,
+    # OpenSSL 3.5), where none may skip.
+    name: Post-quantum (ML-KEM) unit tests on Ubuntu 26.04 with OpenSSL 3.5
+    runs-on: ubuntu-latest
+    container: mcr.microsoft.com/dotnet/sdk:10.0-resolute
+    steps:
+      - uses: actions/checkout@v7
+      - name: OpenSSL in the image
+        run: openssl version
+      - name: Build the unit tests
+        run: dotnet build tests/Nabu.UnitTests -c Release
+      - name: ML-KEM and post-quantum unit tests, none skipped
+        shell: bash
+        run: |
+          dotnet test --project tests/Nabu.UnitTests --no-build -c Release --filter "FullyQualifiedName~MlKem|FullyQualifiedName~PostQuantum" --report-xunit-trx --report-xunit-trx-filename post-quantum.trx | tee "$RUNNER_TEMP/post-quantum.txt"
+          if ! grep -qE '^\s*skipped: 0$' "$RUNNER_TEMP/post-quantum.txt"; then
+            echo "::error::A post-quantum test was skipped: ML-KEM is not available in this image"; exit 1
+          fi
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: post-quantum-test-results
+          path: "**/TestResults/*.trx"
+          if-no-files-found: ignore

@@ -2,6 +2,8 @@ using System.Text;
 using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using AngleSharp.Html.Parser;
+using Microsoft.Extensions.Localization;
+using Nabu.Infrastructure.Guides;
 
 namespace Nabu.Infrastructure.Exports;
 
@@ -17,11 +19,23 @@ public static partial class HtmlToMarkdown
 
     private static readonly HashSet<string> BlockElements = new(StringComparer.OrdinalIgnoreCase)
     {
-        "p", "div", "pre", "blockquote", "ul", "ol", "li", "h1", "h2", "h3", "h4", "h5", "h6", "table", "tr",
+        "p", "div", "pre", "blockquote", "ul", "ol", "li", "h1", "h2", "h3", "h4", "h5", "h6", "table", "tr", "hr",
     };
 
     /// <summary>Converts sanitised HTML to Markdown blocks separated by blank lines; empty for empty HTML.</summary>
-    public static string Convert(string? html)
+    public static string Convert(string? html) => Convert(html, prepare: null);
+
+    /// <summary>
+    /// EDT-07 (ADR 0077): converts a step's sanitised text, whose callouts become quotes that start with their label in
+    /// bold (<c>&gt; **Warning:** …</c>), as callouts between steps do.
+    /// </summary>
+    public static string Convert(string? html, IStringLocalizer l)
+    {
+        ArgumentNullException.ThrowIfNull(l);
+        return Convert(html, (document, body) => QuoteCallouts(document, body, l));
+    }
+
+    private static string Convert(string? html, Action<IDocument, IElement>? prepare)
     {
         if (string.IsNullOrWhiteSpace(html))
         {
@@ -31,6 +45,7 @@ public static partial class HtmlToMarkdown
         using var document = new HtmlParser().ParseDocument("<!doctype html><html><body></body></html>");
         var body = document.Body!;
         body.InnerHtml = html;
+        prepare?.Invoke(document, body);
         var blocks = new List<string>();
         RenderBlocks(body.ChildNodes, blocks);
         return string.Join("\n\n", blocks);
@@ -93,6 +108,29 @@ public static partial class HtmlToMarkdown
         return string.Join('\n', lines);
     }
 
+    private static void QuoteCallouts(IDocument document, IElement body, IStringLocalizer l)
+    {
+        foreach (var callout in body.Children.Where(Callouts.IsCallout).ToList())
+        {
+            var label = document.CreateElement("strong");
+            label.TextContent = Callouts.Label(Callouts.StyleOf(callout), l) + ":";
+            if (callout.FirstElementChild is { LocalName: "p" } first)
+            {
+                first.Prepend(label, document.CreateTextNode(" "));
+            }
+            else
+            {
+                var paragraph = document.CreateElement("p");
+                paragraph.Append(label);
+                callout.Prepend(paragraph);
+            }
+
+            var quote = document.CreateElement("blockquote");
+            quote.Append([.. callout.ChildNodes]);
+            callout.Replace(quote);
+        }
+    }
+
     private static void RenderBlocks(INodeList nodes, List<string> blocks)
     {
         var inline = new StringBuilder();
@@ -144,6 +182,10 @@ public static partial class HtmlToMarkdown
                     blocks.Add(string.Join('\n', string.Join("\n\n", quoted).Split('\n').Select(l => l.Length == 0 ? ">" : "> " + l)));
                 }
 
+                break;
+            case "hr":
+                // ADR 0074: a page's divider.
+                blocks.Add("---");
                 break;
             case "ul" or "ol":
                 var list = RenderList(element);

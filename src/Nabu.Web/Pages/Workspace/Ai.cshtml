@@ -1,0 +1,237 @@
+@page
+@model Nabu.Web.Pages.Workspace.AiModel
+@using System.Globalization
+@using Nabu.Core.Ai
+@using Nabu.Infrastructure.Ai
+@{
+    ViewData["Title"] = L["AI"].Value;
+    var server = Model.Server;
+    var status = Model.Status;
+    var used = status.TokensUsed;
+    var limit = Math.Max(1, status.TokenLimit);
+    var percent = (int)Math.Min(100, used * 100 / limit);
+}
+<div class="container py-4">
+    <h1 class="h3 mb-1">@L["AI"]</h1>
+    <p class="text-body-secondary">
+        @L["AI can suggest better step text, a title, description and summary, tips and warnings, and names for controls it reads from screenshots. Its suggestions change nothing until an editor accepts them. Text is masked with this workspace's redaction rules and screenshots are sent with their blurs, as readers see them."]
+    </p>
+    <partial name="_StatusMessage" />
+    @if (Model.Message is { } message)
+    {
+        <div class="alert @(Model.MessageIsError ? "alert-danger" : "alert-success")" role="status" id="ai-test-result">@message</div>
+    }
+
+    <section class="card mb-4" aria-labelledby="ai-settings-heading">
+        <div class="card-body">
+            <h2 class="h5" id="ai-settings-heading">@L["Settings"]</h2>
+            <form method="post" asp-page-handler="Save" id="ai-settings" autocomplete="off">
+                <div asp-validation-summary="All" class="alert alert-danger" role="alert"></div>
+                <div class="form-check form-switch mb-3">
+                    <input class="form-check-input" type="checkbox" role="switch" asp-for="Input.Enabled" />
+                    <label class="form-check-label" asp-for="Input.Enabled">@L["Use AI in this workspace"]</label>
+                </div>
+
+                <fieldset class="mb-3">
+                    <legend class="form-label fs-6 fw-semibold">@L["Provider"]</legend>
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" asp-for="Input.UseOwnProvider" value="false" id="provider-server" />
+                        <label class="form-check-label" for="provider-server">
+                            @L["The server's provider"]
+                            <span class="text-body-secondary">
+                                @if (server.Default.Provider == AiProvider.None)
+                                {
+                                    @:(@L["none set up"])
+                                }
+                                else
+                                {
+                                    @:(@Model.ProviderName(server.Default.Provider), @server.Default.Model)
+                                }
+                            </span>
+                        </label>
+                    </div>
+                    @if (server.AllowWorkspaceProviders)
+                    {
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" asp-for="Input.UseOwnProvider" value="true" id="provider-own" />
+                            <label class="form-check-label" for="provider-own">@L["This workspace's own provider"]</label>
+                        </div>
+                    }
+                </fieldset>
+
+                @if (server.AllowWorkspaceProviders)
+                {
+                    <div class="border rounded p-3 mb-3" id="own-provider">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label" asp-for="Input.Provider">@L["Service"]</label>
+                                <select class="form-select" asp-for="Input.Provider">
+                                    @foreach (var provider in new[] { AiProvider.OpenAiCompatible, AiProvider.AzureOpenAi, AiProvider.Anthropic })
+                                    {
+                                        <option value="@provider">@Model.ProviderName(provider)</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" asp-for="Input.Endpoint">@L["Endpoint"]</label>
+                                <input class="form-control" asp-for="Input.Endpoint" maxlength="@WorkspaceAiSettings.EndpointMaxLength" placeholder="https://" aria-describedby="endpoint-help" />
+                                <div class="form-text" id="endpoint-help">@L["Empty for OpenAI and Anthropic. For Ollama, such as http://ollama:11434/v1; for Azure OpenAI, the resource's address. Addresses on a private network work only if the server's administrator allows them."]</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" asp-for="Input.Model">@L["Model"]</label>
+                                <input class="form-control" asp-for="Input.Model" maxlength="@WorkspaceAiSettings.ModelMaxLength" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" asp-for="Input.VisionModel">@L["Model for screenshots"]</label>
+                                <input class="form-control" asp-for="Input.VisionModel" maxlength="@WorkspaceAiSettings.ModelMaxLength" aria-describedby="vision-help" />
+                                <div class="form-text" id="vision-help">@L["Empty to use the model above."]</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="Input_ApiKey">@L["API key"]</label>
+                                @* The saved key is never sent back: the field is always empty. *@
+                                <input class="form-control" type="password" id="Input_ApiKey" name="Input.ApiKey" autocomplete="new-password" spellcheck="false"
+                                       placeholder="@(Model.Saved.HasApiKey ? L["Saved. Leave empty to keep it."] : null)" aria-describedby="key-help" />
+                                <div class="form-text" id="key-help">@L["Kept encrypted, used only to call the provider, and never shown again."]</div>
+                            </div>
+                            @if (Model.Saved.HasApiKey)
+                            {
+                                <div class="col-md-6 d-flex align-items-end">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" asp-for="Input.RemoveApiKey" />
+                                        <label class="form-check-label" asp-for="Input.RemoveApiKey">@L["Remove the saved key"]</label>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+
+                <div class="mb-3">
+                    <label class="form-label" asp-for="Input.MonthlyTokenLimit">@L["Monthly token limit"]</label>
+                    <input class="form-control w-auto" type="number" min="0" max="@server.MonthlyTokenLimitPerWorkspace" step="1000" asp-for="Input.MonthlyTokenLimit" aria-describedby="limit-help" />
+                    <div class="form-text" id="limit-help">@L["Tokens in and out each calendar month. Empty for the server's limit of {0}; it cannot be higher. When the limit is reached, AI is off until the next month.", server.MonthlyTokenLimitPerWorkspace.ToString("N0", CultureInfo.CurrentCulture)]</div>
+                </div>
+
+                <button type="submit" class="btn btn-primary">@L["Save"]</button>
+            </form>
+            @if (status.Available)
+            {
+                <form method="post" asp-page-handler="Test" class="mt-3">
+                    <button type="submit" class="btn btn-outline-secondary btn-sm" id="ai-test"><i class="bi bi-plug me-1" aria-hidden="true"></i>@L["Test the connection"]</button>
+                    <span class="form-text ms-2">@L["Sends one short question with nothing from this workspace in it."]</span>
+                </form>
+            }
+            else if (status.Off == AiOffReason.NoProvider)
+            {
+                <p class="alert alert-warning mt-3 mb-0" id="ai-no-provider">@L["AI is on, but no AI provider is set up. An admin can set one up in the workspace's AI settings."]</p>
+            }
+        </div>
+    </section>
+
+    <section class="card mb-4" aria-labelledby="ai-usage-heading">
+        <div class="card-body">
+            <h2 class="h5" id="ai-usage-heading">@L["Usage"]</h2>
+            <p class="mb-1" id="ai-usage-month">@L["{0} of {1} tokens used this month.", used.ToString("N0", CultureInfo.CurrentCulture), status.TokenLimit.ToString("N0", CultureInfo.CurrentCulture)]</p>
+            <div class="progress mb-3" role="progressbar" aria-label="@L["Tokens used this month"]" aria-valuenow="@percent" aria-valuemin="0" aria-valuemax="100">
+                <div class="progress-bar @(percent >= 90 ? "bg-warning" : null)" style="width: @percent%"></div>
+            </div>
+            @if (status.Off == AiOffReason.LimitReached)
+            {
+                <div class="alert alert-warning" role="status">@L["This workspace has used its AI allowance for this month. AI is off until {0}.", Dates.Medium(User.ToUserTime(status.ResetsUtc))]</div>
+            }
+
+            <figure class="views-chart mb-3" id="ai-chart-figure">
+                <figcaption class="h6 mb-2" id="ai-chart-caption">@L["Tokens per day"]</figcaption>
+                <div class="views-chart-canvas">
+                    <canvas id="ai-chart" role="img" aria-label="@Model.ChartSummary" data-days="@Model.ChartJson"></canvas>
+                </div>
+            </figure>
+
+            <details id="ai-calls">
+                <summary>@L["Latest calls"]</summary>
+                @if (Model.Recent.Count == 0)
+                {
+                    <p class="text-body-secondary mt-2 mb-0">@L["No AI calls yet."]</p>
+                }
+                else
+                {
+                    <div class="table-responsive mt-2">
+                        <table class="table table-sm align-middle mb-0">
+                            <caption class="visually-hidden">@L["Latest calls"]</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">@L["When"]</th>
+                                    <th scope="col">@L["Who"]</th>
+                                    <th scope="col">@L["For"]</th>
+                                    <th scope="col">@L["Model"]</th>
+                                    <th scope="col" class="text-end">@L["Tokens in"]</th>
+                                    <th scope="col" class="text-end">@L["Tokens out"]</th>
+                                    <th scope="col" class="text-end">@L["Seconds"]</th>
+                                    <th scope="col">@L["Result"]</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in Model.Recent)
+                                {
+                                    var call = row.Call;
+                                    <tr>
+                                        <td class="text-nowrap"><time datetime="@DateTime.SpecifyKind(call.CreatedUtc, DateTimeKind.Utc).ToString("O", CultureInfo.InvariantCulture)">@Dates.MediumWithTime(User.ToUserTime(call.CreatedUtc))</time></td>
+                                        <td>@(row.PersonName ?? L["Someone no longer here"])</td>
+                                        <td>@Model.FeatureName(call.Feature)</td>
+                                        <td><code>@call.Model</code></td>
+                                        <td class="text-end font-tabular">@call.InputTokens.ToString("N0", CultureInfo.CurrentCulture)</td>
+                                        <td class="text-end font-tabular">@call.OutputTokens.ToString("N0", CultureInfo.CurrentCulture)</td>
+                                        <td class="text-end font-tabular">@((call.DurationMs / 1000.0).ToString("N1", CultureInfo.CurrentCulture))</td>
+                                        <td>@(call.Succeeded ? L["Answered"] : L["Failed"])</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </details>
+        </div>
+    </section>
+
+    <section class="card mb-4" aria-labelledby="ai-prompts-heading">
+        <div class="card-body">
+            <h2 class="h5" id="ai-prompts-heading">@L["Prompts"]</h2>
+            <p class="text-body-secondary">@L["What Nabu asks the AI, for each task. Change the wording for this workspace if you need to, such as to follow a style guide. Keep the {{placeholders}}, and the [system] and [user] lines."]</p>
+            <div class="vstack gap-2">
+                @foreach (var prompt in Model.Prompts)
+                {
+                    <details class="border rounded p-2" id="prompt-@prompt.Name">
+                        <summary>
+                            <code>@prompt.Name</code> · @Model.PromptPurpose(prompt.Name)
+                            @if (prompt.Own)
+                            {
+                                <span class="badge text-bg-secondary ms-1">@L["Changed for this workspace"]</span>
+                            }
+                        </summary>
+                        @if (prompt.Outdated)
+                        {
+                            <div class="alert alert-info mt-2 mb-2">@L["Nabu's own wording of this prompt has changed since this one was saved. Compare them by going back to the server's, then change it again if you still need to."]</div>
+                        }
+                        <form method="post" asp-page-handler="Prompt" class="mt-2">
+                            <input type="hidden" name="PromptName" value="@prompt.Name" />
+                            <label class="visually-hidden" for="prompt-text-@prompt.Name">@L["Prompt"]</label>
+                            <textarea class="form-control font-monospace small" id="prompt-text-@prompt.Name" name="PromptText" rows="14" maxlength="@AiPromptOverride.TemplateMaxLength" spellcheck="false">@prompt.Text</textarea>
+                            <div class="d-flex gap-2 mt-2">
+                                <button type="submit" class="btn btn-primary btn-sm">@L["Save"]</button>
+                                @if (prompt.Own)
+                                {
+                                    <button type="submit" class="btn btn-outline-secondary btn-sm" name="reset" value="true">@L["Go back to the server's"]</button>
+                                }
+                            </div>
+                        </form>
+                    </details>
+                }
+            </div>
+        </div>
+    </section>
+</div>
+
+@section Scripts {
+    <script src="~/lib/chart.js/dist/chart.umd.min.js" asp-append-version="true"></script>
+    <script src="~/js/pages/ai-usage.js" asp-append-version="true"></script>
+}

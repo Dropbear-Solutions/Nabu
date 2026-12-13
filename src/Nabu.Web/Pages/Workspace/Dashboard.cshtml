@@ -16,9 +16,57 @@
 @* ADM-01 (ADR 0044): the workspace at a glance, for its Owners and Admins. *@
 <div class="container py-4">
     <h1 class="h3 mb-4">@L["Dashboard of {0}", Model.Session.Current.WorkspaceName]</h1>
+    <partial name="_StatusMessage" />
 
-    <div class="row g-3 mb-4" id="dashboard-figures">
-        <div class="col-sm-6 col-lg-3">
+    @* NFR-08: the workspace's work that failed for good, to be tried again once what stopped it is fixed. *@
+    @if (Model.FailedWork.Total > 0)
+    {
+        <section class="card border-warning mb-4" id="failed-work" aria-labelledby="failed-work-heading">
+            <div class="card-body">
+                <h2 class="h5" id="failed-work-heading">@L["Failed background work"]</h2>
+                <p class="small text-body-secondary">@L["This work for the workspace failed every time it was tried, in the last 30 days. Try it again once what stopped it is fixed; if it keeps failing, tell whoever runs the server."]</p>
+                <ul class="list-group list-group-flush">
+                    @foreach (var work in Model.FailedWork.Items)
+                    {
+                        <li class="list-group-item px-0 d-flex flex-wrap align-items-center gap-2" data-job-id="@work.JobId" data-job-type="@work.Type">
+                            <span class="flex-grow-1">
+                                @work.Kind
+                                @switch (work.Subject)
+                                {
+                                    case { Kind: Nabu.Infrastructure.Jobs.FailedWorkSubjectKind.Guide } guide:
+                                        <span class="text-body-secondary">·</span> <a asp-page="/Guides/Viewer" asp-route-guideId="@guide.Id" translate="no" data-subject="guide">@guide.Name</a>
+                                        break;
+                                    case { Kind: Nabu.Infrastructure.Jobs.FailedWorkSubjectKind.Page } shown:
+                                        <span class="text-body-secondary">·</span> <a asp-page="/Pages/Viewer" asp-route-pageId="@shown.Id" translate="no" data-subject="page">@shown.Name</a>
+                                        break;
+                                    case { Kind: Nabu.Infrastructure.Jobs.FailedWorkSubjectKind.Folder } folder:
+                                        <span class="text-body-secondary">·</span> <span data-subject="folder">@L["Folder {0}", folder.Name]</span>
+                                        break;
+                                    case { Kind: Nabu.Infrastructure.Jobs.FailedWorkSubjectKind.Recorder } recorder:
+                                        <span class="text-body-secondary">·</span> <span data-subject="recorder">@L["Recorded by {0}", recorder.Name]</span>
+                                        break;
+                                }
+                                <span class="d-block small text-body-secondary">
+                                    <time datetime="@DateTime.SpecifyKind(work.FailedUtc, DateTimeKind.Utc).ToString("O", CultureInfo.InvariantCulture)">@Dates.MediumWithTime(User.ToUserTime(work.FailedUtc))</time>
+                                    · @L["Attempts: {0}", Count(work.Attempts)]
+                                </span>
+                            </span>
+                            <form method="post" asp-page-handler="RetryJob" asp-route-id="@work.JobId" class="d-inline">
+                                <button type="submit" class="btn btn-sm btn-outline-primary" aria-label="@L["Try again: {0}", work.Kind]">@L["Try again"]</button>
+                            </form>
+                        </li>
+                    }
+                </ul>
+                @if (Model.FailedWork.Total > Model.FailedWork.Items.Count)
+                {
+                    <p class="small text-body-secondary mb-0 mt-2" id="failed-work-more">@L["Earlier failures not listed: {0}", Count(Model.FailedWork.Total - Model.FailedWork.Items.Count)]</p>
+                }
+            </div>
+        </section>
+    }
+
+    <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-5 g-3 mb-4" id="dashboard-figures">
+        <div class="col">
             <section class="card h-100" aria-labelledby="figure-members">
                 <div class="card-body">
                     <h2 class="h6 text-body-secondary" id="figure-members">@L["Members"]</h2>
@@ -31,11 +79,11 @@
                     </dl>
                 </div>
                 <div class="card-footer small bg-transparent">
-                    <a asp-page="/Workspace/Members">@L["Invitations waiting: {0}. Deactivated: {1}.", Count(d.PendingInvitations), Count(d.Deactivated)]</a>
+                    <a asp-page="/Workspace/Members" id="member-footer" data-invitations="@d.PendingInvitations" data-deactivated="@d.Deactivated">@L["Invitations waiting: {0}. Deactivated: {1}.", Count(d.PendingInvitations), Count(d.Deactivated)]</a>
                 </div>
             </section>
         </div>
-        <div class="col-sm-6 col-lg-3">
+        <div class="col">
             <section class="card h-100" aria-labelledby="figure-guides">
                 <div class="card-body">
                     <h2 class="h6 text-body-secondary" id="figure-guides">@L["Guides"]</h2>
@@ -52,20 +100,36 @@
                 </div>
             </section>
         </div>
-        <div class="col-sm-6 col-lg-3">
-            <section class="card h-100" aria-labelledby="figure-storage">
+        @* ADM-01 (ADR 0075): pages, counted like guides. *@
+        <div class="col">
+            <section class="card h-100" aria-labelledby="figure-pages">
                 <div class="card-body">
-                    <h2 class="h6 text-body-secondary" id="figure-storage">@L["Space used by screenshots"]</h2>
-                    <p class="display-6 mb-1" data-figure="storage">@Size(d.ScreenshotBytes)</p>
-                    <dl class="dashboard-breakdown small mb-2" data-breakdown="storage">
-                        <dt>@L["Screenshots"]</dt><dd>@Count(d.Screenshots)</dd>
-                        <dt>@L["Steps"]</dt><dd>@Count(d.Steps)</dd>
+                    <h2 class="h6 text-body-secondary" id="figure-pages">@L["Pages"]</h2>
+                    <p class="display-6 mb-1" data-figure="pages">@Count(d.Pages)</p>
+                    <dl class="dashboard-breakdown small mb-0" data-breakdown="pages">
+                        <dt>@L["Images, videos and files"]</dt><dd>@Count(d.PageFiles)</dd>
                     </dl>
-                    <p class="small mb-0 text-body-secondary">@L["A screenshot shown in several steps is stored once."]</p>
+                </div>
+                <div class="card-footer small bg-transparent">
+                    <a asp-page="/Trash">@L["In the trash: {0}", Count(d.PagesInTrash)]</a>
                 </div>
             </section>
         </div>
-        <div class="col-sm-6 col-lg-3">
+        <div class="col">
+            <section class="card h-100" aria-labelledby="figure-storage">
+                <div class="card-body">
+                    <h2 class="h6 text-body-secondary" id="figure-storage">@L["Space used"]</h2>
+                    <p class="display-6 mb-1" data-figure="storage">@Size(d.StoredBytes)</p>
+                    <dl class="dashboard-breakdown small mb-2" data-breakdown="storage">
+                        <dt>@L["Screenshots ({0})", Count(d.Screenshots)]</dt><dd>@Size(d.ScreenshotBytes)</dd>
+                        <dt>@L["Page media ({0})", Count(d.PageFiles)]</dt><dd>@Size(d.PageFileBytes)</dd>
+                        <dt>@L["Steps"]</dt><dd>@Count(d.Steps)</dd>
+                    </dl>
+                    <p class="small mb-0 text-body-secondary">@L["A file shown in several places is stored once. Items in the trash count until they are deleted for good."]</p>
+                </div>
+            </section>
+        </div>
+        <div class="col">
             <section class="card h-100" aria-labelledby="figure-activity">
                 <div class="card-body">
                     <h2 class="h6 text-body-secondary" id="figure-activity">@L["Guides made in the last 30 days"]</h2>
@@ -78,6 +142,41 @@
             </section>
         </div>
     </div>
+
+    @* ADM-01 (ADR 0075): recordings started each day of the last 30 (UTC), drawn by Chart.js; the same figures as a table. *@
+    <section class="card card-body mb-4" aria-labelledby="recordings-chart-caption">
+        <figure class="mb-0" id="recordings-chart-figure">
+            <figcaption class="h6 mb-2" id="recordings-chart-caption">@L["Recordings per day, last 30 days"]</figcaption>
+            <div class="views-chart-canvas">
+                <canvas id="recordings-chart" role="img" aria-label="@Model.RecordingsSummary"
+                        data-days="@System.Text.Json.JsonSerializer.Serialize(Model.RecordingDays, System.Text.Json.JsonSerializerOptions.Web)"></canvas>
+            </div>
+            <details class="mt-2" id="recordings-table">
+                <summary class="small">@L["Show the figures as a table"]</summary>
+                <div class="table-responsive mt-2">
+                    <table class="table table-sm align-middle mb-0">
+                        <caption class="visually-hidden">@L["Recordings per day, last 30 days"]</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">@L["Day"]</th>
+                                <th scope="col" class="text-end">@L["Recordings"]</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var day in Model.RecordingDays.Reverse())
+                            {
+                                <tr data-day="@day.Day">
+                                    <td>@day.Label</td>
+                                    <td class="text-end font-tabular">@Count(day.Count)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </details>
+        </figure>
+        <p class="small text-body-secondary mt-2 mb-0">@L["Days run from midnight to midnight UTC. A recording counts on the day it started."]</p>
+    </section>
 
     <div class="row g-4">
         <section class="col-lg-5" aria-labelledby="top-owners-heading">
@@ -133,3 +232,7 @@
         </section>
     </div>
 </div>
+@section Scripts {
+    <script src="~/lib/chart.js/dist/chart.umd.min.js" asp-append-version="true"></script>
+    <script src="~/js/pages/dashboard.js" asp-append-version="true"></script>
+}

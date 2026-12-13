@@ -56,12 +56,23 @@ public sealed class WebhookFixture(SqlServerFixture sql) : IAsyncLifetime
     /// <summary>Olive's token for webhooks and guides.</summary>
     public string OwnerToken { get; private set; } = null!;
 
+    /// <summary>
+    /// Ada's, Ed's and Olive's other tokens, made here because making one needs a recent sign-in and the tests move
+    /// the clock on by days (NFR-09, ADR 0073).
+    /// </summary>
+    public string AdminToken { get; private set; } = null!;
+
+    public string EditorToken { get; private set; } = null!;
+
+    public string GuidesOnlyToken { get; private set; } = null!;
+
     public async ValueTask InitializeAsync()
     {
         Receiver = await WebhookReceiver.StartAsync();
         Factory.Settings["Webhooks:AllowedPrivateHosts:0"] = "127.0.0.1";
         Factory.Settings["Webhooks:AllowHttp"] = "true";
         Factory.ServiceOverrides.Add(services => services.AddSingleton<TimeProvider>(Clock));
+        Factory.ServiceOverrides.Add(services => services.AddSingleton<Nabu.Infrastructure.Security.IHostLookup>(new FakeHostLookup()));
         Owner = new TestBrowser(Factory);
         await Owner.SetupOwnerAsync(Factory, Olive, "Hooks");
         Editor = await Owner.AddMemberAsync(Factory, Ed, WorkspaceRole.Editor, "Ed Editor");
@@ -71,7 +82,11 @@ public sealed class WebhookFixture(SqlServerFixture sql) : IAsyncLifetime
         AdminId = await Factory.UserIdAsync(Ada);
         GilId = await Factory.CreateOwnerOfNewWorkspaceAsync(Gil, "Globex");
         GlobexId = await Factory.WorkspaceIdAsync("Globex");
-        OwnerToken = await Owner.CreateTokenAsync("Hooks admin", ["workspace:admin", "guides:read", "guides:write"]);
+        // SEC-08 (ADR 0084): made with the admin scope's former name, which still counts as admin.
+        OwnerToken = await Owner.CreateTokenAsync("Hooks admin", ["workspace:admin", "guides:read", "guides:write", "pages:read", "pages:write"]);
+        AdminToken = await Admin.CreateTokenAsync("Ada's script", ["workspace:admin"]);
+        EditorToken = await Editor.CreateTokenAsync("Ed's hooks", ["workspace:admin"]);
+        GuidesOnlyToken = await Owner.CreateTokenAsync("Guides only", ["guides:read", "guides:write", "sharing"]);
         await Factory.RunJobsAsync();
     }
 
@@ -88,9 +103,10 @@ public sealed class WebhookFixture(SqlServerFixture sql) : IAsyncLifetime
 /// <summary>
 /// EXT-03 and INT-08 (ADR 0065): webhooks. Owners and Admins add them on the Webhooks page or through the API with the
 /// events they want; each gets a signing key shown once. Guides made, changed, published and deleted, and comments, are
-/// sent as JSON, signed as Standard Webhooks sign them; a receiver that fails is tried again for a day, then given up
-/// on; tests go at once. They reach public addresses only, unless the operator allows a host, checked when connecting,
-/// and follow no redirect. Every change is audited; another workspace's webhooks answer 404.
+/// sent as JSON, signed as Standard Webhooks sign them and in <c>X-Nabu-Signature</c>; a receiver that fails is tried
+/// again for a day, then given up on; tests go at once. They reach public addresses only, unless the operator allows a
+/// host, checked when connecting, and follow no redirect. Every change is audited; another workspace's webhooks answer
+/// 404.
 /// </summary>
 public sealed class WebhookTests(WebhookFixture app) : IClassFixture<WebhookFixture>
 {
@@ -100,7 +116,7 @@ public sealed class WebhookTests(WebhookFixture app) : IClassFixture<WebhookFixt
     public async Task An_admin_adds_a_webhook_on_its_page_and_sees_its_key_once()
     {
         var page = await app.Owner.OpenAsync("/w/hooks/webhooks");
-        page.QuerySelectorAll("#create-webhook input[name='Input.Events'][checked]").Should().HaveCount(5, "every event is offered, and chosen at first");
+        page.QuerySelectorAll("#create-webhook input[name='Input.Events'][checked]").Should().HaveCount(9, "every event is offered, and chosen at first (ADR 0074: four of them about pages)");
 
         var refused = await app.Owner.SubmitAsync("#create-webhook", new Dictionary<string, string?> { ["Input.Name"] = "Help desk", ["Input.Url"] = "ftp://files.example/in" });
         refused.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -163,6 +179,9 @@ public sealed class WebhookTests(WebhookFixture app) : IClassFixture<WebhookFixt
         created.Header("user-agent").Should().StartWith("Nabu-Webhooks/");
         created.Header("webhook-timestamp").Should().Be(app.Clock.GetUtcNow().ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture));
         created.IsSignedWith(secret).Should().BeTrue("the signature is the Standard Webhooks one, under the webhook's key");
+        created.Header("x-nabu-signature").Should().MatchRegex("^t=[0-9]+,v1=[0-9a-f]{64}$");
+        created.IsNabuSignedWith(secret).Should().BeTrue("X-Nabu-Signature is the hex HMAC of the timestamp and body, under the same key");
+        created.IsNabuSignedWith(WebhookSignatures.NewSecret()).Should().BeFalse();
         var body = created.Json;
         body.GetProperty("type").GetString().Should().Be("guide.created");
         body.GetProperty("timestamp").GetDateTime().Should().Be(app.Clock.GetUtcNow().UtcDateTime);
@@ -195,7 +214,7 @@ public sealed class WebhookTests(WebhookFixture app) : IClassFixture<WebhookFixt
         await app.Factory.RunJobsAsync();
 
         var messages = app.Receiver.At(path);
-        messages.Should().HaveCount(6).And.OnlyContain(m => m.IsSignedWith(secret));
+        messages.Should().HaveCount(6).And.OnlyContain(m => m.IsSignedWith(secret) && m.IsNabuSignedWith(secret));
         messages.Select(m => m.Header("webhook-id")).Should().OnlyHaveUniqueItems();
         var updates = messages.Where(m => m.Header("x-nabu-event") == "guide.updated").Select(m => m.Json.GetProperty("data")).ToList();
         updates.Select(u => string.Join(',', u.GetProperty("changes").EnumerateArray().Select(c => c.GetString()))).Should().BeEquivalentTo(["title", "status"]);
@@ -207,6 +226,58 @@ public sealed class WebhookTests(WebhookFixture app) : IClassFixture<WebhookFixt
         comment.GetProperty("url").GetString().Should().StartWith($"https://nabu.test/guides/{guideId}#comment-");
         messages.Should().ContainSingle(m => m.Header("x-nabu-event") == "guide.deleted")
             .Which.Json.GetProperty("data").GetProperty("guide").GetProperty("inTrash").GetBoolean().Should().BeTrue();
+
+        await DeleteWebhookAsync(webhookId);
+    }
+
+    [Fact]
+    public async Task Page_events_and_comments_on_pages_are_sent_as_a_guides_are_ADR_0074()
+    {
+        const string path = "/pages/ok";
+        var (webhookId, secret) = await AddWebhookAsync("Pages", path, WebhookEvents.PageCreated, WebhookEvents.PageUpdated, WebhookEvents.PagePublished, WebhookEvents.PageDeleted, WebhookEvents.CommentAdded);
+        var page = await SendAsync(HttpMethod.Post, "/api/v1/pages", new { title = "Room rules" });
+        var pageId = page.GetProperty("id").GetGuid();
+        await app.Factory.RunJobsAsync();
+
+        var created = app.Receiver.At(path).Should().ContainSingle().Which;
+        created.Header("x-nabu-event").Should().Be("page.created");
+        created.IsSignedWith(secret).Should().BeTrue();
+        var data = created.Json.GetProperty("data");
+        data.TryGetProperty("guide", out _).Should().BeFalse("a page's event names the page, not a guide");
+        var sent = data.GetProperty("page");
+        (sent.GetProperty("id").GetGuid(), sent.GetProperty("title").GetString(), sent.GetProperty("status").GetString()).Should().Be((pageId, "Room rules", "Draft"));
+        sent.GetProperty("url").GetString().Should().Be($"https://nabu.test/pages/{pageId}");
+
+        // A new title, a block (announced once editing has paused), publishing, a comment on the block, and the trash.
+        var renamed = await SendAsync(HttpMethod.Patch, $"/api/v1/pages/{pageId}", new { rowVersion = page.GetProperty("rowVersion").GetString(), title = "Meeting room rules" });
+        var block = (await SendAsync(HttpMethod.Post, $"/api/v1/pages/{pageId}/blocks", new { kind = "Text", html = "<p>Leave it tidy.</p>" })).GetProperty("block").GetProperty("id").GetGuid();
+        await app.Factory.RunJobsAsync();
+        app.Receiver.At(path).Should().HaveCount(2, "blocks are announced once editing has paused, not at every change");
+        app.Clock.Advance(TimeSpan.FromMinutes(10) + TimeSpan.FromSeconds(1));
+        await app.Factory.RunJobsAsync();
+        var current = await SendAsync(HttpMethod.Get, $"/api/v1/pages/{pageId}", null);
+        await SendAsync(HttpMethod.Patch, $"/api/v1/pages/{pageId}", new { rowVersion = current.GetProperty("rowVersion").GetString(), status = "Published" });
+        await SendAsync(HttpMethod.Post, $"/api/v1/pages/{pageId}/comments", new { body = "Who **cleans** on Fridays?", stepId = block });
+        await SendAsync(HttpMethod.Delete, $"/api/v1/pages/{pageId}", null);
+        await app.Factory.RunJobsAsync();
+
+        var messages = app.Receiver.At(path);
+        messages.Should().OnlyContain(m => m.IsSignedWith(secret));
+        messages.Select(m => m.Json.GetProperty("data").TryGetProperty("guide", out var guide)).Should().AllBeEquivalentTo(false);
+        var updates = messages.Where(m => m.Header("x-nabu-event") == "page.updated").Select(m => m.Json.GetProperty("data")).ToList();
+        updates.Select(u => string.Join(',', u.GetProperty("changes").EnumerateArray().Select(c => c.GetString()))).Should().BeEquivalentTo(["title", "blocks", "status"]);
+        updates.Should().Contain(u => u.GetProperty("page").GetProperty("title").GetString() == "Meeting room rules");
+        messages.Should().ContainSingle(m => m.Header("x-nabu-event") == "page.published")
+            .Which.Json.GetProperty("data").GetProperty("page").GetProperty("status").GetString().Should().Be("Published");
+        var comment = messages.Should().ContainSingle(m => m.Header("x-nabu-event") == "comment.added").Which.Json.GetProperty("data");
+        comment.GetProperty("page").GetProperty("id").GetGuid().Should().Be(pageId);
+        comment.GetProperty("comment").GetProperty("text").GetString().Should().Be("Who cleans on Fridays?");
+        comment.GetProperty("comment").GetProperty("blockId").GetGuid().Should().Be(block);
+        comment.GetProperty("comment").TryGetProperty("stepId", out _).Should().BeFalse();
+        comment.GetProperty("comment").GetProperty("url").GetString().Should().StartWith($"https://nabu.test/pages/{pageId}#comment-");
+        messages.Should().ContainSingle(m => m.Header("x-nabu-event") == "page.deleted")
+            .Which.Json.GetProperty("data").GetProperty("page").GetProperty("inTrash").GetBoolean().Should().BeTrue();
+        messages.Should().HaveCount(7);
 
         await DeleteWebhookAsync(webhookId);
     }
@@ -297,6 +368,7 @@ public sealed class WebhookTests(WebhookFixture app) : IClassFixture<WebhookFixt
             "http://10.0.0.1/ssrf",
             "http://0.0.0.0/ssrf",
             "http://[::ffff:169.254.169.254]/ssrf",
+            "https://intranet.example/ssrf",
         })
         {
             var refused = await app.Factory.ApiAsync(app.OwnerToken, HttpMethod.Post, "/api/v1/workspace/webhooks", new { name = "Inside", url, events = new[] { "guide.created" } });
@@ -312,6 +384,16 @@ public sealed class WebhookTests(WebhookFixture app) : IClassFixture<WebhookFixt
         }
 
         (await app.Factory.QueryAsync(db => db.Webhooks.CountAsync(w => w.Name == "Inside" || w.Name == "Odd", Ct))).Should().Be(0);
+
+        // A name with one public address among private ones is taken (only the public one is ever connected to), and
+        // so is a name that cannot be looked up yet: both are checked again on every connection.
+        foreach (var url in new[] { "https://mixed.example/in", "https://not-yet.example/in" })
+        {
+            var taken = await app.Factory.ApiAsync(app.OwnerToken, HttpMethod.Post, "/api/v1/workspace/webhooks", new { name = "Named", url, events = new[] { "guide.created" } });
+            taken.StatusCode.Should().Be(HttpStatusCode.Created, url);
+            var id = (await taken.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("webhook").GetProperty("id").GetGuid();
+            (await app.Factory.ApiAsync(app.OwnerToken, HttpMethod.Delete, $"/api/v1/workspace/webhooks/{id}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        }
 
         // A name is checked on the address it leads to when the connection is opened, so pointing it somewhere private
         // later (DNS rebinding) gains nothing. Here the webhook's address is changed to localhost behind the API's back.
@@ -343,7 +425,7 @@ public sealed class WebhookTests(WebhookFixture app) : IClassFixture<WebhookFixt
     public async Task A_test_message_goes_at_once_and_each_person_may_send_ten_in_ten_minutes()
     {
         const string path = "/ping/ok";
-        var token = await app.Admin.CreateTokenAsync("Ada's script", ["workspace:admin"]);
+        var token = app.AdminToken;
         var (webhookId, secret) = await AddWebhookAsync("Tested", path, WebhookEvents.GuideDeleted);
 
         var ping = await app.Factory.ApiAsync(token, HttpMethod.Post, $"/api/v1/workspace/webhooks/{webhookId}/ping");
@@ -403,6 +485,9 @@ public sealed class WebhookTests(WebhookFixture app) : IClassFixture<WebhookFixt
         both.Header("webhook-signature").Split(' ').Should().HaveCount(2);
         both.IsSignedWith(newSecret).Should().BeTrue();
         both.IsSignedWith(oldSecret).Should().BeTrue("receivers still on the old key keep working for a day");
+        both.Header("x-nabu-signature").Split(',').Should().HaveCount(3, "a timestamp and a v1 for each key");
+        both.IsNabuSignedWith(newSecret).Should().BeTrue();
+        both.IsNabuSignedWith(oldSecret).Should().BeTrue();
 
         app.Clock.Advance(TimeSpan.FromHours(25));
         await PingAsync(webhookId);
@@ -410,6 +495,8 @@ public sealed class WebhookTests(WebhookFixture app) : IClassFixture<WebhookFixt
         after.Header("webhook-signature").Split(' ').Should().ContainSingle();
         after.IsSignedWith(newSecret).Should().BeTrue();
         after.IsSignedWith(oldSecret).Should().BeFalse();
+        after.IsNabuSignedWith(newSecret).Should().BeTrue();
+        after.IsNabuSignedWith(oldSecret).Should().BeFalse();
 
         var api = await app.Factory.ApiAsync(app.OwnerToken, HttpMethod.Post, $"/api/v1/workspace/webhooks/{webhookId}/secret");
         var answer = await api.Content.ReadFromJsonAsync<JsonElement>(Ct);
@@ -481,10 +568,10 @@ public sealed class WebhookTests(WebhookFixture app) : IClassFixture<WebhookFixt
         row.Name.Should().Be("Globex feed");
         (await app.Factory.QueryAsync(db => db.WebhookDeliveries.CountAsync(d => d.WebhookId == gils, Ct))).Should().Be(0);
 
-        var editorToken = await app.Editor.CreateTokenAsync("Ed's hooks", ["workspace:admin"]);
+        var editorToken = app.EditorToken;
         (await app.Factory.ApiGetAsync(editorToken, "/api/v1/workspace/webhooks")).StatusCode.Should().Be(HttpStatusCode.Forbidden, "webhooks are for owners and admins");
-        var guidesOnly = await app.Owner.CreateTokenAsync("Guides only", ["guides:read", "guides:write", "sharing"]);
-        (await app.Factory.ApiGetAsync(guidesOnly, "/api/v1/workspace/webhooks")).StatusCode.Should().Be(HttpStatusCode.Forbidden, "tokens need the workspace:admin scope");
+        var guidesOnly = app.GuidesOnlyToken;
+        (await app.Factory.ApiGetAsync(guidesOnly, "/api/v1/workspace/webhooks")).StatusCode.Should().Be(HttpStatusCode.Forbidden, "tokens need the admin scope");
     }
 
     [Fact]
@@ -557,4 +644,18 @@ public sealed class WebhookTests(WebhookFixture app) : IClassFixture<WebhookFixt
         response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
         return [.. (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).EnumerateArray()];
     }
+}
+
+/// <summary>
+/// EXT-03 (ADR 0065): names for the save-time SSRF check. <c>intranet.example</c> has only private addresses,
+/// <c>mixed.example</c> a private and a public one; every other name cannot be looked up.
+/// </summary>
+internal sealed class FakeHostLookup : Nabu.Infrastructure.Security.IHostLookup
+{
+    public Task<IPAddress[]?> FindAsync(string host, CancellationToken cancellationToken) => Task.FromResult<IPAddress[]?>(host switch
+    {
+        "intranet.example" => [IPAddress.Parse("10.20.30.40"), IPAddress.Parse("fd00::1")],
+        "mixed.example" => [IPAddress.Parse("10.20.30.41"), IPAddress.Parse("93.184.215.14")],
+        _ => null,
+    });
 }

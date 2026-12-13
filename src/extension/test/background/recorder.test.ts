@@ -5,7 +5,8 @@ import { CaptureQueue } from '../../src/background/capture';
 import { RecordingStore } from '../../src/background/db';
 import { Recorder, type BrowserPort, type TabInfo } from '../../src/background/recorder';
 import { Settings } from '../../src/background/settings';
-import type { CapturedEvent, CapturedMessage, IndicatorMessage } from '../../src/shared/protocol';
+import { words } from '../../src/shared/i18n';
+import type { CapturedEvent, CapturedMessage, IndicatorMessage, RecordingStatus } from '../../src/shared/protocol';
 import { MemoryStore } from '../helpers';
 
 const ORIGIN = 'https://nabu.example.com';
@@ -93,6 +94,11 @@ async function setup(options: { signedIn?: boolean; server?: string | null; work
 
 let t: Awaited<ReturnType<typeof setup>>;
 
+/** The status as the popup shows it: the last step's wording in words. */
+function said(status: RecordingStatus | undefined): Record<string, unknown> | undefined {
+  return status && { ...status, ...(status.lastAction === undefined ? {} : { lastAction: words(status.lastAction) }) };
+}
+
 beforeEach(async () => {
   t = await setup();
 });
@@ -110,7 +116,7 @@ group('starting (CAP-01, CAP-25)', () => {
     expect(events).toHaveLength(1);
     expect(events[0]!.event).toMatchObject({ type: 'navigate', url: 'https://app.example.com/expenses', title: 'Expenses' });
     expect(events[0]!.image).toBeDefined();
-    expect(await t.recorder.status()).toMatchObject({ phase: 'recording', steps: 1, lastAction: 'Go to Expenses' });
+    expect(said(await t.recorder.status())).toMatchObject({ phase: 'recording', steps: 1, lastAction: 'Go to Expenses' });
     expect(t.indicated.at(-1)).toEqual([1, { kind: 'nabu/indicator', phase: 'recording', steps: 1 }]);
   });
 
@@ -151,7 +157,7 @@ group('the countdown (CAP-13)', () => {
     expect(await t.events()).toHaveLength(0);
 
     await t.runLater();
-    expect(await t.recorder.status()).toMatchObject({ phase: 'recording', steps: 1, lastAction: 'Go to Expenses' });
+    expect(said(await t.recorder.status())).toMatchObject({ phase: 'recording', steps: 1, lastAction: 'Go to Expenses' });
     expect(t.indicated.at(-1)).toEqual([1, { kind: 'nabu/indicator', phase: 'recording', steps: 1 }]);
   });
 
@@ -286,7 +292,7 @@ group('capturing (CAP-02 to CAP-06)', () => {
     await t.recorder.onCaptured(t.message('click', { target: { tag: 'button', label: 'Submit' } }), 1, 10);
     await t.recorder.deleteLast();
     expect(await t.events()).toHaveLength(1);
-    expect(await t.recorder.status()).toMatchObject({ steps: 1, lastAction: 'Go to Expenses' });
+    expect(said(await t.recorder.status())).toMatchObject({ steps: 1, lastAction: 'Go to Expenses' });
     expect(t.indicated.at(-1)).toEqual([1, { kind: 'nabu/indicator', phase: 'recording', steps: 1 }]);
     // The next step continues the numbering: the order sent to the server keeps the gap.
     t.advance(1000);
@@ -301,7 +307,7 @@ group('capturing (CAP-02 to CAP-06)', () => {
     const last = (await t.events()).at(-1)!;
     expect(last.event).toMatchObject({ type: 'screenshot', url: 'https://app.example.com/expenses', title: 'Expenses' });
     expect(await last.image!.text()).toBe('shot-2-tab-1-window-10');
-    expect(await t.recorder.status()).toMatchObject({ steps: 2, lastAction: 'Screenshot of Expenses' });
+    expect(said(await t.recorder.status())).toMatchObject({ steps: 2, lastAction: 'Screenshot of Expenses' });
   });
 
   it('records no screenshot step when there is nothing to capture, or while paused', async () => {

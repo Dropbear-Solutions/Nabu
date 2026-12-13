@@ -57,7 +57,9 @@ Tell Nabu when the secret expires, so that owners and admins are warned in time 
 `Authentication__Microsoft__ClientSecretExpiresOn` to the **Expires** date, written as `YYYY-MM-DD` (for example
 `2027-06-30`). From 30 days before, owners and admins see a banner in Nabu; from 7 days before, they are also emailed
 every day until the secret is renewed. Nabu counts the secret as expiring at the start of that day (UTC). Workspace
-settings show which credential is in use and when it expires.
+settings show which credential is in use and when it expires. To give the exact time instead, set
+`Authentication__Microsoft__ClientSecretExpiresUtc` (for example `2027-06-30T09:15:00Z`); set one of the two, not
+both.
 
 ### Option B: a certificate
 
@@ -87,12 +89,29 @@ settings show which credential is in use and when it expires.
    - **Windows certificate store:** import the PFX into the **Personal** store of the account Nabu runs as (or of the
      computer), give that account access to the private key, and set `Authentication__Microsoft__Certificate__Thumbprint`
      to the certificate's thumbprint, with `Authentication__Microsoft__Certificate__StoreLocation` set to
-     `CurrentUser` (the default) or `LocalMachine`. No path or password is needed.
+     `CurrentUser` (the default) or `LocalMachine`. No path or password is needed. The store is for Windows: on Linux
+     there is no `LocalMachine` Personal store, so use the PFX file there.
+
+**Other names for the same settings.** The certificate settings can also be written as
+`Authentication:Microsoft:ClientCertificate`, with `Source` saying where the certificate is:
+
+| `ClientCertificate` setting | Same as | Meaning |
+|---|---|---|
+| `Source` | | `None` (the default: use the client secret), `File` or `Store` |
+| `Path` | `Certificate:Path` | With `File`: the PFX file |
+| `Password` | `Certificate:Password` | With `File`: the PFX file's password (a secret: environment variable `Authentication__Microsoft__ClientCertificate__Password` only) |
+| `Thumbprint` | `Certificate:Thumbprint` | With `Store`: the certificate's thumbprint |
+| `StoreLocation` | `Certificate:StoreLocation` | With `Store`: `CurrentUser` (the default) or `LocalMachine` |
+
+For example `Authentication__Microsoft__ClientCertificate__Source=File` with
+`Authentication__Microsoft__ClientCertificate__Path=/run/secrets/entra_certificate.pfx`. Use one form or the other:
+if both name a certificate, Nabu refuses to start and says so. `appsettings.json` lists the `ClientCertificate`
+settings, empty.
 
 The certificate's password is a secret like the client secret: only in `.env`, a Docker secret or user-secrets, never
 in `appsettings.json`. Nabu reads the certificate's expiry from the certificate itself, so the banner and the daily
-emails need no extra setting. If the file is missing, the password is wrong, or the certificate has no private key,
-Nabu refuses to start and its log names the setting to fix (never the password).
+emails need no extra setting. If the file is missing, the password is wrong, the thumbprint is in no store Nabu can
+open, or the certificate has no private key, Nabu refuses to start and its log names the setting to fix (never the password).
 
 For sign-in, Nabu redeems the sign-in code with a short-lived client assertion signed by the certificate (as
 Microsoft documents for certificate credentials); for email, the Graph client authenticates with the certificate.

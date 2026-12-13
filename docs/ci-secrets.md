@@ -15,7 +15,8 @@ not set. Forks never receive the repository's secrets, so pull requests from for
 3. Paste the value exactly, with no quotes or trailing newline.
 
 Never put these values in a file in the repository: `eng/check-config-secrets.py` fails the build if a secret value
-appears in a configuration file, and a value committed once stays in the history.
+appears in a configuration file (`appsettings*.json`, `.env` files, Docker Compose files and PowerShell scripts), and a
+value committed once stays in the history.
 
 ## Windows desktop recorder (DSK-14, milestone M22)
 
@@ -24,13 +25,14 @@ maintainer's DevExpress licence; running the finished app does not (end users ne
 
 | Name | Kind | Where to get it |
 |---|---|---|
-| `DEVEXPRESS_NUGET_FEED` | Secret | Your personal DevExpress NuGet feed URL. Sign in at [nuget.devexpress.com](https://nuget.devexpress.com) and copy the feed URL it shows for your account. The URL contains your feed key: treat it like a password. |
+| `DEVEXPRESS_NUGET_FEED` | Secret, optional | Your personal DevExpress NuGet feed URL, only if you want the packages from it: DevExpress v26.1 is also on nuget.org, which the build uses otherwise. Sign in at [nuget.devexpress.com](https://nuget.devexpress.com) and copy the feed URL it shows for your account. The URL contains your feed key: treat it like a password. |
 | `DEVEXPRESS_LICENSE` | Secret | Your DevExpress licence key. Recent DevExpress versions need a licence key at build time; it is in your DevExpress account (the Download Manager or "Licence keys" page). Check DevExpress's current documentation for the exact steps for v26.1. |
 
-The workflow (`.github/workflows/desktop.yml`, added in M22) runs on `windows-latest`, adds the feed for that run only,
-and passes the licence key to the build as an environment variable. Neither is written to a file in the repository
-or to the build output. Without them, the desktop workflow builds and tests only the parts of the recorder that do not
-use DevExpress.
+The workflow (`.github/workflows/desktop.yml`) runs on `windows-latest`, adds the feed (when set) to the runner's copy
+of `desktop/nuget.config` for that run only, and writes the licence key where DevExpress's build looks for it, in the
+runner's `%AppData%\DevExpress\DevExpress_License.txt`. Neither is written to the repository or to the build output.
+Without `DEVEXPRESS_LICENSE`, the desktop workflow builds and tests only the parts of the recorder that do not use
+DevExpress, and says so in the log.
 
 ## Signing the desktop recorder (DSK-10, milestone M22)
 
@@ -60,11 +62,13 @@ provider, so it is only added once you choose a provider; the developer then lis
 
 ### Automatic updates
 
-The MSIX updates itself from an `.appinstaller` file at a fixed HTTPS address.
+The MSIX updates itself from an `.appinstaller` file at a fixed HTTPS address. When the DevExpress licence and the
+signing secrets above are set, the release workflow attaches the signed `.msix` and `Nabu.Recorder.appinstaller` to
+each GitHub release (DSK-10, ADR 0082). Without them the release has no desktop package, and the workflow says so.
 
 | Name | Kind | Value |
 |---|---|---|
-| `DESKTOP_UPDATE_BASE_URL` | Variable | The HTTPS folder where the release workflow's `Nabu.Recorder.appinstaller` and `.msix` files will be published, for example a folder on your own web server or file share served over HTTPS. Organisations that deploy with Intune can leave it empty and let Intune handle updates. |
+| `DESKTOP_UPDATE_BASE_URL` | Variable, optional | Leave it empty to use the GitHub release: Windows then checks `https://github.com/<owner>/<repo>/releases/latest/download/Nabu.Recorder.appinstaller`, and each version's package stays at its own release. Set it to an HTTPS folder (your own web server, or a file share served over HTTPS) to check there instead; after each release, copy the two files from the release into that folder. Organisations that deploy with Intune can ignore the `.appinstaller` and let Intune handle updates. |
 
 ## Browser extension stores (OSS-08, milestone M23)
 
@@ -93,6 +97,6 @@ want it, ask, and the extra secrets will be listed here.
 | Secret or variable | Job | Without it |
 |---|---|---|
 | `DEVEXPRESS_NUGET_FEED`, `DEVEXPRESS_LICENSE` | Desktop recorder build and UI Automation tests | Only the recorder's core library (no DevExpress) is built and tested |
-| `WINDOWS_SIGNING_*` (or the option B secrets) | Signed MSIX in the release | An unsigned MSIX, which Windows installs only in developer mode |
-| `DESKTOP_UPDATE_BASE_URL` | `.appinstaller` file in the release | No automatic updates; Intune or a manual install updates the app |
+| `WINDOWS_SIGNING_*` (or the option B secrets), with `DEVEXPRESS_LICENSE` | Signed MSIX and `.appinstaller` in the GitHub release | No desktop package in the release; the "Desktop recorder" workflow still builds an unsigned MSIX as an artifact, which Windows installs only in developer mode |
+| `DESKTOP_UPDATE_BASE_URL` | Where the release's `.appinstaller` tells Windows to look for updates | The latest GitHub release |
 | `AMO_JWT_ISSUER`, `AMO_JWT_SECRET` | Signed Firefox package for self-distribution | An unsigned Firefox package, which only Firefox Developer Edition and Nightly install |

@@ -8,16 +8,20 @@ using Nabu.Core.Permissions;
 using Nabu.Core.Workspaces;
 using Nabu.Infrastructure.Data;
 using Nabu.Infrastructure.Guides;
+using Nabu.Infrastructure.Permissions;
 
 namespace Nabu.Infrastructure.Library;
 
-/// <summary>A tag with its colour (one of <see cref="Tag.Colours"/>, or null), and on how many guides it is (for the admin page).</summary>
-public sealed record TagView(Guid Id, string Name, int Guides = 0, string? Colour = null);
+/// <summary>
+/// A tag with its colour (one of <see cref="Tag.Colours"/>, or null), and on how many guides and pages it is (for the
+/// admin page).
+/// </summary>
+public sealed record TagView(Guid Id, string Name, int Guides = 0, string? Colour = null, int Pages = 0);
 
 /// <summary>
-/// LIB-04: tags label guides across folders. Anyone who may edit a guide tags it, and Editors and above make new tags
-/// on the way by typing a name that does not exist yet. Admins rename and delete tags. Names are unique in a workspace
-/// whatever their case.
+/// LIB-04: tags label guides and pages (ADR 0074) across folders. Anyone who may edit a guide or a page tags it, and
+/// Editors and above make new tags on the way by typing a name that does not exist yet. Admins rename and delete tags.
+/// Names are unique in a workspace whatever their case.
 /// </summary>
 public sealed class TagService(NabuDbContext db, IDomainEvents events, TimeProvider time, IStringLocalizer l)
 {
@@ -32,7 +36,8 @@ public sealed class TagService(NabuDbContext db, IDomainEvents events, TimeProvi
                 t.Id,
                 t.Name,
                 db.ItemTags.Count(it => it.TagId == t.Id && it.ItemType == ItemType.Guide && db.Guides.Any(g => g.Id == it.ItemId && g.DeletedUtc == null)),
-                t.Colour))
+                t.Colour,
+                db.ItemTags.Count(it => it.TagId == t.Id && it.ItemType == ItemType.Page && db.Pages.Any(p => p.Id == it.ItemId && p.DeletedUtc == null))))
             .ToListAsync(cancellationToken);
         return [.. tags.OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase)];
     }
@@ -41,7 +46,7 @@ public sealed class TagService(NabuDbContext db, IDomainEvents events, TimeProvi
     /// The tags someone may see, by name: the workspace's tags, except for a Guest (USR-07), who sees only the tags on
     /// guides shared with them. <paramref name="visible"/> is the guides they can see.
     /// </summary>
-    public async Task<IReadOnlyList<TagView>> ListForAsync(Guid workspaceId, WorkspaceRole role, IQueryable<Guide> visible, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<TagView>> ListForAsync(Guid workspaceId, WorkspaceRole role, IQueryable<Guide> visible, CancellationToken cancellationToken, IQueryable<Core.Pages.Page>? visiblePages = null)
     {
         ArgumentNullException.ThrowIfNull(visible);
         if (role != WorkspaceRole.Guest)
@@ -49,26 +54,32 @@ public sealed class TagService(NabuDbContext db, IDomainEvents events, TimeProvi
             return await ListAsync(workspaceId, cancellationToken);
         }
 
+        var pages = visiblePages ?? db.Pages.Where(p => false);
         var tags = await db.Tags.AsNoTracking()
-            .Where(t => t.WorkspaceId == workspaceId && db.ItemTags.Any(it => it.TagId == t.Id && it.ItemType == ItemType.Guide && visible.Any(g => g.Id == it.ItemId)))
+            .Where(t => t.WorkspaceId == workspaceId && db.ItemTags.Any(it => it.TagId == t.Id
+                && ((it.ItemType == ItemType.Guide && visible.Any(g => g.Id == it.ItemId)) || (it.ItemType == ItemType.Page && pages.Any(p => p.Id == it.ItemId)))))
             .Select(t => new TagView(t.Id, t.Name, 0, t.Colour))
             .ToListAsync(cancellationToken);
         return [.. tags.OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase)];
     }
 
     /// <summary>The tags of many guides at once, by name; guides without tags are left out.</summary>
-    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<TagView>>> ForGuidesAsync(IReadOnlyCollection<Guid> guideIds, CancellationToken cancellationToken)
+    public Task<IReadOnlyDictionary<Guid, IReadOnlyList<TagView>>> ForGuidesAsync(IReadOnlyCollection<Guid> guideIds, CancellationToken cancellationToken) =>
+        ForItemsAsync(ItemType.Guide, guideIds, cancellationToken);
+
+    /// <summary>The tags of many guides or pages at once, by name; items without tags are left out.</summary>
+    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<TagView>>> ForItemsAsync(ItemType type, IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(guideIds);
-        if (guideIds.Count == 0)
+        ArgumentNullException.ThrowIfNull(itemIds);
+        if (itemIds.Count == 0)
         {
             return new Dictionary<Guid, IReadOnlyList<TagView>>();
         }
 
-        var ids = guideIds.Distinct().ToList();
+        var ids = itemIds.Distinct().ToList();
         var rows = await (from it in db.ItemTags.AsNoTracking()
                           join t in db.Tags.AsNoTracking() on it.TagId equals t.Id
-                          where it.ItemType == ItemType.Guide && ids.Contains(it.ItemId)
+                          where it.ItemType == type && ids.Contains(it.ItemId)
                           select new { it.ItemId, t.Id, t.Name, t.Colour })
             .ToListAsync(cancellationToken);
         return rows.GroupBy(r => r.ItemId)
@@ -79,13 +90,22 @@ public sealed class TagService(NabuDbContext db, IDomainEvents events, TimeProvi
     /// Gives a guide exactly these tags (Edit needed). Names that are not tags yet become tags when the person is an
     /// Editor or above; tags are matched whatever the case of the name typed.
     /// </summary>
-    public async Task<OperationResult<IReadOnlyList<TagView>>> SetGuideTagsAsync(GuideAccess access, IReadOnlyCollection<string> names, CancellationToken cancellationToken)
+    public Task<OperationResult<IReadOnlyList<TagView>>> SetGuideTagsAsync(GuideAccess access, IReadOnlyCollection<string> names, CancellationToken cancellationToken) =>
+        SetTagsAsync(access, names, cancellationToken);
+
+    /// <summary>
+    /// LIB-04 for guides and pages (ADR 0074): gives the item exactly these tags (Edit needed). Names that are not tags
+    /// yet become tags when the person is an Editor or above; tags are matched whatever the case of the name typed.
+    /// </summary>
+    public async Task<OperationResult<IReadOnlyList<TagView>>> SetTagsAsync(IItemAccess access, IReadOnlyCollection<string> names, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(access);
         ArgumentNullException.ThrowIfNull(names);
         if (!access.CanEdit)
         {
-            return OperationResult<IReadOnlyList<TagView>>.Fail(l["You need Edit access to this guide to change its tags."]);
+            return OperationResult<IReadOnlyList<TagView>>.Fail(access.Item.Type == ItemType.Page
+                ? l["You need Edit access to this page to change its tags."]
+                : l["You need Edit access to this guide to change its tags."]);
         }
 
         var wanted = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -101,14 +121,17 @@ public sealed class TagService(NabuDbContext db, IDomainEvents events, TimeProvi
 
         if (wanted.Count > MaxTagsPerGuide)
         {
-            return OperationResult<IReadOnlyList<TagView>>.Fail(l["A guide can have at most {0} tags.", MaxTagsPerGuide]);
+            return OperationResult<IReadOnlyList<TagView>>.Fail(access.Item.Type == ItemType.Page
+                ? l["A page can have at most {0} tags.", MaxTagsPerGuide]
+                : l["A guide can have at most {0} tags.", MaxTagsPerGuide]);
         }
 
-        var guide = access.Guide;
+        var item = access.Item;
+        var workspaceId = access.WorkspaceId;
         for (var attempt = 1; ; attempt++)
         {
             var normalized = wanted.Keys.ToList();
-            var tags = await db.Tags.Where(t => t.WorkspaceId == guide.WorkspaceId && normalized.Contains(t.NormalizedName)).ToListAsync(cancellationToken);
+            var tags = await db.Tags.Where(t => t.WorkspaceId == workspaceId && normalized.Contains(t.NormalizedName)).ToListAsync(cancellationToken);
             var missing = wanted.Where(w => tags.All(t => t.NormalizedName != w.Key)).ToList();
             if (missing.Count > 0 && !WorkspacePermissions.CanRecord(access.Role))
             {
@@ -117,18 +140,20 @@ public sealed class TagService(NabuDbContext db, IDomainEvents events, TimeProvi
 
             foreach (var (key, name) in missing)
             {
-                var tag = new Tag { WorkspaceId = guide.WorkspaceId, Name = name, NormalizedName = key, CreatedUtc = time.GetUtcNow().UtcDateTime, CreatedByUserId = access.UserId };
+                var tag = new Tag { WorkspaceId = workspaceId, Name = name, NormalizedName = key, CreatedUtc = time.GetUtcNow().UtcDateTime, CreatedByUserId = access.UserId };
                 db.Tags.Add(tag);
                 tags.Add(tag);
             }
 
-            var current = await db.ItemTags.Where(it => it.ItemType == ItemType.Guide && it.ItemId == guide.Id).ToListAsync(cancellationToken);
+            var current = await db.ItemTags.Where(it => it.ItemType == item.Type && it.ItemId == item.Id).ToListAsync(cancellationToken);
             var keep = tags.Select(t => t.Id).ToHashSet();
             db.ItemTags.RemoveRange(current.Where(it => !keep.Contains(it.TagId)));
-            db.ItemTags.AddRange(keep.Where(id => current.All(it => it.TagId != id)).Select(id => new ItemTag { TagId = id, ItemType = ItemType.Guide, ItemId = guide.Id }));
+            db.ItemTags.AddRange(keep.Where(id => current.All(it => it.TagId != id)).Select(id => new ItemTag { TagId = id, ItemType = item.Type, ItemId = item.Id }));
             if (db.ChangeTracker.HasChanges())
             {
-                events.Raise(new GuideUpdated(guide.Id, guide.Title, ["tags"]) { WorkspaceId = guide.WorkspaceId, ActorUserId = access.UserId });
+                events.Raise(item.Type == ItemType.Page
+                    ? new PageUpdated(item.Id, access.Title, ["tags"]) { WorkspaceId = workspaceId, ActorUserId = access.UserId }
+                    : new GuideUpdated(item.Id, access.Title, ["tags"]) { WorkspaceId = workspaceId, ActorUserId = access.UserId });
             }
 
             try
@@ -138,21 +163,22 @@ public sealed class TagService(NabuDbContext db, IDomainEvents events, TimeProvi
             }
             catch (DbUpdateException) when (attempt < 3)
             {
-                // Someone made the same tag, or changed this guide's tags, at the same moment: look again.
+                // Someone made the same tag, or changed this item's tags, at the same moment: look again.
                 db.ChangeTracker.Clear();
             }
         }
     }
 
-    /// <summary>LIB-09: adds one tag (made if need be) to a guide, keeping its other tags.</summary>
-    public async Task<OperationResult> AddGuideTagAsync(GuideAccess access, string name, CancellationToken cancellationToken)
+    /// <summary>LIB-09: adds one tag (made if need be) to a guide or a page, keeping its other tags.</summary>
+    public async Task<OperationResult> AddTagAsync(IItemAccess access, string name, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(access);
+        var item = access.Item;
         var current = await db.ItemTags.AsNoTracking()
-            .Where(it => it.ItemType == ItemType.Guide && it.ItemId == access.Guide.Id)
+            .Where(it => it.ItemType == item.Type && it.ItemId == item.Id)
             .Join(db.Tags, it => it.TagId, t => t.Id, (it, t) => t.Name)
             .ToListAsync(cancellationToken);
-        var result = await SetGuideTagsAsync(access, [.. current, name], cancellationToken);
+        var result = await SetTagsAsync(access, [.. current, name], cancellationToken);
         return result.Succeeded ? OperationResult.Ok : OperationResult.Fail(result.Error!);
     }
 
@@ -237,14 +263,15 @@ public sealed class TagService(NabuDbContext db, IDomainEvents events, TimeProvi
 /// <summary>LIB-07: a person's favourite guides, listed first in their Favourites view.</summary>
 public sealed class FavouriteService(NabuDbContext db, TimeProvider time)
 {
-    /// <summary>Marks or unmarks a guide the person can see (the caller checked View).</summary>
-    public async Task SetAsync(GuideAccess access, bool favourite, CancellationToken cancellationToken)
+    /// <summary>Marks or unmarks a guide or a page the person can see (the caller checked View).</summary>
+    public async Task SetAsync(IItemAccess access, bool favourite, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(access);
-        var existing = await db.Favourites.AnyAsync(f => f.UserId == access.UserId && f.ItemType == ItemType.Guide && f.ItemId == access.Guide.Id, cancellationToken);
+        var item = access.Item;
+        var existing = await db.Favourites.AnyAsync(f => f.UserId == access.UserId && f.ItemType == item.Type && f.ItemId == item.Id, cancellationToken);
         if (favourite && !existing)
         {
-            db.Favourites.Add(new Favourite { UserId = access.UserId, ItemType = ItemType.Guide, ItemId = access.Guide.Id, CreatedUtc = time.GetUtcNow().UtcDateTime });
+            db.Favourites.Add(new Favourite { UserId = access.UserId, ItemType = item.Type, ItemId = item.Id, CreatedUtc = time.GetUtcNow().UtcDateTime });
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
@@ -257,19 +284,23 @@ public sealed class FavouriteService(NabuDbContext db, TimeProvider time)
         }
         else if (!favourite && existing)
         {
-            await db.Favourites.Where(f => f.UserId == access.UserId && f.ItemType == ItemType.Guide && f.ItemId == access.Guide.Id).ExecuteDeleteAsync(cancellationToken);
+            await db.Favourites.Where(f => f.UserId == access.UserId && f.ItemType == item.Type && f.ItemId == item.Id).ExecuteDeleteAsync(cancellationToken);
         }
     }
 
     /// <summary>Which of these guides the person marked as favourites.</summary>
-    public async Task<IReadOnlySet<Guid>> FavouriteGuidesAsync(Guid userId, IReadOnlyCollection<Guid> guideIds, CancellationToken cancellationToken)
+    public Task<IReadOnlySet<Guid>> FavouriteGuidesAsync(Guid userId, IReadOnlyCollection<Guid> guideIds, CancellationToken cancellationToken) =>
+        FavouritesAsync(userId, ItemType.Guide, guideIds, cancellationToken);
+
+    /// <summary>Which of these guides or pages the person marked as favourites.</summary>
+    public async Task<IReadOnlySet<Guid>> FavouritesAsync(Guid userId, ItemType type, IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(guideIds);
-        var ids = guideIds.Distinct().ToList();
+        ArgumentNullException.ThrowIfNull(itemIds);
+        var ids = itemIds.Distinct().ToList();
         return ids.Count == 0
             ? new HashSet<Guid>()
             : (await db.Favourites.AsNoTracking()
-                .Where(f => f.UserId == userId && f.ItemType == ItemType.Guide && ids.Contains(f.ItemId))
+                .Where(f => f.UserId == userId && f.ItemType == type && ids.Contains(f.ItemId))
                 .Select(f => f.ItemId)
                 .ToListAsync(cancellationToken)).ToHashSet();
     }

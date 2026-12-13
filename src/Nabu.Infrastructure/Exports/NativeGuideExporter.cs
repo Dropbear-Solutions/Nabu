@@ -11,7 +11,8 @@ namespace Nabu.Infrastructure.Exports;
 /// step images in <c>images/</c>. Images are the flattened ones (PRV-02): blurred regions cannot be recovered from
 /// the file, and the editing layers are not included. GEN-06 (ADR 0033): a guide with section headings or callouts
 /// (EDT-07) is written as schema version 2, where every entry of <c>steps</c> has a <c>kind</c>; a guide with only steps
-/// is still version 1, so readers of version 1 keep reading it.
+/// is still version 1, so readers of version 1 keep reading it. A copied row (EDT-11) says where it came from, in a
+/// property readers may ignore, so the version does not change for it.
 /// </summary>
 internal sealed class NativeGuideExporter : IGuideExporter
 {
@@ -61,11 +62,12 @@ internal sealed class NativeGuideExporter : IGuideExporter
                 guide.DescriptionHtml,
                 guide.DescriptionText,
                 Name(guide.Status),
+                guide.Language,
                 guide.OwnerName,
                 guide.SourceDomain,
                 Utc(guide.CreatedUtc),
                 Utc(guide.UpdatedUtc),
-                [.. guide.Steps.Where(s => s.Kind != StepKind.Step || s.Number is not null).Select(s => s.Kind switch
+                [.. guide.Steps.Where(s => s.Kind != StepKind.Step || s.Number is not null).Select(s => (s.Kind switch
                 {
                     StepKind.Section => new NativeStep(s.Id, Name(s.Kind), null, null, s.InstructionText, null, null, null, null, null, null),
                     StepKind.Callout => new NativeStep(s.Id, Name(s.Kind), null, null, null, s.InstructionHtml, s.InstructionText, null, null, null, null)
@@ -84,7 +86,7 @@ internal sealed class NativeGuideExporter : IGuideExporter
                         s.PageTitle,
                         s.TypedValue,
                         s.Image is { } image ? new NativeImage(image.RelativePath, image.ContentType, image.Width, image.Height) : null),
-                })]));
+                }) with { CopiedFrom = s.CopiedFrom is { } from ? new NativeSource(from.GuideId, from.StepId) : null })]));
         return JsonSerializer.Serialize(file, JsonOptions) + "\n";
     }
 
@@ -103,6 +105,7 @@ public sealed record NativeGuide(
     string DescriptionHtml,
     string DescriptionText,
     string Status,
+    string Language,
     string Owner,
     string? SourceDomain,
     DateTime CreatedUtc,
@@ -129,6 +132,15 @@ public sealed record NativeStep(
 {
     /// <summary>EDT-07: a callout's style: <c>tip</c>, <c>note</c>, <c>warning</c> or <c>danger</c>.</summary>
     public string? Style { get; init; }
+
+    /// <summary>
+    /// EDT-11 (ADR 0077): the guide and row this entry was copied from, on the server the file came from; left out for
+    /// a row that was not copied. Adding it did not change the schema version.
+    /// </summary>
+    public NativeSource? CopiedFrom { get; init; }
 }
 
 public sealed record NativeImage(string Path, string MediaType, int Width, int Height);
+
+/// <summary>EDT-11: where a row was copied from, by id only: a file never names a guide its reader may not see.</summary>
+public sealed record NativeSource(Guid GuideId, Guid StepId);

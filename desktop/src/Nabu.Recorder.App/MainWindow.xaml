@@ -1,0 +1,67 @@
+<dx:ThemedWindow x:Class="Nabu.Recorder.App.MainWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+                 xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                 xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
+                 xmlns:dxb="http://schemas.devexpress.com/winfx/2008/xaml/bars"
+                 xmlns:dxmvvm="http://schemas.devexpress.com/winfx/2008/xaml/mvvm"
+                 xmlns:local="clr-namespace:Nabu.Recorder.App"
+                 xmlns:p="clr-namespace:Nabu.Recorder.Core.Properties;assembly=Nabu.Recorder.Core"
+                 mc:Ignorable="d"
+                 d:DataContext="{d:DesignInstance Type=local:MainViewModel}"
+                 Title="{x:Static p:Strings.AppName}"
+                 Icon="Assets/nabu.ico"
+                 Width="460"
+                 Height="560"
+                 WindowStartupLocation="CenterScreen">
+  <dxmvvm:Interaction.Behaviors>
+    <!-- DSK-01: the tray icon and its menu. L10N-01: every text is in Properties/Strings.resx of Nabu.Recorder.Core. -->
+    <dx:NotifyIconService Icon="pack://application:,,,/Nabu.Recorder;component/Assets/nabu.ico" Tooltip="{x:Static p:Strings.AppName}" LeftClickCommand="{Binding ShowCommand}">
+      <dx:NotifyIconService.ContextMenu>
+        <dxb:PopupMenu x:Name="TrayMenu">
+          <dxb:BarButtonItem Content="{Binding StartStopText}" Command="{Binding StartStopCommand}" />
+          <dxb:BarButtonItem Content="{Binding PauseText}" Command="{Binding PauseCommand}" />
+          <dxb:BarButtonItem Content="{x:Static p:Strings.TakeScreenshot}" Command="{Binding ScreenshotCommand}" />
+          <dxb:BarItemSeparator />
+          <dxb:BarButtonItem Content="{x:Static p:Strings.ShowRecorder}" Command="{Binding ShowCommand}" />
+          <dxb:BarButtonItem Content="{x:Static p:Strings.Settings}" Command="{Binding SettingsCommand}" />
+          <dxb:BarItemSeparator />
+          <dxb:BarButtonItem Content="{x:Static p:Strings.Exit}" Command="{Binding ExitCommand}" />
+        </dxb:PopupMenu>
+      </dx:NotifyIconService.ContextMenu>
+    </dx:NotifyIconService>
+  </dxmvvm:Interaction.Behaviors>
+
+  <DockPanel Margin="12">
+    <StackPanel DockPanel.Dock="Top">
+      <TextBlock FontSize="16" FontWeight="SemiBold" Text="{Binding ServerText, TargetNullValue={x:Static p:Strings.NoServer}}" />
+      <StackPanel Margin="0,8,0,0" Orientation="Horizontal">
+        <dx:SimpleButton Content="{Binding StartStopText}" Command="{Binding StartStopCommand}" MinWidth="130" />
+        <dx:SimpleButton Content="{Binding PauseText}" Command="{Binding PauseCommand}" Margin="8,0,0,0" />
+        <dx:SimpleButton Content="{x:Static p:Strings.Screenshot}" Command="{Binding ScreenshotCommand}" Margin="8,0,0,0" />
+      </StackPanel>
+      <StackPanel Margin="0,8,0,0" Orientation="Horizontal">
+        <dx:SimpleButton Content="{x:Static p:Strings.SignIn}" Command="{Binding SignInCommand}" />
+        <dx:SimpleButton Content="{x:Static p:Strings.SignOut}" Command="{Binding SignOutCommand}" Margin="8,0,0,0" />
+        <dx:SimpleButton Content="{x:Static p:Strings.Settings}" Command="{Binding SettingsCommand}" Margin="8,0,0,0" />
+      </StackPanel>
+      <TextBlock Margin="0,8,0,8" Text="{Binding Status}" TextWrapping="Wrap" />
+    </StackPanel>
+
+    <!-- The step preview: each step with its screenshot; a step can be deleted before it is uploaded. -->
+    <ListBox ItemsSource="{Binding Steps}" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{x:Static p:Strings.RecordedSteps}">
+      <ListBox.ItemTemplate>
+        <DataTemplate DataType="{x:Type local:StepItem}">
+          <DockPanel Margin="4">
+            <dx:SimpleButton DockPanel.Dock="Right" Content="{x:Static p:Strings.Delete}" VerticalAlignment="Center"
+                             Command="{Binding DataContext.DeleteStepCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                             CommandParameter="{Binding}" />
+            <Image DockPanel.Dock="Left" Source="{Binding Thumbnail}" Width="120" Margin="0,0,8,0" Stretch="Uniform" />
+            <TextBlock Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Center" />
+          </DockPanel>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </DockPanel>
+</dx:ThemedWindow>

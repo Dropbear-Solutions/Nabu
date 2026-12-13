@@ -104,18 +104,34 @@ public sealed class TeamSharingTests(ServerFixture fixture) : IClassFixture<Serv
         await Assertions.Expect(gracePage.Locator(".guide-card", new() { HasText = "Approving the budget" })).ToBeVisibleAsync();
         colleague.ConsoleErrors.Should().BeEmpty();
 
-        // Gus, a guest, sees the guide under "Shared with you", and no folders.
+        // Gus, a guest, lands on "Shared with you" (v0.5 acceptance criterion 3): the guide, and no folders. The
+        // library answers 404.
         var guest = await LaunchAsync();
         var gusPage = await guest.Context.NewPageAsync();
         await gusPage.GotoAsync(server.BaseUrl + "/Account/Login");
         await WebFlows.SignInAsync(gusPage, Gus);
-        await Assertions.Expect(gusPage.Locator("#all-guides-view")).ToContainTextAsync("Shared with you");
+        await gusPage.WaitForURLAsync(new System.Text.RegularExpressions.Regex("/w/[a-z0-9-]+/shared$"));
+        var shared = gusPage.Url;
+        await Assertions.Expect(gusPage.Locator("#shared-heading")).ToContainTextAsync("Shared with you");
+        await Assertions.Expect(gusPage.Locator("#nav-shared")).ToHaveAttributeAsync("aria-current", "page");
         await Assertions.Expect(gusPage.Locator("#guest-note")).ToBeVisibleAsync();
         await Assertions.Expect(gusPage.Locator("#folder-tree")).ToHaveCountAsync(0);
         await Assertions.Expect(gusPage.Locator(".guide-card", new() { HasText = "Approving the budget" })).ToBeVisibleAsync();
         await Browser.CaptureAsync(gusPage, "guest-library");
-        var folderPage = await gusPage.GotoAsync($"{server.BaseUrl}/?folder={board}");
-        folderPage!.Status.Should().Be(404, "Guests never browse folders");
+
+        // ADR 0067: the page passes axe in light and dark mode.
+        var problems = new System.Text.StringBuilder();
+        foreach (var scheme in new[] { ColorScheme.Light, ColorScheme.Dark })
+        {
+            await gusPage.EmulateMediaAsync(new() { ColorScheme = scheme });
+            await AccessibilityTests.CheckAsync(gusPage, shared, problems, scheme);
+        }
+
+        problems.ToString().Should().BeEmpty();
+        var library = shared[..^"/shared".Length];
+        (await gusPage.GotoAsync(library))!.Status.Should().Be(404, "Guests have no library");
+        (await gusPage.GotoAsync($"{library}?folder={board}"))!.Status.Should().Be(404, "Guests never browse folders");
+        (await gusPage.GotoAsync($"{library}/members"))!.Status.Should().Be(404, "nor see the member list");
         guest.ConsoleErrors.Where(e => !e.Contains("404", StringComparison.Ordinal)).Should().BeEmpty();
     }
 

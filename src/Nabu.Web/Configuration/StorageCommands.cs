@@ -3,9 +3,11 @@ using Nabu.Infrastructure.Storage;
 namespace Nabu.Web.Configuration;
 
 /// <summary>
-/// DEP-06 (ADR 0050): <c>dotnet Nabu.Web.dll storage migrate --to AzureBlob</c> copies every stored file from the
-/// configured store to the other one. Run it while the server runs (it copies almost everything), stop the server, run
-/// it again (it copies what was added meanwhile), set <c>Storage:Provider</c> to the new store and start the server.
+/// DEP-06 (ADR 0050): <c>nabu storage migrate --from LocalDisk --to AzureBlob</c> (or <c>dotnet Nabu.Web.dll storage
+/// migrate ...</c>) copies every stored file from the configured store to the other one. <c>--from</c> may be left
+/// out; when given it must name the configured store. Run it while the server runs (it copies almost everything), stop
+/// the server, run it again (it copies what was added meanwhile), set <c>Storage:Provider</c> to the new store and
+/// start the server.
 /// </summary>
 public static class StorageCommands
 {
@@ -18,11 +20,12 @@ public static class StorageCommands
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(output);
-        var at = Array.IndexOf(args, "--to");
-        var target = at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
-        if (target is null)
+        var target = Option(args, "--to");
+        var source = Option(args, "--from");
+        if (target is null || (source is null && args.Contains("--from")))
         {
-            await output.WriteLineAsync("Usage: storage migrate --to AzureBlob|LocalDisk");
+            await output.WriteLineAsync("Usage: storage migrate [--from LocalDisk|AzureBlob] --to AzureBlob|LocalDisk");
+            await output.WriteLineAsync("--from, when given, must be the store the server uses now (Storage:Provider).");
             return Usage;
         }
 
@@ -37,8 +40,8 @@ public static class StorageCommands
         });
         try
         {
-            var result = await migration.CopyAsync(target, progress, CancellationToken.None);
-            await output.WriteLineAsync($"Copied {result.Copied} files to {target}; {result.AlreadyThere} were there already; {result.Failed} failed.");
+            var result = await migration.CopyAsync(source, target, progress, CancellationToken.None);
+            await output.WriteLineAsync($"Copied {result.Copied} files to {target}; {result.AlreadyThere} were there already and the same; {result.Replaced} were there with different contents and were copied again; {result.Failed} failed.");
             if (result.Failed > 0)
             {
                 await output.WriteLineAsync("Run the command again to retry those that failed (see the log).");
@@ -53,5 +56,12 @@ public static class StorageCommands
             await output.WriteLineAsync(ex.Message);
             return Usage;
         }
+    }
+
+    /// <summary>The value after <paramref name="name"/>, if there is one that is not another option.</summary>
+    private static string? Option(string[] args, string name)
+    {
+        var at = Array.IndexOf(args, name);
+        return at >= 0 && at + 1 < args.Length && !args[at + 1].StartsWith("--", StringComparison.Ordinal) ? args[at + 1] : null;
     }
 }

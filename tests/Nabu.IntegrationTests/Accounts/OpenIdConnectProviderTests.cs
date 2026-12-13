@@ -2,8 +2,11 @@ using System.Net;
 using System.Text.Json;
 using AngleSharp.Html.Parser;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Nabu.Core.Workspaces;
+using Nabu.Infrastructure.Configuration;
+using Nabu.Infrastructure.Data;
 using Nabu.Infrastructure.Identity;
 using Nabu.IntegrationTests.Infrastructure;
 using Nabu.IntegrationTests.Library;
@@ -181,6 +184,7 @@ public sealed class OpenIdConnectProviderTests(SqlServerFixture sql, KeycloakFix
         var (logins, hasPassword, emailConfirmed) = await MicrosoftData.FindUserAsync(_factory, "kim@keycloak.example");
         logins.Should().ContainSingle().Which.Provider.Should().Be("oidc-keycloak");
         logins[0].Key.Should().NotContain("@", "the login key is Keycloak's subject, never the email address");
+        logins[0].Key.Should().StartWith(ExternalLoginKeys.IssuerTag(keycloak.Authority) + ":", "SEC-04: the key holds the issuer with the subject");
         (hasPassword, emailConfirmed).Should().Be((false, true));
         (await _factory.EventsAsync("user.signed_in")).Should().Contain(e => e.Contains("\"method\":\"oidc-keycloak\"", StringComparison.Ordinal));
 
@@ -235,6 +239,102 @@ public sealed class OpenIdConnectProviderTests(SqlServerFixture sql, KeycloakFix
     }
 
     [Fact]
+    public async Task A_login_made_before_the_issuer_was_in_the_key_keeps_working_and_is_given_the_new_key()
+    {
+        // SEC-04: before v1.0 the login key was the subject alone. Such a login is found and re-keyed at sign-in.
+        await _owner.InviteAsync(_factory, "kim@keycloak.example", WorkspaceRole.Viewer);
+        using (var first = new TestBrowser(_factory))
+        {
+            await first.OpenAsync("/Account/Login");
+            TestBrowser.Location(await keycloak.SignInAsync(first, "kim")).Should().Be("/");
+        }
+
+        var key = (await MicrosoftData.FindUserAsync(_factory, "kim@keycloak.example")).Logins.Single().Key;
+        var subject = key[(key.IndexOf(':', StringComparison.Ordinal) + 1)..];
+        await SetLoginKeyAsync(_factory, key, subject);
+        (await MicrosoftData.FindUserAsync(_factory, "kim@keycloak.example")).Logins.Single().Key.Should().Be(subject, "as stored before v1.0");
+
+        using var kim = new TestBrowser(_factory);
+        await kim.OpenAsync("/Account/Login");
+        TestBrowser.Location(await keycloak.SignInAsync(kim, "kim")).Should().Be("/", "nobody is locked out by the new key");
+        (await kim.MeAsync())!.Email.Should().Be("kim@keycloak.example");
+        (await MicrosoftData.FindUserAsync(_factory, "kim@keycloak.example")).Logins.Should().ContainSingle().Which.Key.Should().Be(key);
+    }
+
+    [Fact]
+    public async Task A_provider_limited_to_other_email_domains_refuses_everyone_else()
+    {
+        await using var limited = Start(new() { ["Authentication:OpenIdConnect:Providers:keycloak:AllowedEmailDomains:0"] = "example.org" });
+        using var owner = new TestBrowser(limited);
+        await owner.SetupOwnerAsync(limited);
+        await owner.InviteAsync(limited, "kim@keycloak.example", WorkspaceRole.Editor);
+
+        using var kim = new TestBrowser(limited);
+        await kim.OpenAsync("/Account/Login");
+        var refused = await keycloak.SignInAsync(kim, "kim");
+
+        refused.StatusCode.Should().Be(HttpStatusCode.OK);
+        var page = new HtmlParser().ParseDocument(await refused.Content.ReadAsStringAsync(Ct));
+        page.QuerySelector("#provider-sign-in-message")!.TextContent.Should().Contain("isn't in a domain this server accepts");
+        (await MicrosoftData.UserExistsAsync(limited, "kim@keycloak.example")).Should().BeFalse("even an invitation does not let another domain in");
+        (await limited.EventsAsync("user.sign_in_failed")).Should().Contain(e => e.Contains("oidc-keycloak", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task The_briefs_array_form_lets_people_from_an_allowed_domain_join_automatically()
+    {
+        // SEC-04: Authentication:OidcProviders with AllowedEmailDomains, AutoProvisionUsers and DefaultRole.
+        await using var automatic = Start(
+            new()
+            {
+                ["Authentication:OidcProviders:0:Name"] = "keycloak",
+                ["Authentication:OidcProviders:0:DisplayName"] = "Company login",
+                ["Authentication:OidcProviders:0:Authority"] = keycloak.Authority,
+                ["Authentication:OidcProviders:0:ClientId"] = "nabu",
+                ["Authentication:OidcProviders:0:ClientSecret"] = KeycloakFixture.ClientSecret,
+                ["Authentication:OidcProviders:0:RequireHttpsMetadata"] = "false",
+                ["Authentication:OidcProviders:0:AllowedEmailDomains:0"] = "keycloak.example",
+                ["Authentication:OidcProviders:0:AutoProvisionUsers"] = "true",
+                ["Authentication:OidcProviders:0:DefaultRole"] = "Editor",
+            },
+            namedForm: false);
+        using var owner = new TestBrowser(automatic);
+        await owner.SetupOwnerAsync(automatic);
+
+        using var kim = new TestBrowser(automatic);
+        var login = await kim.OpenAsync("/Account/Login");
+        login.QuerySelector("form.provider-sign-in[data-provider='keycloak'] button")!.TextContent.Should().Contain("Sign in with Company login");
+        TestBrowser.Location(await keycloak.SignInAsync(kim, "kim")).Should().Be("/", "no invitation is needed");
+        (await kim.MeAsync())!.Workspaces.Should().ContainSingle().Which.Role.Should().Be("Editor");
+        (await automatic.EventsAsync("member.joined")).Should().Contain(e => e.Contains("\"via\":\"oidc-keycloak\"", StringComparison.Ordinal));
+
+        // An address Keycloak has not verified does not join, nor does one outside the domains (Olive's).
+        using var una = new TestBrowser(automatic);
+        await una.OpenAsync("/Account/Login");
+        (await keycloak.SignInAsync(una, "una")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await MicrosoftData.UserExistsAsync(automatic, "una@keycloak.example")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Without_automatic_joining_nobody_without_an_invitation_gets_in()
+    {
+        await using var invitedOnly = Start(new()
+        {
+            ["Authentication:OpenIdConnect:Providers:keycloak:AllowedEmailDomains:0"] = "keycloak.example",
+            ["Authentication:OpenIdConnect:Providers:keycloak:AutoProvisionUsers"] = "false",
+        });
+        using var owner = new TestBrowser(invitedOnly);
+        await owner.SetupOwnerAsync(invitedOnly);
+
+        using var kim = new TestBrowser(invitedOnly);
+        await kim.OpenAsync("/Account/Login");
+        var refused = await keycloak.SignInAsync(kim, "kim");
+
+        refused.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await MicrosoftData.UserExistsAsync(invitedOnly, "kim@keycloak.example")).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task The_first_account_of_a_new_server_can_be_made_with_the_provider()
     {
         await using var fresh = new NabuAppFactory(sql.NewDatabaseConnectionString());
@@ -261,5 +361,29 @@ public sealed class OpenIdConnectProviderTests(SqlServerFixture sql, KeycloakFix
         await using var scope = fresh.Services.CreateAsyncScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<NabuUser>>();
         (await users.GetLoginsAsync((await users.FindByEmailAsync("kim@keycloak.example"))!)).Should().ContainSingle().Which.LoginProvider.Should().Be("oidc-keycloak");
+    }
+
+    /// <summary>A server of its own with the Keycloak provider (in the named form unless <paramref name="namedForm"/> is false) and <paramref name="settings"/>.</summary>
+    private NabuAppFactory Start(Dictionary<string, string> settings, bool namedForm = true)
+    {
+        var factory = new NabuAppFactory(sql.NewDatabaseConnectionString()) { CaptureEmail = true };
+        foreach (var (key, value) in _factory.Settings.Where(_ => namedForm))
+        {
+            factory.Settings[key] = value;
+        }
+
+        foreach (var (key, value) in settings)
+        {
+            factory.Settings[key] = value;
+        }
+
+        return factory;
+    }
+
+    private static async Task SetLoginKeyAsync(NabuAppFactory factory, string from, string to)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<NabuDbContext>();
+        await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE [AspNetUserLogins] SET [ProviderKey] = {to} WHERE [LoginProvider] = 'oidc-keycloak' AND [ProviderKey] = {from}", Ct);
     }
 }

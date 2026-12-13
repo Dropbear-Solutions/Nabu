@@ -39,8 +39,13 @@ export interface WorkspacePolicy {
 
 /** ADM-08: what an organisation sets for the extension through browser policy (chrome.storage.managed). */
 export interface ManagedSettings {
-  /** The server, which the person then cannot change. */
+  /** The server, which the person then cannot change, unless `lockServerUrl` is false. */
   serverUrl?: string;
+  /**
+   * ADM-08 (ADR 0082): set, as false, only with a server and when the policy's `lockServerUrl` is false. The server is
+   * then only the one suggested: the person may add, choose and remove servers. Not set: the server is locked.
+   */
+  lockServerUrl?: false;
   /** Strict mode for everyone; false or missing leaves the choice to the workspace and the person. */
   strictMode?: boolean;
   blockedSites: string[];
@@ -83,6 +88,24 @@ export function mergeRules(managed: ManagedSettings, workspace: WorkspacePolicy 
     selectors: unique([managed.selectors, known?.selectors ?? []]),
     detection: known?.detection ?? DEFAULT_DETECTION,
   };
+}
+
+/** ADM-08: the server the organisation set and locked, which is the only one the person may add or choose. */
+export function lockedServer(managed: ManagedSettings): string | undefined {
+  return managed.lockServerUrl === false ? undefined : managed.serverUrl;
+}
+
+/**
+ * ADM-08 (ADR 0082): the server to switch to when the policy is read, if any. A locked server is always the one in
+ * use once the person has connected to it; a suggested one (`lockServerUrl` false) only while no other is in use.
+ */
+export function managedServerToUse(managed: ManagedSettings, servers: string[], active: string | undefined): string | undefined {
+  const server = managed.serverUrl;
+  if (!server || !servers.includes(server) || server === active) {
+    return undefined;
+  }
+
+  return managed.lockServerUrl === false && active !== undefined ? undefined : server;
 }
 
 /** The workspace's policy from the server's answer; undefined for anything that is not one. */
@@ -132,6 +155,8 @@ export function parseManaged(raw: Record<string, unknown> | undefined): ManagedS
 
   return {
     ...(serverUrl ? { serverUrl } : {}),
+    // Only false unlocks it: true, anything else and not set keep the organisation's server locked.
+    ...(serverUrl && raw['lockServerUrl'] === false ? { lockServerUrl: false as const } : {}),
     ...(raw['strictMode'] === true ? { strictMode: true } : {}),
     blockedSites: cleanSites(raw['blockedSites']),
     allowedSites: cleanSites(raw['allowedSites']),

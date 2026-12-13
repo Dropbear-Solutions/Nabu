@@ -5,7 +5,9 @@ using Nabu.Core.Events;
 using Nabu.Core.Guides;
 using Nabu.Core.Imaging;
 using Nabu.Core.Jobs;
+using Nabu.Core.Storage;
 using Nabu.Infrastructure.Data;
+using Nabu.Infrastructure.Privacy;
 using Nabu.Infrastructure.Recordings;
 using Nabu.Infrastructure.Storage;
 
@@ -42,7 +44,8 @@ public sealed record NewStep(Guid? AfterStepId, string? InstructionHtml, StepKin
 /// The result of a step command. Every saved change also touches the guide (its <c>UpdatedUtc</c>, so the library
 /// sorts it first), which changes the guide's row version: <see cref="GuideRowVersion"/> is the new one.
 /// <see cref="Order"/> lists every step with its number and row version after the change, because moving one step
-/// changes the row versions of the steps it moved past.
+/// changes the row versions of the steps it moved past. EDT-06 (ADR 0056): <see cref="ImageUndo"/> is the token that
+/// brings back the screenshot a change replaced or removed (<see cref="StepImageTokens"/>).
 /// </summary>
 public sealed record StepResult(
     StepOutcome Outcome,
@@ -50,7 +53,8 @@ public sealed record StepResult(
     Step? Step = null,
     byte[]? GuideRowVersion = null,
     IReadOnlyList<StepPosition>? Order = null,
-    IReadOnlyList<Step>? Added = null)
+    IReadOnlyList<Step>? Added = null,
+    string? ImageUndo = null)
 {
     public static StepResult NotFound { get; } = new(StepOutcome.NotFound);
 
@@ -76,7 +80,10 @@ public sealed class StepService(
     Privacy.RedactionService redactions,
     GuideMediaService media,
     Permissions.IPermissionService permissions,
+    GuideReaders readers,
     VersionBaseline baseline,
+    StepImageTokens imageTokens,
+    IBlobStore blobs,
     TimeProvider time,
     IStringLocalizer l,
     ILogger<StepService> logger)
@@ -129,7 +136,7 @@ public sealed class StepService(
             RichText instruction;
             var refused = step.Kind == StepKind.Section
                 ? ValidateSectionTitle(changes.InstructionHtml, out instruction)
-                : ValidateInstruction(changes.InstructionHtml, out instruction);
+                : ValidateInstruction(changes.InstructionHtml, out instruction, step.Kind == StepKind.Step);
             if (refused is { } error)
             {
                 return StepResult.Invalid(error);
@@ -157,8 +164,9 @@ public sealed class StepService(
 
             // IMG-08: only the layers change; the original image is never touched. PRV-03 (ADR 0043): of the regions the
             // detectors found, the client can only remove some (Remove) or keep them (Keep): never add, move or relabel one.
+            // GEN-05 (ADR 0033, amended): the suggested crop is generation's; a client applies it as the crop, never sets it.
             var current = StepView.Parse(step.ViewJson);
-            var json = (view with { Redactions = current.WithReviewFrom(view).Redactions }).Normalize(width, height).ToJson();
+            var json = (view with { Redactions = current.WithReviewFrom(view).Redactions, SuggestedCrop = current.SuggestedCrop }).Normalize(width, height).ToJson();
             imageChanged = json != step.ViewJson;
             step.ViewJson = json;
             if (imageChanged)
@@ -202,7 +210,9 @@ public sealed class StepService(
         }
 
         var html = request.InstructionHtml ?? string.Empty;
-        var refused = request.Kind == StepKind.Section ? ValidateSectionTitle(html, out var instruction) : ValidateInstruction(html, out instruction);
+        var refused = request.Kind == StepKind.Section
+            ? ValidateSectionTitle(html, out var instruction)
+            : ValidateInstruction(html, out instruction, request.Kind == StepKind.Step);
         if (refused is { } error)
         {
             return StepResult.Invalid(error);
@@ -282,6 +292,10 @@ public sealed class StepService(
             ImageHeight = source.ImageHeight,
             ViewJson = source.ViewJson,
             NeedsReview = source.NeedsReview,
+
+            // EDT-11: a copy of a row copied from another guide came from there too.
+            SourceGuideId = source.SourceGuideId,
+            SourceStepId = source.SourceStepId,
             CreatedUtc = now,
             UpdatedUtc = now,
         };
@@ -456,7 +470,9 @@ public sealed class StepService(
         }
 
         // ADR 0027: stored by content. The previous image, and this one if the save fails, are left to the storage
-        // clean-up, which deletes a file only once no step (or copy of one) has shown it for a while.
+        // clean-up, which deletes a file only once no step (or copy of one) has shown it for a while. EDT-06 (ADR 0056):
+        // the answer carries a token that brings the previous image back, for an undo.
+        var undo = imageTokens.Seal(step);
         step.ImageBlobKey = await content.StoreAsync(processed.Data, "webp", cancellationToken);
         step.ImageWidth = processed.Width;
         step.ImageHeight = processed.Height;
@@ -472,12 +488,13 @@ public sealed class StepService(
         step.UpdatedUtc = Now;
         db.Entry(step).Property(s => s.RowVersion).OriginalValue = rowVersion;
         Raise(access, new StepEdited(access.Guide.Id, step.Id, [StepFields.Image, StepFields.Layers]));
-        return await SaveAsync(access, step, imageChanged: true, cancellationToken);
+        return WithUndo(await SaveAsync(access, step, imageChanged: true, cancellationToken), undo);
     }
 
     /// <summary>
     /// EDT-10: takes the screenshot off a step; its text stays. The file is kept while any step, deleted or not, still
-    /// shows it (ADR 0027), and the version history (EDT-12) is what brings an old screenshot back.
+    /// shows it (ADR 0027). EDT-06 (ADR 0056): the answer carries a token that brings it back for
+    /// <see cref="UndoWindow"/> (<see cref="RestoreImageAsync"/>); after that, the version history (EDT-12) does.
     /// </summary>
     public async Task<StepResult> RemoveImageAsync(GuideAccess access, Guid stepId, byte[] rowVersion, CancellationToken cancellationToken)
     {
@@ -498,6 +515,7 @@ public sealed class StepService(
             return StepResult.Invalid(l["This step has no image."]);
         }
 
+        var undo = imageTokens.Seal(step);
         step.ImageBlobKey = null;
         step.ImageWidth = null;
         step.ImageHeight = null;
@@ -508,21 +526,94 @@ public sealed class StepService(
         step.UpdatedUtc = Now;
         db.Entry(step).Property(s => s.RowVersion).OriginalValue = rowVersion;
         Raise(access, new StepEdited(access.Guide.Id, step.Id, [StepFields.Image, StepFields.Layers]));
-        return await SaveAsync(access, step, imageChanged: true, cancellationToken);
+        return WithUndo(await SaveAsync(access, step, imageChanged: true, cancellationToken), undo);
     }
 
     /// <summary>
-    /// EDT-09: merges a step with the step right after it. The second step's text is added to the first's, and its
-    /// screenshot comes along when the first has none (when both have one, the first keeps its own). The second step
-    /// is deleted, so <see cref="RestoreAsync"/> brings it back, text and screenshot, for <see cref="UndoWindow"/>.
-    /// Both row versions are checked, so nothing someone else changed in the meantime is merged unseen.
+    /// EDT-06 (ADR 0056, amended 2026-12-09): the undo of replacing or removing a step's screenshot. The step gets back
+    /// the screenshot a token from <see cref="SetImageAsync"/>, <see cref="RemoveImageAsync"/> or an earlier call of
+    /// this method keeps (<see cref="StepImageTokens"/>), with its layers; the answer carries a token for the screenshot
+    /// it replaced, for a redo. The server checks the token was made for this step, less than <see cref="UndoWindow"/>
+    /// ago, and that the file is still stored.
     /// </summary>
-    public async Task<StepResult> MergeAsync(GuideAccess access, Guid stepId, byte[] rowVersion, byte[] nextRowVersion, CancellationToken cancellationToken)
+    /// <remarks>
+    /// PRV-07 (ADR 0043): a screenshot that was flattened comes back flattened, without its original. One whose blurs
+    /// were still in review comes back in review until the time it had (a full review time if it had none); if that
+    /// time has passed, its blurs are drawn in at once. One that blurs were drawn into elsewhere in the guide since (a
+    /// version marks it redacted) does not come back.
+    /// </remarks>
+    public async Task<StepResult> RestoreImageAsync(GuideAccess access, Guid stepId, string? token, byte[] rowVersion, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(access);
         if (!access.CanEdit)
         {
             return StepResult.Invalid(l["You cannot edit this guide."]);
+        }
+
+        var step = await FindAsync(access, stepId, cancellationToken);
+        if (step is null)
+        {
+            return StepResult.NotFound;
+        }
+
+        if (step.Kind != StepKind.Step)
+        {
+            return StepResult.Invalid(l["Only a step can have an image."]);
+        }
+
+        if (imageTokens.Open(token, access.Guide.Id, stepId) is not { } image
+            || await db.GuideVersionImages.AnyAsync(i => i.GuideId == access.Guide.Id && i.BlobKey == image.Key && i.Redacted, cancellationToken)
+            || !await blobs.ExistsAsync(image.Key, cancellationToken))
+        {
+            return StepResult.Invalid(l["That screenshot can no longer be brought back. The version history keeps older ones."]);
+        }
+
+        var undo = imageTokens.Seal(step);
+        var now = Now;
+        step.ImageBlobKey = image.Key;
+        step.ImageWidth = image.Width;
+        step.ImageHeight = image.Height;
+        step.ViewJson = image.ViewJson;
+        step.OriginalBlobKey = null;
+        step.ImageFlattenedUtc = image.FlattenedUtc;
+        step.FlattenDueUtc = image.FlattenDueUtc;
+        await ScheduleFlattenAsync(access, step, cancellationToken);
+        if (step.FlattenDueUtc <= now)
+        {
+            // Its review time has passed: what is blurred is drawn in, as it would have been on the step.
+            jobs.Enqueue(new FlattenRedactionsJob(access.Guide.Id));
+        }
+
+        step.UpdatedUtc = now;
+        db.Entry(step).Property(s => s.RowVersion).OriginalValue = rowVersion;
+        Raise(access, new StepEdited(access.Guide.Id, step.Id, [StepFields.Image, StepFields.Layers]));
+        return WithUndo(await SaveAsync(access, step, imageChanged: true, cancellationToken), undo);
+    }
+
+    private static StepResult WithUndo(StepResult result, string? undo) =>
+        result.Outcome == StepOutcome.Saved ? result with { ImageUndo = undo } : result;
+
+    /// <summary>
+    /// EDT-09: merges a step with the step right after it into one step with both texts, the first's before the
+    /// second's. When only one of them has a screenshot, the merged step has it; when both have one,
+    /// <paramref name="keepImage"/> says whose it keeps. The first step stays, unless both have a screenshot and the
+    /// next step's is kept: then the next step stays (with its screenshot as it is, and its comments). The other step
+    /// is deleted, so <see cref="RestoreAsync"/> brings it back, text and screenshot, for <see cref="UndoWindow"/>.
+    /// Both row versions are checked, so nothing someone else changed in the meantime is merged unseen. The answer's
+    /// step is the one that stays.
+    /// </summary>
+    public async Task<StepResult> MergeAsync(
+        GuideAccess access, Guid stepId, byte[] rowVersion, byte[] nextRowVersion, MergeImage keepImage, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(access);
+        if (!access.CanEdit)
+        {
+            return StepResult.Invalid(l["You cannot edit this guide."]);
+        }
+
+        if (!Enum.IsDefined(keepImage))
+        {
+            return StepResult.Invalid(l["Choose which screenshot to keep."]);
         }
 
         var order = await db.Steps.Where(s => s.GuideId == access.Guide.Id)
@@ -552,14 +643,16 @@ public sealed class StepService(
             return StepResult.Invalid(l["Only two steps next to each other can be merged."]);
         }
 
-        if (ValidateInstruction(step.InstructionHtml + next.InstructionHtml, out var text) is { } error)
+        if (ValidateInstruction(step.InstructionHtml + next.InstructionHtml, out var text, callouts: true) is { } error)
         {
             return StepResult.Invalid(error);
         }
 
+        // When both have a screenshot and the next step's is kept, the next step stays; otherwise the first does.
+        var keepNext = step.ImageBlobKey is not null && next.ImageBlobKey is not null && keepImage == MergeImage.Next;
+        var (kept, gone) = keepNext ? (next, step) : (step, next);
         List<string> fields = [StepFields.Text];
-        var moved = step.ImageBlobKey is null && next.ImageBlobKey is not null;
-        if (moved)
+        if (step.ImageBlobKey is null && next.ImageBlobKey is not null)
         {
             // The second step keeps its own copy of these, for when it is restored (ADR 0027: images are shared by key).
             step.ImageBlobKey = next.ImageBlobKey;
@@ -574,21 +667,21 @@ public sealed class StepService(
         }
 
         var now = Now;
-        step.InstructionHtml = text.Html;
-        step.InstructionText = text.Text;
-        step.NeedsReview = step.NeedsReview || next.NeedsReview;
-        step.UpdatedUtc = now;
-        next.DeletedUtc = now;
-        next.UpdatedUtc = now;
+        kept.InstructionHtml = text.Html;
+        kept.InstructionText = text.Text;
+        kept.NeedsReview = step.NeedsReview || next.NeedsReview;
+        kept.UpdatedUtc = now;
+        gone.DeletedUtc = now;
+        gone.UpdatedUtc = now;
         db.Entry(step).Property(s => s.RowVersion).OriginalValue = rowVersion;
         db.Entry(next).Property(s => s.RowVersion).OriginalValue = nextRowVersion;
-        jobs.Enqueue(new PurgeDeletedStepJob(next.Id), now + UndoWindow);
-        Raise(access, new StepEdited(access.Guide.Id, step.Id, fields));
-        Raise(access, new StepDeleted(access.Guide.Id, next.Id));
-        var result = await SaveAsync(access, step, imageChanged: true, cancellationToken);
+        jobs.Enqueue(new PurgeDeletedStepJob(gone.Id), now + UndoWindow);
+        Raise(access, new StepEdited(access.Guide.Id, kept.Id, fields));
+        Raise(access, new StepDeleted(access.Guide.Id, gone.Id));
+        var result = await SaveAsync(access, kept, imageChanged: true, cancellationToken);
         if (result.Outcome == StepOutcome.Saved)
         {
-            logger.LogInformation("Step {NextId} of guide {GuideId} merged into step {StepId} by {UserId}.", next.Id, access.Guide.Id, step.Id, access.UserId);
+            logger.LogInformation("Step {GoneId} of guide {GuideId} merged into step {StepId} by {UserId}.", gone.Id, access.Guide.Id, kept.Id, access.UserId);
         }
 
         return result;
@@ -598,7 +691,10 @@ public sealed class StepService(
     /// EDT-11: copies rows (steps, headings and callouts) of another guide the person can read, in the same workspace,
     /// after <paramref name="afterStepId"/> (first when null); all of them when <paramref name="stepIds"/> is null. A
     /// screenshot comes with its highlight, crop and annotations. Whatever was blurred in it is drawn into the copy
-    /// (PRV-02, ADR 0043): the copy's editors may not be the original's, and must not be able to uncover it.
+    /// (PRV-02, ADR 0043): the copy's editors may not be the original's, and must not be able to uncover it. The rows
+    /// are copied as the person reads them (COL-04, ADR 0058): someone who cannot edit a guide in a folder that requires
+    /// approvals copies its published version, never its draft. Each copy remembers the guide and row it came from
+    /// (ADR 0077).
     /// </summary>
     public async Task<StepResult> InsertFromGuideAsync(GuideAccess access, Guid sourceGuideId, IReadOnlyCollection<Guid>? stepIds, Guid? afterStepId, CancellationToken cancellationToken)
     {
@@ -615,10 +711,13 @@ public sealed class StepService(
             return StepResult.NotFound;
         }
 
-        var rows = await db.Steps.AsNoTracking()
-            .Where(s => s.GuideId == source.Guide.Id)
-            .OrderBy(s => s.SortOrder).ThenBy(s => s.CreatedUtc)
-            .ToListAsync(cancellationToken);
+        if (await readers.ReadAsync(source.Guide, source.CanEdit, cancellationToken) is not { } readable)
+        {
+            // Nothing of it is published for this person yet: it does not exist for them.
+            return StepResult.NotFound;
+        }
+
+        var rows = readable.Rows.ToList();
         if (stepIds is not null)
         {
             var wanted = stepIds.ToHashSet();
@@ -669,6 +768,8 @@ public sealed class StepService(
                 PageTitle = row.PageTitle,
                 TypedValue = row.TypedValue,
                 NeedsReview = row.NeedsReview,
+                SourceGuideId = source.Guide.Id,
+                SourceStepId = row.Id,
                 CreatedUtc = now,
                 UpdatedUtc = now,
             };
@@ -784,7 +885,7 @@ public sealed class StepService(
 
         // EDT-12 (ADR 0057): a guide without versions keeps how it was before this first change.
         await baseline.EnsureAsync(guide.Id, cancellationToken);
-        var render = imageChanged ? jobs.Enqueue(new RenderStepImagesJob(guide.Id)) : null;
+        var render = imageChanged ? jobs.Enqueue(new RenderStepImagesJob(guide.Id), workspaceId: guide.WorkspaceId) : null;
         var now = Now;
         byte[] guideRowVersion;
         try
@@ -860,7 +961,11 @@ public sealed class StepService(
         return null;
     }
 
-    private string? ValidateInstruction(string html, out RichText instruction)
+    /// <summary>
+    /// A step's or callout's text from the HTML a client sends. A step's text may hold callouts (EDT-07, ADR 0077); a
+    /// callout's may not.
+    /// </summary>
+    private string? ValidateInstruction(string html, out RichText instruction, bool callouts)
     {
         instruction = RichText.Empty;
         if (html.Length > Step.InstructionMaxLength * 2)
@@ -868,11 +973,21 @@ public sealed class StepService(
             return l["The instruction is too long."];
         }
 
-        instruction = sanitizer.Sanitize(html);
+        instruction = callouts ? sanitizer.SanitizeStep(html) : sanitizer.Sanitize(html);
         return instruction.Text.Length > Step.InstructionMaxLength || instruction.Html.Length > Step.InstructionMaxLength * 2
             ? l["The instruction is too long."].Value
             : null;
     }
+}
+
+/// <summary>EDT-09: whose screenshot a merged step keeps when both steps have one.</summary>
+public enum MergeImage
+{
+    /// <summary>The first step's (the step the merge was asked for).</summary>
+    This = 0,
+
+    /// <summary>The next step's.</summary>
+    Next = 1,
 }
 
 /// <summary>

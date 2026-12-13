@@ -40,6 +40,11 @@ internal sealed class BulkActionItemConfiguration : IEntityTypeConfiguration<Bul
         builder.Property(i => i.Reason).HasMaxLength(BulkActionItem.ReasonMaxLength);
         builder.Property(i => i.PartBlobKey).HasMaxLength(BlobKeys.MaxLength);
         builder.Property(i => i.PartName).HasMaxLength(BulkActionItem.PartNameMaxLength);
+
+        // ADR 0074: pages take part too; the column keeps its first name, and holds a page's ID for a page (and, LIB-09,
+        // a folder's for a folder). The sentinel is a value no item has, so EF always writes the type, Folder (0)
+        // included, instead of leaving it to the column's default.
+        builder.Property(i => i.ItemType).HasDefaultValue(Core.Permissions.ItemType.Guide).HasSentinel((Core.Permissions.ItemType)(-1));
         builder.HasOne<BulkAction>().WithMany().HasForeignKey(i => i.BulkActionId).OnDelete(DeleteBehavior.Cascade);
     }
 }

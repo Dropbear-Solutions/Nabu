@@ -5,7 +5,8 @@
     as HTML. Images load lazily from addresses that always lead to the flattened image (PRV-02), at the smallest size
     that is sharp on the reader's screen (srcset, NFR-04); width and height reserve their space so the page does not
     jump while they load. GEN-06: section headings are h2 under the guide's h1, each followed by its own list of
-    steps, which carries on the numbering (start). EDT-07: callouts sit between the lists, as notes.
+    steps, which carries on the numbering (start). EDT-07: callouts sit between the lists, as notes, and a step's text
+    may hold callouts of its own (ADR 0077), which say what they are in words too.
 *@
 @using Nabu.Core.Guides
 @using Nabu.Infrastructure.Guides
@@ -21,15 +22,6 @@
     // SHR-07 (ADR 0060): set by the pages that offer viewer modes (the viewer, share links and embeds).
     var mode = ViewData["GuideMode"] as Nabu.Web.Pages.Guides.GuideMode?;
     var showImages = mode != Nabu.Web.Pages.Guides.GuideMode.Text;
-
-    // EDT-07: the Bootstrap colour of each callout style (alerts keep text contrast at WCAG AA in both colour modes).
-    static string CalloutVariant(CalloutStyle style) => style switch
-    {
-        CalloutStyle.Tip => "success",
-        CalloutStyle.Warning => "warning",
-        CalloutStyle.Danger => "danger",
-        _ => "primary",
-    };
 }
 <article class="guide" aria-labelledby="@(prefix)guide-title" data-guide-mode="@(mode is { } m ? Nabu.Web.Pages.Guides.GuideModes.Value(m) : null)">
     <header class="mb-4">
@@ -49,6 +41,10 @@
             {
                 <span><i class="bi bi-globe me-1" aria-hidden="true"></i>@Model.SourceDomain</span>
             }
+            @if (!string.IsNullOrEmpty(Model.SourceApp))
+            {
+                <span><i class="bi bi-window me-1" aria-hidden="true"></i>@Model.SourceApp</span>
+            }
         </p>
         @if (!string.IsNullOrWhiteSpace(Model.DescriptionHtml))
         {
@@ -64,7 +60,15 @@
                         <a href="?mode=@Nabu.Web.Pages.Guides.GuideModes.Value(value)" class="btn btn-outline-secondary@(value == current ? " active" : null)" aria-current="@(value == current ? "true" : null)" data-guide-mode-link="@Nabu.Web.Pages.Guides.GuideModes.Value(value)"><i class="bi @icon me-1" aria-hidden="true"></i>@label</a>
                     }
                 </nav>
-                <button type="button" class="btn btn-sm btn-outline-secondary" data-print-guide><i class="bi bi-printer me-1" aria-hidden="true"></i>@L["Print"]</button>
+                @* SHR-10 (ADR 0080): Print opens the print view the PDF is made from, which prints itself; the browser's own print prints this page. *@
+                @if (Model.PrintUrl is { } print)
+                {
+                    <a href="@print" target="_blank" class="btn btn-sm btn-outline-secondary" data-print-view><i class="bi bi-printer me-1" aria-hidden="true"></i>@L["Print"]<span class="visually-hidden"> @L["(opens in a new tab)"]</span></a>
+                }
+                else
+                {
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-print-guide><i class="bi bi-printer me-1" aria-hidden="true"></i>@L["Print"]</button>
+                }
             </div>
         }
     </header>
@@ -100,14 +104,8 @@
         {
             @if (block is GuideContentCallout callout)
             {
-                @* EDT-07: a note readers should not miss; its label says what it is, so colour is never the only cue. *@
-                <div class="guide-callout alert alert-@CalloutVariant(callout.Style) d-flex gap-2 align-items-start" role="note" data-step-id="@callout.Id">
-                    <i class="bi @Callouts.Icon(callout.Style) flex-shrink-0" aria-hidden="true"></i>
-                    <div class="flex-grow-1 min-w-0 text-break">
-                        <strong class="guide-callout-label d-block">@Callouts.Label(callout.Style, L)</strong>
-                        <div class="guide-callout-text">@Html.Raw(callout.InstructionHtml)</div>
-                    </div>
-                </div>
+                @* EDT-07: a note readers should not miss (shared with the callouts of pages, PAG-01). *@
+                @await Html.PartialAsync("/Pages/Shared/_Callout.cshtml", new Nabu.Web.Pages.Shared.CalloutView(callout.Id, callout.Style, callout.InstructionHtml, "guide-callout"))
             }
             else if (block is GuideContentStepList list)
             {
@@ -118,7 +116,7 @@
                         <li class="guide-step" id="@(prefix)step-@step.Number" data-step-id="@step.Id">
                             <div class="d-flex gap-3 align-items-start mb-3">
                                 <span class="step-number badge rounded-pill text-bg-primary">@step.Number</span>
-                                <div class="step-text flex-grow-1 text-break">@Html.Raw(step.InstructionHtml)</div>
+                                <div class="step-text flex-grow-1 text-break">@Html.Raw(Callouts.ForReaders(step.InstructionHtml, L, icons: true))</div>
                             </div>
                             @if (step.ImageUrl is not null && showImages)
                             {

@@ -48,9 +48,17 @@ public sealed class Firefox : IDisposable
         return (firefox, driver, missing);
     }
 
-    public static Firefox Launch(string firefox, string geckodriver)
+    /// <param name="firefox">Firefox's path.</param>
+    /// <param name="geckodriver">geckodriver's path.</param>
+    /// <param name="hosts">Host names Firefox resolves to this computer (<see cref="TestSites"/>), for pages on several sites.</param>
+    public static Firefox Launch(string firefox, string geckodriver, IEnumerable<string>? hosts = null)
     {
         Environment.SetEnvironmentVariable("SE_AVOID_STATS", "true");
+        // Recent Firefox (161 on the CI runners) refuses WebDriver commands in privileged pages, which include the
+        // extension's own moz-extension:// pages this test works in, unless it is started with system access. That is
+        // what geckodriver's --allow-system-access sets, and Firefox inherits it from geckodriver. Only this throwaway
+        // test browser gets it.
+        Environment.SetEnvironmentVariable("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1");
         var service = FirefoxDriverService.CreateDefaultService(Path.GetDirectoryName(geckodriver)!, Path.GetFileName(geckodriver));
         service.HideCommandPromptWindow = true;
         service.SuppressInitialDiagnosticInformation = true;
@@ -68,6 +76,12 @@ public sealed class Firefox : IDisposable
         options.SetPreference("app.update.disabledForTesting", true);
         options.SetPreference("datareporting.policy.dataSubmissionEnabled", false);
         options.SetPreference("toolkit.telemetry.enabled", false);
+        if (hosts is not null)
+        {
+            // CAP-14 and CAP-16 need pages on sites of their own: Firefox finds these names on this computer.
+            options.SetPreference("network.dns.localDomains", string.Join(',', hosts));
+        }
+
         if (Environment.GetEnvironmentVariable("NABU_E2E_GECKO_LOG") is { Length: > 0 } log)
         {
             // For finding out why something fails: geckodriver's log, with the browser's and the extension's console in it.
@@ -158,6 +172,65 @@ public sealed class TestPages : IDisposable
             var path = context.Request.Url?.AbsolutePath ?? "/";
             var body = _pages.TryGetValue(path, out var page) ? page : _pages.Values.First();
             var bytes = Encoding.UTF8.GetBytes(body);
+            context.Response.ContentType = "text/html; charset=utf-8";
+            context.Response.ContentLength64 = bytes.Length;
+            await context.Response.OutputStream.WriteAsync(bytes);
+            context.Response.Close();
+        }
+    }
+}
+
+/// <summary>
+/// Pages on several sites for the tests in Firefox (CAP-11, CAP-14, CAP-16): one plain web server answers for every host
+/// name in <c>pages</c>, which Firefox resolves to this computer (<see cref="Firefox.Launch"/> with the same names).
+/// Each host has one page, whatever the path.
+/// </summary>
+public sealed class TestSites : IDisposable
+{
+    private readonly HttpListener _listener = new();
+    private readonly Dictionary<string, string> _pages;
+
+    public TestSites(Dictionary<string, string> pages)
+    {
+        _pages = pages;
+        using (var probe = new TcpListener(IPAddress.Loopback, 0))
+        {
+            probe.Start();
+            Port = ((IPEndPoint)probe.LocalEndpoint).Port;
+        }
+
+        _listener.Prefixes.Add($"http://*:{Port}/");
+        _listener.Start();
+        _ = Task.Run(ServeAsync);
+    }
+
+    public int Port { get; }
+
+    public IEnumerable<string> Hosts => _pages.Keys;
+
+    /// <summary>The address of a page, which Firefox's match patterns know without the port.</summary>
+    public string Url(string host, string path) => $"http://{host}:{Port}{path}";
+
+    public void Dispose() => _listener.Close();
+
+    private async Task ServeAsync()
+    {
+        while (_listener.IsListening)
+        {
+            HttpListenerContext context;
+            try
+            {
+                context = await _listener.GetContextAsync();
+            }
+            catch (Exception exception) when (exception is HttpListenerException or ObjectDisposedException)
+            {
+                return;
+            }
+
+            var host = context.Request.Url?.Host ?? string.Empty;
+            var found = _pages.TryGetValue(host, out var page);
+            var bytes = Encoding.UTF8.GetBytes(found ? page! : "Not found");
+            context.Response.StatusCode = found ? 200 : 404;
             context.Response.ContentType = "text/html; charset=utf-8";
             context.Response.ContentLength64 = bytes.Length;
             await context.Response.OutputStream.WriteAsync(bytes);

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    DSK-01 to DSK-04 tests: a small WPF window with the controls the recorder must describe (buttons, a text box, a
+    password box, a combo box and a check box). The UI tests start it, click and type in it, and check the steps.
+    It uses no DevExpress, so it builds on Linux too.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>$(NabuWindowsTargetFramework)</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <UseWPF>true</UseWPF>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- The file description Windows shows, which the recorder uses as the app's name. -->
+    <AssemblyTitle>Nabu test app</AssemblyTitle>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- CAP-13: the test app excludes itself from capture with the recorder's own call. -->
+    <ProjectReference Include="..\..\src\Nabu.Recorder.Windows\Nabu.Recorder.Windows.csproj" />
+  </ItemGroup>
+</Project>

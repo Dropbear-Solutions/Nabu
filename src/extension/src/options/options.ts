@@ -1,6 +1,6 @@
 import '../shared/browser';
 import { normaliseServer } from '../background/settings';
-import { t, localise } from '../shared/i18n';
+import { t, localise, words } from '../shared/i18n';
 import { element, getStatus, send, show } from '../shared/messaging';
 import type { CommandMessage, PersonalStatus, Status } from '../shared/protocol';
 import { parseSiteList } from '../shared/sites';
@@ -8,11 +8,14 @@ import { applyColourMode } from '../shared/theme';
 
 /**
  * CAP-25 and SEC-09: choose the server, sign in with PKCE, choose the workspace. ADM-08: a server the organisation set
- * cannot be changed. CAP-16 and PRV-04: the person's own blocked and allowed sites and strict mode, next to what the
- * organisation and the workspace already require.
+ * cannot be changed, unless the organisation unlocked it. CAP-16 and PRV-04: the person's own blocked and allowed sites
+ * and strict mode, next to what the organisation and the workspace already require.
  */
 
 localise(document);
+
+/** The server's setting for the extension's redirect address (ADR 0010): a name in its configuration, never translated. */
+const REDIRECT_SETTING = 'Authentication__Extension__RedirectUris__0';
 
 function message(text: string | undefined, kind: 'danger' | 'success' = 'danger'): void {
   const box = element('message');
@@ -22,6 +25,8 @@ function message(text: string | undefined, kind: 'danger' | 'success' = 'danger'
 
 function render(status: Status): void {
   const managed = status.managedServer;
+  // ADM-08 (ADR 0082): with lockServerUrl false the organisation's server is only suggested, and nothing is locked.
+  const locked = managed !== undefined && status.managedServerUnlocked !== true;
   const list = element('servers');
   list.replaceChildren(...status.servers.map((origin) => {
     const item = document.createElement('li');
@@ -32,14 +37,14 @@ function render(status: Status): void {
     radio.className = 'form-check-input mt-0';
     radio.id = `server-${btoa(origin)}`;
     radio.checked = status.server?.origin === origin;
-    radio.disabled = managed !== undefined && origin !== managed;
+    radio.disabled = locked && origin !== managed;
     radio.addEventListener('change', () => void run({ kind: 'nabu/use-server', origin }));
     const label = document.createElement('label');
     label.htmlFor = radio.id;
     label.className = 'flex-fill';
     label.textContent = origin;
     item.append(radio, label);
-    if (!managed) {
+    if (!locked) {
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.className = 'btn btn-link btn-sm text-danger p-0';
@@ -52,10 +57,13 @@ function render(status: Status): void {
     return item;
   }));
 
-  // ADM-08: the organisation's server is the only one; it is connected once the browser lets Nabu reach it.
+  // ADM-08: the organisation's server is the only one (or, unlocked, the one suggested); it is connected once the
+  // browser lets Nabu reach it.
   show('managed-server', managed !== undefined);
-  show('server-help', managed === undefined);
-  show('add-server', managed === undefined);
+  element('managed-badge').textContent = locked ? t('managedBadge') : t('suggestedBadge');
+  element('managed-server-note').textContent = locked ? t('managedServerNote') : t('suggestedServerNote');
+  show('server-help', !locked);
+  show('add-server', !locked);
   const connect = element<HTMLButtonElement>('connect-managed');
   show('connect-managed', managed !== undefined && !status.servers.includes(managed));
   if (managed) {
@@ -69,12 +77,12 @@ function render(status: Status): void {
   show('signed-in', server?.signedIn === true);
   if (server?.signedIn) {
     element('user-name').textContent = server.user?.name ?? '';
-    element('user-email').textContent = server.problem ?? server.user?.email ?? '';
+    element('user-email').textContent = server.problem === undefined ? server.user?.email ?? '' : words(server.problem);
     const select = element<HTMLSelectElement>('workspace');
     select.replaceChildren(...server.workspaces.map((w) => {
       const option = document.createElement('option');
       option.value = w.id;
-      option.textContent = `${w.name} (${w.role})`;
+      option.textContent = t('workspaceWithRole', w.name, roleName(w.role));
       option.selected = w.id === server.workspaceId;
       return option;
     }));
@@ -84,7 +92,19 @@ function render(status: Status): void {
     applyColourMode(server.colourMode);
   }
 
-  element('redirect-setting').textContent = `Authentication__Extension__RedirectUris__0=${status.redirectUri}`;
+  element('redirect-setting').textContent = `${REDIRECT_SETTING}=${status.redirectUri}`;
+}
+
+/** A role in a workspace (the server's WorkspaceRole) in the browser's language; one this version does not know as it is. */
+function roleName(role: string): string {
+  const names: Record<string, () => string> = {
+    Owner: () => t('roleOwner'),
+    Admin: () => t('roleAdmin'),
+    Editor: () => t('roleEditor'),
+    Viewer: () => t('roleViewer'),
+    Guest: () => t('roleGuest'),
+  };
+  return names[role]?.() ?? role;
 }
 
 /** CAP-16 and PRV-04: the person's own settings, and what the organisation and the workspace already require. */
@@ -98,6 +118,7 @@ function renderPersonal(personal: PersonalStatus, fill: boolean): void {
   if (fill) {
     element<HTMLTextAreaElement>('blocked-sites').value = personal.blockedSites.join('\n');
     element<HTMLTextAreaElement>('allowed-sites').value = personal.allowedSites.join('\n');
+    element<HTMLInputElement>(personal.sidePanelAddress === 'page' ? 'side-panel-page' : 'side-panel-host').checked = true;
   }
 
   const list = (sites: string[]): string | undefined => (sites.length > 0 ? sites.join(', ') : undefined);
@@ -190,7 +211,8 @@ element<HTMLFormElement>('privacy-form').addEventListener('submit', (event) => {
   void (async () => {
     message(undefined);
     try {
-      const personal = await send<PersonalStatus>({ kind: 'nabu/save-personal', strictMode: strict.disabled ? false : strict.checked, blockedSites: blocked.sites, allowedSites: allowed.sites });
+      const sidePanelAddress = element<HTMLInputElement>('side-panel-page').checked ? 'page' : 'host';
+      const personal = await send<PersonalStatus>({ kind: 'nabu/save-personal', strictMode: strict.disabled ? false : strict.checked, blockedSites: blocked.sites, allowedSites: allowed.sites, sidePanelAddress });
       renderPersonal(personal, true);
       message(t('privacySaved'), 'success');
     } catch (error) {

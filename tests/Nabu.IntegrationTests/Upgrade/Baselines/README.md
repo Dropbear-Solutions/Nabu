@@ -14,7 +14,15 @@ To make a baseline again (only needed if its generator changes), check out the r
 the `Upgrade` folder, `Infrastructure/SqlServerFixture.cs` and the test project file into it, then run:
 
 ```bash
-NABU_GENERATE_BASELINE=v0.1 NABU_TEST_SQL_IMAGE=nabu-sqlserver-fts:2022 dotnet test tests/Nabu.IntegrationTests --filter Category=UpgradeBaseline
+NABU_GENERATE_BASELINE=v0.1 NABU_TEST_SQL_IMAGE=nabu-sqlserver-fts:2025 dotnet test tests/Nabu.IntegrationTests --filter Category=UpgradeBaseline
 ```
 
 and copy the new folder back.
+
+## v0.5
+
+There is no `v0.5` folder: v0.5.0 was never released, and no commit in this repository holds its code. Instead,
+`UpgradeFromV05Tests` restores the v0.1 baseline, applies the migrations up to v0.5's last one
+(`20261207150857_RecordingApiV11`), writes v0.5's own data (a team, a Restricted folder granted to it, a tag, a comment
+and a favourite) in SQL, and then upgrades it (ADR 0021, amended). If a v0.5 build turns up, make a `v0.5` baseline
+from it as above.

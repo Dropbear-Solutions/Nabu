@@ -3,6 +3,7 @@
  * exchanged between the content script, the service worker and the extension's pages.
  */
 import type { DetectionOptions } from './detectors';
+import type { Wording } from './i18n';
 
 /** Event format version 1: what v0.1 servers take, numbered 1..n at upload. */
 export const EVENT_VERSION = 1;
@@ -72,6 +73,18 @@ export interface CapturedEvent {
   keys?: KeyCombination;
   /** Key press only: the operating system, which names some keys differently (mac, windows, linux, chromeos). */
   platform?: string;
+  /** CAP-26: Enter in a text field that submitted its form ("Press Enter to submit"). */
+  submits?: boolean;
+  /**
+   * CAP-14 (ADR 0076), click only: the person went into a frame whose page Nabu could not reach (another site's frame
+   * the browser would not let it into), so what they did inside it is not known. Uploaded with the step.
+   */
+  frameNotReached?: boolean;
+  /**
+   * CAP-14, content script → service worker only: the focus went into this frame element, which may show a frame the
+   * recorder does not run in. The service worker decides, and never stores or uploads this.
+   */
+  enteredFrame?: { frameId?: number; url?: string };
 }
 
 /** An event as uploaded to a v0.1 server: numbered from 1 within the recording. */
@@ -98,6 +111,66 @@ export interface CapturedMessage {
 export interface OverlayActionMessage {
   kind: 'nabu/overlay-action';
   action: 'pause' | 'resume' | 'stop' | 'cancel-countdown';
+}
+
+/**
+ * Content script → service worker (ADR 0076): the recorder loaded itself as a frame's document started, and asks
+ * whether its frame is being recorded.
+ */
+export interface FrameHelloMessage {
+  kind: 'nabu/frame-hello';
+}
+
+/** The service worker's answer to a {@link FrameHelloMessage}: record, with these settings, or do nothing. */
+export type FrameHelloReply = { record: true; config: ContentConfig; frameId: number } | { record: false };
+
+/**
+ * EDT-10 (ADR 0076): "Capture for step N" in the guide editor of the person's Nabu server. The page and the bridge
+ * (the extension's content script on the server's own pages) talk with window.postMessage, within the page's window
+ * and origin only.
+ */
+export const PAGE_SOURCE = 'nabu-page';
+export const EXTENSION_SOURCE = 'nabu-extension';
+
+/** The editor page → the bridge: is the extension here, and capture a tab for a step. */
+export type PageToExtension =
+  | { source: typeof PAGE_SOURCE; type: 'hello' }
+  | { source: typeof PAGE_SOURCE; type: 'capture'; requestId: string; workspaceId: string; step: number };
+
+/** The bridge → the editor page. `image` is a PNG data URL, already blurred as the workspace's rules ask. */
+export type ExtensionToPage =
+  | { source: typeof EXTENSION_SOURCE; type: 'ready'; signedIn: boolean }
+  | { source: typeof EXTENSION_SOURCE; type: 'captured'; requestId: string; image: string }
+  | { source: typeof EXTENSION_SOURCE; type: 'capture-failed'; requestId: string; reason: 'cancelled' | 'refused'; message?: string };
+
+/** The bridge → the service worker: whether the extension is signed in to the page's server. */
+export interface BridgeHelloMessage {
+  kind: 'nabu/bridge-hello';
+}
+
+/** The bridge → the service worker, after a click on "Capture for step N": open the tab chooser. */
+export interface BridgeCaptureMessage {
+  kind: 'nabu/bridge-capture';
+  requestId: string;
+  workspaceId: string;
+  step: number;
+}
+
+/** The service worker → the bridge in the editor's tab: the screenshot, or why there is none. */
+export interface BridgeResultMessage {
+  kind: 'nabu/bridge-result';
+  requestId: string;
+  image?: string;
+  failed?: 'cancelled' | 'refused';
+  message?: string;
+}
+
+/** EDT-10: the tabs the chooser offers for a step's screenshot. */
+export interface CaptureChoices {
+  /** The Nabu server asking, as a host. */
+  server: string;
+  step: number;
+  tabs: { id: number; title: string; host: string; allowed: boolean }[];
 }
 
 /** Service worker → content script. */
@@ -191,11 +264,15 @@ export type CommandMessage =
   | { kind: 'nabu/sign-out' }
   | { kind: 'nabu/select-workspace'; workspaceId: string }
   | { kind: 'nabu/personal' }
-  | { kind: 'nabu/save-personal'; strictMode: boolean; blockedSites: string[]; allowedSites: string[] }
+  | { kind: 'nabu/save-personal'; strictMode: boolean; blockedSites: string[]; allowedSites: string[]; sidePanelAddress?: SidePanelAddress }
   | { kind: 'nabu/guides-for-site'; url: string }
-  | { kind: 'nabu/search-guides'; query: string };
+  | { kind: 'nabu/search-guides'; query: string }
+  | { kind: 'nabu/capture-choices'; token: string }
+  | { kind: 'nabu/capture-choose'; token: string; tabId: number }
+  | { kind: 'nabu/capture-cancel'; token: string };
 
-export type Message = CapturedMessage | OverlayActionMessage | DetachMessage | IndicatorMessage | ConcealMessage | RevealMessage | MeasureMessage | CommandMessage;
+export type Message = CapturedMessage | OverlayActionMessage | FrameHelloMessage | BridgeHelloMessage | BridgeCaptureMessage | BridgeResultMessage
+  | DetachMessage | IndicatorMessage | ConcealMessage | RevealMessage | MeasureMessage | CommandMessage;
 
 /**
  * Where a recording is. While it is being made: countdown, recording or paused (one at a time). Then it waits on this
@@ -217,7 +294,7 @@ export interface ServerStatus {
   workspaces: WorkspaceInfo[];
   workspaceId?: string;
   /** Why the account could not be loaded, if it could not. */
-  problem?: string;
+  problem?: Wording;
   /** PRV-04: recordings into this workspace are in strict mode, and why (see RecordingRules.strictBy). */
   strict?: 'organisation' | 'workspace' | 'person' | 'unconfirmed';
   /** BRD-06 (ADR 0049): the person's colour mode in the web app (System, Light or Dark). */
@@ -233,11 +310,19 @@ export interface ManagedStatus {
   selectors: number;
 }
 
+/**
+ * GUI-01 (ADR 0076): what the side panel sends to the server to find a page's guides: the host name only (the default)
+ * or the page's address too, without its query and fragment.
+ */
+export type SidePanelAddress = 'host' | 'page';
+
 /** CAP-16 and PRV-04: the person's own settings, and what the organisation and the workspace already require. */
 export interface PersonalStatus {
   strictMode: boolean;
   blockedSites: string[];
   allowedSites: string[];
+  /** GUI-01 (ADR 0076). */
+  sidePanelAddress: SidePanelAddress;
   managed: ManagedStatus;
   /** The workspace being recorded into requires strict mode. */
   workspaceStrict: boolean;
@@ -252,6 +337,8 @@ export interface GuideSummary {
   title: string;
   status: string;
   sourceDomain?: string;
+  /** GUI-01 (ADR 0076): the guide has a step on the page in front (when its address was sent). */
+  onPage?: boolean;
   owner: string;
   stepCount: number;
   updatedUtc: string;
@@ -269,7 +356,10 @@ export interface GuideList {
 export interface RecordingStatus {
   phase: 'countdown' | 'recording' | 'paused';
   steps: number;
-  lastAction?: string;
+  /** What the newest step did, such as "Click “Save”" (L10N-01: put into words by the popup). */
+  lastAction?: Wording;
+  /** CAP-16 (ADR 0076): paused by itself on a site Nabu never records; it resumes when the person leaves the site. */
+  pausedOnSite?: boolean;
 }
 
 /** CAP-09: a recording waiting on this computer for the server to confirm its guide. */
@@ -284,7 +374,7 @@ export interface UploadStatus {
   uploaded: number;
   imageProgress?: number;
   /** Why the last attempt failed. */
-  error?: string;
+  error?: Wording;
   /** Queued: when the next automatic attempt is (milliseconds since 1970). */
   nextAttemptAt?: number;
   /** The first page of the recording, to tell recordings apart. */
@@ -297,8 +387,14 @@ export interface Status {
   recording?: RecordingStatus;
   uploads: UploadStatus[];
   redirectUri: string;
-  /** ADM-08: the server the organisation set, which the person cannot change. */
+  /** ADM-08: the server the organisation set, which the person cannot change unless `managedServerUnlocked`. */
   managedServer?: string;
+  /** ADM-08 (ADR 0082): the organisation's server is only suggested (`lockServerUrl` false): any server may be used. */
+  managedServerUnlocked?: true;
 }
 
-export type Reply<T = undefined> = { ok: true; value: T } | { ok: false; error: string };
+/**
+ * The background's answer to a command. A failure has the words the background put it in and, for an error of the
+ * extension's own, its wording, which the page puts into words itself (L10N-01).
+ */
+export type Reply<T = undefined> = { ok: true; value: T } | { ok: false; error: string; wording?: Wording };

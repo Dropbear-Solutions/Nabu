@@ -7,7 +7,9 @@ namespace Nabu.Infrastructure.Data;
 
 /// <summary>
 /// LIB-02: the full-text indexes behind library search (ADR 0014); since NFR-03 (ADR 0070) search asks the index on
-/// <c>Guides.SearchText</c>, which holds every word of a guide. They are created after migrations, and only when
+/// <c>Guides.SearchText</c>, which holds every word of a guide, and (ADR 0080) the one on <c>PageSearchTexts</c>, which
+/// holds every word of a page; COL-04 (ADR 0058, amended 2026-12-10) the ones on <c>GuidePublishedSearchTexts</c> and
+/// <c>PagePublishedSearchTexts</c> hold the words of published versions. They are created after migrations, and only when
 /// the SQL Server instance has Full-Text Search installed (the bundled image does); search falls back to simple
 /// matching otherwise. They live outside the EF migrations because SQL Server refuses full-text DDL inside a
 /// transaction, and because Full-Text Search can be installed on an existing server later: the next start creates
@@ -38,6 +40,14 @@ public sealed class FullTextSearch(IOptions<DatabaseOptions> options, TimeProvid
             END
             IF NOT EXISTS (SELECT 1 FROM sys.fulltext_indexes WHERE [object_id] = OBJECT_ID(N'Steps'))
                 EXEC (N'CREATE FULLTEXT INDEX ON [Steps] ([InstructionText] LANGUAGE 0) KEY INDEX [PK_Steps] ON [{CatalogName}] WITH (CHANGE_TRACKING = AUTO, STOPLIST = OFF)');
+            -- LIB-02 (ADR 0080): every word of a page, as of a guide.
+            IF NOT EXISTS (SELECT 1 FROM sys.fulltext_indexes WHERE [object_id] = OBJECT_ID(N'{SearchTextTriggers.PageTable}'))
+                EXEC (N'CREATE FULLTEXT INDEX ON [{SearchTextTriggers.PageTable}] ([SearchText] LANGUAGE 0) KEY INDEX [PK_{SearchTextTriggers.PageTable}] ON [{CatalogName}] WITH (CHANGE_TRACKING = AUTO, STOPLIST = OFF)');
+            -- COL-04 (ADR 0058): the words of published versions, which readers in folders that require approvals search.
+            IF NOT EXISTS (SELECT 1 FROM sys.fulltext_indexes WHERE [object_id] = OBJECT_ID(N'{SearchTextTriggers.GuidePublishedTable}'))
+                EXEC (N'CREATE FULLTEXT INDEX ON [{SearchTextTriggers.GuidePublishedTable}] ([SearchText] LANGUAGE 0) KEY INDEX [PK_{SearchTextTriggers.GuidePublishedTable}] ON [{CatalogName}] WITH (CHANGE_TRACKING = AUTO, STOPLIST = OFF)');
+            IF NOT EXISTS (SELECT 1 FROM sys.fulltext_indexes WHERE [object_id] = OBJECT_ID(N'{SearchTextTriggers.PagePublishedTable}'))
+                EXEC (N'CREATE FULLTEXT INDEX ON [{SearchTextTriggers.PagePublishedTable}] ([SearchText] LANGUAGE 0) KEY INDEX [PK_{SearchTextTriggers.PagePublishedTable}] ON [{CatalogName}] WITH (CHANGE_TRACKING = AUTO, STOPLIST = OFF)');
         END
         """;
 
@@ -94,10 +104,11 @@ public sealed class FullTextSearch(IOptions<DatabaseOptions> options, TimeProvid
             var count = await db.Database.SqlQuery<int>(
                     $"""
                     SELECT COUNT(*) AS [Value] FROM sys.fulltext_indexes
-                    WHERE [is_enabled] = 1 AND [object_id] IN (OBJECT_ID(N'Guides'), OBJECT_ID(N'Steps'))
+                    WHERE [is_enabled] = 1 AND [object_id] IN (OBJECT_ID(N'Guides'), OBJECT_ID(N'Steps'), OBJECT_ID(N'PageSearchTexts'),
+                        OBJECT_ID(N'GuidePublishedSearchTexts'), OBJECT_ID(N'PagePublishedSearchTexts'))
                     """)
                 .SingleAsync(cancellationToken);
-            available = count == 2;
+            available = count == 5;
         }
         catch (SqlException ex)
         {

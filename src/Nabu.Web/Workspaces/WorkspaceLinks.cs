@@ -11,7 +11,8 @@ namespace Nabu.Web.Workspaces;
 /// page names the workspace of the request (the one in its address, a guide's own, or the current one) unless it names
 /// one itself. Endpoint routing reuses route values only for links to the same page, so without this every link from
 /// the navbar, a guide or another workspace page would have to name the workspace. With no workspace known (a visitor),
-/// a link to the library goes to <c>/</c>.
+/// a link to the library goes to <c>/</c>. USR-07 (ADR 0025): a link to the library of a workspace where the person is a
+/// Guest goes to their "Shared with you" page instead.
 /// </summary>
 internal sealed class WorkspaceUrlHelperFactory(IUrlHelperFactory inner) : IUrlHelperFactory
 {
@@ -34,14 +35,23 @@ internal sealed class WorkspaceUrlHelperFactory(IUrlHelperFactory inner) : IUrlH
         {
             ArgumentNullException.ThrowIfNull(routeContext);
             var values = new RouteValueDictionary(routeContext.Values);
-            if (!WorkspaceRoutes.IsWorkspacePage(values.GetValueOrDefault("page") as string)
-                || values.ContainsKey(WorkspaceRoutes.Slug)
+            var page = values.GetValueOrDefault("page") as string;
+            if (!WorkspaceRoutes.IsWorkspacePage(page)
                 || ActionContext.HttpContext.RequestServices.GetService<CurrentWorkspace>()?.Resolved is not { } session)
             {
                 return inner.RouteUrl(routeContext);
             }
 
-            values[WorkspaceRoutes.Slug] = session.Slug;
+            var slug = values.GetValueOrDefault(WorkspaceRoutes.Slug) as string;
+            var membership = slug is null ? session.Current : session.All.FirstOrDefault(m => string.Equals(m.Slug, slug, StringComparison.OrdinalIgnoreCase));
+            var target = membership is null ? page : WorkspaceRoutes.HomeFor(page, membership.Role);
+            if (slug is not null && target == page)
+            {
+                return inner.RouteUrl(routeContext);
+            }
+
+            values["page"] = target;
+            values[WorkspaceRoutes.Slug] = slug ?? session.Slug;
             return inner.RouteUrl(new UrlRouteContext
             {
                 RouteName = routeContext.RouteName,

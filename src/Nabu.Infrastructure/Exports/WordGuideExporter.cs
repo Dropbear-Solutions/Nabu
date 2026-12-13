@@ -15,12 +15,16 @@ namespace Nabu.Infrastructure.Exports;
 /// <summary>
 /// EXP-04 (ADR 0061): a Word document of the guide, made with the Open XML SDK. The title, its details and the
 /// description come first; then each step is an item of one numbered list that carries on through section headings
-/// (Heading 1, so they are in Word's navigation pane, GEN-06) and callouts (boxed paragraphs that start with their
-/// label, EDT-07). Each step's flattened screenshot (PRV-02) follows its text, fitted to the page and described for
+/// (Heading 1, so they are in Word's navigation pane, GEN-06) and callouts (EDT-07: shaded tables whose header row is
+/// their label; a callout inside a step's text is one too, under the step's number). Each step's flattened screenshot
+/// (PRV-02) follows its text, fitted to the page and described for
 /// screen readers; the text is kept on the page of its screenshot. BRD-02: the workspace's logo heads the document,
 /// its colour rules the title and colours the step numbers (darkened to 4.5:1 on white if it must be), and its footer
 /// text heads every page's footer, over the title and the page number. The SDK keeps every part it writes in memory,
 /// so the document is built with empty images and then copied into the output with the image files streamed in.
+/// ADR 0074: a page is written the same way: its blocks as they are (smaller headings are Heading 2), and each guide
+/// on it under its own heading, with a list of steps of its own that starts at 1. PAG-04: its table of contents
+/// follows the title, a list of its headings, each a link to a bookmark on its heading (no field to update).
 /// </summary>
 internal sealed class WordGuideExporter(IStringLocalizer l) : IGuideExporter
 {
@@ -93,17 +97,24 @@ internal sealed class WordGuideWriter(WordprocessingDocument document, ExportDoc
     private const long MaxLogoHeight = 15 * 36_000L;
     private const int FooterTitleLength = 80;
 
+    /// <summary>Word keeps bookmark names of up to 40 characters, letters, digits and underscores.</summary>
+    private const int BookmarkNameLength = 40;
+
     private readonly Dictionary<string, string> _images = new(StringComparer.Ordinal);
     private MainDocumentPart _main = null!;
     private HtmlToWord _html = null!;
+    private WordNumbering _numbering = null!;
     private uint _pictures;
+    private int _stepsList = WordNumbering.StepsId;
+    private int _group;
+    private int _bookmarks;
 
     public Dictionary<string, string> Write()
     {
         var brand = guide.Branding;
         var language = CultureInfo.CurrentUICulture.Name is { Length: > 0 } name ? name : "en";
         _main = document.AddMainDocumentPart();
-        var numbering = new WordNumbering(Nabu.Core.Workspaces.Branding.Hex(brand.AccentText), StepIndent);
+        var numbering = _numbering = new WordNumbering(Nabu.Core.Workspaces.Branding.Hex(brand.AccentText), StepIndent);
         _main.AddNewPart<NumberingDefinitionsPart>().Numbering = numbering.Element;
         _main.AddNewPart<StyleDefinitionsPart>().Styles = WordStyles.Create(language, Nabu.Core.Workspaces.Branding.Hex(brand.Accent));
         _main.AddNewPart<DocumentSettingsPart>().Settings = new Settings(new Compatibility(new CompatibilitySetting
@@ -126,21 +137,47 @@ internal sealed class WordGuideWriter(WordprocessingDocument document, ExportDoc
         body.Append(Paragraph(WordStyles.Title, guide.Title));
         body.Append(Paragraph(WordStyles.Details, ExportText.Details(guide, l)));
         body.Append(_html.Convert(guide.DescriptionHtml, new WordBlock()));
+        if (guide.HasContents)
+        {
+            // PAG-04 (ADR 0074): a page's table of contents, as in its viewer.
+            body.Append(Paragraph(WordStyles.Heading1, l["Contents"]));
+            foreach (var entry in guide.Contents)
+            {
+                var indent = new ParagraphProperties();
+                if (entry.Level >= 2)
+                {
+                    indent.Indentation = new Indentation { Left = "360" };
+                }
+
+                body.Append(new Paragraph(
+                    indent,
+                    new Hyperlink(new Run(new RunProperties { RunStyle = new RunStyle { Val = WordStyles.Hyperlink } }, Text(entry.InstructionText)))
+                    {
+                        Anchor = BookmarkName(entry.Anchor!),
+                        History = OnOffValue.FromBoolean(true),
+                    }));
+            }
+        }
 
         foreach (var step in guide.Steps)
         {
             switch (step.Kind)
             {
                 case StepKind.Section:
-                    body.Append(Paragraph(WordStyles.Heading1, step.InstructionText));
+                    body.Append(Bookmarked(Paragraph(step.Level >= 2 ? WordStyles.Heading2 : WordStyles.Heading1, step.InstructionText), step.Anchor));
                     break;
                 case StepKind.Callout:
-                    body.Append(KeptTogether(Callout(step)));
+                    var style = step.CalloutStyle ?? CalloutStyle.Note;
+                    body.Append(KeptTogether(CalloutTable(style, _html.Convert(step.InstructionHtml, new WordBlock(0, WordStyles.Callout(style))), 0)));
                     break;
                 default:
                     if (step.Number is { } number)
                     {
                         body.Append(KeptTogether(Step(step, number)));
+                    }
+                    else
+                    {
+                        body.Append(KeptTogether(Content(step)));
                     }
 
                     break;
@@ -162,55 +199,132 @@ internal sealed class WordGuideWriter(WordprocessingDocument document, ExportDoc
         return _images;
     }
 
-    /// <summary>A step: its text, the first paragraph numbered, then its screenshot, all indented under the number.</summary>
-    private List<Paragraph> Step(ExportStep step, int number)
+    /// <summary>
+    /// A step: its text, the first paragraph numbered, then its screenshot, all indented under the number. EDT-07: the
+    /// callouts in its text are tables, indented alike.
+    /// </summary>
+    private List<OpenXmlCompositeElement> Step(ExportStep step, int number)
     {
-        var paragraphs = _html.Convert(step.InstructionHtml, new WordBlock(StepIndent));
-        if (paragraphs.Count == 0 || paragraphs[0].ParagraphProperties?.NumberingProperties is not null)
+        var elements = _html.ConvertStep(step.InstructionHtml, new WordBlock(StepIndent), (style, paragraphs) => CalloutTable(style, paragraphs, StepIndent));
+        if (elements.Count == 0 || elements[0] is not Paragraph start || start.ParagraphProperties?.NumberingProperties is not null)
         {
-            // An empty step, or one that starts with a list, still has its number on a line of its own.
-            paragraphs.Insert(0, new Paragraph(HtmlToWord.Properties(new WordBlock(StepIndent))));
+            // An empty step, or one that starts with a list or a callout, still has its number on a line of its own.
+            elements.Insert(0, new Paragraph(HtmlToWord.Properties(new WordBlock(StepIndent))));
         }
 
-        var first = paragraphs[0].ParagraphProperties ??= new ParagraphProperties();
-        first.NumberingProperties = new NumberingProperties(new NumberingLevelReference { Val = 0 }, new NumberingId { Val = WordNumbering.StepsId });
+        // ADR 0074: each guide on a page numbers its steps from 1.
+        if (step.Group != _group)
+        {
+            _group = step.Group;
+            _stepsList = _numbering.NewStepsList();
+        }
+
+        var first = ((Paragraph)elements[0]).ParagraphProperties ??= new ParagraphProperties();
+        first.NumberingProperties = new NumberingProperties(new NumberingLevelReference { Val = 0 }, new NumberingId { Val = _stepsList });
         first.Indentation = new Indentation { Left = StepIndent.ToString(CultureInfo.InvariantCulture), Hanging = StepIndent.ToString(CultureInfo.InvariantCulture) };
 
         if (step.Image is { } image)
         {
             var available = (ContentWidth - StepIndent) * EmuPerTwip;
             var (width, height) = Fit(image, available, MaxPictureHeight);
-            paragraphs.Add(new Paragraph(
+            elements.Add(new Paragraph(
                 HtmlToWord.Properties(new WordBlock(StepIndent, WordStyles.Picture)),
                 new Run(Picture(image, width, height, ScreenshotText.Alt(l, number, step.InstructionText)))));
+        }
+
+        return elements;
+    }
+
+    /// <summary>ADR 0074: a block of a page as it is: its rich text, or its image described by its alternative text.</summary>
+    private List<Paragraph> Content(ExportStep step)
+    {
+        var paragraphs = _html.Convert(step.InstructionHtml, new WordBlock());
+        if (step.Image is { } image)
+        {
+            var (width, height) = Fit(image, ContentWidth * EmuPerTwip, MaxPictureHeight);
+            paragraphs.Add(new Paragraph(
+                HtmlToWord.Properties(new WordBlock(0, WordStyles.Picture)),
+                new Run(Picture(image, width, height, step.InstructionText))));
         }
 
         return paragraphs;
     }
 
-    /// <summary>EDT-07: the label in bold, then the text, every paragraph in the callout's boxed style.</summary>
-    private List<Paragraph> Callout(ExportStep step)
+    /// <summary>
+    /// EDT-07 and EXP-04 (ADR 0061 amended): a callout as a one-column table shaded in its style's colours, indented by
+    /// <paramref name="indent"/> twips. Its first row is a header row holding the label in bold (so Word's accessibility
+    /// checker and screen readers find a header, and the label repeats if the callout runs onto another page); the
+    /// second holds <paramref name="paragraphs"/>. The two rows share one box. An empty paragraph after the table keeps
+    /// it apart from what follows (Word joins tables that touch) and spaces it like a paragraph.
+    /// </summary>
+    private IEnumerable<OpenXmlCompositeElement> CalloutTable(CalloutStyle style, List<Paragraph> paragraphs, int indent)
     {
-        var style = WordStyles.Callout(step.CalloutStyle ?? CalloutStyle.Note);
-        var box = new WordBlock(0, style, Boxed: true);
-        var label = new Paragraph(
-            HtmlToWord.Properties(box),
-            new Run(new RunProperties { Bold = new Bold() }, Text(Callouts.Label(step.CalloutStyle ?? CalloutStyle.Note, l))));
-        return [label, .. _html.Convert(step.InstructionHtml, box)];
+        var (fill, border, _) = WordStyles.CalloutColours(style);
+        var width = (ContentWidth - indent).ToString(CultureInfo.InvariantCulture);
+        var label = Callouts.Label(style, l);
+        if (paragraphs.Count == 0)
+        {
+            paragraphs.Add(new Paragraph(HtmlToWord.Properties(new WordBlock(0, WordStyles.Callout(style)))));
+        }
+
+        TableCell Cell(IEnumerable<Paragraph> content) => new(
+        [
+            new TableCellProperties(
+                new TableCellWidth { Width = width, Type = TableWidthUnitValues.Dxa },
+                new Shading { Val = ShadingPatternValues.Clear, Color = "auto", Fill = fill }),
+            .. content,
+        ]);
+
+        var heading = new Paragraph(
+            HtmlToWord.Properties(new WordBlock(0, WordStyles.Callout(style))),
+            new Run(new RunProperties { Bold = new Bold() }, Text(label)));
+        var table = new Table(
+            new TableProperties(
+                new TableWidth { Width = width, Type = TableWidthUnitValues.Dxa },
+                new TableIndentation { Width = indent, Type = TableWidthUnitValues.Dxa },
+                new TableBorders(
+                    new TopBorder { Val = BorderValues.Single, Size = 4, Space = 0, Color = border },
+                    new LeftBorder { Val = BorderValues.Single, Size = 24, Space = 0, Color = border },
+                    new BottomBorder { Val = BorderValues.Single, Size = 4, Space = 0, Color = border },
+                    new RightBorder { Val = BorderValues.Single, Size = 4, Space = 0, Color = border },
+                    new InsideHorizontalBorder { Val = BorderValues.Nil },
+                    new InsideVerticalBorder { Val = BorderValues.Nil }),
+                new TableLayout { Type = TableLayoutValues.Fixed },
+                new TableCellMarginDefault(
+                    new TopMargin { Width = "57", Type = TableWidthUnitValues.Dxa },
+                    new TableCellLeftMargin { Width = 142, Type = TableWidthValues.Dxa },
+                    new BottomMargin { Width = "57", Type = TableWidthUnitValues.Dxa },
+                    new TableCellRightMargin { Width = 142, Type = TableWidthValues.Dxa }),
+                new TableLook { Val = "0420", FirstRow = true, LastRow = false, FirstColumn = false, LastColumn = false, NoHorizontalBand = true, NoVerticalBand = true },
+                new TableCaption { Val = WordText.Clean(label) }),
+            new TableGrid(new GridColumn { Width = width }),
+            new TableRow(new TableRowProperties(new CantSplit(), new TableHeader()), Cell([heading])),
+            new TableRow(Cell(paragraphs)));
+        var spacer = new Paragraph(new ParagraphProperties(
+            new SpacingBetweenLines { Before = "0", After = "0", Line = "120", LineRule = LineSpacingRuleValues.Exact }));
+        return [table, spacer];
     }
 
-    /// <summary>Keeps a step or callout on one page where it fits: every paragraph but the last keeps with the next.</summary>
-    private static List<Paragraph> KeptTogether(List<Paragraph> paragraphs)
+    /// <summary>
+    /// Keeps a step or callout on one page where it fits: every paragraph but the last (those in its tables too) keeps
+    /// with the next.
+    /// </summary>
+    private static List<OpenXmlCompositeElement> KeptTogether(IEnumerable<OpenXmlCompositeElement> elements)
     {
+        var list = elements.ToList();
+        var paragraphs = list.SelectMany(e => e is Paragraph paragraph ? [paragraph] : e.Descendants<Paragraph>()).ToList();
         foreach (var paragraph in paragraphs.Take(paragraphs.Count - 1))
         {
             (paragraph.ParagraphProperties ??= new ParagraphProperties()).KeepNext = new KeepNext();
         }
 
-        return paragraphs;
+        return list;
     }
 
-    /// <summary>The footer of every page: the footer text, if the workspace has one, over the title and "page / pages".</summary>
+    /// <summary>
+    /// The footer of every page: the footer text, if the workspace has one, over the title and "page / pages", over
+    /// "Made with Nabu" unless the workspace turned it off (BRD-04, ADR 0080).
+    /// </summary>
     private string AddFooter()
     {
         var footer = new Footer();
@@ -233,6 +347,13 @@ internal sealed class WordGuideWriter(WordprocessingDocument document, ExportDoc
             new SimpleField(new Run(Text("1"))) { Instruction = " PAGE " },
             new Run(Text(" / ")),
             new SimpleField(new Run(Text("1"))) { Instruction = " NUMPAGES " }));
+        if (guide.Branding.Credit)
+        {
+            footer.Append(new Paragraph(
+                new ParagraphProperties { ParagraphStyleId = new ParagraphStyleId { Val = WordStyles.Footer }, Justification = new Justification { Val = JustificationValues.Center } },
+                new Run(Text(l["Made with Nabu"]))));
+        }
+
         var part = _main.AddNewPart<FooterPart>();
         part.Footer = footer;
         return _main.GetIdOfPart(part);
@@ -281,6 +402,27 @@ internal sealed class WordGuideWriter(WordprocessingDocument document, ExportDoc
         var height = Math.Max(1, image.Height) * EmuPerPixel;
         var scale = Math.Min(1.0, Math.Min((double)maxWidth / width, (double)maxHeight / height));
         return ((long)(width * scale), Math.Max(1L, (long)(height * scale)));
+    }
+
+    /// <summary>PAG-04: puts a bookmark named after <paramref name="anchor"/> around a heading's text, when it has one.</summary>
+    private Paragraph Bookmarked(Paragraph heading, string? anchor)
+    {
+        if (anchor is null)
+        {
+            return heading;
+        }
+
+        var id = (++_bookmarks).ToString(CultureInfo.InvariantCulture);
+        heading.InsertAfter(new BookmarkStart { Name = BookmarkName(anchor), Id = id }, heading.ParagraphProperties);
+        heading.Append(new BookmarkEnd { Id = id });
+        return heading;
+    }
+
+    /// <summary>A bookmark name Word accepts for an anchor: <c>h-0f…</c> becomes <c>h_0f…</c>.</summary>
+    private static string BookmarkName(string anchor)
+    {
+        var name = anchor.Replace('-', '_');
+        return name.Length > BookmarkNameLength ? name[..BookmarkNameLength] : name;
     }
 
     private static Paragraph Paragraph(string style, string text) =>

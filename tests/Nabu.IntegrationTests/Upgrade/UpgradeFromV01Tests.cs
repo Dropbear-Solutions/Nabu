@@ -207,6 +207,7 @@ public sealed class UpgradeFromV01Tests(UpgradedFromV01Fixture app) : IClassFixt
             guide.DescriptionHtml.Should().Be(expected.DescriptionHtml);
             guide.Status.ToString().Should().Be(expected.Status);
             guide.SourceDomain.Should().Be(expected.SourceDomain);
+            guide.Language.Should().Be(Manifest.Users.Single(u => u.Id == expected.OwnerId).Culture, "L10N-03: an existing guide is in its owner's language");
 
             var steps = await app.QueryAsync(db => db.Steps.AsNoTracking().Where(s => s.GuideId == expected.Id).OrderBy(s => s.SortOrder).ToListAsync(Token));
             var expectedSteps = expected.Steps.Where(s => !s.Deleted).OrderBy(s => s.SortOrder).ToList();

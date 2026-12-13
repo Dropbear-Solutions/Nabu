@@ -73,7 +73,7 @@ Each feature has an ID (e.g. `CAP-03`) so issues, PRs and commits can reference 
 - [x] **CAP-06** Record page navigation (URL changes, new tabs, SPA route changes) — `MVP`
 - [x] **CAP-07** Draw a highlight (circle/box) around the click target on the screenshot — `MVP`
 - [x] **CAP-08** Upload the recording to the server when it stops, then open it in the editor — `MVP`
-- [x] **CAP-09** Offline buffer: keep the recording locally if the server is unreachable and retry later — `v1` (ADR 0045)
+- [x] **CAP-09** Offline buffer: keep the recording locally if the server is unreachable and retry later — `v1` (ADR 0045; the popup's "Pending uploads" with Retry now and Discard tested end to end)
 - [x] **CAP-10** Record dropdown/select changes and checkbox/radio toggles — `MVP`
 - [x] **CAP-11** Capture across multiple tabs and windows in one recording — `v1` (ADR 0045)
 - [x] **CAP-12** Hotkey to start/stop recording and to take a manual screenshot step — `v1` (ADR 0045)
@@ -94,18 +94,18 @@ Each feature has an ID (e.g. `CAP-03`) so issues, PRs and commits can reference 
 
 ## 2. Desktop capture app
 
-- [ ] **DSK-01** Windows recorder: capture global mouse clicks and the window under the cursor — `v1`
-- [ ] **DSK-02** Use UI Automation to read the clicked control's name, type and window title — `v1`
-- [ ] **DSK-03** Capture the full screen, active window or a chosen region per step — `v1`
-- [ ] **DSK-04** Multi-monitor and mixed-DPI support — `v1`
-- [ ] **DSK-05** Tray icon with start/stop/pause and a global hotkey — `v1`
-- [ ] **DSK-06** Upload to the server and hand off to the web editor — `v1`
-- [ ] **DSK-07** Recognise apps and exclude chosen ones from capture (e.g. password managers) — `v1`
+- [x] **DSK-01** Windows recorder: capture global mouse clicks and the window under the cursor — `v1` (ADR 0068)
+- [x] **DSK-02** Use UI Automation to read the clicked control's name, type and window title — `v1` (v1.0: the keyboard focus is followed, and leaving a password control is a masked step; ADR 0085)
+- [x] **DSK-03** Capture the full screen, active window or a chosen region per step — `v1`
+- [x] **DSK-04** Multi-monitor and mixed-DPI support — `v1` (two monitors with different scaling still to be checked by hand on Windows, see the release checklist)
+- [x] **DSK-05** Tray icon with start/stop/pause and a global hotkey — `v1`
+- [x] **DSK-06** Upload to the server and hand off to the web editor — `v1`
+- [x] **DSK-07** Recognise apps and exclude chosen ones from capture (e.g. password managers) — `v1` (v1.0: excluded apps are blacked out of monitor and region screenshots; ADR 0085)
 - [ ] **DSK-08** macOS recorder (Accessibility API, Screen Recording permission); a separate app, since WPF/DevExpress is Windows-only — `v2`
 - [ ] **DSK-09** Linux recorder (X11 first, Wayland via portal); a separate app, as above — `Idea`
-- [ ] **DSK-14** Desktop UI built with WPF + DevExpress v26.1 (ribbon/toolbar, tray, settings and step preview) — `v1`
-- [ ] **DSK-10** Signed installer (MSIX / MSI) with auto-update — `v1` (v1 ships MSIX only; the MSI is deferred by the maintainer, ADR 0019)
-- [ ] **DSK-11** Silent / unattended install for enterprise deployment (Intune, GPO) — `v1`
+- [x] **DSK-14** Desktop UI built with WPF + DevExpress v26.1 (ribbon/toolbar, tray, settings and step preview) — `v1` (ADR 0068; kept in its own solution, OSS-13)
+- [x] **DSK-10** Signed installer (MSIX / MSI) with auto-update — `v1` (v1 ships MSIX only; the MSI is deferred by the maintainer, ADR 0019; ADR 0069)
+- [x] **DSK-11** Silent / unattended install for enterprise deployment (Intune, GPO) — `v1` (ADR 0069; v1.0: `Install-NabuRecorder.ps1` installs silently and writes the policy; ADR 0085)
 - [ ] **DSK-12** `+` Fully offline "local only" mode: save guides as files and never contact a server — `v2`
 - [ ] **DSK-13** `+` Import recordings from Windows Steps Recorder (PSR) `.mht` files — `v2`
 
@@ -125,14 +125,14 @@ Each feature has an ID (e.g. `CAP-03`) so issues, PRs and commits can reference 
 
 > Principle: every AI feature is **optional and pluggable**. The product must stay fully usable without any AI provider configured.
 
-- [ ] **AI-01** Provider abstraction: OpenAI-compatible endpoints, Azure OpenAI, Anthropic, and local models (Ollama / LM Studio) — `v1`
-- [ ] **AI-02** Rewrite step text into clear, natural instructions — `v1`
-- [ ] **AI-03** Generate a guide title, description and summary — `v1`
-- [ ] **AI-04** Vision model reads the screenshot to name unlabeled controls (icons, canvas apps) — `v1`
-- [ ] **AI-05** Suggest tips, warnings and prerequisites for a guide — `v1`
-- [ ] **AI-06** Generate a full document (SOP, training manual, policy) from one or more guides plus a prompt — `v1`
-- [ ] **AI-07** Admin settings: choose the provider per workspace, set token/cost limits, and turn AI off entirely — `v1`
-- [ ] **AI-08** Send only redacted screenshots and text to AI providers — `v1`
+- [x] **AI-01** Provider abstraction: OpenAI-compatible endpoints, Azure OpenAI, Anthropic, and local models (Ollama / LM Studio) — `v1` (off by default; OpenAI-compatible, Azure OpenAI, Anthropic and Ollama/LM Studio, ADR 0062)
+- [x] **AI-02** Rewrite step text into clear, natural instructions — `v1`
+- [x] **AI-03** Generate a guide title, description and summary — `v1`
+- [x] **AI-04** Vision model reads the screenshot to name unlabeled controls (icons, canvas apps) — `v1`
+- [x] **AI-05** Suggest tips, warnings and prerequisites for a guide — `v1`
+- [x] **AI-06** Generate a full document (SOP, training manual, policy) from one or more guides plus a prompt — `v1` (a draft page from up to ten guides, the outline of a built-in template or one of the workspace's own, and an instruction, ending with the guides as sources, ADR 0062)
+- [x] **AI-07** Admin settings: choose the provider per workspace, set token/cost limits, and turn AI off entirely — `v1` (ADR 0062)
+- [x] **AI-08** Send only redacted screenshots and text to AI providers — `v1` (ADR 0062)
 - [ ] **AI-09** `+` Ask questions about a guide or the whole library in chat, with answers citing specific steps — `v2`
 - [ ] **AI-10** `+` Translate guides with AI (see Localisation) — `v2`
 - [ ] **AI-11** `+` Tone presets: concise, beginner-friendly, formal SOP, compliance — `v2`
@@ -160,13 +160,13 @@ Each feature has an ID (e.g. `CAP-03`) so issues, PRs and commits can reference 
 - [x] **EDT-04** Edit the guide title and description — `MVP`
 - [x] **EDT-05** Autosave with an "unsaved changes" indicator — `MVP`
 - [x] **EDT-06** Undo / redo — `v1` (ADR 0056)
-- [x] **EDT-07** Callout blocks: Tip, Note, Warning, Danger — `v1` (ADR 0033)
+- [x] **EDT-07** Callout blocks: Tip, Note, Warning, Danger — `v1` (ADR 0033; callouts inside a step's text tested end to end)
 - [x] **EDT-08** Section headers / step groups — `v1` (added, renamed, moved alone or with their steps, and removed; ADR 0033)
 - [x] **EDT-09** Merge two steps, or split one into two — `v1`
 - [x] **EDT-10** Replace a step's screenshot (re-capture, upload or paste) — `v1` (re-capture through the browser's screen sharing; a screenshot can also be removed)
 - [x] **EDT-11** Insert another guide's steps into this guide — `v1` (copies, with what was blurred drawn in; ADR 0043)
 - [x] **EDT-12** Version history with diff and restore — `v1` (ADR 0057)
-- [x] **EDT-13** Keyboard shortcuts throughout the editor — `v1` (ADR 0056)
+- [x] **EDT-13** Keyboard shortcuts throughout the editor — `v1` (ADR 0056; v1.0: a key for each image editor tool; every key of the shortcuts list pressed by an end-to-end test)
 - [ ] **EDT-14** `+` "Re-record from step N" to update part of a guide after a UI change — `v2`
 - [ ] **EDT-15** `+` Variables / placeholders (e.g. `{{CustomerName}}`) filled in when viewing or exporting — `v2`
 - [ ] **EDT-16** `+` Conditional branches ("If you see X, go to step 7") — `v2`
@@ -189,10 +189,10 @@ Each feature has an ID (e.g. `CAP-03`) so issues, PRs and commits can reference 
 ## 8. Pages (combined documents)
 
 - [x] **PAG-01** Create a Page that combines several guides with rich text between them — `v1` (ADR 0059)
-- [x] **PAG-02** Embed video (YouTube, Vimeo, uploaded MP4), images and files — `v1` (ADR 0059)
+- [x] **PAG-02** Embed video (YouTube, Vimeo, uploaded MP4), images and files — `v1` (ADR 0059; v1.0: unlisted Vimeo videos too)
 - [x] **PAG-03** Embedded guides update automatically when the source guide changes — `v1` (ADR 0059)
-- [x] **PAG-04** Table of contents generated from headings — `v1` (ADR 0059)
-- [x] **PAG-05** Page templates: SOP, onboarding checklist, training manual, runbook, IT ticket response — `v1` (ADR 0059)
+- [x] **PAG-04** Table of contents generated from headings — `v1` (ADR 0059; v1.0: in share links, embeds and exports too)
+- [x] **PAG-05** Page templates: SOP, onboarding checklist, training manual, runbook, IT ticket response — `v1` (ADR 0059; admins also save pages as the workspace's own templates, ADR 0074)
 - [ ] **PAG-06** `+` Checklist mode: readers tick off steps, and progress is saved per user — `v2`
 - [ ] **PAG-07** `+` Learning paths: ordered sets of Pages with completion tracking — `v2`
 
@@ -202,10 +202,10 @@ Each feature has an ID (e.g. `CAP-03`) so issues, PRs and commits can reference 
 - [x] **LIB-02** Full-text search across titles, descriptions and step text — `MVP`
 - [x] **LIB-03** Folders (nested) — `v1` (v0.5: a folder tree with create, rename, move, Restricted and delete to the trash; guides dragged onto folders; ADRs 0026, 0031)
 - [x] **LIB-04** Tags — `v1` (v0.5: editors tag guides and make tags by typing, with suggestions; admins rename, colour and delete them)
-- [x] **LIB-05** Filters: owner, date, app/domain, tag, status — `v1` (v0.5: owner, a date range of the last update, app or site, tag and status, in the query string, on the page and in the API)
+- [x] **LIB-05** Filters: owner, date, app/domain, tag, status — `v1` (v0.5: owner, a date range of the last update, app or site, tag and status, in the query string, on the page and in the API; v1.0: the desktop app a guide was recorded in)
 - [x] **LIB-06** Sort by name, created, updated, most viewed — `v1` (v0.5: name, created and updated; most viewed with analytics, ADR 0063)
 - [x] **LIB-07** Favourites / pinned guides — `v1` (v0.5: a star on each guide and a Favourites view)
-- [x] **LIB-08** Trash with restore (soft delete, configurable retention) — `v1` (v0.5: guides and folders, retention per workspace, Undo after deleting; ADR 0031)
+- [x] **LIB-08** Trash with restore (soft delete, configurable retention) — `v1` (v0.5: guides and folders, retention per workspace, Undo after deleting; ADR 0031; v1.0: listed, restored and deleted forever through `/api/v1/trash`; ADR 0084)
 - [x] **LIB-09** Bulk actions: move, tag, delete, change permissions, export — `v1` (v0.5: on up to 500 selected guides as a resumable job with live progress and a report of skipped guides; "change permissions" shares with or unshares a person, teams and folders come with M6; ADR 0032)
 - [x] **LIB-10** Guide status: Draft, In review, Published, Archived — `v1` (v0.5: chosen in the editor; archived guides are left out of the library unless filtered for)
 - [ ] **LIB-11** OCR search (find text that only appears inside screenshots) — `v2`
@@ -230,7 +230,7 @@ Each feature has an ID (e.g. `CAP-03`) so issues, PRs and commits can reference 
 ## 11. Export & import
 
 - [x] **EXP-01** Export to PDF — `MVP`
-- [x] **EXP-02** Export to Markdown (with an images folder, zipped) — `MVP`
+- [x] **EXP-02** Export to Markdown (with an images folder, zipped) — `MVP` (v1.0: pages too)
 - [x] **EXP-03** Export to self-contained HTML — `v1` (ADR 0061)
 - [x] **EXP-04** Export to Word (.docx) — `v1` (ADR 0061)
 - [ ] **EXP-05** Export to PowerPoint (.pptx), one step per slide — `v2`
@@ -248,7 +248,7 @@ Each feature has an ID (e.g. `CAP-03`) so issues, PRs and commits can reference 
 - [x] **COL-01** Comments on a guide and on individual steps — `v1` (ADR 0040)
 - [x] **COL-02** @mentions with notifications — `v1` (ADRs 0040, 0041)
 - [x] **COL-03** Resolve or reopen comment threads — `v1` (ADR 0040)
-- [x] **COL-04** Review / approval workflow before publishing (assign reviewers, approve/reject) — `v1` (ADR 0058)
+- [x] **COL-04** Review / approval workflow before publishing (assign reviewers, approve/reject) — `v1` (ADR 0058; v1.0: asking for changes needs a comment; readers search the version they read)
 - [x] **COL-05** Transfer ownership of a guide — `v1` (ADR 0041)
 - [x] **COL-06** Email and in-app notifications, with user notification preferences — `v1` (ADR 0041)
 - [ ] **COL-07** `+` Reader feedback: "Was this helpful?" and "Report an issue on this step" — `v2`
@@ -286,11 +286,11 @@ Each feature has an ID (e.g. `CAP-03`) so issues, PRs and commits can reference 
 - [ ] **SEC-05** SAML 2.0 SSO — `v2`
 - [ ] **SEC-06** Windows / Active Directory integrated auth (on-prem installs) — `v2`
 - [ ] **SEC-07** Passkeys / WebAuthn — `v2`
-- [x] **SEC-08** Personal access tokens and API keys with scopes — `v1` (v0.5: four scopes; a token can be limited to one workspace; workspace API keys act as service accounts that never sign in)
+- [x] **SEC-08** Personal access tokens and API keys with scopes — `v1` (v0.5: four scopes; a token can be limited to one workspace; workspace API keys act as service accounts that never sign in; v1.0: `admin`, and page scopes apart from guide scopes; ADR 0084)
 - [x] **SEC-09** Extension login via device-code or OAuth PKCE flow (no password stored in the extension) — `MVP`
 - [x] **SEC-10** Encryption in transit (TLS) required; encryption at rest for blobs supported — `MVP`
 - [x] **SEC-11** Rate limiting and brute-force lockout — `MVP` (v0.5: also per API token, at most three password reset emails per account an hour, and wrong two-factor and recovery codes count towards lockout)
-- [x] **SEC-12** Session management: list active sessions and revoke them — `v1` (v0.5: browsers and browser extensions; a password change or reset signs the others out at once)
+- [x] **SEC-12** Session management: list active sessions and revoke them — `v1` (v0.5: browsers and browser extensions; a password change or reset signs the others out at once; v1.0: each extension or desktop sign-in with its browser and address, signed out alone; ADR 0038)
 - [ ] **SEC-13** IP allow-list per workspace — `v2`
 - [x] **SEC-14** Security headers, CSP, CSRF protection and output encoding — `MVP`
 - [x] **SEC-15** Signed, time-limited URLs for images (no guessable public image links) — `MVP`
@@ -304,12 +304,12 @@ Each feature has an ID (e.g. `CAP-03`) so issues, PRs and commits can reference 
 - [x] **ADM-01** Admin dashboard: users, storage use, guide counts — `v1` (ADR 0044)
 - [x] **ADM-02** Workspace settings: name, logo, default sharing policy — `MVP`
 - [x] **ADM-03** Policy: disable public links or external sharing workspace-wide — `v1` (ADR 0044: links for anyone and guests)
-- [x] **ADM-04** Audit log (logins, shares, exports, deletions, permission changes), exportable as CSV — `v1` (ADRs 0023, 0044)
+- [x] **ADM-04** Audit log (logins, shares, exports, deletions, permission changes), exportable as CSV — `v1` (ADRs 0023, 0044; v1.0: failed sign-ins that match no account, for the Owners of the server's workspace; ADR 0084)
 - [ ] **ADM-05** Data retention policies (auto-archive or delete after N days) — `v2`
 - [ ] **ADM-06** Storage quotas per user or workspace — `v2`
 - [ ] **ADM-07** Legal hold (prevent deletion) — `Idea`
 - [x] **ADM-08** Central extension configuration through managed browser policies (server URL, redaction rules) — `v1` (ADR 0047; unit-tested, as an end-to-end test would need machine-wide browser policies)
-- [x] **ADM-09** `+` GDPR tools: export a user's data and permanently erase it — `v1` (ADR 0044)
+- [x] **ADM-09** `+` GDPR tools: export a user's data and permanently erase it — `v1` (ADR 0044; v1.0: the export lists what others did to the person, without naming who; ADR 0084)
 - [x] **ADM-10** Email provider (Microsoft Graph or SMTP) configured in `appsettings.json`; the admin UI shows the active provider and sender and can send a test email — `MVP`
 - [x] **ADM-11** Warn admins before the Entra ID client secret expires (banner from 30 days before, daily email from 7 days before) — `v1` (v0.5: also for certificates, whose expiry is read from them; a secret's expiry date is a setting)
 
@@ -377,16 +377,16 @@ Each feature has an ID (e.g. `CAP-03`) so issues, PRs and commits can reference 
 
 ## 23. Localisation
 
-- [ ] **L10N-01** UI fully translatable (resource files, community translations via Weblate/Crowdin) — `v1` (v1 ships English only: a second language is deferred by the maintainer, ADR 0019. v0.5: every string is in `.resx` resources and a pseudo-language test proves it, ADR 0029)
+- [ ] **L10N-01** UI fully translatable (resource files, community translations via Weblate/Crowdin) — `v1` (v1 ships English only: a second language is deferred by the maintainer, ADR 0019. v0.5: every string is in `.resx` resources and a pseudo-language test proves it, ADR 0029; v1.0: the extension's and the desktop recorder's text too, all in `crowdin.yml`, and tests fail on text written into the code; ticked when a translation project is opened)
 - [ ] **L10N-02** Right-to-left language support — `v2`
-- [ ] **L10N-03** Step text generated in the user's chosen language (template + AI) — `v1` (v1: templates in the language of the person who recorded, M21, ADR 0029; AI text follows with M18)
+- [x] **L10N-03** Step text generated in the user's chosen language (template + AI) — `v1` (templates in the language of the person who recorded, M21, ADR 0029; AI text in the guide's stored language, M18, ADR 0062)
 - [ ] **L10N-04** Translate a guide into other languages, keeping linked language versions — `v2`
 - [ ] **L10N-05** Viewer automatically shows the reader's language version when one exists — `v2`
 - [x] **L10N-06** Locale-aware dates, numbers and time zones — `v1` (v0.5: pages, scripts, emails and exports follow each person's culture and time zone; exports date guides in ISO form; ADR 0029)
 
 ## 24. Accessibility
 
-- [x] **A11Y-01** Web app and viewer meet WCAG 2.2 AA — `v1` (v1: every page signed in and out, light and dark, dialogs open, passes axe-core's WCAG 2.2 AA rules in CI; dark mode outline buttons and links made readable; a screen reader pass is on the release checklist; ADR 0067)
+- [x] **A11Y-01** Web app and viewer meet WCAG 2.2 AA — `v1` (v1: every page signed in and out, light and dark, dialogs open, passes axe-core's WCAG 2.2 AA rules in CI; dark mode outline buttons and links made readable; a screen reader pass is on the release checklist; ADR 0067; v1.0: the extension's popup, options and side panel too)
 - [x] **A11Y-02** Full keyboard navigation in the editor and viewer — `v1` (v1: Tab selects boxes and annotations in the image editor and Alt+arrows resize them; the viewer keeps Tab's start at the top; a keyboard-only end-to-end test; ADR 0067)
 - [x] **A11Y-03** Screen-reader labels; alt text on screenshots auto-generated from step text — `v1` (v1: "Screenshot of step 3: Click the Save button" in the viewer, share links, embeds, pages, the editor and every export; ADR 0067)
 - [x] **A11Y-04** High-contrast annotation presets — `v1` (ADR 0055)
@@ -396,7 +396,7 @@ Each feature has an ID (e.g. `CAP-03`) so issues, PRs and commits can reference 
 ## 25. Self-hosting & deployment
 
 - [x] **DEP-01** Docker image and `docker-compose.yml` (app + SQL Server, no ports published to the host — see DEP-15) — `MVP`
-- [ ] **DEP-02** Single-command install on Windows Server (IIS) with documentation — `v1`
+- [ ] **DEP-02** Single-command install on Windows Server (IIS) with documentation — `v1` (built: `deploy/windows/Install-Nabu.ps1` and docs/install-windows.md, ADR 0052; ticked when the Windows CI job has passed)
 - [x] **DEP-03** Linux install guide (Docker host, exposed through DEP-16 or DEP-17) — `v1` (`docs/install.md`)
 - [ ] **DEP-04** Kubernetes Helm chart — `v2`
 - [x] **DEP-05** Database migrations run automatically on startup (with an option to run them manually) — `MVP`
@@ -420,7 +420,7 @@ Each feature has an ID (e.g. `CAP-03`) so issues, PRs and commits can reference 
 
 - [x] **NFR-01** Recording adds no noticeable lag to clicking (< 50 ms per captured event on the main thread) — `MVP`
 - [x] **NFR-02** A guide with 50 steps opens in the editor in < 2 s on a typical connection — `MVP`
-- [x] **NFR-03** Search returns results in < 500 ms for libraries up to 100,000 guides — `v1` (v1: measured with 100,000 guides and 300,000 steps for an Owner and an Editor; every list and search under 400 ms; ADR 0070)
+- [x] **NFR-03** Search returns results in < 500 ms for libraries up to 100,000 guides — `v1` (v1: measured with 100,000 guides and 300,000 steps for an Owner and an Editor; every list and search under 400 ms; ADR 0070; v1.0: the library's pages by keyset cursor)
 - [x] **NFR-04** Images are lazy-loaded and served at responsive sizes — `v1` (v0.5: viewer, share-link viewer and library use `srcset` over 400 to 1920 px WebP renditions; the editor loads the original by design, ADR 0028)
 - [x] **NFR-05** PDF export of a 50-step guide completes in < 10 s — `v1` (ADR 0061; measured by a test: 4 s)
 
@@ -428,11 +428,11 @@ Each feature has an ID (e.g. `CAP-03`) so issues, PRs and commits can reference 
 
 - [x] **NFR-06** No recording is lost on network failure (local queue + retry) — `v1` (ADR 0045)
 - [x] **NFR-07** Uploads are resumable / chunked for large recordings — `v1` (ADR 0045)
-- [x] **NFR-08** Background jobs (thumbnails, OCR, AI, exports) are retried and survive restarts — `v1` (delivered in v0.1: the build brief requires a durable job queue)
+- [x] **NFR-08** Background jobs (thumbnails, OCR, AI, exports) are retried and survive restarts — `v1` (delivered in v0.1: the build brief requires a durable job queue; v1.0: failed jobs listed and retried by the operator (`jobs list`, `jobs retry`) and by Owners and Admins on the dashboard; events whose delivery failed are delivered again, ADR 0022)
 
 ### Security & privacy
 
-- [x] **NFR-09** OWASP ASVS Level 2 as the target — `v1` (v1: every level 1 and 2 requirement of ASVS 5.0.0 recorded in `docs/asvs.md`, 203 of 253 met as shipped, 10 by documented configuration, 29 not applicable; the gaps the review found closed (ADR 0073); 2 open (breached-password check, antivirus) and 9 partly met, each with what would close it)
+- [x] **NFR-09** OWASP ASVS Level 2 as the target — `v1` (v1: every level 1 and 2 requirement of ASVS 5.0.0 recorded in `docs/security/asvs-l2.md`, 203 of 253 met as shipped, 10 by documented configuration, 29 not applicable; the gaps the review found closed (ADR 0073); 2 open (breached-password check, antivirus) and 9 partly met, each with what would close it)
 - [x] **NFR-10** Extension asks for the minimum permissions; host permissions are requested only when recording starts — `MVP`
 - [x] **NFR-11** No telemetry sent to the project maintainers by default (opt-in only) — `MVP`
 - [x] **NFR-12** Dependency scanning and a published SBOM for each release — `v1` (v1: Dependabot; every NuGet, npm and `wwwroot/lib` dependency checked against published advisories on every push, every Monday and before each release, with reviewed exceptions; CycloneDX SBOMs attached to each release and the Docker image; ADR 0072)
@@ -458,7 +458,7 @@ Each feature has an ID (e.g. `CAP-03`) so issues, PRs and commits can reference 
 - [ ] **OSS-10** Contributor licence agreement (CLA) or Developer Certificate of Origin (DCO) — `v1`
 - [x] **OSS-11** Third-party licence audit (e.g. check the PDF library and DevExpress licences are compatible with the chosen project licence) — `MVP`
 - [ ] **OSS-12** Discussion forum / Discord / Matrix community channel — `v1`
-- [ ] **OSS-13** Desktop recorder kept in its own solution, so the server and extension build with free tools only; the README explains the DevExpress licence needed for recorder work — `v1`
+- [x] **OSS-13** Desktop recorder kept in its own solution, so the server and extension build with free tools only; the README explains the DevExpress licence needed for recorder work — `v1` (`desktop/Nabu.Recorder.sln`, ADR 0068)
 
 ---
 

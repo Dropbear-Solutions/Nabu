@@ -72,6 +72,69 @@ public sealed class EntraCredentialsTests : IDisposable
         Problem(new EntraCertificateOptions { Path = WritePfx(elliptic, string.Empty) }).Should().Contain("RSA");
     }
 
+    [Fact]
+    public void A_certificate_in_the_current_users_store_loads_by_its_thumbprint_SEC_19()
+    {
+        using var original = Rsa(Now.AddDays(-1), Now.AddYears(1));
+        using var stored = new StoredCertificate(original);
+        // As copied from the certificate's details in Windows: lower case, in pairs.
+        var copied = string.Join(' ', original.Thumbprint.ToLowerInvariant().Chunk(2).Select(pair => new string(pair)));
+
+        using var loaded = EntraCredentials.Load(new EntraCertificateOptions { Thumbprint = copied, StoreLocation = "CurrentUser" });
+
+        loaded.Thumbprint.Should().Be(original.Thumbprint);
+        loaded.GetRSAPrivateKey().Should().NotBeNull("Entra ID needs the certificate's private key to sign with");
+
+        // As the server loads it from its settings: once, then kept; its expiry is the certificate's.
+        var options = new MicrosoftAuthenticationOptions
+        {
+            TenantId = "organizations",
+            ClientId = ClientId,
+            Certificate = new EntraCertificateOptions { Thumbprint = original.Thumbprint },
+        };
+        using var credentials = Credentials(options);
+        credentials.Kind.Should().Be(EntraCredentialKind.Certificate);
+        credentials.Certificate!.Thumbprint.Should().Be(original.Thumbprint);
+        credentials.Certificate.Should().BeSameAs(credentials.Certificate);
+        var status = credentials.Status()!;
+        (status.Kind, status.Thumbprint, status.Urgency).Should().Be((EntraCredentialKind.Certificate, original.Thumbprint, EntraCredentialUrgency.None));
+    }
+
+    [Fact]
+    public void A_thumbprint_the_store_does_not_have_with_a_key_is_explained_SEC_19()
+    {
+        // Something is in the store, so it exists, but not the certificate asked for.
+        using var other = Rsa(Now.AddDays(-1), Now.AddYears(1));
+        using var stored = new StoredCertificate(other);
+        var missing = Convert.ToHexString(RandomNumberGenerator.GetBytes(20));
+
+        Problem(new EntraCertificateOptions { Thumbprint = missing })
+            .Should().Be($"No certificate with the thumbprint {missing} is in the CurrentUser 'Personal' (My) store.");
+
+        // There, but without its private key: Nabu could not sign with it.
+        using var withKey = Rsa(Now.AddDays(-1), Now.AddYears(1));
+        using var publicOnly = X509CertificateLoader.LoadCertificate(withKey.RawData);
+        using var storedPublic = new StoredCertificate(publicOnly);
+        Problem(new EntraCertificateOptions { Thumbprint = withKey.Thumbprint })
+            .Should().Be($"The certificate {withKey.Thumbprint} in the CurrentUser store has no private key that Nabu can use: give the account Nabu runs as access to it.");
+    }
+
+    [Fact]
+    public void A_thumbprint_in_a_store_the_server_cannot_open_is_explained_and_stops_start_up_SEC_19()
+    {
+        // Linux has no LocalMachine "Personal" store (on Windows the certificate is simply not there): either way the
+        // message names the setting, and the start-up check reports it rather than failing with the platform's error.
+        var missing = Convert.ToHexString(RandomNumberGenerator.GetBytes(20));
+        var settings = new EntraCertificateOptions { Thumbprint = missing, StoreLocation = "LocalMachine" };
+
+        Problem(settings).Should().StartWith($"No certificate with the thumbprint {missing} is in the LocalMachine 'Personal' (My) store");
+
+        var options = Configured();
+        options.ClientSecret = string.Empty;
+        options.Certificate = settings;
+        new MicrosoftSignInOptionsValidator().Validate(null, options).FailureMessage.Should().Contain($"No certificate with the thumbprint {missing}");
+    }
+
     [Theory]
     [InlineData("AB CD:ef 01", "ABCDEF01")]
     [InlineData("‎ab12", "AB12")]
@@ -234,6 +297,85 @@ public sealed class EntraCredentialsTests : IDisposable
     }
 
     [Fact]
+    public void The_briefs_certificate_names_are_read_as_well_as_nabus()
+    {
+        // SEC-19: Authentication:Microsoft:ClientCertificate with Source File or Store; the Certificate names still work.
+        using var original = Rsa(Now.AddDays(-1), Now.AddYears(1));
+        var path = WritePfx(original, Password);
+        var file = Bind(new()
+        {
+            ["Authentication:Microsoft:ClientCertificate:Source"] = "File",
+            ["Authentication:Microsoft:ClientCertificate:Path"] = path,
+            ["Authentication:Microsoft:ClientCertificate:Password"] = Password,
+        });
+        file.TenantId = "organizations";
+        file.ClientId = ClientId;
+        file.AliasProblems.Should().BeEmpty();
+        (file.Certificate.Path, file.Certificate.Password).Should().Be((path, Password));
+        using (var credentials = Credentials(file))
+        {
+            credentials.Kind.Should().Be(EntraCredentialKind.Certificate);
+            credentials.Status()!.Thumbprint.Should().Be(original.Thumbprint);
+        }
+
+        var store = Bind(new()
+        {
+            ["Authentication:Microsoft:ClientCertificate:Source"] = "Store",
+            ["Authentication:Microsoft:ClientCertificate:Thumbprint"] = "AB CD",
+            ["Authentication:Microsoft:ClientCertificate:StoreLocation"] = "LocalMachine",
+        });
+        (store.Certificate.Thumbprint, store.Certificate.StoreLocation).Should().Be(("AB CD", "LocalMachine"));
+
+        var older = Bind(new() { ["Authentication:Microsoft:Certificate:Path"] = path, ["Authentication:Microsoft:ClientCertificate:Source"] = "None" });
+        (older.Certificate.Path, older.AliasProblems.Count).Should().Be((path, 0), "the older names keep working");
+    }
+
+    [Fact]
+    public void The_same_setting_under_both_names_is_reported()
+    {
+        var validator = new MicrosoftSignInOptionsValidator();
+
+        var both = Bind(new()
+        {
+            ["Authentication:Microsoft:Certificate:Path"] = "/run/secrets/a.pfx",
+            ["Authentication:Microsoft:ClientCertificate:Source"] = "File",
+            ["Authentication:Microsoft:ClientCertificate:Path"] = "/run/secrets/b.pfx",
+        });
+        validator.Validate(null, both).FailureMessage.Should().Contain("ClientCertificate").And.Contain("not both");
+
+        var unknown = Bind(new() { ["Authentication:Microsoft:ClientCertificate:Source"] = "Vault" });
+        validator.Validate(null, unknown).FailureMessage.Should().Contain("use None, File or Store");
+
+        var noPath = Bind(new() { ["Authentication:Microsoft:ClientCertificate:Source"] = "File" });
+        validator.Validate(null, noPath).FailureMessage.Should().Contain("ClientCertificate:Path");
+
+        var twoExpiries = Bind(new()
+        {
+            ["Authentication:Microsoft:ClientSecretExpiresOn"] = "2027-06-30",
+            ["Authentication:Microsoft:ClientSecretExpiresUtc"] = "2027-06-30T00:00:00Z",
+        });
+        validator.Validate(null, twoExpiries).FailureMessage.Should().Contain("ClientSecretExpiresUtc or ClientSecretExpiresOn");
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData("2027-06-30T12:00:00Z", "2027-06-30T12:00:00+00:00")]
+    [InlineData("2027-06-30T14:00:00+02:00", "2027-06-30T12:00:00+00:00")]
+    public void The_briefs_expiry_is_an_exact_utc_time(string? value, string? expected)
+    {
+        // ADM-11: Authentication:Microsoft:ClientSecretExpiresUtc, as well as ClientSecretExpiresOn (a day).
+        var options = Bind(new() { ["Authentication:Microsoft:ClientSecretExpiresUtc"] = value });
+        options.TenantId = "organizations";
+        options.ClientId = ClientId;
+        options.ClientSecret = "from-environment";
+
+        var status = Credentials(options).Status()!;
+
+        status.ExpiresOn.Should().Be(expected is null ? null : DateTimeOffset.Parse(expected, System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
     public void The_daily_notice_has_one_id_per_day_and_expiry()
     {
         var expires = Now.AddDays(3);
@@ -245,6 +387,11 @@ public sealed class EntraCredentialsTests : IDisposable
         EntraCredentialExpiryTask.NoticeId(expires, today.AddDays(1)).Should().NotBe(first);
         EntraCredentialExpiryTask.NoticeId(expires.AddDays(90), today).Should().NotBe(first, "a renewed credential starts its own count");
     }
+
+    /// <summary>Binds the settings as the server does (Nabu.Infrastructure's AddEmail), aliases resolved.</summary>
+    private static MicrosoftAuthenticationOptions Bind(Dictionary<string, string?> settings) =>
+        (new ConfigurationBuilder().AddInMemoryCollection(settings).Build()
+            .GetSection(MicrosoftAuthenticationOptions.SectionName).Get<MicrosoftAuthenticationOptions>() ?? new()).ResolveAliases();
 
     private static MicrosoftAuthenticationOptions Configured() => new()
     {
@@ -281,5 +428,36 @@ public sealed class EntraCredentialsTests : IDisposable
     {
         var load = () => EntraCredentials.Load(options);
         return load.Should().Throw<EntraCertificateException>().Which.Message;
+    }
+
+    /// <summary>
+    /// SEC-19: a certificate in the current user's "Personal" (My) store for the life of a test. On Linux .NET keeps that
+    /// store as files under the home folder, so the test runs there too; the certificate is removed again afterwards.
+    /// </summary>
+    private sealed class StoredCertificate : IDisposable
+    {
+        private readonly X509Certificate2 _certificate;
+
+        public StoredCertificate(X509Certificate2 certificate)
+        {
+            // The store keeps its own copy, so the key must be one it can export and keep.
+            _certificate = certificate.HasPrivateKey
+                ? X509CertificateLoader.LoadPkcs12(certificate.Export(X509ContentType.Pfx), null, X509KeyStorageFlags.Exportable | X509KeyStorageFlags.PersistKeySet)
+                : X509CertificateLoader.LoadCertificate(certificate.RawData);
+            using var store = new X509Store(StoreName.My, StoreLocation.CurrentUser);
+            store.Open(OpenFlags.ReadWrite);
+            store.Add(_certificate);
+        }
+
+        public void Dispose()
+        {
+            using (var store = new X509Store(StoreName.My, StoreLocation.CurrentUser))
+            {
+                store.Open(OpenFlags.ReadWrite);
+                store.Remove(_certificate);
+            }
+
+            _certificate.Dispose();
+        }
     }
 }

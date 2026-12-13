@@ -139,6 +139,12 @@ public sealed class WorkspaceSettingsRecord
 
     public bool AllowGuests { get; init; } = true;
 
+    /// <summary>ADM-03 (ADR 0075): links anyone can open must have a password.</summary>
+    public bool RequirePublicLinkPassword { get; init; }
+
+    /// <summary>ADM-03 and SHR-05 (ADR 0075): the most days a link works; left out for no limit.</summary>
+    public int? MaxLinkExpiryDays { get; init; }
+
     public int? TrashRetentionDays { get; init; }
 
     public bool AutoZoom { get; init; } = true;
@@ -267,7 +273,13 @@ public sealed class GuideRecord
 
     public GuideStatus Status { get; init; }
 
+    /// <summary>L10N-03: the guide's language as a culture name; absent in archives written before v1.0, read as "en".</summary>
+    public string? Language { get; init; }
+
     public string? SourceDomain { get; init; }
+
+    /// <summary>LIB-05: the desktop app the guide was recorded in; absent from archives made before v1.0.</summary>
+    public string? SourceApp { get; init; }
 
     public required DateTime CreatedUtc { get; init; }
 
@@ -373,6 +385,9 @@ public sealed class PageRecord
 
     public required string Title { get; init; }
 
+    /// <summary>L10N-03: the page's language as a culture name; absent in archives written before v1.0, read as "en".</summary>
+    public string? Language { get; init; }
+
     public required DateTime CreatedUtc { get; init; }
 
     public required DateTime UpdatedUtc { get; init; }
@@ -388,7 +403,7 @@ public sealed class PageBlockRecord
 
     public required PageBlockKind Kind { get; init; }
 
-    /// <summary>A text block's sanitised rich text.</summary>
+    /// <summary>A text or callout block's sanitised rich text.</summary>
     public string Html { get; init; } = string.Empty;
 
     /// <summary>A heading's text, or the caption of a video or file, or the alternative text of an image.</summary>
@@ -399,6 +414,9 @@ public sealed class PageBlockRecord
 
     /// <summary>A guide block's guide, by its ID in the file.</summary>
     public Guid? Guide { get; init; }
+
+    /// <summary>PAG-01 (ADR 0074): a callout's style; absent in files from before callouts on pages.</summary>
+    public Nabu.Core.Guides.CalloutStyle? CalloutStyle { get; init; }
 
     public VideoProvider? VideoProvider { get; init; }
 

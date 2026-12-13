@@ -91,12 +91,14 @@ public static class DependencyInjection
             .SetApplicationName("Nabu")
             .PersistKeysToDbContext<NabuDbContext>();
 
-        // SEC-10: with storage encryption on, the key ring is encrypted too (KeyRingEncryption).
-        services.AddOptions<KeyManagementOptions>().Configure<IOptions<StorageOptions>>((keys, storage) =>
+        // SEC-10: with storage encryption on, the key ring is encrypted too (KeyRingEncryption); NFR-09 (ADR 0087): with
+        // the ML-KEM key as well, when one is set.
+        services.AddSingleton<StorageEncryptionKeys>();
+        services.AddOptions<KeyManagementOptions>().Configure<StorageEncryptionKeys>((keys, encryption) =>
         {
-            if (storage.Value.Encryption.Enabled && BlobEncryptionOptions.TryDecodeKey(storage.Value.Encryption.Key, out var storageKey))
+            if (encryption.MasterKey is { } storageKey)
             {
-                keys.XmlEncryptor = new KeyRingXmlEncryptor(KeyRingEncryption.DeriveKey(storageKey));
+                keys.XmlEncryptor = new KeyRingXmlEncryptor(KeyRingEncryption.DeriveKey(storageKey), encryption.MlKem);
             }
         });
 
@@ -104,6 +106,7 @@ public static class DependencyInjection
         services.AddSingleton<AzureBlobStore>();
         services.AddScoped<StorageMigration>();
         services.AddOptions<BackupOptions>().Bind(configuration.GetSection(BackupOptions.SectionName));
+        services.AddSingleton<SqlServerEngine>();
         services.AddScoped<BackupService>();
         services.AddSingleton<IBlobStore>(sp =>
         {
@@ -115,8 +118,8 @@ public static class DependencyInjection
                 return store;
             }
 
-            BlobEncryptionOptions.TryDecodeKey(storage.Encryption.Key, out var key);
-            return new EncryptedBlobStore(store, key, sp.GetRequiredService<ILogger<EncryptedBlobStore>>());
+            var keys = sp.GetRequiredService<StorageEncryptionKeys>();
+            return new EncryptedBlobStore(store, keys.MasterKey!, keys.MlKem, sp.GetRequiredService<ILogger<EncryptedBlobStore>>());
         });
 
         services.AddScoped<AppSecretStore>();
@@ -145,6 +148,7 @@ public static class DependencyInjection
         services.AddScoped<GuideLibrary>();
         services.AddScoped<GuideService>();
         services.AddScoped<StepService>();
+        services.AddSingleton<StepImageTokens>(); // EDT-06 (ADR 0056): undoing a replaced or removed screenshot
 
         // EDT-12 (ADR 0057): versions of guides.
         services.AddScoped<VersionService>();
@@ -156,16 +160,25 @@ public static class DependencyInjection
         // COL-04 (ADR 0058): approvals and published versions.
         services.AddScoped<ApprovalPolicy>();
         services.AddScoped<GuideReaders>();
+        services.AddScoped<StepSources>();
         services.AddScoped<ReviewService>();
         services.AddJobHandler<PublishExistingGuidesJob, PublishExistingGuidesJobHandler>();
+        services.AddJobHandler<PublishedSearchTextJob, PublishedSearchTextJobHandler>();
+        services.AddScoped<PublishedSearchTextScheduler>();
+        services.AddScoped<IMaintenanceTask>(provider => provider.GetRequiredService<PublishedSearchTextScheduler>());
 
         // PAG-01 to PAG-05 (ADR 0059): pages (their limits are bound in AddNabuInfrastructure).
         services.AddScoped<Pages.PageService>();
-        services.AddScoped<GuideSharingService>();
+        services.AddScoped<Pages.PageTemplateService>();
+        services.AddScoped<Pages.PageVersionService>();
+        services.AddScoped<Pages.PageReaders>();
+        services.AddScoped<Pages.PageMediaAuthorizer>();
+        services.AddJobHandler<Pages.RenderPageImagesJob, Pages.RenderPageImagesJobHandler>();
+        services.AddScoped<SharingService>();
         services.AddSingleton<ShareLinkPasswordAttempts>();
 
         // COL-05 (ADR 0041): giving a guide to someone else.
-        services.AddScoped<GuideOwnershipService>();
+        services.AddScoped<OwnershipService>();
         services.AddScoped<GuideMediaService>();
         services.AddScoped<ContentStore>();
         services.AddScoped<GuideMediaAuthorizer>();
@@ -208,9 +221,11 @@ public static class DependencyInjection
     private static void AddExports(IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<ExportOptions>().Bind(configuration.GetSection(ExportOptions.SectionName)).ValidateDataAnnotations().ValidateOnStart();
-        services.AddScoped<GuideExportService>();
+        services.AddScoped<ExportService>();
+        services.AddScoped<GuidePrintDocuments>();
         services.TryAddSingleton<IExportNotifier, NullExportNotifier>();
         services.AddSingleton<ChromiumHost>();
+        services.AddHostedService<ChromiumWarmUp>();
         services.AddSingleton<IGuideExporter, PdfGuideExporter>();
         services.AddSingleton<IGuideExporter, MarkdownGuideExporter>();
         services.AddSingleton<IGuideExporter, NativeGuideExporter>();
@@ -222,13 +237,17 @@ public static class DependencyInjection
         // ANL-01 to ANL-06 (ADR 0063): readings of guides, their daily counts and the reports on them.
         services.AddOptions<Analytics.AnalyticsOptions>().Bind(configuration.GetSection(Analytics.AnalyticsOptions.SectionName)).ValidateDataAnnotations().ValidateOnStart();
         services.AddSingleton<Analytics.AnalyticsSalts>();
-        services.AddScoped<Analytics.GuideViewRecorder>();
+        services.AddScoped<Analytics.ViewRecorder>();
+
+        // ADR 0080: readings come through the outbox; this writes them.
+        services.AddScoped<IOutboxSubscriber, Analytics.AnalyticsSubscriber>();
         services.AddScoped<Analytics.AnalyticsReports>();
         services.AddScoped<IMaintenanceTask, Analytics.AnalyticsCleanupTask>();
 
         // EXT-03 and INT-08 (ADR 0065): webhooks, signed, retried for a day, and only to public addresses.
         services.AddOptions<Webhooks.WebhookOptions>().Bind(configuration.GetSection(Webhooks.WebhookOptions.SectionName)).ValidateDataAnnotations().ValidateOnStart();
         services.AddSingleton<Webhooks.WebhookAddresses>();
+        services.AddSingleton<Security.IHostLookup, Security.DnsHostLookup>();
         services.AddSingleton<Webhooks.WebhookSecrets>();
         services.AddHttpClient(Webhooks.WebhookSender.ClientName)
             .ConfigurePrimaryHttpMessageHandler(provider => Webhooks.WebhookSender.CreateHandler(provider.GetRequiredService<Webhooks.WebhookAddresses>()))
@@ -241,6 +260,27 @@ public static class DependencyInjection
         services.AddJobHandler<Webhooks.DeliverWebhookJob, Webhooks.DeliverWebhookJobHandler>();
         services.AddJobLane(Webhooks.DeliverWebhookJob.JobType, configuration.GetValue(Webhooks.WebhookOptions.SectionName + ":Workers", 2));
         services.AddScoped<IMaintenanceTask, Webhooks.WebhookCleanupTask>();
+
+        // AI-01 to AI-08 (ADR 0062): off unless the operator turns it on; every call goes through the gateway.
+        services.AddOptions<Ai.AiOptions>().Bind(configuration.GetSection(Ai.AiOptions.SectionName)).ValidateDataAnnotations().ValidateOnStart();
+        services.AddHttpClient(Ai.AiClientFactory.ServerClient)
+            .RemoveAllLoggers();
+        services.AddHttpClient(Ai.AiClientFactory.WorkspaceClient)
+            .ConfigurePrimaryHttpMessageHandler(provider =>
+            {
+                var options = provider.GetRequiredService<IOptionsMonitor<Ai.AiOptions>>();
+                return Security.GuardedConnections.CreateHandler(
+                    (host, address) => Ai.AiClientFactory.Allows(options.CurrentValue, host, address),
+                    host => new Ai.AiClientFactory.AddressException(host));
+            })
+            .RemoveAllLoggers();
+        services.AddSingleton<Ai.IAiClientFactory, Ai.AiClientFactory>();
+        services.AddScoped<Ai.AiSettingsService>();
+        services.AddScoped<Ai.AiPrompts>();
+        services.AddScoped<Ai.AiInputs>();
+        services.AddScoped<Ai.AiGateway>();
+        services.AddScoped<Ai.AiSuggestionService>();
+        services.AddScoped<Ai.AiDocumentService>();
     }
 
     /// <summary>ADR 0022: domain events, written to the outbox and delivered to subscribers by a job.</summary>
@@ -252,6 +292,7 @@ public static class DependencyInjection
         services.AddScoped<IDomainEvents, OutboxDomainEvents>();
         services.AddJobHandler<DispatchOutboxMessage, DispatchOutboxMessageHandler>();
         services.AddScoped<IMaintenanceTask, OutboxCleanupTask>();
+        services.AddScoped<IMaintenanceTask, OutboxRedeliveryTask>();
 
         // ADM-04, ADR 0023: the audit log, in its own database that this server may append to and read only. A testing
         // environment may switch it off (Audit:Enabled), and then needs no audit database.
@@ -290,6 +331,9 @@ public static class DependencyInjection
         services.AddScoped<NotificationService>();
         services.AddScoped<NotificationMail>();
         services.TryAddSingleton<INotificationNotifier, NullNotificationNotifier>();
+
+        // SEC-12, USR-08: the web app closes connections that outlive their request when a sign-in ends.
+        services.TryAddSingleton<ISignInsEnded, NullSignInsEnded>();
         services.AddScoped<IOutboxSubscriber, NotificationSubscriber>();
         services.AddJobHandler<NotificationEmailJob, NotificationEmailJobHandler>();
         services.AddJobHandler<NotificationDigestJob, NotificationDigestJobHandler>();
@@ -315,12 +359,18 @@ public static class DependencyInjection
         services.AddScoped<IJobQueue, JobQueue>();
         services.AddSingleton<JobProcessor>();
         services.AddHostedService<JobWorker>();
+
+        // NFR-08: failed jobs, for the operator's commands and the workspace dashboard, and what trying some again needs.
+        services.AddScoped<FailedJobService>();
+        services.AddScoped<IJobRetryPreparation, GenerateGuideRetry>();
+        services.AddScoped<IJobRetryPreparation, ExportGuideRetry>();
     }
 
     /// <summary>ADM-10: email through Microsoft Graph or SMTP, always delivered by the job queue.</summary>
     private static void AddEmail(IServiceCollection services, IConfiguration configuration)
     {
-        services.AddOptions<MicrosoftAuthenticationOptions>().Bind(configuration.GetSection(MicrosoftAuthenticationOptions.SectionName));
+        // SEC-19 and ADM-11: the brief's names (ClientCertificate, ClientSecretExpiresUtc) are accepted as well.
+        services.AddOptions<MicrosoftAuthenticationOptions>().Bind(configuration.GetSection(MicrosoftAuthenticationOptions.SectionName)).PostConfigure(options => options.ResolveAliases());
         services.AddOptions<EmailOptions>().Bind(configuration.GetSection(EmailOptions.SectionName)).ValidateOnStart();
         services.AddSingleton<IValidateOptions<EmailOptions>, EmailOptionsValidator>();
         services.AddSingleton<EntraCredentials>();

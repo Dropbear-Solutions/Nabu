@@ -9,6 +9,7 @@ using Nabu.Core.Guides;
 using Nabu.Core.Permissions;
 using Nabu.IntegrationTests.Guides;
 using Nabu.IntegrationTests.Infrastructure;
+using Nabu.IntegrationTests.Pages;
 using static Nabu.IntegrationTests.Library.BulkActionFixture;
 
 namespace Nabu.IntegrationTests.Library;
@@ -110,6 +111,66 @@ public sealed class BulkActionTests(BulkActionFixture app) : IClassFixture<BulkA
     }
 
     [Fact]
+    public async Task Access_is_given_and_taken_away_for_a_team_or_a_person_on_the_guides_pages_and_folders_Ed_manages_LIB_09()
+    {
+        const string NeedsManage = "You need Manage access to change who can open this.";
+        var mix = await MixAsync("Access");
+        var page = await app.Factory.CreatePageAsync(app.Acme, app.EdId, "Access: Ed's page", app.Finance.Id);
+        var audits = await app.Factory.CreateFolderAsync(app.Acme, app.OliveId, "Access: audits");
+        (await app.Browser(Olive).SendJsonAsync(HttpMethod.Put, $"/api/v1/folders/{audits.Id}/access/users/{app.EdId}", new { level = "Manage" }))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        var team = await CreateTeamAsync("Access: auditors", app.VicId);
+
+        // A team at Edit on every item: each is checked for Manage when the job reaches it (Ed edits Finance, but
+        // manages only the folder he was given Manage on).
+        var given = await EdBrowser.RunBulkAsync(app.Factory, new
+        {
+            action = "GiveAccess",
+            guideIds = mix.Ids,
+            pageIds = new[] { page },
+            folderIds = new[] { audits.Id, app.Finance.Id, app.Board.Id },
+            teamId = team,
+            level = "Edit",
+        });
+
+        (given.Status, given.TeamId, given.UserId, given.Level, given.Total, given.Done, given.Skipped).Should().Be(("Completed", (Guid?)team, (Guid?)null, "Edit", 11, 3, 8));
+        given.SkippedGuides.Should().Equal(
+        [
+            .. mix.Report(
+                new SkippedGuideDto(mix.ViewOnly.Id, mix.Title("shared to read"), NeedsManage),
+                new SkippedGuideDto(mix.Editable.Id, mix.Title("shared to edit"), NeedsManage)),
+            new SkippedGuideDto(app.Finance.Id, "Finance", NeedsManage),
+            new SkippedGuideDto(app.Board.Id, null, "The folder was not found."),
+        ]);
+        (await GrantAsync(ItemType.Guide, mix.Mine.Id, PrincipalType.Team, team)).Should().Be(AccessLevel.Edit);
+        (await GrantAsync(ItemType.Page, page, PrincipalType.Team, team)).Should().Be(AccessLevel.Edit);
+        (await GrantAsync(ItemType.Folder, audits.Id, PrincipalType.Team, team)).Should().Be(AccessLevel.Edit);
+        (await GrantAsync(ItemType.Folder, app.Finance.Id, PrincipalType.Team, team)).Should().BeNull();
+        (await GrantAsync(ItemType.Guide, mix.Editable.Id, PrincipalType.Team, team)).Should().BeNull();
+        (await PrincipalEventsAsync("access.granted", team)).Should().BeEquivalentTo(new[] { mix.Mine.Id, page, audits.Id });
+        await app.Factory.RunJobsAsync();
+        var details = JsonDocument.Parse(await AuditDetailsAsync(given.Id)).RootElement;
+        (details.GetProperty("teamId").GetString(), details.GetProperty("level").GetString()).Should().Be((team.ToString(), "Edit"));
+
+        // A person, at a level their role allows (a Viewer: at most Comment).
+        var person = await EdBrowser.RunBulkAsync(app.Factory, new { action = "GiveAccess", guideIds = new[] { mix.Mine.Id }, pageIds = new[] { page }, userId = app.VicId, level = "Comment" });
+        (person.Done, person.Skipped).Should().Be((2, 0));
+        (await GrantOfVicAsync(mix.Mine.Id)).Should().Be(AccessLevel.Comment);
+        (await GrantAsync(ItemType.Page, page, PrincipalType.User, app.VicId)).Should().Be(AccessLevel.Comment);
+
+        // Taking the team's access away leaves the person's.
+        var removed = await EdBrowser.RunBulkAsync(app.Factory, new { action = "RemoveAccess", guideIds = mix.Ids, pageIds = new[] { page }, folderIds = new[] { audits.Id, app.Finance.Id }, teamId = team });
+
+        (removed.Status, removed.Done, removed.Skipped).Should().Be(("Completed", 3, 7));
+        (await GrantAsync(ItemType.Guide, mix.Mine.Id, PrincipalType.Team, team)).Should().BeNull();
+        (await GrantAsync(ItemType.Page, page, PrincipalType.Team, team)).Should().BeNull();
+        (await GrantAsync(ItemType.Folder, audits.Id, PrincipalType.Team, team)).Should().BeNull();
+        (await PrincipalEventsAsync("access.removed", team)).Should().BeEquivalentTo(new[] { mix.Mine.Id, page, audits.Id });
+        (await GrantOfVicAsync(mix.Mine.Id)).Should().Be(AccessLevel.Comment, "only the team's access was taken away");
+        await AssertNothingLeaksAsync(given.Id, mix);
+    }
+
+    [Fact]
     public async Task Each_guide_is_checked_when_the_job_reaches_it_not_when_the_action_was_asked_for()
     {
         var late = await app.Factory.CreateGuideAsync(Eve, "Shared after the request");
@@ -161,6 +222,17 @@ public sealed class BulkActionTests(BulkActionFixture app) : IClassFixture<BulkA
             (new { action = "share", guideIds = new[] { mine }, userId = Guid.NewGuid(), permission = "Edit" }, "userId", "That person is not a member of this workspace."),
             (new { action = "unshare", guideIds = new[] { mine } }, "userId", "Choose a person."),
             (new { action = "export", guideIds = new[] { mine } }, "format", "Choose PDF, Word, HTML, Markdown or Nabu guide file."),
+
+            // LIB-09: giving and taking away access; folders take part in nothing else.
+            (new { action = "tag", guideIds = new[] { mine }, folderIds = new[] { app.Finance.Id }, tag = "Folders" }, "folderIds", "Only access can be changed on many folders at once."),
+            (new { action = "GiveAccess", guideIds = new[] { mine }, userId = app.VicId }, "level", "Choose View, Comment, Edit or Manage."),
+            (new { action = "GiveAccess", guideIds = new[] { mine }, level = "View" }, "userId", "Choose a person or a team."),
+            (new { action = "GiveAccess", guideIds = new[] { mine }, userId = app.VicId, teamId = Guid.NewGuid(), level = "View" }, "teamId", "Choose a person or a team, not both."),
+            (new { action = "GiveAccess", guideIds = new[] { mine }, teamId = Guid.NewGuid(), level = "View" }, "teamId", "That team is not in this workspace."),
+            (new { action = "GiveAccess", guideIds = new[] { mine }, userId = Guid.NewGuid(), level = "View" }, "userId", "That person is not a member of this workspace."),
+            (new { action = "GiveAccess", guideIds = new[] { mine }, userId = app.OliveId, level = "View" }, "userId", "owner is a workspace owner and can already manage everything."),
+            (new { action = "GiveAccess", guideIds = new[] { mine }, userId = app.VicId, level = "Edit" }, "level", "vic is a Viewer in this workspace, so the most they can be given is “Can comment”."),
+            (new { action = "RemoveAccess", folderIds = new[] { app.Finance.Id } }, "userId", "Choose a person or a team."),
         };
 
         foreach (var (body, field, title) in cases)
@@ -316,6 +388,31 @@ public sealed class BulkActionTests(BulkActionFixture app) : IClassFixture<BulkA
             status.Should().NotContain(hidden);
             list.Should().NotContain(hidden);
         }
+    }
+
+    /// <summary>The items an event of <paramref name="type"/> (access.granted, access.removed) was raised for, for one person or team.</summary>
+    private async Task<List<Guid>> PrincipalEventsAsync(string type, Guid principalId) =>
+        [.. (await app.Factory.EventsAsync(type))
+            .Select(e => JsonDocument.Parse(e).RootElement)
+            .Where(e => e.GetProperty("principalId").GetGuid() == principalId)
+            .Select(e => e.GetProperty("itemId").GetGuid())];
+
+    private Task<AccessLevel?> GrantAsync(ItemType type, Guid itemId, PrincipalType principalType, Guid principalId) =>
+        GuideData.QueryAsync(app.Factory, db => db.Grants
+            .Where(g => g.ItemType == type && g.ItemId == itemId && g.PrincipalType == principalType && g.PrincipalId == principalId)
+            .Select(g => (AccessLevel?)g.Level)
+            .SingleOrDefaultAsync(Ct));
+
+    private async Task<Guid> CreateTeamAsync(string name, params Guid[] members)
+    {
+        var team = new Team { WorkspaceId = app.Acme, Name = name, CreatedUtc = DateTime.UtcNow, CreatedByUserId = app.OliveId };
+        await GuideData.ExecuteAsync(app.Factory, db =>
+        {
+            db.Teams.Add(team);
+            db.TeamMembers.AddRange(members.Select(id => new TeamMember { TeamId = team.Id, UserId = id, AddedUtc = DateTime.UtcNow }));
+            return Task.CompletedTask;
+        });
+        return team.Id;
     }
 
     private Task<AccessLevel?> GrantOfVicAsync(Guid guideId) =>

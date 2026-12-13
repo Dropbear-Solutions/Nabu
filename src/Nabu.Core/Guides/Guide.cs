@@ -23,6 +23,9 @@ public sealed class Guide
     public const int DescriptionMaxLength = 20_000;
     public const int SourceDomainMaxLength = 253;
 
+    /// <summary>The longest <see cref="SourceApp"/>: an app's display name as the desktop recorder sends it.</summary>
+    public const int SourceAppMaxLength = 200;
+
     /// <summary>A guide has at most this many steps, so one guide can always be loaded and exported in one go.</summary>
     public const int MaxSteps = 500;
 
@@ -43,8 +46,21 @@ public sealed class Guide
     /// <summary>Plain text of <see cref="DescriptionHtml"/>, for search.</summary>
     public string DescriptionText { get; set; } = string.Empty;
 
+    /// <summary>
+    /// L10N-03: the language the guide is written in, as a BCP 47 culture name (<c>en-GB</c>, <c>de-DE</c>): the profile
+    /// language of the person who recorded or created it. Generated step text and AI suggestions (AI-02 to AI-06) are
+    /// written in it. Guides from before v1.0 are <c>en</c>.
+    /// </summary>
+    public string Language { get; set; } = GuideLanguages.Default;
+
     /// <summary>The site the guide was recorded on, e.g. <c>app.example.com</c>; null for a manual guide.</summary>
     public string? SourceDomain { get; set; }
+
+    /// <summary>
+    /// LIB-05, DSK-01: the desktop app a guide was recorded in, e.g. <c>Notepad</c> (the display name of the first app
+    /// a step was taken in, which its title names); null for a guide recorded in a browser or made by hand.
+    /// </summary>
+    public string? SourceApp { get; set; }
 
     public GuideStatus Status { get; set; } = GuideStatus.Draft;
 
@@ -74,4 +90,39 @@ public sealed class Guide
     public byte[] RowVersion { get; set; } = [];
 
     public List<Step> Steps { get; } = [];
+}
+
+/// <summary>L10N-03: the language of a guide or page.</summary>
+public static class GuideLanguages
+{
+    /// <summary>English, for guides and pages made before languages were stored, and when nothing else is known.</summary>
+    public const string Default = "en";
+
+    public const int MaxLength = 35;
+
+    /// <summary>
+    /// The culture name to store for <paramref name="name"/> (as the runtime spells it), or null when it is not a
+    /// culture the runtime knows. Neutral languages (<c>de</c>) and specific ones (<c>de-AT</c>) are both accepted.
+    /// </summary>
+    public static string? Normalize(string? name)
+    {
+        var value = name?.Trim();
+        if (string.IsNullOrEmpty(value) || value.Length > MaxLength)
+        {
+            return null;
+        }
+
+        try
+        {
+            var culture = System.Globalization.CultureInfo.GetCultureInfo(value, predefinedOnly: true);
+            return culture.Equals(System.Globalization.CultureInfo.InvariantCulture) ? null : culture.Name;
+        }
+        catch (System.Globalization.CultureNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The language for a guide made by someone whose profile language is <paramref name="culture"/>.</summary>
+    public static string For(string? culture) => Normalize(culture) ?? Default;
 }

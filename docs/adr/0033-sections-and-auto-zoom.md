@@ -1,6 +1,7 @@
 # 33. Sections and auto zoom: headings as rows of a guide, crops suggested at generation
 
-- Status: Accepted; the callout seam and the rest of EDT-08 (adding and moving headings, alone or with their steps) were built in M14
+- Status: Accepted; the callout seam and the rest of EDT-08 (adding and moving headings, alone or with their steps) were built in M14;
+  amended 2026-12-09 (GEN-05: the suggested crop is kept apart from the crop)
 - Date: 2026-12-07
 - Requirement: GEN-05, GEN-06, EDT-08 (renaming and removing headings now, the rest in v1.0); a seam for EDT-07
 - Amends: ADR 0012 (planning), ADR 0015 (the editor), ADR 0017 (exports and the guide file)
@@ -81,7 +82,8 @@ key lines. When the workspace has auto zoom on, generation sets the view's crop 
 highlight; a navigation step has none and stays whole. The crop is only a layer of the view JSON: the screenshot is
 stored whole, renditions and thumbnails follow because the view is part of `ImageSourceHash` (ADR 0028), and editors
 change or remove the crop in the image editor as before. It uses the existing `Crop` of `StepView` version 1; the
-separate suggested crop of `StepView` version 2 comes with the annotation layers later.
+separate suggested crop of `StepView` version 2 comes with the annotation layers later. *Amended 2026-12-09: it
+came as version 3, see the amendment below.*
 
 **The threshold.** No crop is made when it would keep more than 80% of the screenshot's width or height
 (`StepView.AutoZoomMaxShare`). The crop has the screenshot's shape, so that is a magnification of less than 1.25
@@ -106,3 +108,28 @@ keep their views.
   server (WP-10, question Q3 of the v1 plan).
 - For EDT-07: `StepKind.Callout = 2`, a style column, an editor template, numbering untouched, and a `callout` kind in
   version 2 of the guide file.
+
+## Amendment (2026-12-09): the suggested crop is kept apart from the crop (GEN-05)
+
+**What changes.** `StepView` version 3 adds `suggestedCrop`: the crop the zoom rule above makes for a step with a
+visible highlight, under the same 80% threshold. Generation stores it for every such step, whether auto zoom is on or
+not. Auto zoom on still applies it as the step's `crop` at generation; off, the screenshot starts whole. In the editor,
+a step with a suggestion has one button next to "Edit image": "Zoom in as suggested" sets the crop to the suggestion,
+and while that crop is applied the button reads "Show the whole screenshot" and takes it off. `Z` does the same on the
+focused row. Both are image edits like any other, so Undo takes them back, and a crop drawn by hand is put back by
+Undo too.
+
+**Only generation sets it.** The server keeps the stored suggestion whatever a client sends in a view: a client
+applies it as the crop, but cannot move or remove it. A new screenshot (an upload, a paste or a capture) starts
+without one, because it was made for the old picture. Flattening blurs keeps it.
+
+**Old views keep working.** A view stored before version 3 has no `suggestedCrop` and reads as before: its button does
+not show. Nothing reads the suggestion to draw an image, so renditions, thumbnails, exports, the viewer and share links
+draw exactly what they drew. Renditions are keyed by the stored view (ADR 0028), so a view saved again as version 3
+gets new ones, as any change of layers does. Workspace files (ADR 0051) carry the view as it is stored, the
+suggestion with it; an older Nabu ignores the field it does not know. No migration: the view is JSON in the existing
+column.
+
+**Why kept apart.** Auto zoom off meant an editor who wanted the zoom had to draw it again by hand, and auto zoom on
+meant one who took the crop off could not get it back. Keeping the suggestion lets either be undone in one click,
+without turning auto zoom on for every new guide of the workspace.

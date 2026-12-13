@@ -45,11 +45,13 @@ public sealed class WebhookSender(IHttpClientFactory clients, WebhookSecrets sec
         var now = time.GetUtcNow();
         var timestamp = now.ToUnixTimeSeconds();
         var messageId = delivery.Id.ToString("D");
-        var signatures = new List<string> { WebhookSignatures.Sign(secrets.Unprotect(webhook.Secret), messageId, timestamp, delivery.Payload) };
+        var keys = new List<string> { secrets.Unprotect(webhook.Secret) };
         if (webhook.PreviousSecret is { } previous && webhook.PreviousSecretExpiresUtc > now.UtcDateTime)
         {
-            signatures.Add(WebhookSignatures.Sign(secrets.Unprotect(previous), messageId, timestamp, delivery.Payload));
+            keys.Add(secrets.Unprotect(previous));
         }
+
+        var signatures = keys.Select(key => WebhookSignatures.Sign(key, messageId, timestamp, delivery.Payload));
 
         using var request = new HttpRequestMessage(HttpMethod.Post, url)
         {
@@ -59,6 +61,10 @@ public sealed class WebhookSender(IHttpClientFactory clients, WebhookSecrets sec
         request.Headers.Add("webhook-id", messageId);
         request.Headers.Add("webhook-timestamp", timestamp.ToString(CultureInfo.InvariantCulture));
         request.Headers.Add("webhook-signature", string.Join(' ', signatures));
+
+        // EXT-03: the brief's header too, signed with the same keys at the same time, for receivers without Standard
+        // Webhooks' libraries.
+        request.Headers.Add(WebhookSignatures.NabuSignatureHeader, WebhookSignatures.NabuSignature(keys, timestamp, delivery.Payload));
         request.Headers.Add("X-Nabu-Event", delivery.Event);
         request.Headers.UserAgent.Add(new ProductInfoHeaderValue("Nabu-Webhooks", "1.0"));
 
@@ -90,46 +96,10 @@ public sealed class WebhookSender(IHttpClientFactory clients, WebhookSecrets sec
     public static SocketsHttpHandler CreateHandler(WebhookAddresses addresses)
     {
         ArgumentNullException.ThrowIfNull(addresses);
-        return new SocketsHttpHandler
-        {
-            UseProxy = false,
-            AllowAutoRedirect = false,
-            UseCookies = false,
-            AutomaticDecompression = DecompressionMethods.None,
-            ConnectTimeout = TimeSpan.FromSeconds(10),
-            PooledConnectionLifetime = TimeSpan.FromMinutes(1),
-            MaxResponseHeadersLength = 64,
-            ConnectCallback = async (context, cancellationToken) =>
-            {
-                var host = context.DnsEndPoint.Host;
-                IPAddress[] found = IPAddress.TryParse(host, out var literal)
-                    ? [literal]
-                    : await Dns.GetHostAddressesAsync(host, cancellationToken);
-                var allowed = found.Where(a => addresses.Allows(host, a)).ToList();
-                if (allowed.Count == 0)
-                {
-                    throw new WebhookAddressException(host);
-                }
-
-                SocketException? last = null;
-                foreach (var address in allowed)
-                {
-                    var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-                    try
-                    {
-                        await socket.ConnectAsync(new IPEndPoint(address, context.DnsEndPoint.Port), cancellationToken);
-                        return new NetworkStream(socket, ownsSocket: true);
-                    }
-                    catch (SocketException ex)
-                    {
-                        socket.Dispose();
-                        last = ex;
-                    }
-                }
-
-                throw last!;
-            },
-        };
+        var handler = Security.GuardedConnections.CreateHandler(addresses.Allows, host => new WebhookAddressException(host));
+        handler.AutomaticDecompression = DecompressionMethods.None;
+        handler.MaxResponseHeadersLength = 64;
+        return handler;
     }
 
     private static string Classify(HttpRequestException exception)

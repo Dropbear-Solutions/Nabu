@@ -28,6 +28,26 @@ public enum FlattenOutcome
 }
 
 /// <summary>
+/// ADR 0075 (Review all): a screenshot with regions the detectors found that nobody has kept or removed yet, with what
+/// a reviewer needs to decide on all of them in one list. <see cref="Regions"/> are all its detected regions, in the
+/// order (and so with the numbers) the image editor shows them; the kept ones can still be removed.
+/// </summary>
+public sealed record AwaitingReview(
+    Guid GuideId,
+    string GuideTitle,
+    Guid StepId,
+    int? Number,
+    string Instruction,
+    int ImageWidth,
+    int ImageHeight,
+    byte[] RowVersion,
+    DateTime? DueUtc,
+    IReadOnlyList<Redaction> Regions)
+{
+    public int Pending => Regions.Count(r => !r.Kept);
+}
+
+/// <summary>
 /// PRV-07 (ADR 0043): the end of a screenshot's redaction review. Until then everything blurred in it, by a person or
 /// by the detectors, is a layer over the original: blurred in every image served, editors' included, but an editor can
 /// still move or remove it, and the server renders the image again from the original. The review ends when someone
@@ -46,6 +66,15 @@ public sealed partial class RedactionReviewService(
     TimeProvider time,
     ILogger<RedactionReviewService> logger)
 {
+    /// <summary>ADR 0075: the most screenshots Review all lists at once; deciding on them brings the next ones.</summary>
+    public const int MaxAwaitingListed = 50;
+
+    /// <summary>
+    /// How a stored view (<see cref="StepView.ToJson"/>) writes a detected region nobody has reviewed: a cheap first
+    /// filter in the database, checked properly once the view is read.
+    /// </summary>
+    internal const string PendingMarker = "\"kept\":false";
+
     /// <summary>How many times a flatten is tried again when someone changes the step at the same moment.</summary>
     private const int Attempts = 3;
 
@@ -92,6 +121,75 @@ public sealed partial class RedactionReviewService(
     /// caller's unit of work; the job itself finds what is blurred, so a publish never waits for it.
     /// </summary>
     public void EndReviewOnPublish(Guid guideId) => jobs.Enqueue(new FlattenRedactionsJob(guideId, EveryStepInReview: true));
+
+    /// <summary>
+    /// ADR 0075 (Review all): the screenshots of a guide, or of every guide of the workspace not in the trash, with
+    /// regions the detectors found that nobody has kept or removed yet, guide by guide in the guides' and steps' order;
+    /// at most <see cref="MaxAwaitingListed"/>, and whether there are more. Callers check who may see them: someone who
+    /// can edit the guide, or the workspace's Owners and Admins for all of them.
+    /// </summary>
+    public async Task<(IReadOnlyList<AwaitingReview> Steps, bool More)> AwaitingReviewAsync(Guid workspaceId, Guid? guideId, CancellationToken cancellationToken)
+    {
+        var candidates = from s in db.Steps.AsNoTracking()
+                         join g in db.Guides.AsNoTracking() on s.GuideId equals g.Id
+                         where g.WorkspaceId == workspaceId && g.DeletedUtc == null
+                               && s.ImageBlobKey != null && s.ImageWidth != null && s.ImageHeight != null
+                               && s.ViewJson != null && s.ViewJson.Contains(PendingMarker)
+                         select new { s.Id, s.GuideId, g.Title, s.SortOrder, s.CreatedUtc, s.InstructionText, s.ImageWidth, s.ImageHeight, s.RowVersion, s.FlattenDueUtc, s.ViewJson };
+        if (guideId is { } only)
+        {
+            candidates = candidates.Where(c => c.GuideId == only);
+        }
+
+        var rows = await candidates
+            .OrderBy(c => c.Title).ThenBy(c => c.GuideId).ThenBy(c => c.SortOrder).ThenBy(c => c.CreatedUtc).ThenBy(c => c.Id)
+            .ToListAsync(cancellationToken);
+        var awaiting = rows
+            .Select(r => (Row: r, View: StepView.Parse(r.ViewJson)))
+            .Where(x => x.View.PendingRedactions > 0)
+            .Take(MaxAwaitingListed + 1)
+            .ToList();
+
+        // Steps are numbered as everywhere else (GEN-06): through each guide, sections and callouts unnumbered.
+        var guideIds = awaiting.Select(x => x.Row.GuideId).Distinct().ToList();
+        var order = await db.Steps.AsNoTracking()
+            .Where(s => guideIds.Contains(s.GuideId))
+            .OrderBy(s => s.SortOrder).ThenBy(s => s.CreatedUtc).ThenBy(s => s.Id)
+            .Select(s => new { s.GuideId, s.Id, s.Kind })
+            .ToListAsync(cancellationToken);
+        var numbers = order.GroupBy(s => s.GuideId)
+            .SelectMany(g => g.Zip(StepNumbers.Of(g.Select(s => s.Kind)), (s, number) => (s.Id, Number: number)))
+            .ToDictionary(x => x.Id, x => x.Number);
+
+        var listed = awaiting.Take(MaxAwaitingListed).Select(x => new AwaitingReview(
+            x.Row.GuideId,
+            x.Row.Title,
+            x.Row.Id,
+            numbers.GetValueOrDefault(x.Row.Id),
+            x.Row.InstructionText,
+            x.Row.ImageWidth!.Value,
+            x.Row.ImageHeight!.Value,
+            x.Row.RowVersion,
+            x.Row.FlattenDueUtc is { } due ? DateTime.SpecifyKind(due, DateTimeKind.Utc) : null,
+            x.View.Redactions)).ToList();
+        return (listed, awaiting.Count > MaxAwaitingListed);
+    }
+
+    /// <summary>
+    /// ADR 0075 (Review all): <paramref name="view"/> with a reviewer's decisions: the regions in <paramref name="keep"/>
+    /// kept, those in <paramref name="remove"/> gone, the rest as they were. It is what the image editor sends for the
+    /// same decisions, and the step service takes it the same way (<see cref="StepView.WithReviewFrom"/>).
+    /// </summary>
+    public static StepView Decide(StepView view, IReadOnlySet<Guid> keep, IReadOnlySet<Guid> remove)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        ArgumentNullException.ThrowIfNull(keep);
+        ArgumentNullException.ThrowIfNull(remove);
+        return view with
+        {
+            Redactions = [.. view.Redactions.Where(r => !remove.Contains(r.Id)).Select(r => keep.Contains(r.Id) && !r.Kept ? r with { Kept = true } : r)],
+        };
+    }
 
     /// <summary>The steps of a guide whose screenshots have something blurred that has not been flattened yet.</summary>
     public async Task<IReadOnlyList<Guid>> InReviewAsync(Guid guideId, CancellationToken cancellationToken)
@@ -141,7 +239,7 @@ public sealed partial class RedactionReviewService(
         var deleted = await db.Steps.IgnoreQueryFilters()
             .Where(s => s.OriginalBlobKey != null && db.Guides.IgnoreQueryFilters().Any(g => g.Id == s.GuideId && g.WorkspaceId == workspaceId))
             .ExecuteUpdateAsync(set => set.SetProperty(s => s.OriginalBlobKey, (string?)null), cancellationToken);
-        jobs.Enqueue(new ScheduleRedactionReviewJob(workspaceId, Guid.Empty));
+        jobs.Enqueue(new ScheduleRedactionReviewJob(workspaceId, Guid.Empty), workspaceId: workspaceId);
         return deleted;
     }
 
@@ -175,7 +273,8 @@ public sealed partial class RedactionReviewService(
         var flattened = await content.StoreAsync(image.Data, "webp", cancellationToken);
         var keptOriginal = step.OriginalBlobKey ?? key;
         var layers = view with { Blurs = [], Redactions = [] };
-        var json = layers.IsEmpty && layers.Highlight is null ? null : layers.ToJson();
+        // GEN-05 (ADR 0033, amended): a suggested crop stays with the layers.
+        var json = layers.IsEmpty && layers.Highlight is null && layers.SuggestedCrop is null ? null : layers.ToJson();
         var now = Now;
         var rowVersion = step.RowVersion;
 
@@ -362,7 +461,7 @@ internal sealed class ScheduleRedactionReviewJobHandler(NabuDbContext db, IJobQu
 
         if (batch.Count == ScheduleRedactionReviewJob.BatchSize)
         {
-            jobs.Enqueue(payload with { After = batch[^1].Id });
+            jobs.Enqueue(payload with { After = batch[^1].Id }, workspaceId: payload.WorkspaceId);
             await db.SaveChangesAsync(cancellationToken);
         }
     }

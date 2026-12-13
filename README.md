@@ -4,14 +4,17 @@
 share it and export it. Nabu is an open-source, self-hostable alternative to Scribe, named after the Mesopotamian
 god of scribes.
 
-> Status: **v0.1 in development.** See the [feature status](#feature-status) below.
+> Status: **v1.0 in development.** The v0.5 (team-ready) and v1.0 (parity) features are built and tested; the
+> [release checklist](docs/release-checklist.md) lists what is left to check by hand before the release. See the
+> [feature status](#feature-status) below.
 
 ![A guide in Nabu: numbered steps, each with its screenshot and the clicked element highlighted](docs/images/viewer.png)
 
 ## Why Nabu
 
 - **Self-hosted.** Your screenshots of internal systems stay on your server. No telemetry is sent to the project.
-- **No AI required.** Readable step text comes from templates ("Click **Save** button").
+- **No AI required.** Readable step text comes from templates ("Click **Save** button"). AI suggestions are optional,
+  off by default, and can run on your own server with Ollama; with AI off, Nabu makes no AI calls at all.
 - **Private by design.** Password fields are never captured; blurred regions cannot be recovered by viewers.
 - **Open format.** Export to PDF, Word, a web page, Markdown or a documented JSON + images format.
 
@@ -55,40 +58,81 @@ through every step for both proxy options in about 15 minutes, then the browser 
 
 ## Feature status
 
+The IDs are those in [the feature requirements](docs/Feature-Requirements.md), where each one is ticked when done.
+
 | Area | IDs | Status |
 |---|---|---|
-| Docker install, internal networking, Cloudflare / Nginx profiles, health checks | DEP-01, DEP-05–08, DEP-15–18 | Done |
-| Accounts, workspaces, invitations, Microsoft sign-in, email | SEC-01, SEC-02, SEC-16, SEC-17, USR-01–04, ADM-02, ADM-10 | Done |
-| Guide permissions, guide API, signed blur-safe images | SEC-15 | Done |
-| Browser extension (Chrome, Edge) | CAP-01–08, CAP-10, CAP-17, CAP-18, CAP-25, SEC-09, PRV-01 | Done |
-| Guide generation (templates, noise rules, titles, background thumbnails) | GEN-01–04, GEN-07 | Done |
-| Editor and image editor | EDT-01–05, IMG-01–03, IMG-08, PRV-02, NFR-02 | Done |
-| Library and full-text search | LIB-01, LIB-02 | Done |
-| Read-only viewer | SHR-03 | Done |
-| Sharing with people and links | SHR-01, SHR-02 | Done |
-| Export (PDF, Word, web page, Markdown, Nabu guide file) with live progress, branded with the workspace's logo, colour and footer | EXP-01–04, EXP-09, BRD-02 | Done |
-| Analytics counted on the server: views, unique viewers, most and least read, anonymous by default | ANL-01–03, ANL-06, ANL-07 | Done |
-| Public API with tokens and keys, its reference on your server, a versioning policy; signed webhooks | EXT-01–03, INT-08, SEC-08 | Done |
-| The workspace's logo and colour in the app and on shared guides (made readable), "Made with Nabu" as a setting | BRD-01, BRD-04, IMG-07 | Done |
-| Step text and guide titles in the language of the person who recorded (English for now) | L10N-03 (templates) | Done |
+| Docker install, internal networking, Cloudflare / Nginx profiles, health checks, OpenTelemetry (off by default) | DEP-01, DEP-03, DEP-05–08, DEP-10, DEP-15–18 | Done |
+| Windows Server and IIS install script; Azure Blob storage; backup and restore with checksums; air-gapped installs; tested upgrades from v0.1 and v0.5 | DEP-02, DEP-06, DEP-09, DEP-12, DEP-13 | Done |
+| Accounts, workspaces and a workspace switcher, invitations, guests, teams, deactivation | USR-01–08, USR-11, ADM-02, ADM-10 | Done |
+| Sign-in: Microsoft (secret or certificate), other OpenID Connect providers, two-factor codes, Microsoft-only mode, sessions you can see and revoke, rate limits | SEC-01–04, SEC-10–12, SEC-14, SEC-16–19, ADM-11 | Done |
+| Permissions on folders, guides and pages; personal access tokens and API keys; signed blur-safe images | SEC-08, SEC-15 | Done |
+| Library: folders, tags, filters, sorting, favourites, trash, bulk actions, status | LIB-01–10 | Done |
+| Browser extension (Chrome, Edge, Firefox): offline and resumable, tabs, frames, shadow DOM, hotkeys, site lists, side panel, managed settings | CAP-01–19, CAP-25, CAP-26, GUI-01, GUI-02, ADM-08, SEC-09, NFR-06, NFR-07 | Done |
+| Guide generation (templates, sections, auto zoom, noise rules, titles, thumbnails) | GEN-01–07 | Done |
+| Redaction: on-server OCR detectors, strict mode in the extension, custom rules, originals kept apart or not at all, review | PRV-01–07, PRV-10 | Done |
+| Editor and image editor: undo and redo, callouts, sections, merge and split, re-capture, steps from other guides, shortcuts, shapes, badges and spotlight | EDT-01–11, EDT-13, IMG-01–08, NFR-02 | Done |
+| Versions and approvals for guides and pages | EDT-12, COL-04 | Done |
+| Pages: blocks, live embedded guides (or pinned to a version), table of contents, templates | PAG-01–05 | Done |
+| Comments, @mentions, notifications (in the app and by email), transfer of ownership | COL-01–03, COL-05, COL-06 | Done |
+| Administration: dashboard, sharing policies, an append-only audit log, data export and erasure for a person, whole-workspace export and import | ADM-01, ADM-03, ADM-04, ADM-09, EXP-08 | Done |
+| Sharing: people, links with passwords and expiry, embeds, viewer modes, print view, revoke all | SHR-01–07, SHR-10, SHR-11 | Done |
+| Export (PDF, Word, web page, Markdown, Nabu guide file) with live progress, branded with the workspace's logo, colour and footer | EXP-01–04, EXP-09, BRD-02, NFR-05 | Done |
+| Analytics counted on the server: views, unique viewers, most and least read; Identified, Anonymous or Off | ANL-01–03, ANL-06, ANL-07 | Done |
+| Public API for guides, pages, folders, tags, comments, users, teams, shares and exports; a versioning policy; signed webhooks with SSRF protection | EXT-01–03, INT-08 | Done |
+| AI, optional and off by default (OpenAI-compatible including Ollama, Azure OpenAI, Anthropic): step text, titles and descriptions, unknown controls, a draft page from guides; sees redacted data only | AI-01–08 | Done |
+| The workspace's logo and colour (made readable), light, dark and system themes, "Made with Nabu" as a setting | BRD-01, BRD-04, BRD-06, IMG-07 | Done |
+| Languages: translatable text, step text in the recording person's language, dates in each person's time zone | L10N-01, L10N-03, L10N-06 | English only so far; translations welcome ([how](docs/translating.md)) |
 | Accessibility: WCAG 2.2 AA checked by axe-core on every page in light and dark mode, the editor and viewer by keyboard alone, alt text from step text, reduced motion | A11Y-01–04, A11Y-06 | Done |
+| Windows desktop recorder: hooks, UI Automation, per-monitor screenshots, excluded apps, redaction on the computer, offline queue, MSIX, Group Policy and Intune | DSK-01–07, DSK-10, DSK-11, DSK-14, CAP-13 | Built; UI tests to be confirmed on Windows |
+| Search over 100,000 guides in under 500 ms (95th percentile); OWASP ASVS Level 2 review; Dependabot, vulnerability scan and SBOM | NFR-03, NFR-09, NFR-12 | Done |
+
+## The Windows desktop recorder
+
+`desktop/` holds the recorder for Windows desktop apps ([docs/desktop-recorder.md](docs/desktop-recorder.md)). It is
+its own solution, `desktop/Nabu.Recorder.sln`, with its own build settings and package versions (OSS-13, ADR 0068):
+`Nabu.sln` does not reference it, and nothing of it reaches the server or the Docker image.
+
+Its windows use **DevExpress WPF** (DSK-14), a commercial component that is not open source. Only
+`Nabu.Recorder.App` uses it; the core, the Windows layer, the test app and every test build without it
+(`desktop/Nabu.Recorder.Oss.slnf`, also on Linux). Building the app needs a DevExpress licence key: the project's CI
+takes it from a repository secret and never stores it, and contributors without a licence work on everything else.
+The released recorder is distributed as a compiled program that includes DevExpress under the maintainer's licence.
 
 ## Documentation
 
-- [Installing Nabu (Cloudflare Tunnel or Nginx)](docs/install.md)
+- [Installing Nabu (Cloudflare Tunnel or Nginx)](docs/install.md) · [on Windows Server and IIS](docs/install-windows.md)
 - [Feature requirements and roadmap](docs/Feature-Requirements.md)
 - [Setting up Microsoft sign-in and email](docs/microsoft-setup.md)
 - [The browser extension: installing, signing in, recording, privacy](docs/extension.md)
+- [The Windows desktop recorder: recording, privacy, deployment and policy](docs/desktop-recorder.md)
 - [Redaction: what is hidden in guides, original screenshots and custom rules](docs/redaction.md)
 - [The Nabu guide file format (export)](docs/guide-format.md)
 - [Analytics: what is recorded when someone reads a guide](docs/analytics.md)
-- [Nabu's API: tokens, scopes, versions, deprecations and webhooks](docs/api.md)
+- [Nabu's API: tokens, scopes, versions, deprecations and webhooks](docs/api.md) · [versioning policy](docs/api-versioning.md)
+- [AI: providers, what is sent, admin controls](docs/ai.md)
+- [Sign-in: Microsoft, other OpenID Connect providers, two-factor codes](docs/sign-in.md)
+- [Storage (local disk or Azure Blob)](docs/storage.md) · [Backup and restore](docs/backup.md) · [Workspace export and import](docs/workspace-export.md)
+- [Observability (OpenTelemetry)](docs/observability.md)
+- [Publishing the extension to the stores (maintainers)](docs/extension-stores.md)
+- [Security: OWASP ASVS Level 2 review](docs/security/asvs-l2.md)
+- [Translating Nabu](docs/translating.md)
 - [Architecture decision records](docs/adr)
-- [v0.1 release checklist: what was tested and what is left to do by hand](docs/release-checklist.md)
+- [Release checklist: what was tested and what is left to do by hand](docs/release-checklist.md)
 - [Upgrading Nabu](docs/upgrading.md)
 - [v1 gap report and plan](docs/v1-gap-report.md)
 - [Repository secrets for CI (maintainers)](docs/ci-secrets.md)
 - [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [Code of conduct](CODE_OF_CONDUCT.md)
+
+## Community
+
+- **Bugs and ideas:** [GitHub Issues](https://github.com/benringrose/Nabu/issues), with the bug report or feature
+  request form.
+- **Security problems:** report them privately, as [SECURITY.md](SECURITY.md) explains, never in a public issue.
+- **Contributing code or translations:** [CONTRIBUTING.md](CONTRIBUTING.md) and
+  [docs/translating.md](docs/translating.md).
+- **Discussion and chat:** a forum and a chat channel (Discord or Matrix) are being set up; their links will be here
+  when they open.
 
 ## Licence
 

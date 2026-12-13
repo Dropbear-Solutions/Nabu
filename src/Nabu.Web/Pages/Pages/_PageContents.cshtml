@@ -1,0 +1,39 @@
+@model Nabu.Web.Pages.Pages.PageContent
+@*
+    PAG-04 (ADR 0059): the table of contents, from the page's headings and the guides on it, linking to their ids. One
+    partial for every place a page is read (ADR 0074): the page viewer and its share link have it as a sticky sidebar
+    on wide screens (the caller puts it in a row with the page); an embed (SHR-06) passes ViewData["PageContentsCompact"]
+    and gets it folded under its title, so it takes one line of the other site's frame until the reader opens it.
+    Nothing shows for a page with fewer than two entries.
+*@
+@{
+    var compact = ViewData["PageContentsCompact"] is true;
+
+    void Entries(string classes)
+    {
+        <ol class="@classes">
+            @foreach (var entry in Model.Contents)
+            {
+                <li class="@(entry.Level == 3 ? "ps-3" : null) mb-1"><a href="#@entry.Anchor" class="link-body-emphasis text-decoration-none">@entry.Text</a></li>
+            }
+        </ol>
+    }
+}
+@if (Model.Contents.Count > 1 && compact)
+{
+    <nav class="page-contents page-contents-compact mb-3 d-print-none" aria-labelledby="page-contents-title">
+        <details>
+            <summary class="small fw-semibold" id="page-contents-title">@L["Contents"]</summary>
+            @{ Entries("list-unstyled small mt-2 mb-0"); }
+        </details>
+    </nav>
+}
+else if (Model.Contents.Count > 1)
+{
+    <nav class="col-lg-3 order-lg-last page-contents d-print-none" aria-labelledby="page-contents-title">
+        <div class="sticky-lg-top pt-lg-2">
+            <h2 class="h6 text-uppercase text-body-secondary" id="page-contents-title">@L["Contents"]</h2>
+            @{ Entries("list-unstyled small mb-0"); }
+        </div>
+    </nav>
+}

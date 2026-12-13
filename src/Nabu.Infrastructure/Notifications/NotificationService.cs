@@ -209,12 +209,12 @@ public sealed class NotificationService(
     {
         NotificationTypes.Mention => l["Mentions"],
         NotificationTypes.Reply => l["Replies"],
-        NotificationTypes.CommentOnYourItem => l["Comments on your guides"],
+        NotificationTypes.CommentOnYourItem => l["Comments on your guides and pages"],
         NotificationTypes.AccessGranted => l["Access given to you"],
-        NotificationTypes.OwnershipTransferred => l["Guides given to you"],
+        NotificationTypes.OwnershipTransferred => l["Guides and pages given to you"],
         NotificationTypes.ReviewRequested => l["Reviews asked of you"],
-        NotificationTypes.ReviewApproved => l["Approvals of your guides"],
-        NotificationTypes.ChangesRequested => l["Changes asked for in your guides"],
+        NotificationTypes.ReviewApproved => l["Approvals of your guides and pages"],
+        NotificationTypes.ChangesRequested => l["Changes asked for in your guides and pages"],
         _ => type,
     };
 
@@ -223,12 +223,12 @@ public sealed class NotificationService(
     {
         NotificationTypes.Mention => l["Someone mentions you in a comment."],
         NotificationTypes.Reply => l["Someone replies in a thread you started or replied in."],
-        NotificationTypes.CommentOnYourItem => l["Someone comments on a guide you own."],
-        NotificationTypes.AccessGranted => l["Someone gives you access to a guide or a folder."],
-        NotificationTypes.OwnershipTransferred => l["Someone makes you the owner of a guide."],
-        NotificationTypes.ReviewRequested => l["Someone asks you to review a guide before readers get it."],
-        NotificationTypes.ReviewApproved => l["A reviewer approves a guide you sent for review."],
-        NotificationTypes.ChangesRequested => l["A reviewer asks for changes to a guide you sent for review."],
+        NotificationTypes.CommentOnYourItem => l["Someone comments on a guide or a page you own."],
+        NotificationTypes.AccessGranted => l["Someone gives you access to a guide, a page or a folder."],
+        NotificationTypes.OwnershipTransferred => l["Someone makes you the owner of a guide or a page."],
+        NotificationTypes.ReviewRequested => l["Someone asks you to review a guide or a page before readers get it."],
+        NotificationTypes.ReviewApproved => l["A reviewer approves a guide or a page you sent for review."],
+        NotificationTypes.ChangesRequested => l["A reviewer asks for changes to a guide or a page you sent for review."],
         _ => string.Empty,
     };
 
@@ -246,6 +246,7 @@ public sealed class NotificationService(
         }
 
         var guideIds = IdsOf(notifications, ItemType.Guide);
+        var pageIds = IdsOf(notifications, ItemType.Page);
         var folderIds = IdsOf(notifications, ItemType.Folder);
         var guideLevels = guideIds.Count == 0 ? new Dictionary<Guid, GuideLevel>() : await permissions.GetGuideLevelsAsync(userId, guideIds, cancellationToken);
         var folderLevels = folderIds.Count == 0 ? new Dictionary<Guid, AccessLevel>() : await permissions.GetFolderLevelsAsync(userId, folderIds, cancellationToken);
@@ -254,6 +255,19 @@ public sealed class NotificationService(
         var titles = openGuides.Count == 0
             ? new Dictionary<Guid, string>()
             : await db.Guides.AsNoTracking().Where(g => openGuides.Contains(g.Id)).ToDictionaryAsync(g => g.Id, g => g.Title, cancellationToken);
+        // ADR 0074: pages, as guides.
+        var openPages = new List<Guid>();
+        foreach (var id in pageIds)
+        {
+            if (await permissions.GetLevelAsync(userId, ItemRef.Page(id), cancellationToken) >= AccessLevel.View)
+            {
+                openPages.Add(id);
+            }
+        }
+
+        var pageTitles = openPages.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await db.Pages.AsNoTracking().Where(p => openPages.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Title, cancellationToken);
         var folders = openFolders.Count == 0
             ? new Dictionary<Guid, (string Name, string? Slug)>()
             : await (from f in db.Folders.AsNoTracking()
@@ -264,6 +278,7 @@ public sealed class NotificationService(
         bool CanOpen(Notification n) => n.ItemId is { } id && n.ItemType switch
         {
             ItemType.Guide => titles.ContainsKey(id),
+            ItemType.Page => pageTitles.ContainsKey(id),
             ItemType.Folder => folders.ContainsKey(id),
             _ => false,
         };
@@ -291,6 +306,13 @@ public sealed class NotificationService(
                 url = n.CommentId is { } commentId && IsAboutComment(n.Type)
                     ? $"/guides/{n.ItemId:D}#comment-{commentId:D}"
                     : NotificationTypes.IsAboutReview(n.Type) ? $"/guides/{n.ItemId:D}/edit#review" : $"/guides/{n.ItemId:D}";
+            }
+            else if (open && n.ItemType == ItemType.Page)
+            {
+                itemName = pageTitles[n.ItemId!.Value];
+                url = n.CommentId is { } commentId && IsAboutComment(n.Type)
+                    ? $"/pages/{n.ItemId:D}#comment-{commentId:D}"
+                    : NotificationTypes.IsAboutReview(n.Type) ? $"/pages/{n.ItemId:D}/edit#review" : $"/pages/{n.ItemId:D}";
             }
             else if (open && n.ItemType == ItemType.Folder)
             {
@@ -330,7 +352,12 @@ public sealed class NotificationService(
         var actor = actorName ?? l["Someone"].Value;
         var item = itemName is not null
             ? l["“{0}”", itemName].Value
-            : itemType == ItemType.Folder ? l["a folder you can no longer open"].Value : l["a guide you can no longer open"].Value;
+            : itemType switch
+            {
+                ItemType.Folder => l["a folder you can no longer open"].Value,
+                ItemType.Page => l["a page you can no longer open"].Value,
+                _ => l["a guide you can no longer open"].Value,
+            };
         return type switch
         {
             NotificationTypes.Mention => l["{0} mentioned you in a comment on {1}", actor, item],

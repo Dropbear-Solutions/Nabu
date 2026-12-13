@@ -22,7 +22,7 @@ internal static class WebFlows
         await page.Locator("#Input_Password").FillAsync(account.Password);
         await page.Locator("#Input_ConfirmPassword").FillAsync(account.Password);
         await page.GetByRole(AriaRole.Button, new() { Name = "Create account and workspace" }).ClickAsync();
-        await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = account.WorkspaceName, Exact = true })).ToBeVisibleAsync();
+        await LibraryReadyAsync(page, account);
     }
 
     /// <summary>For tests that share a server: the first one to run sets it up, the others sign in.</summary>
@@ -37,7 +37,17 @@ internal static class WebFlows
         }
 
         await SignInAsync(page, account);
+        await LibraryReadyAsync(page, account);
+    }
+
+    /// <summary>
+    /// The library after signing in, with its scripts run: a click's navigation shows the page before its scripts
+    /// (Bootstrap's menus, the library's search) are ready, and a test that goes straight on would race them.
+    /// </summary>
+    private static async Task LibraryReadyAsync(IPage page, TestAccount account)
+    {
         await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = account.WorkspaceName, Exact = true })).ToBeVisibleAsync();
+        await page.WaitForLoadStateAsync(LoadState.Load);
     }
 
     public static async Task SignInAsync(IPage page, TestAccount account)

@@ -46,7 +46,7 @@
                         <input asp-for="Input.AutoZoom" class="form-check-input" role="switch" aria-describedby="auto-zoom-help" />
                         <label asp-for="Input.AutoZoom" class="form-check-label"></label>
                     </div>
-                    <div class="form-text" id="auto-zoom-help">@L["Each screenshot of a newly recorded guide starts cropped to the area around what was clicked. The whole screenshot is kept, and editors can change or remove the crop."]</div>
+                    <div class="form-text" id="auto-zoom-help">@L["Each screenshot of a newly recorded guide starts cropped to the area around what was clicked. The whole screenshot is kept, and editors can change or remove the crop. When this is off, editors can apply the same crop with one button."]</div>
                 </fieldset>
                 <div>
                     <button type="submit" class="btn btn-primary">@L["Save settings"]</button>
@@ -181,9 +181,16 @@
                             <input type="color" class="form-control form-control-color" id="brand-colour-picker" value="@(Model.BrandColour ?? Nabu.Core.Workspaces.Branding.DefaultColour)" aria-label="@L["Pick the colour"]" />
                             <input type="text" class="form-control font-monospace" id="brand-colour" name="BrandColour" value="@Model.BrandColour" translate="no"
                                    placeholder="@Nabu.Core.Workspaces.Branding.DefaultColour" maxlength="@Nabu.Core.Workspaces.Branding.ColourMaxLength" pattern="#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})"
-                                   spellcheck="false" autocomplete="off" aria-describedby="brand-colour-help" />
+                                   spellcheck="false" autocomplete="off" aria-describedby="brand-colour-help brand-colour-contrast" />
                         </div>
                         <div class="form-text" id="brand-colour-help">@L["Write it as # and six hexadecimal digits, or pick it. Leave it empty for Nabu's blue. Step numbers take white or black digits, whichever reads better on it."]</div>
+                        @* BRD-01 (ADR 0075): a warning, from the server's contrast code, when text in the colour is hard to read on white. *@
+                        <div id="brand-colour-contrast" role="status">
+                            @if (Model.BrandContrastWarning is { } contrastWarning)
+                            {
+                                <div class="alert alert-warning py-2 px-3 mt-2 mb-0 small"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i><span>@contrastWarning</span></div>
+                            }
+                        </div>
                     </div>
                     <div class="mb-3">
                         <label class="form-label" for="export-footer">@L["Footer text"]</label>
@@ -194,8 +201,8 @@
                     <div class="form-check mb-3">
                         <input type="checkbox" class="form-check-input" id="show-nabu-credit" name="ShowNabuCredit" value="true" checked="@Model.ShowNabuCredit" aria-describedby="show-nabu-credit-help" />
                         <input type="hidden" name="ShowNabuCredit" value="false" />
-                        <label class="form-check-label" for="show-nabu-credit">@L["Say “Made with Nabu” on shared guides"]</label>
-                        <div class="form-text" id="show-nabu-credit-help">@L["Under guides opened through a share link or embedded in another site. The link to Nabu's source code stays either way, as its licence asks."]</div>
+                        <label class="form-check-label" for="show-nabu-credit">@L["Say “Made with Nabu” on shared guides and pages, and in exports"]</label>
+                        <div class="form-text" id="show-nabu-credit-help">@L["Under guides and pages opened through a share link or embedded in another site, and at the foot of PDF, Word and HTML exports. The link to Nabu's source code stays either way, as its licence asks."]</div>
                     </div>
                     <button type="submit" class="btn btn-outline-primary">@L["Save"]</button>
                 </form>
@@ -216,24 +223,30 @@
                 </form>
             </section>
 
-            @* ANL-06 (ADR 0063): what is recorded about who reads the workspace's guides. *@
+            @* ANL-06 (ADR 0063): what is recorded about who reads the workspace's guides and (ADR 0074) pages. *@
             <section class="card card-body mt-4" aria-labelledby="analytics-heading" id="analytics">
                 <h2 class="h5" id="analytics-heading">@L["Analytics"]</h2>
                 <form method="post" asp-page-handler="Analytics" id="analytics-form">
                     <fieldset>
-                        <legend class="form-label fs-6">@L["What is recorded when someone reads a guide"]</legend>
+                        <legend class="form-label fs-6">@L["What is recorded when someone reads a guide or a page"]</legend>
                         @foreach (var (mode, id, label, help) in new[]
                         {
                             (Nabu.Core.Analytics.AnalyticsMode.Anonymous, "analytics-anonymous", L["Count views, without names (recommended)"].Value, L["Views and unique viewers are counted. Nobody is named, and nobody can be followed from one day to the next."].Value),
-                            (Nabu.Core.Analytics.AnalyticsMode.Named, "analytics-named", L["Count views, and name the members who read each guide"].Value, L["The people who manage a guide also see which members of the workspace read it in the last {0} days. Tell your members before you turn this on.", Model.ViewRetentionDays].Value),
+                            (Nabu.Core.Analytics.AnalyticsMode.Named, "analytics-named", L["Count views, and name the members who read each guide or page"].Value, L["The people who manage a guide or a page also see which members of the workspace read it in the last {0} days. Tell your members before you turn this on.", Model.ViewRetentionDays].Value),
                             (Nabu.Core.Analytics.AnalyticsMode.Off, "analytics-off", L["Record nothing"].Value, L["The readings recorded so far are deleted; the number of views on each day stays."].Value),
                         })
                         {
+                            var allowed = Nabu.Core.Analytics.AnalyticsModes.IsAllowed(mode, Model.AnalyticsLimit);
                             <div class="form-check mb-2">
-                                <input class="form-check-input" type="radio" name="AnalyticsMode" id="@id" value="@mode" checked="@(Model.AnalyticsMode == mode)" aria-describedby="@id-help" />
+                                <input class="form-check-input" type="radio" name="AnalyticsMode" id="@id" value="@mode" checked="@(Model.EffectiveAnalyticsMode == mode)" disabled="@(!allowed)" aria-describedby="@id-help" />
                                 <label class="form-check-label" for="@id">@label</label>
                                 <div class="form-text mt-0" id="@id-help">@help</div>
                             </div>
+                        }
+                        @if (Model.AnalyticsLimit != Nabu.Core.Analytics.AnalyticsMode.Named)
+                        {
+                            @* ANL-06: the operator's limit (Analytics:MaxMode). *@
+                            <p class="form-text" id="analytics-limit">@L["This server allows at most: {0}. Choices that record more cannot be made here.", Model.AnalyticsLimit == Nabu.Core.Analytics.AnalyticsMode.Off ? L["Record nothing"].Value : L["Count views, without names (recommended)"].Value]</p>
                         }
                     </fieldset>
                     <button type="submit" class="btn btn-outline-primary mt-2">@L["Save"]</button>
@@ -249,6 +262,33 @@
                         <label class="form-check-label" for="allow-public-links">@L["Allow share links that anyone can open"]</label>
                     </div>
                     <div class="form-text mb-3" id="allow-public-links-help">@L["Turned off, links for anyone work only for the workspace's members, and new ones cannot be made. Turned back on, those links work for anyone again."]</div>
+                    @* ADM-03 and SHR-05 (ADR 0075): rules for links made or changed from now on. *@
+                    <div class="form-check form-switch mb-1">
+                        <input class="form-check-input" type="checkbox" role="switch" id="require-link-password" name="RequirePublicLinkPassword" value="true" checked="@Model.RequirePublicLinkPassword" aria-describedby="require-link-password-help" />
+                        <label class="form-check-label" for="require-link-password">@L["Require a password on links that anyone can open"]</label>
+                    </div>
+                    <div class="form-text mb-3" id="require-link-password-help">@L["New links for anyone, and links changed to anyone, must have a password, and theirs cannot be removed. A link with a password cannot be shown in other sites."]</div>
+                    <label class="form-label" for="max-link-days">@L["Most days a link can work"]</label>
+                    <input type="number" class="form-control mb-1" id="max-link-days" name="MaxLinkExpiryDays" value="@Model.MaxLinkExpiryDays"
+                           min="1" max="@Nabu.Core.Workspaces.LinkPolicy.MaxDays" step="1" inputmode="numeric" aria-describedby="max-link-days-help" />
+                    <div class="form-text mb-3" id="max-link-days-help">@L["A link's last day can be at most this many days after the day it is set, and a new link gets that day unless someone chooses an earlier one. Leave it empty for no limit."]</div>
+                    @if (Model.LinksOutsidePolicy.WithoutPassword + Model.LinksOutsidePolicy.TooLong > 0)
+                    {
+                        <div class="alert alert-warning small" id="links-outside-policy">
+                            <p class="mb-1">@L["Links made before these rules keep working as they are:"]</p>
+                            <ul class="mb-1">
+                                @if (Model.LinksOutsidePolicy.WithoutPassword > 0)
+                                {
+                                    <li id="links-without-password">@(Model.LinksOutsidePolicy.WithoutPassword == 1 ? L["1 link that anyone can open has no password."] : L["{0} links that anyone can open have no password.", Model.LinksOutsidePolicy.WithoutPassword])</li>
+                                }
+                                @if (Model.LinksOutsidePolicy.TooLong > 0)
+                                {
+                                    <li id="links-too-long">@(Model.LinksOutsidePolicy.TooLong == 1 ? L["1 link works for longer than allowed."] : L["{0} links work for longer than allowed.", Model.LinksOutsidePolicy.TooLong])</li>
+                                }
+                            </ul>
+                            <p class="mb-0">@L["Change them in their guide's share dialog, or turn them off under Share links below."]</p>
+                        </div>
+                    }
                     <div class="form-check form-switch mb-1">
                         <input class="form-check-input" type="checkbox" role="switch" id="allow-guests" name="AllowGuests" value="true" checked="@Model.AllowGuests" aria-describedby="allow-guests-help" />
                         <label class="form-check-label" for="allow-guests">@L["Allow guests"]</label>
@@ -272,7 +312,7 @@
                     <textarea class="form-control font-monospace" id="embed-sites" name="EmbedSitesText" rows="3" maxlength="@Nabu.Core.Workspaces.Workspace.EmbedOriginsMaxLength"
                               spellcheck="false" autocomplete="off" aria-describedby="embed-sites-help">@Model.EmbedSitesText</textarea>
                     <div class="form-text mb-3" id="embed-sites-help">
-                        @L["One address per line, such as https://intranet.example.com or https://*.example.com for every site under it; at most {0}. These sites can show any guide whose link anyone can open without a password, with the code from its share dialog. Leave it empty to allow none.", Nabu.Core.Workspaces.EmbedSites.Max]
+                        @L["One address per line, such as https://intranet.example.com or https://*.example.com for every site under it; at most {0}. These sites can show any guide whose link anyone can open without a password, with the code from its share dialog; a link can also list sites of its own there. Leave it empty to allow none.", Nabu.Core.Workspaces.EmbedSites.Max]
                     </div>
                     <button type="submit" class="btn btn-outline-primary">@L["Save"]</button>
                 </form>

@@ -1,3 +1,5 @@
+import { LocalisedError, msg } from '../shared/i18n';
+import type { SidePanelAddress } from '../shared/protocol';
 import { cleanSites } from '../shared/sites';
 import type { KeyValueStore } from './auth';
 import type { PersonalSettings } from './policy';
@@ -27,6 +29,15 @@ export class Settings {
         allowedSites: cleanSites(settings.allowedSites),
       } satisfies PersonalSettings,
     });
+  }
+
+  /** GUI-01 (ADR 0076): what the side panel sends to find a page's guides; only the host name unless the person chose. */
+  async sidePanelAddress(): Promise<SidePanelAddress> {
+    return (await this.local.get('sidePanelAddress'))['sidePanelAddress'] === 'page' ? 'page' : 'host';
+  }
+
+  async setSidePanelAddress(value: SidePanelAddress): Promise<void> {
+    await this.local.set({ sidePanelAddress: value === 'page' ? 'page' : 'host' });
   }
 
   async servers(): Promise<string[]> {
@@ -79,14 +90,20 @@ export class Settings {
  */
 export function normaliseServer(input: string): string {
   const text = input.trim();
-  const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`);
+  let url: URL;
+  try {
+    url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`);
+  } catch {
+    throw new LocalisedError(msg('errorNotAddress'));
+  }
+
   const loopback = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]';
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) {
-    throw new Error('Use an https:// address (http:// is only allowed for localhost).');
+    throw new LocalisedError(msg('errorHttpsOnly'));
   }
 
   if (url.username || url.password) {
-    throw new Error('Leave the user name and password out of the address.');
+    throw new LocalisedError(msg('errorAddressWithPassword'));
   }
 
   return url.origin;

@@ -56,7 +56,9 @@ public sealed record CompleteResult(
     IReadOnlyList<Guid>? MissingImageStepIds = null);
 
 /// <summary>ADR 0045: what a recording API v1.1 client says when it starts a recording.</summary>
-/// <param name="Source">What is recording; only <see cref="RecordingSource.Browser"/> is accepted for now.</param>
+/// <param name="Source">
+/// What is recording: the browser extension or the Windows desktop recorder (DSK-06, ADR 0068).
+/// </param>
 /// <param name="ClientId">The id the client gave the recording, so starting it again returns the same one.</param>
 public sealed record StartRecordingRequest(RecordingSource Source = RecordingSource.Browser, Guid? ClientId = null);
 
@@ -71,6 +73,7 @@ public sealed record StartRecordingResult(Recording? Recording, bool Created, st
 /// screenshot, then completes it; a job then generates the guide (GEN-01). Only the person who recorded can see or
 /// change a recording, and only while they may still record in its workspace. Recording API v1.1 (ADR 0045, the
 /// other part of this class) identifies steps by the id the client gave them and takes large screenshots in chunks.
+/// The Windows desktop recorder (DSK-06, ADR 0068) uploads through the same calls, with <c>source: desktop</c>.
 /// </summary>
 public sealed partial class RecordingService(
     NabuDbContext db,
@@ -118,10 +121,9 @@ public sealed partial class RecordingService(
             return new StartRecordingResult(null, false, l["Viewers cannot record guides."]);
         }
 
-        if (request.Source != RecordingSource.Browser)
+        if (request.Source is not (RecordingSource.Browser or RecordingSource.Desktop))
         {
-            // The desktop recorder (v1.0) is reserved: it will add app and window details this server cannot take yet.
-            return new StartRecordingResult(null, false, l["This server does not take recordings from the desktop recorder yet."]);
+            return new StartRecordingResult(null, false, l["The source must be browser or desktop."]);
         }
 
         if (request.ClientId is { } clientId && await FindByClientIdAsync(userId, clientId, cancellationToken) is { } existing)
@@ -172,6 +174,12 @@ public sealed partial class RecordingService(
         if (!RecordedEvent.TryParse(eventJson, out var parsed, out var error))
         {
             return new UploadResult(UploadOutcome.Invalid, error);
+        }
+
+        if (recording.Source != RecordingSource.Browser)
+        {
+            // The v0.1 call is for v0.1 browser extensions; the desktop recorder speaks v1.1 only.
+            return new UploadResult(UploadOutcome.Invalid, l["The desktop recorder uploads steps with PUT and event format version 2."]);
         }
 
         var existing = await db.RecordingEvents.AsNoTracking()
@@ -349,7 +357,7 @@ public sealed partial class RecordingService(
                 return false;
             }
 
-            var job = jobs.Enqueue(new GenerateGuideJob(recording.Id));
+            var job = jobs.Enqueue(new GenerateGuideJob(recording.Id), workspaceId: recording.WorkspaceId);
             try
             {
                 await db.SaveChangesAsync(ct);

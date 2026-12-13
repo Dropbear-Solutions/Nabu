@@ -77,7 +77,7 @@ internal sealed class WebhookSubscriber(NabuDbContext db, WebhookPayloads payloa
                 NextAttemptUtc = now,
             };
             db.WebhookDeliveries.Add(delivery);
-            jobs.Enqueue(new DeliverWebhookJob(delivery.Id));
+            jobs.Enqueue(new DeliverWebhookJob(delivery.Id), workspaceId: workspaceId);
         }
 
         await db.SaveChangesAsync(cancellationToken);

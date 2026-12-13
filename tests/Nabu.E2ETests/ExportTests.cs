@@ -145,7 +145,7 @@ public sealed partial class ExportTests(ServerFixture fixture) : IClassFixture<S
         await branding.GetByLabel("Footer text").FillAsync("Contoso Ltd. For internal use only.");
         await branding.GetByRole(AriaRole.Button, new() { Name = "Save" }).ClickAsync();
 
-        await Assertions.Expect(page.Locator(".alert")).ToContainTextAsync("Settings saved.");
+        await Assertions.Expect(page.Locator(".alert-success")).ToContainTextAsync("Settings saved.");
         await Assertions.Expect(colour).ToHaveValueAsync("#00aa00");
         await Assertions.Expect(picker).ToHaveValueAsync("#00aa00");
         await Assertions.Expect(branding.GetByLabel("Footer text")).ToHaveValueAsync("Contoso Ltd. For internal use only.");
@@ -156,9 +156,35 @@ public sealed partial class ExportTests(ServerFixture fixture) : IClassFixture<S
         await colour.FillAsync(string.Empty);
         await branding.GetByLabel("Footer text").FillAsync(string.Empty);
         await branding.GetByRole(AriaRole.Button, new() { Name = "Save" }).ClickAsync();
-        await Assertions.Expect(page.Locator(".alert")).ToContainTextAsync("Settings saved.");
+        await Assertions.Expect(page.Locator(".alert-success")).ToContainTextAsync("Settings saved.");
         await Assertions.Expect(colour).ToHaveValueAsync(string.Empty);
         _browser.ConsoleErrors.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task SHR10_print_opens_the_print_view_the_pdf_is_made_from_which_prints_itself_ADR_0080()
+    {
+        var server = fixture.Server;
+        var page = await _browser.Context.NewPageAsync();
+        await WebFlows.CreateOwnerOrSignInAsync(page, server, TestAccount.Owner);
+        var guideId = await SeedGuideAsync(server, TestAccount.Owner.Email);
+        await page.GotoAsync($"{server.BaseUrl}/guides/{guideId}");
+
+        // The browser's print dialog would stop the test, so printing only leaves a mark on the page.
+        var print = page.GetByRole(AriaRole.Link, new() { Name = "Print (opens in a new tab)" });
+        await Assertions.Expect(print).ToBeVisibleAsync();
+        await page.Context.AddInitScriptAsync("window.print = function () { document.documentElement.setAttribute('data-printed', 'true'); };");
+        var view = await page.RunAndWaitForPopupAsync(() => print.ClickAsync());
+
+        view.Url.Should().Be($"{server.BaseUrl}/guides/{guideId}/print?auto=1");
+        await Assertions.Expect(view.Locator("html")).ToHaveAttributeAsync("data-printed", "true");
+        await Assertions.Expect(view.Locator("h1")).ToHaveTextAsync(Title);
+        await Assertions.Expect(view.Locator("ol.steps > li.step")).ToHaveCountAsync(2);
+        await Assertions.Expect(view.Locator(".brand-footer")).ToContainTextAsync("Made with Nabu");
+        var widths = await view.Locator("img").EvaluateAllAsync<int[]>("images => images.map(i => i.naturalWidth)");
+        widths.Should().ContainSingle().Which.Should().BeGreaterThan(0, "the screenshot loads under the view's own policy");
+        await view.CloseAsync();
+        _browser.ConsoleErrors.Should().BeEmpty("the view's policy allows its style, its images and its script");
     }
 
     [GeneratedRegex("<img[^>]* src=\"([^\"]*)\"")]

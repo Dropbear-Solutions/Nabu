@@ -1,0 +1,12 @@
+# The repository's .editorconfig applies to the desktop recorder too; this adds its test projects, whose paths the
+# root file's [tests/**.cs] section does not reach.
+
+[tests/**.cs]
+dotnet_diagnostic.CA1707.severity = none       # underscores in test names
+dotnet_diagnostic.CA2000.severity = none
+dotnet_diagnostic.CA1062.severity = none
+dotnet_diagnostic.CA1063.severity = none
+dotnet_diagnostic.CA1816.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CA1849.severity = none
+dotnet_diagnostic.CA5394.severity = none

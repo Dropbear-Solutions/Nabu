@@ -24,6 +24,9 @@
   const ANNOTATION_PREVIEW_WIDTH = 1600; // a card draws annotations at most this many pixels wide, scaled to the card
 
   const data = JSON.parse(document.getElementById('editor-data').textContent);
+
+  /** EDT-11 (ADR 0077): titles of the guides rows were copied from, by id: only those of guides the person can read. */
+  const sourceTitles = $.extend({}, data.sourceTitles);
   const painter = window.nabu.annotations.create(data.annotationStyle);
   const guideUrl = '/api/v1/guides/' + data.id;
   const stepsUrl = guideUrl + '/steps';
@@ -33,6 +36,8 @@
   const $alert = $('#editor-alert');
   const $title = $('#guide-title');
   const $guideStatus = $('#guide-status');
+  // EDT-06: the status the person last chose or a review set, which the undo of the next change puts back.
+  let shownStatus = null;
   const template = document.getElementById('step-template');
   const sectionTemplate = document.getElementById('section-template');
   const calloutTemplate = document.getElementById('callout-template');
@@ -460,9 +465,9 @@
 
   // ---------------------------------------------------------------- steps
 
-  // EDT-01: the rich-text boxes (wwwroot/js/rich-text.js).
-  function makeQuill(element, placeholder, onChange) {
-    return window.nabu.richText.create(element, placeholder, onChange);
+  // EDT-01: the rich-text boxes (wwwroot/js/rich-text.js). EDT-07: a step's box also offers callouts.
+  function makeQuill(element, placeholder, onChange, options) {
+    return window.nabu.richText.create(element, placeholder, onChange, options);
   }
 
   function setHtml(quill, html) {
@@ -476,6 +481,21 @@
    */
   function imageUrl(step, version) {
     return '/guides/' + data.id + '/steps/' + step.id + '/editable' + (version ? '?v=' + encodeURIComponent(version) : '');
+  }
+
+  /** GEN-07: the widest the editor shows a step card's image, in CSS pixels (the column is at most 60rem). */
+  const EDITOR_COLUMN = 960;
+
+  /** GEN-07 (ADR 0028): the sizes the server renders, smallest first; the image itself stands in for the rest. */
+  const RENDITION_WIDTHS = [400, 800, 1280, 1920];
+
+  /** GEN-07 (ADR 0074): the editor's image at each size narrower than the image, then the image itself. */
+  function editorSrcset(url, width) {
+    const join = url.indexOf('?') >= 0 ? '&' : '?';
+    return RENDITION_WIDTHS.filter(function (w) { return w < width; })
+      .map(function (w) { return url + join + 'w=' + w + ' ' + w + 'w'; })
+      .concat([url + ' ' + width + 'w'])
+      .join(', ');
   }
 
   function createStep(model) {
@@ -510,15 +530,19 @@
 
     $card.attr('data-step-id', step.id);
     $card.find('.step-review').prop('hidden', !step.needsReview);
+    // CAP-14 (ADR 0076): a click into a frame the extension could not reach says so.
+    $card.find('.step-review-text').prop('hidden', !!model.frameNotReached);
+    $card.find('.step-frame-text').prop('hidden', !model.frameNotReached);
     const editor = $card.find('.step-editor')[0];
     step.quill = makeQuill(editor, t('Describe this step'), function () {
       scheduleStep(step);
       describeImage(step);
-    });
+    }, { callouts: true });
     setHtml(step.quill, model.instructionHtml);
     step.text = field(
       function () { return quillHtml(step.quill); },
       function (html) {
+        reveal($card[0]); // EDT-08: an undone or redone edit shows where it happens
         setHtml(step.quill, html);
         step.quill.history.clear();
         scheduleStep(step);
@@ -532,17 +556,52 @@
       flushStep(step);
     });
     step.quill.on('selection-change', function (range) {
-      if (range) {
-        step.lastIndex = range.index; // EDT-09: where "Split at the cursor" splits
-      } else {
+      if (!range) {
         flushStep(step);
+      }
+    });
+    // EDT-09: where "Split at the cursor" splits. Quill moves the cursor silently as the person types, and only
+    // editor-change reports that, so a split after typing happens where the cursor is, not where it was put.
+    step.quill.on('editor-change', function (type, range) {
+      if (type === 'selection-change' && range) {
+        step.lastIndex = range.index;
       }
     });
     step.quill.root.setAttribute('aria-label', t('Instruction'));
     step.quill.root.addEventListener('paste', function (e) { pasteIntoText(step, e); }, true);
+    showSource($card, model);
     renderMedia(step);
     steps.set(step.id, step);
     return step;
+  }
+
+  /**
+   * EDT-11 (ADR 0077): under a copied row, where it came from: the source guide's title, linked to it, when the person
+   * can read it; otherwise only that it came from another guide, so a title they may not see never reaches them.
+   */
+  function showSource($card, model) {
+    const $line = $card.find('.step-source');
+    const from = model.copiedFrom;
+    if (!from) {
+      $line.prop('hidden', true).empty();
+      return;
+    }
+
+    const icon = $('<i class="bi bi-box-arrow-in-down me-1" aria-hidden="true"></i>');
+    if (!Object.prototype.hasOwnProperty.call(sourceTitles, from.guideId)) {
+      $line.empty().append(icon, document.createTextNode(t('Copied from another guide'))).prop('hidden', false);
+      return;
+    }
+
+    const text = t('Copied from {0}');
+    const at = text.indexOf('{0}');
+    const link = $('<a></a>').attr('href', '/guides/' + encodeURIComponent(from.guideId)).text(sourceTitles[from.guideId]);
+    $line.empty().append(
+      icon,
+      document.createTextNode(at < 0 ? text + ' ' : text.slice(0, at)),
+      link,
+      document.createTextNode(at < 0 ? '' : text.slice(at + 3))
+    ).prop('hidden', false);
   }
 
   /** A11Y-03: a screenshot's alternative text comes from its step's text, as readers get it (ScreenshotText on the server). */
@@ -605,6 +664,7 @@
       },
       function () { return t('Rename section heading'); });
     $card.attr('data-step-id', section.id);
+    showSource($card, model);
     $input.val(textOf(model.instructionHtml));
     $input.on('focus', function () {
       beginEdit(section.text);
@@ -663,12 +723,14 @@
     }
 
     $card.attr('data-step-id', callout.id);
+    showSource($card, model);
     callout.quill = makeQuill($card.find('.step-editor')[0], t('Write the callout'), function () { scheduleStep(callout); });
     setHtml(callout.quill, model.instructionHtml);
     callout.quill.root.setAttribute('aria-label', t('Callout text'));
     callout.text = field(
       function () { return quillHtml(callout.quill); },
       function (html) {
+        reveal($card[0]);
         setHtml(callout.quill, html);
         callout.quill.history.clear();
         scheduleStep(callout);
@@ -770,10 +832,12 @@
       if (step.kind !== SECTION && step.kind !== CALLOUT) {
         number++;
         step.$card.find('.step-number').text(number);
+        step.$card.find('.step-extension-capture').text(t('Capture for step {0}', number));
         step.$card.attr('aria-label', t('Step {0}', number));
       }
     });
     $('#no-steps').prop('hidden', number > 0);
+    applyCollapse();
   }
 
   function placeCard(step, positions) {
@@ -790,7 +854,128 @@
     }
 
     $list[0].insertBefore(step.$card[0], before);
+    reveal(step.$card[0]); // EDT-08: a row added or brought back is never hidden in a collapsed section
     renumber();
+  }
+
+  // ---------------------------------------------------------------- collapsed sections (EDT-08)
+
+  // A heading's toggle hides the rows under it, up to the next heading. Which sections are collapsed is the person's
+  // own preference for this guide, kept in this browser (localStorage) and never sent to the server. A row that is
+  // added, restored, moved or undone into a collapsed section, or that has the focus, opens it again.
+  const COLLAPSED_KEY = 'nabu.editor.collapsed.' + data.id;
+  const collapsed = new Set(readCollapsed());
+
+  function readCollapsed() {
+    try {
+      const ids = JSON.parse(window.localStorage.getItem(COLLAPSED_KEY) || '[]');
+      return Array.isArray(ids) ? ids.filter(function (id) { return typeof id === 'string'; }) : [];
+    } catch (e) {
+      return []; // storage turned off, or not what this script wrote
+    }
+  }
+
+  function writeCollapsed() {
+    try {
+      if (collapsed.size === 0) {
+        window.localStorage.removeItem(COLLAPSED_KEY);
+      } else {
+        window.localStorage.setItem(COLLAPSED_KEY, JSON.stringify(Array.from(collapsed)));
+      }
+    } catch (e) {
+      // Without storage, sections stay as they are until the page is left.
+    }
+  }
+
+  /** The heading a row is under, or null for a row before the first heading. */
+  function headingOf(card) {
+    let previous = card.previousElementSibling;
+    while (previous && !previous.classList.contains('section-card')) {
+      previous = previous.previousElementSibling;
+    }
+
+    return previous ? steps.get(previous.getAttribute('data-step-id')) || null : null;
+  }
+
+  /** The rows the person can see now. */
+  function shownRows() {
+    return Array.prototype.filter.call($list[0].children, function (card) { return !card.hidden; });
+  }
+
+  /**
+   * After rows moved: a row that could be seen before is never hidden by the move (a heading moved above it, or it
+   * moved under a collapsed heading); its section opens instead.
+   */
+  function keepShown(shown) {
+    applyCollapse();
+    shown.forEach(function (card) {
+      if (card.hidden) {
+        reveal(card);
+      }
+    });
+  }
+
+  /** Opens the collapsed section a row of the list is in, if any, so the row can be seen. */
+  function reveal(card) {
+    if (!card || card.parentNode !== $list[0] || card.classList.contains('section-card')) {
+      return;
+    }
+
+    const heading = headingOf(card);
+    if (heading && collapsed.has(heading.id)) {
+      collapsed.delete(heading.id);
+      writeCollapsed();
+      applyCollapse();
+    }
+  }
+
+  function toggleSection(section) {
+    if (collapsed.has(section.id)) {
+      collapsed.delete(section.id);
+    } else {
+      collapsed.add(section.id);
+    }
+
+    writeCollapsed();
+    applyCollapse();
+  }
+
+  /** Hides the rows of collapsed sections and shows the others; each heading's toggle says which it is. */
+  function applyCollapse() {
+    const focused = document.activeElement && $list[0].contains(document.activeElement) ? $(document.activeElement).closest('.step-card')[0] : null;
+    if (focused) {
+      reveal(focused); // never hide what the person is in
+    }
+
+    let heading = null;
+    let rows = 0;
+    function showToggle() {
+      if (!heading) {
+        return;
+      }
+
+      const shut = collapsed.has(heading.id);
+      heading.$card.toggleClass('section-collapsed', shut);
+      heading.$card.find('.section-toggle').attr('aria-expanded', shut ? 'false' : 'true')
+        .attr('title', shut ? t('Expand section') : t('Collapse section'))
+        .find('.bi').attr('class', 'bi ' + (shut ? 'bi-chevron-right' : 'bi-chevron-down'));
+      heading.$card.find('.section-hidden-count').prop('hidden', !shut || rows === 0)
+        .text(rows === 1 ? t('1 item hidden') : t('{0} items hidden', rows));
+    }
+
+    Array.prototype.forEach.call($list[0].children, function (card) {
+      if (card.classList.contains('section-card')) {
+        showToggle();
+        heading = steps.get(card.getAttribute('data-step-id')) || null;
+        rows = 0;
+        card.hidden = false;
+        return;
+      }
+
+      rows++;
+      card.hidden = !!heading && collapsed.has(heading.id);
+    });
+    showToggle();
   }
 
   // ---------------------------------------------------------------- media (IMG-01 to IMG-03, EDT-03)
@@ -826,6 +1011,18 @@
     img.style.width = percent(W / crop.width);
     img.style.left = percent(-crop.x / crop.width);
     img.style.top = percent(-crop.y / crop.height);
+    // GEN-07 (ADR 0074): the card loads the smallest copy that is sharp at the size it is shown; the image editor
+    // still opens the full image, as it draws over exact pixels (ADR 0028).
+    const srcset = editorSrcset(step.image.url, W);
+    const sizes = 'auto, ' + Math.round((view.crop ? EDITOR_COLUMN : Math.min(W, EDITOR_COLUMN)) * (W / crop.width)) + 'px';
+    if (img.getAttribute('sizes') !== sizes) {
+      img.setAttribute('sizes', sizes);
+    }
+
+    if (img.getAttribute('srcset') !== srcset) {
+      img.setAttribute('srcset', srcset);
+    }
+
     if (img.getAttribute('src') !== step.image.url) {
       img.setAttribute('src', step.image.url);
     }
@@ -857,7 +1054,56 @@
     const pending = pendingRedactions(step);
     $card.find('.step-redactions-pending').prop('hidden', pending === 0)
       .text(pending === 1 ? t('1 area to review') : t('{0} areas to review', pending));
+    renderSuggestedCrop(step);
     renderReview();
+  }
+
+  function sameRect(a, b) {
+    return !!a && !!b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+  }
+
+  /** GEN-05 (ADR 0033, amended): whether the step's screenshot is cropped as generation suggested. */
+  function zoomedAsSuggested(view) {
+    return !!view && sameRect(view.crop, view.suggestedCrop);
+  }
+
+  /**
+   * GEN-05 (ADR 0033, amended): a step generated with a crop suggested around what was clicked has one button that
+   * applies it, or shows the whole screenshot again while it is applied. Its name says what it does next.
+   */
+  function renderSuggestedCrop(step) {
+    const view = step.view || {};
+    const $button = step.$card.find('.step-suggested-crop');
+    if (!view.suggestedCrop) {
+      $button.prop('hidden', true);
+      return;
+    }
+
+    const zoomed = zoomedAsSuggested(view);
+    $button.prop('hidden', false).attr('data-zoomed', zoomed ? 'true' : 'false').empty()
+      .append($('<i class="bi me-1" aria-hidden="true"></i>').addClass(zoomed ? 'bi-zoom-out' : 'bi-zoom-in'))
+      .append(document.createTextNode(zoomed ? t('Show the whole screenshot') : t('Zoom in as suggested')));
+  }
+
+  /** GEN-05: applies the suggested crop, or takes the crop off; Undo puts back the crop the step had, whatever it was. */
+  function toggleSuggestedCrop(step) {
+    const view = step.view || {};
+    if (!step.image || !view.suggestedCrop || saving.blocked) {
+      return;
+    }
+
+    flushStep(step);
+    const zoomed = zoomedAsSuggested(view);
+    const before = step.view;
+    const after = $.extend({}, view, { crop: zoomed ? null : view.suggestedCrop });
+    record({
+      label: zoomed ? t('Show the whole screenshot of step {0}', numberOf(step)) : t('Zoom in on step {0}', numberOf(step)),
+      stepId: step.id,
+      kind: 'view',
+      undo: function () { saveView(step, before); },
+      redo: function () { saveView(step, after); }
+    });
+    saveView(step, after);
   }
 
   /**
@@ -1029,6 +1275,71 @@
     return files.find(function (f) { return IMAGE_TYPES.indexOf(f.type) >= 0; }) || null;
   }
 
+  /** Shows a step's screenshot and layers as the server answered for it (after it was replaced, removed or brought back). */
+  function showServerImage(step, model) {
+    step.image = model && model.image ? { url: imageUrl(step, step.rowVersion), width: model.image.width, height: model.image.height } : null;
+    step.view = (model && model.view) || null;
+    step.reviewDueUtc = (model && model.reviewDueUtc) || null;
+    step.base = { instructionHtml: step.base.instructionHtml, view: step.view };
+    renderMedia(step);
+    renderReview();
+  }
+
+  /**
+   * EDT-06 and EDT-10 (ADR 0056, amended): an action that changed a step's screenshot: an upload, a paste, a capture or
+   * a removal. `back` and `forward` say what undo and redo put on the step: a token the server answered with (it keeps
+   * the screenshot; the editor never sends a file's key), null for no screenshot, or undefined while not known. Each
+   * undo and redo answers with the token for the way back.
+   */
+  function imageAction(label, step) {
+    const action = { label: label, stepId: step.id, kind: 'image', back: undefined, forward: undefined, toast: null };
+    action.undo = function () {
+      hideToast(action);
+      swapImage(step, action, 'back', 'forward');
+    };
+    action.redo = function () { swapImage(step, action, 'forward', 'back'); };
+    return action;
+  }
+
+  function hideToast(action) {
+    if (action.toast) {
+      bootstrap.Toast.getOrCreateInstance(action.toast[0]).hide();
+      action.toast = null;
+    }
+  }
+
+  /** Puts on the step what `action[to]` holds, and keeps in `action[from]` what brings back the screenshot it replaced. */
+  function swapImage(step, action, to, from) {
+    enqueue(function () {
+      const token = action[to];
+      if (step.deleted || token === undefined || (token === null && !step.image)) {
+        if (token === undefined) {
+          forget(function (a) { return a === action; });
+        }
+
+        return undefined;
+      }
+
+      const request = token === null
+        ? send('DELETE', stepsUrl + '/' + step.id + '/image?rowVersion=' + encodeURIComponent(step.rowVersion))
+        : send('POST', stepsUrl + '/' + step.id + '/image/restore', { token: token, rowVersion: step.rowVersion });
+      return request.then(function (result) {
+        rowVersionsFrom(result);
+        showServerImage(step, result.step);
+        action[from] = result.imageUndo || null;
+        saving.error = null;
+      }, function (xhr) {
+        // Too late (an hour has passed), or the screenshot cannot come back: the action is dropped.
+        forget(function (a) { return a === action; });
+        return xhr.status === 409 ? block(t('Someone else changed this step while you were editing. Reload to see their changes.')) : fail(xhr);
+      });
+    });
+  }
+
+  /**
+   * EDT-03 and EDT-10: a new screenshot for a step, uploaded, pasted, dropped or captured; it replaces the one the step
+   * has. The server checks it (PRV-02, PRV-03) and answers with what brings back the previous one, so Undo can.
+   */
   function uploadImage(step, file) {
     if (saving.blocked) {
       return;
@@ -1040,8 +1351,12 @@
     }
 
     const $text = step.$card.find('.step-dropzone-text');
+    const replacing = !!step.image;
+    const number = numberOf(step);
+    const action = imageAction(replacing ? t('Replace the screenshot of step {0}', number) : t('Add a screenshot to step {0}', number), step);
     $text.text(t('Uploading…'));
     flushStep(step);
+    record(action);
     enqueue(function () {
       const form = new FormData();
       form.append('image', file, file.name || 'pasted-image.png');
@@ -1056,7 +1371,16 @@
         renderMedia(step);
         // ADR 0056: the step's earlier layers were drawn on the picture it no longer has.
         forget(function (a) { return a.stepId === step.id && a.kind === 'view'; });
+        action.back = result.imageUndo || (replacing ? undefined : null);
+        if (replacing && action.back) {
+          action.toast = window.nabu.toast(t('The screenshot of step {0} was replaced.', number), {
+            delay: UNDO_MS,
+            actionText: t('Undo'),
+            onAction: function () { undoAction(action); }
+          });
+        }
       }, function (xhr) {
+        forget(function (a) { return a === action; });
         return xhr.status === 409 ? block(t('Someone else changed this step while you were editing. Reload to see their changes.')) : fail(xhr);
       }).finally(function () {
         $text.text(t('Paste or drop an image here, or'));
@@ -1064,6 +1388,7 @@
     });
   }
 
+  /** EDT-10: an image pasted in a step's text becomes its screenshot, or replaces the one it has (Undo brings it back). */
   function pasteIntoText(step, e) {
     const file = imageFrom(e.clipboardData);
     if (!file) {
@@ -1072,11 +1397,6 @@
 
     e.preventDefault();
     e.stopPropagation();
-    if (step.image) {
-      window.nabu.toast(t('This step already has an image. Use “Replace image” in its menu to change it.'));
-      return;
-    }
-
     uploadImage(step, file);
   }
 
@@ -1254,14 +1574,23 @@
     const card = step.$card[0];
     const before = visibleIds();
     const label = labelOf(step, t('Move step {0}', numberOf(step)), t('Move section heading'), t('Move callout'));
-    if (offset < 0 && card.previousElementSibling) {
-      $list[0].insertBefore(card.previousElementSibling, card.nextElementSibling);
-    } else if (offset > 0 && card.nextElementSibling) {
-      $list[0].insertBefore(card.nextElementSibling, card);
-    } else {
+    const passed = offset < 0 ? card.previousElementSibling : card.nextElementSibling;
+    if (!passed) {
       return;
     }
 
+    if (passed.hidden) {
+      reveal(passed); // EDT-08: never move past a row the person cannot see
+    }
+
+    const shown = shownRows();
+    if (offset < 0) {
+      $list[0].insertBefore(passed, card.nextElementSibling);
+    } else {
+      $list[0].insertBefore(passed, card);
+    }
+
+    keepShown(shown.concat([card]));
     saveOrder();
     recordOrder(label, before);
     card.scrollIntoView({ block: 'nearest' });
@@ -1308,7 +1637,9 @@
     }
 
     const before = visibleIds();
+    const shown = shownRows();
     cards.forEach(function (card) { $list[0].insertBefore(card, anchor); });
+    keepShown(shown);
     saveOrder();
     recordOrder(t('Move section with its steps'), before);
     // The menu that was used has gone with the move; its button keeps the place for the keyboard.
@@ -1334,8 +1665,43 @@
     renderMedia(step);
   }
 
-  /** EDT-09: the next step's text joins this one's, and its screenshot comes along when this step has none. */
-  function mergeNext(step, quiet) {
+  // EDT-09: when both steps have a screenshot, the person chooses which one the merged step keeps.
+  const mergeDialog = { modal: document.getElementById('merge-steps-dialog'), step: null };
+
+  function chooseMerge(step) {
+    const next = nextRow(step);
+    if (saving.blocked || step.deleted || step.kind || !next || next.kind || !step.image || !next.image) {
+      mergeNext(step);
+      return;
+    }
+
+    mergeDialog.step = step;
+    $('#merge-steps-this-image').attr('src', step.image.url);
+    $('#merge-steps-next-image').attr('src', next.image.url);
+    $('#merge-steps-this-label').text(t('The screenshot of step {0}', numberOf(step)));
+    $('#merge-steps-next-label').text(t('The screenshot of step {0}', numberOf(next)));
+    $('#merge-steps-dialog input[name="merge-keep"][value="this"]').prop('checked', true);
+    bootstrap.Modal.getOrCreateInstance(mergeDialog.modal).show();
+  }
+
+  $('#merge-steps-confirm').on('click', function () {
+    const step = mergeDialog.step;
+    const keep = $('#merge-steps-dialog input[name="merge-keep"]:checked').val() === 'next' ? 'next' : 'this';
+    mergeDialog.step = null;
+    // The merge starts once the dialog has given the focus back, so the focus can then move to the step that stays.
+    $(mergeDialog.modal).one('hidden.bs.modal', function () {
+      if (step) {
+        mergeNext(step, false, keep);
+      }
+    });
+    bootstrap.Modal.getOrCreateInstance(mergeDialog.modal).hide();
+  });
+
+  /**
+   * EDT-09: the next step's text joins this one's. Its screenshot comes along when this step has none; when both have
+   * one, `keep` ('this' or 'next') says whose the merged step keeps, and with 'next' the next step is the one that stays.
+   */
+  function mergeNext(step, quiet, keep) {
     const next = nextRow(step);
     if (saving.blocked || step.deleted || step.kind || !next || next.kind) {
       if (!quiet) {
@@ -1347,31 +1713,40 @@
 
     flushStep(step);
     flushStep(next);
-    const before = quillHtml(step.quill);
+    const keepNext = keep === 'next' && !!step.image && !!next.image;
+    const kept = keepNext ? next : step;
+    const gone = keepNext ? step : next;
+    const before = quillHtml(kept.quill);
     const moved = !step.image && !!next.image;
     const action = quiet ? null : {
       label: t('Merge steps {0} and {1}', numberOf(step), numberOf(next)),
       undo: function () {
-        restoreStep(next);
-        step.text.set(before);
+        restoreStep(gone);
+        kept.text.set(before);
         if (moved) {
           removeImage(step, true);
         }
       },
-      redo: function () { mergeNext(step, true); }
+      redo: function () { mergeNext(step, true, keepNext ? 'next' : 'this'); }
     };
     if (action) {
       record(action);
     }
 
     enqueue(function () {
-      return send('POST', stepsUrl + '/' + step.id + '/merge', { rowVersion: step.rowVersion, nextRowVersion: next.rowVersion }).then(function (result) {
-        next.deleted = true;
-        next.$card.detach();
+      const body = { rowVersion: step.rowVersion, nextRowVersion: next.rowVersion, keepImage: keepNext ? 'next' : 'this' };
+      return send('POST', stepsUrl + '/' + step.id + '/merge', body).then(function (result) {
+        const focused = gone.$card[0].contains(document.activeElement);
+        gone.deleted = true;
+        gone.$card.detach();
         rowVersionsFrom(result);
-        applyServerStep(step, result.step);
+        applyServerStep(kept, result.step);
         renumber();
         renderReview();
+        if (focused) {
+          kept.quill.focus();
+        }
+
         saving.error = null;
       }, function (xhr) {
         if (action) {
@@ -1428,34 +1803,44 @@
     });
   }
 
-  /** EDT-10: takes the screenshot off a step. Not undone (ADR 0056); `quiet` is for undoing a merge. */
+  /**
+   * EDT-10: takes the screenshot off a step. EDT-06 (ADR 0056, amended): Undo, and the toast's Undo, bring it back for
+   * an hour; `quiet` is for undoing a merge, which records nothing.
+   */
   function removeImage(step, quiet) {
     if (!step.image || saving.blocked) {
       return;
     }
 
-    function remove() {
-      enqueue(function () {
-        return send('DELETE', stepsUrl + '/' + step.id + '/image?rowVersion=' + encodeURIComponent(step.rowVersion)).then(function (result) {
-          rowVersionsFrom(result);
-          step.image = null;
-          step.view = null;
-          step.base = { instructionHtml: step.base.instructionHtml, view: null };
-          renderMedia(step);
-          renderReview();
-          forget(function (a) { return a.stepId === step.id && a.kind === 'view'; });
-          saving.error = null;
-        }, function (xhr) {
-          return xhr.status === 409 ? block(t('Someone else changed this step while you were editing. Reload to see their changes.')) : fail(xhr);
-        });
-      });
+    const number = numberOf(step);
+    const action = quiet ? null : imageAction(t('Remove the screenshot of step {0}', number), step);
+    if (action) {
+      action.forward = null; // redo takes it off again
+      record(action);
     }
 
-    if (quiet) {
-      remove();
-    } else {
-      window.nabu.confirm(t('Remove the screenshot of step {0}? Undo cannot bring it back.', numberOf(step)), remove);
-    }
+    enqueue(function () {
+      return send('DELETE', stepsUrl + '/' + step.id + '/image?rowVersion=' + encodeURIComponent(step.rowVersion)).then(function (result) {
+        rowVersionsFrom(result);
+        showServerImage(step, null);
+        forget(function (a) { return a.stepId === step.id && a.kind === 'view'; });
+        saving.error = null;
+        if (action) {
+          action.back = result.imageUndo || undefined;
+          action.toast = window.nabu.toast(t('The screenshot of step {0} was removed.', number), {
+            delay: UNDO_MS,
+            actionText: t('Undo'),
+            onAction: function () { undoAction(action); }
+          });
+        }
+      }, function (xhr) {
+        if (action) {
+          forget(function (a) { return a === action; });
+        }
+
+        return xhr.status === 409 ? block(t('Someone else changed this step while you were editing. Reload to see their changes.')) : fail(xhr);
+      });
+    });
   }
 
   /**
@@ -1495,6 +1880,88 @@
         window.nabu.toast(t('The screenshot could not be taken.'), { variant: 'danger' });
       }
     });
+  }
+
+  // ---------------------------------------------------------------- EDT-10 (ADR 0076): capture with the extension
+
+  // The extension's bridge says it is here (and whether it is signed in to this server) when the page loads, and
+  // again when asked. Messages count only from this window and this origin.
+  const extension = { ready: false, signedIn: false, requests: new Map() };
+
+  function toExtension(message) {
+    window.postMessage($.extend({ source: 'nabu-page' }, message), window.location.origin);
+  }
+
+  window.addEventListener('message', function (event) {
+    const message = event.data;
+    if (event.source !== window || event.origin !== window.location.origin || !message || message.source !== 'nabu-extension') {
+      return;
+    }
+
+    if (message.type === 'ready') {
+      extension.ready = true;
+      extension.signedIn = message.signedIn === true;
+      return;
+    }
+
+    const request = typeof message.requestId === 'string' ? extension.requests.get(message.requestId) : undefined;
+    if (!request) {
+      return;
+    }
+
+    extension.requests.delete(message.requestId);
+    if (message.type === 'capture-failed' && message.reason === 'cancelled') {
+      return;
+    }
+
+    if (!request.step.$card[0].isConnected) {
+      window.nabu.toast(t('The step was deleted, so the screenshot was not used.'));
+      return;
+    }
+
+    const file = message.type === 'captured' && typeof message.image === 'string' && message.image.indexOf('data:image/png;base64,') === 0
+      ? pngFile(message.image)
+      : null;
+    if (file) {
+      // The same upload as a pasted picture: the server checks it for personal data (PRV-02, PRV-03).
+      uploadImage(request.step, file);
+    } else {
+      window.nabu.toast(message.message || t('The extension could not take the screenshot.'), { variant: 'danger' });
+    }
+  });
+  toExtension({ type: 'hello' });
+
+  function pngFile(dataUrl) {
+    try {
+      const bytes = atob(dataUrl.slice(dataUrl.indexOf(',') + 1));
+      const buffer = new Uint8Array(bytes.length);
+      for (let i = 0; i < bytes.length; i++) {
+        buffer[i] = bytes.charCodeAt(i);
+      }
+
+      return new File([buffer], 'screenshot.png', { type: 'image/png' });
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function extensionCapture(step) {
+    if (saving.blocked) {
+      return;
+    }
+
+    if (!extension.ready || !extension.signedIn) {
+      $('#extension-missing').prop('hidden', extension.ready);
+      $('#extension-signed-out').prop('hidden', !extension.ready);
+      bootstrap.Modal.getOrCreateInstance(document.getElementById('extension-capture-dialog')).show();
+      return;
+    }
+
+    // Sent during the click, so the extension knows a person asked; it then lets them choose the tab. The guide's
+    // workspace names the redaction rules the extension captures with.
+    const requestId = (window.crypto && window.crypto.randomUUID) ? window.crypto.randomUUID() : String(Date.now());
+    extension.requests.set(requestId, { step: step });
+    toExtension({ type: 'capture', requestId: requestId, workspaceId: $('#extension-capture-dialog').attr('data-workspace') || '', step: Number(numberOf(step)) });
   }
 
   // EDT-11: rows of another guide, copied after a row of this one.
@@ -1579,6 +2046,9 @@
       return;
     }
 
+    // EDT-11: the person reads this guide (they just chose it), so its copies name it.
+    sourceTitles[guide.id] = guide.title;
+
     bootstrap.Modal.getOrCreateInstance(insertDialog.modal).hide();
     enqueue(function () {
       const body = { sourceGuideId: guide.id, stepIds: ids.length === guide.steps.length ? null : ids, afterStepId: after && !after.deleted ? after.id : null };
@@ -1638,6 +2108,13 @@
   data.steps.forEach(function (model) {
     $list.append(createStep(model).$card);
   });
+  collapsed.forEach(function (id) {
+    const row = steps.get(id);
+    if (!row || row.kind !== SECTION) {
+      collapsed.delete(id); // a heading removed since, here or elsewhere
+    }
+  });
+  writeCollapsed();
   renumber();
   renderReview();
 
@@ -1662,7 +2139,8 @@
     }
   });
 
-  $guideStatus.on('change', function () {
+  /** Saves the status the list shows. */
+  function saveStatus() {
     guide.dirty = true;
     const published = $guideStatus.val() === 'Published';
     flushGuide().then(function () {
@@ -1673,7 +2151,42 @@
 
       return undefined;
     }).catch(function () { return undefined; });
-  });
+  }
+
+  function statusOption(value) {
+    return $guideStatus.find('option').filter(function () { return this.value === value; });
+  }
+
+  /**
+   * LIB-10 and EDT-06 (ADR 0056, amended): a change of status is an action. Undo puts back the status before it, unless
+   * only a review can set that status (COL-04: In review and Published, in a folder that requires approvals). Blurs
+   * that publishing drew into the screenshots stay drawn in (PRV-07).
+   */
+  function changeStatus(after) {
+    const before = shownStatus === null ? guide.base.status : shownStatus;
+    shownStatus = after;
+    if (after !== before && !statusOption(before).prop('disabled')) {
+      record({
+        label: t('Change the status to {0}', statusOption(after).text()),
+        undo: function () { setStatus(before); },
+        redo: function () { setStatus(after); }
+      });
+    }
+
+    saveStatus();
+  }
+
+  function setStatus(value) {
+    if (saving.blocked) {
+      return;
+    }
+
+    shownStatus = value;
+    $guideStatus.val(value);
+    saveStatus();
+  }
+
+  $guideStatus.on('change', function () { changeStatus(this.value); });
 
   $('#finish-review').on('click', finishReview);
 
@@ -1700,15 +2213,18 @@
       case 'insert-section-below': insertStep(step, SECTION); break;
       case 'insert-callout-below': insertStep(step, CALLOUT); break;
       case 'move-group-up': moveGroup(step, -1); break;
-      case 'merge-next': mergeNext(step); break;
+      case 'merge-next': chooseMerge(step); break;
       case 'split': splitStep(step); break;
       case 'remove-image': removeImage(step); break;
       case 'capture-image': captureImage(step); break;
+      case 'extension-capture': extensionCapture(step); break;
       case 'insert-from-guide-below': openInsertDialog(step); break;
       case 'move-group-down': moveGroup(step, 1); break;
       case 'move-up': move(step, -1); break;
       case 'move-down': move(step, 1); break;
+      case 'toggle-section': toggleSection(step); break;
       case 'edit-image': editImage(step); break;
+      case 'toggle-suggested-crop': toggleSuggestedCrop(step); break;
       case 'replace-image':
       case 'choose-image':
         e.stopPropagation();
@@ -1726,10 +2242,12 @@
     this.value = '';
   });
 
-  $list.on('paste', '.step-dropzone', function (e) {
-    const step = steps.get($(this).closest('.step-card').attr('data-step-id'));
+  // EDT-10: an image pasted on a step (its screenshot, its drop zone or its buttons) becomes its screenshot, replacing
+  // the one it has; Undo brings that back. Pasted in its text, pasteIntoText takes it first.
+  $list.on('paste', '.step-card', function (e) {
+    const step = steps.get(this.getAttribute('data-step-id'));
     const file = imageFrom(e.originalEvent.clipboardData);
-    if (step && file) {
+    if (step && !step.kind && !step.deleted && file && !isTyping(e.target)) {
       e.preventDefault();
       uploadImage(step, file);
     }
@@ -1768,9 +2286,23 @@
     fallbackOnBody: true,
     onStart: function (e) {
       const step = steps.get(e.item.getAttribute('data-step-id'));
-      dragged = { before: visibleIds(), label: step ? labelOf(step, t('Move step {0}', numberOf(step)), t('Move section heading'), t('Move callout')) : t('Move a step') };
+      dragged = { before: visibleIds(), shown: shownRows(), label: step ? labelOf(step, t('Move step {0}', numberOf(step)), t('Move section heading'), t('Move callout')) : t('Move a step') };
+      if (step && step.kind === SECTION && collapsed.has(step.id)) {
+        // EDT-08: a collapsed heading is dragged with the rows it hides, which go where it is dropped.
+        dragged.rows = groupOf(step).slice(1);
+        dragged.label = t('Move section with its steps');
+      }
     },
     onEnd: function (e) {
+      if (dragged && dragged.rows && dragged.rows.length && dragged.rows.indexOf(e.item.nextElementSibling) < 0) {
+        const anchor = e.item.nextElementSibling;
+        dragged.rows.forEach(function (card) { $list[0].insertBefore(card, anchor); });
+      }
+
+      if (dragged) {
+        keepShown(dragged.shown);
+      }
+
       if (e.oldIndex !== e.newIndex) {
         saveOrder();
         if (dragged) {
@@ -1792,6 +2324,102 @@
     return $(target).closest('input, textarea, select, [contenteditable="true"]').length > 0;
   }
 
+  /**
+   * EDT-13 (ADR 0056, amended): the step actions' keys, one letter each, as the shortcuts list shows them. They act on
+   * the row that has the focus (outside its text boxes), or add at the end when no row has it. The letters are the same
+   * whatever the keyboard's language; on a keyboard without Latin letters, the key where the letter is on a US
+   * keyboard works.
+   */
+  const rowKeys = {
+    n: function (row) { insertStep(row || lastRow()); },
+    h: function (row) { insertStep(row || lastRow(), SECTION); },
+    c: function (row) { insertStep(row || lastRow(), CALLOUT); },
+    i: function (row) { openInsertDialog(row || lastRow()); },
+    d: function (row) {
+      if (row && row.kind !== SECTION) {
+        duplicateStep(row);
+      }
+    },
+    m: function (row) {
+      if (row && !row.kind) {
+        chooseMerge(row);
+      }
+    },
+    s: function (row) {
+      if (row && !row.kind) {
+        splitStep(row);
+      }
+    },
+    e: function (row) {
+      if (row && !row.kind) {
+        editImage(row);
+      }
+    },
+    z: function (row) {
+      if (row && !row.kind) {
+        toggleSuggestedCrop(row);
+      }
+    },
+    r: function (row) {
+      if (row && !row.kind && !saving.blocked) {
+        row.$card.find('.step-file').trigger('click');
+      }
+    },
+    t: function (row) {
+      if (row && !row.kind) {
+        captureImage(row);
+      }
+    },
+    x: function (row) {
+      if (row && !row.kind) {
+        extensionCapture(row);
+      }
+    }
+  };
+
+  /** The letter of a key press: the character typed, or for a non-Latin layout, the key's place on a US keyboard. */
+  function letterOf(e) {
+    const key = e.key.length === 1 ? e.key.toLowerCase() : '';
+    if (/^[a-z]$/.test(key)) {
+      return key;
+    }
+
+    const code = /^Key([A-Z])$/.exec(e.code || '');
+    return code && key && !/^[\x20-\x7e]$/.test(key) ? code[1].toLowerCase() : key;
+  }
+
+  /** The row of the list a key press happened in, if any. */
+  function rowOf(target) {
+    const row = steps.get($(target).closest('.step-card').attr('data-step-id'));
+    return row && !row.deleted ? row : null;
+  }
+
+  /**
+   * EDT-13: publish the guide, or (COL-04) open the review panel where it is sent for review when its folder requires
+   * approvals. Publishing asks first; Undo puts the status back.
+   */
+  function publishShortcut() {
+    if (saving.blocked) {
+      return;
+    }
+
+    const review = document.getElementById('open-review');
+    if (review) {
+      review.click();
+      return;
+    }
+
+    if ($guideStatus.val() === 'Published') {
+      window.nabu.toast(t('This guide is already published.'));
+      return;
+    }
+
+    window.nabu.confirm(t('Publish this guide? Everyone who can read it will see it.'), function () {
+      $guideStatus.val('Published');
+      changeStatus('Published');
+    });
+  }
+
   document.addEventListener('keydown', function (e) {
     if (e.defaultPrevented || e.isComposing || document.querySelector('.modal.show')) {
       return;
@@ -1806,6 +2434,31 @@
     }
 
     if (isTyping(e.target)) {
+      return;
+    }
+
+    // Single keys only in the editor itself: not in the comments, history or other panels beside it.
+    const inEditor = e.target === document.body || $(e.target).closest('#guide-editor').length > 0;
+    const plain = !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
+    if (command && e.shiftKey && !e.altKey && key === 'Enter') {
+      e.preventDefault();
+      publishShortcut();
+      return;
+    }
+
+    if (inEditor && plain && !e.repeat && (key === 'Delete' || key === 'Backspace')) {
+      const row = rowOf(e.target);
+      if (row) {
+        e.preventDefault();
+        deleteStep(row);
+      }
+
+      return;
+    }
+
+    if (inEditor && plain && !e.repeat && Object.prototype.hasOwnProperty.call(rowKeys, letterOf(e))) {
+      e.preventDefault();
+      rowKeys[letterOf(e)](rowOf(e.target));
       return;
     }
 
@@ -1831,11 +2484,13 @@
     }
   });
 
-  // The shortcuts list says ⌘ on a Mac, where Ctrl+Y does nothing.
+  // The shortcuts list says ⌘ on a Mac, where Ctrl+Y does nothing; it leaves out screen sharing where the browser has none.
   if (isMac) {
     $('#shortcuts-dialog kbd[data-command-key]').text(t('⌘'));
     $('#shortcuts-dialog [data-not-mac]').prop('hidden', true);
   }
+
+  $('#shortcuts-dialog [data-needs-capture]').prop('hidden', !canCapture);
 
   $alert.on('click', '[data-action="reload"]', function () { window.location.reload(); });
 
@@ -1867,6 +2522,7 @@
 
     if (change.status) {
       guide.base.status = change.status;
+      shownStatus = change.status;
       $guideStatus.val(change.status);
     }
   }
@@ -1876,7 +2532,10 @@
   window.nabu.editor = {
     flush: flushAll,
     hasUnsaved: hasUnsaved,
-    guideChanged: guideChanged
+    guideChanged: guideChanged,
+
+    // COL-04 (ADR 0074): what reviews.js tells the editor of the guide or page it is in.
+    itemChanged: guideChanged
   };
 
   render();

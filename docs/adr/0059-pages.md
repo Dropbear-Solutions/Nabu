@@ -1,6 +1,6 @@
 # 59. Pages: blocks, live guides, templates and video
 
-- Status: Accepted
+- Status: Accepted; amended 2026-12-10 (unlisted Vimeo videos)
 - Date: 2026-12-08
 - Requirement: PAG-01 to PAG-05; conflict C11 of the gap report
 - Builds on: ADR 0020 (feature flags), ADR 0024 to 0026 (permissions, folders), ADR 0027 (files stored by content),
@@ -40,7 +40,8 @@ must reuse what guides have: folders, permissions, the trash and the audit log (
   several guides on one page never clash.
 - **Videos (PAG-02).** A YouTube or Vimeo address is reduced to the provider and the video's ID (only their own address
   forms are accepted, and the ID is checked), and the page embeds the provider's player for that ID, never an address
-  someone typed: `youtube-nocookie.com` and Vimeo with `dnt=1`. Nothing is loaded from either site until the reader
+  someone typed: `youtube-nocookie.com` and Vimeo with `dnt=1` (*amended 2026-12-10: an unlisted Vimeo video keeps
+  its hash too; see the amendment below*). Nothing is loaded from either site until the reader
   presses the video's button; only the responses of pages that show such a video allow those two players in
   `frame-src`. Uploaded videos must be MP4 (checked by the file's first box) and play from the page's own address, with
   range requests for seeking.
@@ -71,3 +72,13 @@ must reuse what guides have: folders, permissions, the trash and the audit log (
 - Search finds pages only by their titles; their text is not in the full-text index yet.
 - A video's player comes from YouTube or Vimeo once the reader asks for it: that request leaves the server's network,
   as the reader's own choice. Servers on networks with no route out should use uploaded videos.
+
+## Amendment (2026-12-10): unlisted Vimeo videos
+
+An unlisted Vimeo video plays only with the hash in its address, and the parser refused both forms that carry it:
+`https://vimeo.com/{id}/{hash}` and the player's `https://player.vimeo.com/video/{id}?h={hash}` (the second was
+accepted, but its hash dropped, so the video would not play). Both are now accepted (PAG-02). The block keeps
+`{id}/{hash}` as its video ID (32 characters at most, as before: the hash is 6 to 19 hexadecimal characters, the ID
+up to 12 digits), the page embeds `https://player.vimeo.com/video/{id}?h={hash}&dnt=1`, and the address to watch it on
+Vimeo is `https://vimeo.com/{id}/{hash}`. Anything else in the address (other query values, a third path segment, a
+hash with other characters) is still refused, and a workspace file's video is checked by the same parser.

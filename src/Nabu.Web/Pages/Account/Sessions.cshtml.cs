@@ -87,12 +87,15 @@ public sealed class SessionsModel(
             return RecentSignIn.SignInAgain(this, Url.Page("/Account/Sessions"));
         }
 
+        var desktop = (await extensions.ListAsync(User.GetUserId(), cancellationToken)).Any(e => e.Id == id && e.Desktop);
         if (!await extensions.SignOutAsync(User.GetUserId(), id, cancellationToken))
         {
             return NotFound();
         }
 
-        TempData["StatusMessage"] = l["The browser extension is signed out. It has to sign in again before it can record."].Value;
+        TempData["StatusMessage"] = desktop
+            ? l["The desktop recorder is signed out. It has to sign in again before it can record."].Value
+            : l["The browser extension is signed out. It has to sign in again before it can record."].Value;
         return RedirectToPage();
     }
 }

@@ -1,4 +1,4 @@
-// LIB-04: the tags of a guide in the editor. Type a name and press Enter, or pick a suggestion, to add a tag; the
+// LIB-04: the tags of a guide (or, ADR 0074, a page) in its editor. Type a name and press Enter, or pick a suggestion, to add a tag; the
 // button on a tag takes it off. Each change saves the whole list; the suggestions are the workspace's tags.
 (function ($) {
   'use strict';
@@ -11,7 +11,8 @@
       return;
     }
 
-    const url = '/api/v1/guides/' + $box.data('guide-id') + '/tags';
+    // ADR 0074: a page's tag box names its own address.
+    const url = $box.data('url') || ('/api/v1/guides/' + $box.data('guide-id') + '/tags');
     const $list = $('#guide-tag-list');
     const $input = $('#guide-tag-input');
     const $options = $('#guide-tag-options');

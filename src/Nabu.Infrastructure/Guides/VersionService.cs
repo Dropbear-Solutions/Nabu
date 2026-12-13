@@ -94,6 +94,8 @@ public sealed class VersionService(
             ViewJson = row.Image?.ViewJson,
             ImageFlattenedUtc = row.Image?.FlattenedUtc,
             NeedsReview = row.NeedsReview,
+            SourceGuideId = row.CopiedFrom?.GuideId,
+            SourceStepId = row.CopiedFrom?.StepId,
             CreatedUtc = at,
             UpdatedUtc = at,
         };
@@ -113,7 +115,10 @@ public sealed class VersionService(
         s is { ImageBlobKey: { } key, ImageWidth: { } width, ImageHeight: { } height }
             ? new SnapshotImage(key, width, height, s.ViewJson, s.ImageFlattenedUtc, s.FlattenDueUtc)
             : null,
-        s.NeedsReview);
+        s.NeedsReview)
+    {
+        CopiedFrom = StepSource.Of(s),
+    };
 
     /// <summary>
     /// Keeps a version of the guide as it is stored now. An automatic version equal to the latest is not made (null);
@@ -164,7 +169,8 @@ public sealed class VersionService(
         for (var attempt = 1; ; attempt++)
         {
             var latest = await LatestAsync(guideId, cancellationToken);
-            if (kind == GuideVersionKind.Automatic && latest is not null && latest.ContentHash.AsSpan().SequenceEqual(hash))
+            // AI-02 (ADR 0062): a version before an AI change is not needed either when the latest one has the guide as it is.
+            if (kind is GuideVersionKind.Automatic or GuideVersionKind.BeforeAiChange && latest is not null && latest.ContentHash.AsSpan().SequenceEqual(hash))
             {
                 return null;
             }
@@ -244,14 +250,17 @@ public sealed class VersionService(
                select new VersionSummary(v.Number, v.Kind, v.Name, v.AuthorId, a == null ? null : a.DisplayName, v.CreatedUtc, v.Title, v.StepCount, v.RestoredNumber))
             .ToListAsync(cancellationToken);
 
-    /// <summary>EDT-12: keeps the guide as it is now under a name (the history keeps named versions for good).</summary>
-    public async Task<GuideVersion?> SaveNamedAsync(GuideAccess access, string name, CancellationToken cancellationToken)
+    /// <summary>
+    /// EDT-12: keeps the guide as it is now, under a name or without one (a blank name), as a named version: the
+    /// history keeps those for good.
+    /// </summary>
+    public async Task<GuideVersion?> SaveNamedAsync(GuideAccess access, string? name, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(access);
-        var version = await CreateAsync(access.Guide.Id, GuideVersionKind.Named, NameOf(name), access.UserId, null, cancellationToken);
+        var version = await CreateAsync(access.Guide.Id, GuideVersionKind.Named, OptionalNameOf(name), access.UserId, null, cancellationToken);
         if (version is not null)
         {
-            events.Raise(new GuideVersionSaved(access.Guide.Id, access.Guide.Title, version.Number, version.Name!) { WorkspaceId = access.Guide.WorkspaceId, ActorUserId = access.UserId });
+            events.Raise(new GuideVersionSaved(access.Guide.Id, access.Guide.Title, version.Number, version.Name) { WorkspaceId = access.Guide.WorkspaceId, ActorUserId = access.UserId });
             await db.SaveChangesAsync(cancellationToken);
         }
 
@@ -279,6 +288,9 @@ public sealed class VersionService(
         var line = string.Join(' ', (name ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         return line.Length <= GuideVersion.NameMaxLength ? line : line[..GuideVersion.NameMaxLength].TrimEnd();
     }
+
+    /// <summary>EDT-12: <see cref="NameOf"/>, or null for a blank name (a version saved without one).</summary>
+    public static string? OptionalNameOf(string? name) => string.IsNullOrWhiteSpace(name) ? null : NameOf(name);
 
     /// <summary>
     /// EDT-12: compares version <paramref name="number"/> with version <paramref name="other"/>, or with the guide as
@@ -409,6 +421,8 @@ public sealed class VersionService(
             step.TypedValue = row.TypedValue;
             step.TargetJson = row.TargetJson;
             step.NeedsReview = row.NeedsReview;
+            step.SourceGuideId = row.CopiedFrom?.GuideId;
+            step.SourceStepId = row.CopiedFrom?.StepId;
             step.UpdatedUtc = now;
             if (!await RestoreImageAsync(step, row.Image, redacted, flatten, cancellationToken))
             {
@@ -428,7 +442,7 @@ public sealed class VersionService(
         guide.DescriptionHtml = description.Html;
         guide.DescriptionText = description.Text;
         guide.UpdatedUtc = now;
-        jobs.Enqueue(new RenderStepImagesJob(guide.Id));
+        jobs.Enqueue(new RenderStepImagesJob(guide.Id), workspaceId: guide.WorkspaceId);
         events.Raise(new GuideVersionRestored(guide.Id, guide.Title, number, before?.Number) { WorkspaceId = guide.WorkspaceId, ActorUserId = access.UserId });
         try
         {

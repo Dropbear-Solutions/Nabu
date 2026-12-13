@@ -1,0 +1,22 @@
+<Window x:Class="Nabu.Recorder.App.RecordingIndicator"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:p="clr-namespace:Nabu.Recorder.Core.Properties;assembly=Nabu.Recorder.Core"
+        Title="{x:Static p:Strings.IndicatorTitle}"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Focusable="False"
+        ResizeMode="NoResize"
+        SizeToContent="WidthAndHeight">
+  <!-- DSK-01, CAP-13: always on top so the person knows a recording runs; excluded from every capture. -->
+  <Border Background="#E6202020" CornerRadius="6" Padding="10,6">
+    <StackPanel Orientation="Horizontal">
+      <Ellipse Width="10" Height="10" Fill="#FFE5484D" VerticalAlignment="Center" />
+      <TextBlock Margin="8,0,0,0" Foreground="White" VerticalAlignment="Center" Text="{x:Static p:Strings.IndicatorText}" />
+    </StackPanel>
+  </Border>
+</Window>

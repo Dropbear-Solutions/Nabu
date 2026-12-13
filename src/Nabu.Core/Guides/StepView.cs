@@ -39,8 +39,11 @@ public sealed record Redaction(Guid Id, ImageRect Box, RedactionKind Kind, strin
 /// </summary>
 public sealed record StepView
 {
-    /// <summary>Version 2 (ADR 0055) adds <see cref="Annotations"/>; version 1 views read as before.</summary>
-    public const int CurrentVersion = 2;
+    /// <summary>
+    /// Version 2 (ADR 0055) adds <see cref="Annotations"/>, version 3 (GEN-05, ADR 0033 amended) adds
+    /// <see cref="SuggestedCrop"/>; older views read as before, without them.
+    /// </summary>
+    public const int CurrentVersion = 3;
     public const int MaxBlurs = 50;
 
     /// <summary>IMG-04 to IMG-06: the most annotations one screenshot keeps.</summary>
@@ -72,6 +75,14 @@ public sealed record StepView
 
     /// <summary>IMG-01: the part of the screenshot to show; null shows all of it.</summary>
     public ImageRect? Crop { get; init; }
+
+    /// <summary>
+    /// GEN-05 (ADR 0033, amended): the crop generation suggests, zoomed to what was clicked
+    /// (<see cref="WithSuggestedCrop"/>). Kept apart from <see cref="Crop"/>, so the editor can apply it or show the
+    /// whole screenshot again with one button; nothing renders it. Only generation sets it: the server keeps the stored
+    /// one whatever a client sends. Null for a view without one, and for every view stored before version 3.
+    /// </summary>
+    public ImageRect? SuggestedCrop { get; init; }
 
     /// <summary>PRV-02: regions a person blurred.</summary>
     public IReadOnlyList<ImageRect> Blurs { get; init; } = [];
@@ -150,20 +161,21 @@ public sealed record StepView
         }
     }
 
-    /// <summary>Clamps every rectangle to the image, drops empty ones and a crop smaller than <see cref="MinCropSize"/>.</summary>
+    /// <summary>
+    /// Clamps every rectangle to the image, drops empty ones and a crop (or suggested crop) smaller than
+    /// <see cref="MinCropSize"/>.
+    /// </summary>
     public StepView Normalize(int imageWidth, int imageHeight)
     {
-        var crop = Crop?.ClampTo(imageWidth, imageHeight);
-        if (crop is not null && (crop.Width < MinCropSize || crop.Height < MinCropSize))
-        {
-            crop = null;
-        }
+        ImageRect? CropOf(ImageRect? rect) =>
+            rect?.ClampTo(imageWidth, imageHeight) is { Width: >= MinCropSize, Height: >= MinCropSize } clamped ? clamped : null;
 
         return this with
         {
             Version = CurrentVersion,
             Highlight = Highlight?.ClampTo(imageWidth, imageHeight),
-            Crop = crop,
+            Crop = CropOf(Crop),
+            SuggestedCrop = CropOf(SuggestedCrop),
             Blurs = [.. Blurs.Take(MaxBlurs).Select(b => b.ClampTo(imageWidth, imageHeight)).OfType<ImageRect>()],
             Redactions = [.. Redactions.Take(MaxRedactions).Select(r => r.Box.ClampTo(imageWidth, imageHeight) is { } box ? r with { Box = box } : null).OfType<Redaction>()],
             Annotations = [.. Annotations.Take(MaxAnnotations).Select(a => a.Normalize(imageWidth, imageHeight)).OfType<Annotation>().DistinctBy(a => a.Id)],
@@ -257,15 +269,31 @@ public sealed record StepView
     /// </summary>
     public StepView WithAutoZoom(int imageWidth, int imageHeight)
     {
-        if (Crop is not null || !HighlightVisible || Highlight is not { } highlight
-            || ZoomToHighlight(highlight, imageWidth, imageHeight) is not { } crop
-            || crop.Width > imageWidth * AutoZoomMaxShare || crop.Height > imageHeight * AutoZoomMaxShare)
+        if (Crop is not null || !HighlightVisible || Highlight is not { } highlight || Zoomed(highlight, imageWidth, imageHeight) is not { } crop)
         {
             return this;
         }
 
         return this with { Crop = crop };
     }
+
+    /// <summary>
+    /// GEN-05 (ADR 0033, amended): this view with <see cref="SuggestedCrop"/> set to the crop
+    /// <see cref="WithAutoZoom"/> would make, whatever the view's own crop: generation stores it for every step with a
+    /// visible highlight, and applies it only in a workspace with auto zoom on. Unchanged when there is no visible
+    /// highlight or the crop would keep more than <see cref="AutoZoomMaxShare"/> of the screenshot's width or height.
+    /// </summary>
+    public StepView WithSuggestedCrop(int imageWidth, int imageHeight) =>
+        HighlightVisible && Highlight is { } highlight && Zoomed(highlight, imageWidth, imageHeight) is { } crop
+            ? this with { SuggestedCrop = crop }
+            : this;
+
+    /// <summary>The crop that zooms to <paramref name="highlight"/>, unless it would keep nearly the whole screenshot.</summary>
+    private static ImageRect? Zoomed(ImageRect highlight, int imageWidth, int imageHeight) =>
+        ZoomToHighlight(highlight, imageWidth, imageHeight) is { } crop
+        && crop.Width <= imageWidth * AutoZoomMaxShare && crop.Height <= imageHeight * AutoZoomMaxShare
+            ? crop
+            : null;
 
     /// <summary>JavaScript's <c>Math.round</c>: halves round up, so both sides of <see cref="ZoomToHighlight"/> agree.</summary>
     private static int RoundHalfUp(double value) => (int)Math.Floor(value + 0.5);

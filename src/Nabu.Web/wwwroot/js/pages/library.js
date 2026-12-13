@@ -63,10 +63,18 @@
     /** For other scripts (bulk actions, the folder tree): shows the results again after a change. */
     window.nabu.library = { refresh: function () { return load(true); } };
 
-    $form.find('input[name="q"]').on('input', function () {
+    const $q = $form.find('input[name="q"]');
+    $q.on('input', function () {
       window.clearTimeout(timer);
       timer = window.setTimeout(load, 300);
     });
+
+    // Someone who types while the page is still loading has changed the search before this script ran: the results
+    // on the page are for the search it was sent with (the field's default value), so look for what is there now.
+    if ($q.length && $q.val() !== $q.prop('defaultValue')) {
+      last = null;
+      load();
+    }
     $form.find('select, input[type="date"]').on('change', function () { load(); });
     $form.on('submit', function (event) {
       event.preventDefault();
@@ -74,12 +82,15 @@
       load();
     });
 
-    // LIB-07: favourites.
-    $results.on('click', 'button[data-favourite]', function () {
+    // LIB-07: favourites, of guides and (ADR 0074) of pages.
+    $results.on('click', 'button[data-favourite], button[data-page-favourite]', function () {
       const $button = $(this);
       const on = $button.attr('aria-pressed') !== 'true';
+      const url = $button.is('[data-page-favourite]')
+        ? '/api/v1/pages/' + $button.data('page-favourite') + '/favourite'
+        : '/api/v1/guides/' + $button.data('favourite') + '/favourite';
       $button.prop('disabled', true);
-      window.nabu.api(on ? 'PUT' : 'DELETE', '/api/v1/guides/' + $button.data('favourite') + '/favourite')
+      window.nabu.api(on ? 'PUT' : 'DELETE', url)
         .done(function () {
           $button.attr('aria-pressed', on ? 'true' : 'false')
             .attr('title', on ? t('Remove from favourites') : t('Add to favourites'))

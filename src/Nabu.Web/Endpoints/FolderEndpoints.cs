@@ -17,10 +17,10 @@ public static class FolderEndpoints
     {
         var folders = api.MapGroup("/folders").WithTags("Folders");
         folders.MapGet("/", TreeAsync)
-            .RequireAuthorization(Policies.WorkspaceMember)
+            .RequireAuthorization(Policies.LibraryReader)
             .RequireApiScope(ApiScopes.GuidesRead)
             .WithName("ListFolders")
-            .WithSummary("Lists the folders of the current workspace that the caller can see, with what they may do with each. A folder whose parent they cannot see has no parent.");
+            .WithSummary("Lists the folders of the current workspace that the caller can see, with what they may do with each. A folder whose parent they cannot see has no parent. Guests get 404 (USR-07).");
         folders.MapPost("/", CreateAsync)
             .RequireAuthorization(Policies.WorkspaceEditor)
             .RequireApiScope(ApiScopes.GuidesWrite)
@@ -45,7 +45,7 @@ public static class FolderEndpoints
             .RequireAuthorization(Policies.WorkspaceMember)
             .RequireApiScope(ApiScopes.GuidesWrite)
             .WithName("DeleteFolder")
-            .WithSummary("Moves a folder with everything in it to the trash (Manage). Answers with the trash entry, which restores it.");
+            .WithSummary("Moves a folder with everything in it to the trash (Manage). Answers with the trash entry (trashEntryId), which POST /api/v1/trash/{entryId}/restore restores.");
         return api;
     }
 

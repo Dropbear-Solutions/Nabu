@@ -41,7 +41,14 @@ public sealed record SnapshotRow(
     string? TypedValue = null,
     string? TargetJson = null,
     SnapshotImage? Image = null,
-    bool NeedsReview = false);
+    bool NeedsReview = false)
+{
+    /// <summary>
+    /// EDT-11 (ADR 0077): where the row was copied from; left out for other rows, so versions kept before it was added
+    /// read the same (their rows were never copied).
+    /// </summary>
+    public StepSource? CopiedFrom { get; init; }
+}
 
 /// <summary>
 /// A step's stored screenshot in a version, with its layers (<see cref="StepView"/> JSON) and where it stood in the

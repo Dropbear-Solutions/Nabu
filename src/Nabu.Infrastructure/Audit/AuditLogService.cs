@@ -1,8 +1,11 @@
-﻿using System.Runtime.CompilerServices;
+﻿using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
+using Nabu.Core.Events;
+using Nabu.Core.Workspaces;
 using Nabu.Infrastructure.Data;
 
 namespace Nabu.Infrastructure.Audit;
@@ -21,14 +24,24 @@ public enum AuditCategory
     Settings,
 }
 
-/// <summary>ADM-04: what to show of a workspace's audit log. Times are UTC; the end is exclusive.</summary>
+/// <summary>
+/// ADM-04: what to show of a workspace's audit log. Times are UTC; the end is exclusive. <see cref="Action"/> is one
+/// event name (<c>guide.deleted</c>), when only that action is wanted. <see cref="UnmatchedSignIns"/> adds the failed
+/// sign-ins that match no account (ADR 0084), for the readers <see cref="AuditLogService.SeesUnmatchedSignInsAsync"/>
+/// allows.
+/// </summary>
 public sealed record AuditFilter(
     Guid WorkspaceId,
     DateTime? FromUtc = null,
     DateTime? ToUtc = null,
     Guid? PersonId = null,
     AuditCategory Category = AuditCategory.All,
-    Guid? TargetId = null);
+    Guid? TargetId = null,
+    string? Action = null,
+    bool UnmatchedSignIns = false);
+
+/// <summary>ADM-04: an action the log can be filtered by, described in the reader's language.</summary>
+public sealed record AuditActionChoice(string Action, string Description, AuditCategory Category);
 
 /// <summary>
 /// ADM-04: an audit entry as people read it. <see cref="ActorName"/> and the target's current name come from the main
@@ -61,29 +74,83 @@ public sealed record AuditLogPage(IReadOnlyList<AuditLogEntry> Entries, long? Ol
 /// <summary>
 /// ADM-04 (ADR 0044): a workspace's audit log, for its Owners and Admins. It holds what happened in the workspace, and
 /// the account events (signing in, failed sign-ins, password and two-factor changes) of the people who are or were its
-/// members. Entries are read from the audit database, which the application can only append to (ADR 0023), and are
-/// paged by ID, newest first. With the audit log switched off (<see cref="AuditOptions.Enabled"/>, testing only) the
-/// log is empty.
+/// members. The Owners of the server's workspace (<see cref="AuditOptions.ServerWorkspace"/>) also see the failed
+/// sign-ins that match no account (ADR 0084). Entries are read from the audit database, which the application can only
+/// append to (ADR 0023), and are paged by ID, newest first. With the audit log switched off
+/// (<see cref="AuditOptions.Enabled"/>, testing only) the log is empty.
 /// </summary>
 public sealed class AuditLogService(AuditDbContext audit, NabuDbContext db, IOptions<AuditOptions> options, IStringLocalizer l)
 {
     public const int DefaultPageSize = 50;
     public const int MaxPageSize = 200;
 
+    /// <summary>The longest action name a filter takes; longer ones match nothing.</summary>
+    public const int MaxActionLength = 100;
+
     /// <summary>The batch the CSV export reads at a time.</summary>
     private const int ExportBatch = 1000;
+
+    /// <summary>The event of a failed sign-in (<see cref="UserSignInFailed"/>).</summary>
+    private const string SignInFailed = "user.sign_in_failed";
 
     private static readonly Dictionary<AuditCategory, string[]> Prefixes = new()
     {
         [AuditCategory.Account] = ["user.", "token."],
         [AuditCategory.Members] = ["member.", "invitation.", "team."],
         [AuditCategory.Sharing] = ["access.", "share.", "link.", "item.ownership_transferred"],
-        [AuditCategory.Content] = ["guide.", "folder.", "tag.", "page."],
+        [AuditCategory.Content] = ["guide.", "folder.", "tag.", "page.", "page_template.", "bulk."],
         [AuditCategory.Comments] = ["comment."],
         [AuditCategory.Exports] = ["export.", "import.", "audit.exported"],
         [AuditCategory.Privacy] = ["image.original_viewed", "redaction.", "redaction_rule.", "workspace.redaction_settings_changed"],
-        [AuditCategory.Settings] = ["workspace.", "api_key.", "webhook."],
+        [AuditCategory.Settings] = ["workspace.", "api_key.", "webhook.", "job."],
     };
+
+    /// <summary>
+    /// ADM-04: the name of every event the audit log records (each event that is <see cref="IAuditedEvent"/>), in order.
+    /// Read from the events themselves, so a new audited event can be filtered by without a list to keep up to date.
+    /// </summary>
+    public static IReadOnlyList<string> AuditedActions { get; } =
+    [
+        .. typeof(DomainEvent).Assembly.GetTypes()
+            .Where(t => !t.IsAbstract && typeof(IAuditedEvent).IsAssignableFrom(t))
+            .Select(t => t.GetCustomAttribute<EventNameAttribute>()?.Name)
+            .OfType<string>()
+            .Distinct()
+            .Order(StringComparer.Ordinal),
+    ];
+
+    /// <summary>ADM-04: the actions the log can be filtered by, by category, then by description in the reader's language.</summary>
+    public IReadOnlyList<AuditActionChoice> ActionChoices() =>
+    [
+        .. AuditedActions
+            .Select(a => new AuditActionChoice(a, Describe(a), CategoryOf(a)))
+            .OrderBy(c => c.Category)
+            .ThenBy(c => c.Description, StringComparer.CurrentCultureIgnoreCase),
+    ];
+
+    /// <summary>
+    /// ADM-04 (ADR 0084): whether someone with <paramref name="role"/> in the workspace also sees the failed sign-ins
+    /// that match no account. Such an attempt has no workspace and no person, so it goes to the people who run the
+    /// server: the Owners of the workspace <see cref="AuditOptions.ServerWorkspace"/> names, or else of the server's
+    /// only workspace. On a server with several workspaces and none named, nobody sees them: one organisation never
+    /// learns who knocked at another's door.
+    /// </summary>
+    public async Task<bool> SeesUnmatchedSignInsAsync(Guid workspaceId, WorkspaceRole role, CancellationToken cancellationToken)
+    {
+        if (role != WorkspaceRole.Owner || !options.Value.Enabled)
+        {
+            return false;
+        }
+
+        if (options.Value.ServerWorkspace is { } named && !string.IsNullOrWhiteSpace(named))
+        {
+            var slug = named.Trim().ToLowerInvariant();
+            return await db.Workspaces.AnyAsync(w => w.Id == workspaceId && w.Slug == slug, cancellationToken);
+        }
+
+        var first = await db.Workspaces.OrderBy(w => w.Id).Select(w => w.Id).Take(2).ToListAsync(cancellationToken);
+        return first.Count == 1 && first[0] == workspaceId;
+    }
 
     /// <summary>A page of entries, newest first, older than <paramref name="before"/> when it is given.</summary>
     public async Task<AuditLogPage> ListAsync(AuditFilter filter, long? before, int pageSize, CancellationToken cancellationToken)
@@ -136,7 +203,10 @@ public sealed class AuditLogService(AuditDbContext audit, NabuDbContext db, IOpt
     }
 
     /// <summary>What an action means, in the current language; an action this version does not know reads as its name.</summary>
-    public string Describe(string action) => action switch
+    public string Describe(string action) => Describe(action, l);
+
+    /// <summary>What an action means, in <paramref name="l"/>'s language; an action this version does not know reads as its name.</summary>
+    public static string Describe(string action, IStringLocalizer l) => action switch
     {
         "access.granted" => l["Access given"],
         "access.removed" => l["Access removed"],
@@ -144,6 +214,7 @@ public sealed class AuditLogService(AuditDbContext audit, NabuDbContext db, IOpt
         "api_key.deleted" => l["API key deleted"],
         "api_key.revoked" => l["API key revoked"],
         "audit.exported" => l["Audit log downloaded"],
+        "bulk.finished" => l["Action on several guides finished"],
         "comment.deleted" => l["Comment deleted"],
         "export.requested" => l["Guide exported"],
         "export.workspace" => l["Workspace exported"],
@@ -165,13 +236,23 @@ public sealed class AuditLogService(AuditDbContext audit, NabuDbContext db, IOpt
         "guide.version_restored" => l["Guide restored to an older version"],
         "image.original_viewed" => l["Original screenshot opened"],
         "page.deleted" => l["Page moved to the trash"],
+        "page.moved" => l["Page moved"],
         "page.purged" => l["Page deleted for good"],
         "page.restored" => l["Page restored from the trash"],
+        "page.review_decided" => l["Page review decided"],
+        "page.review_requested" => l["Page sent for review"],
+        "page.review_withdrawn" => l["Page review withdrawn"],
+        "page.status_changed" => l["Page status changed"],
+        "page.version_restored" => l["Page restored to an older version"],
+        "page_template.deleted" => l["Page template deleted"],
+        "page_template.saved" => l["Page template saved"],
         "invitation.revoked" => l["Invitation withdrawn"],
         "item.ownership_transferred" => l["Guide given to someone else"],
+        "job.retried" => l["Failed background work tried again"],
         "link.changed" => l["Share link changed"],
         "link.revoked" => l["Share link turned off"],
         "link.protection_changed" => l["Share link password or expiry changed"],
+        "link.embed_sites_changed" => l["Sites that may show a share link changed"],
         "link.revoked_all" => l["Every share link turned off at once"],
         "member.deactivated" => l["Member deactivated"],
         "member.invited" => l["Member invited"],
@@ -179,6 +260,7 @@ public sealed class AuditLogService(AuditDbContext audit, NabuDbContext db, IOpt
         "member.reactivated" => l["Member reactivated"],
         "member.removed" => l["Member removed"],
         "member.role_changed" => l["Role changed"],
+        "member.signed_out" => l["Member signed out everywhere"],
         "redaction.review_finished" => l["Redaction review finished"],
         "redaction_rule.created" => l["Redaction rule added"],
         "redaction_rule.changed" => l["Redaction rule changed"],
@@ -246,11 +328,15 @@ public sealed class AuditLogService(AuditDbContext audit, NabuDbContext db, IOpt
             .Distinct()
             .ToListAsync(cancellationToken);
         members = [.. members.Union(joined)];
+
+        // ADR 0084: and, for the people who run the server, the failed sign-ins that match no account at all.
+        var unmatched = filter.UnmatchedSignIns;
         var query = audit.AuditEntries.AsNoTracking().Where(e =>
             e.WorkspaceId == filter.WorkspaceId
             || (e.WorkspaceId == null
                 && ((e.ActorUserId != null && members.Contains(e.ActorUserId.Value))
-                    || (e.TargetType == "User" && e.TargetId != null && members.Contains(e.TargetId.Value)))));
+                    || (e.TargetType == "User" && e.TargetId != null && members.Contains(e.TargetId.Value))
+                    || (unmatched && e.Action == SignInFailed && e.ActorUserId == null && e.TargetId == null))));
         if (filter.FromUtc is { } from)
         {
             query = query.Where(e => e.OccurredUtc >= from);
@@ -269,6 +355,12 @@ public sealed class AuditLogService(AuditDbContext audit, NabuDbContext db, IOpt
         if (filter.TargetId is { } target)
         {
             query = query.Where(e => e.TargetId == target);
+        }
+
+        // ADM-04: one action, by its exact name.
+        if (filter.Action is { Length: > 0 } action)
+        {
+            query = action.Length > MaxActionLength ? query.Where(e => false) : query.Where(e => e.Action == action);
         }
 
         if (filter.Category != AuditCategory.All && Prefixes.TryGetValue(filter.Category, out var prefixes))

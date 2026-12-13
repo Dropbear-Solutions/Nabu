@@ -21,6 +21,7 @@
                     <tr>
                         <th scope="col">@L["Name"]</th>
                         <th scope="col" class="text-end">@L["Guides"]</th>
+                        <th scope="col" class="text-end">@L["Pages"]</th>
                         <th scope="col"><span class="visually-hidden">@L["Actions"]</span></th>
                     </tr>
                 </thead>
@@ -44,6 +45,7 @@
                                 </form>
                             </td>
                             <td class="text-end">@tag.Guides.ToString("N0", CultureInfo.CurrentCulture)</td>
+                            <td class="text-end">@tag.Pages.ToString("N0", CultureInfo.CurrentCulture)</td>
                             <td class="text-end">
                                 <form method="post" asp-page-handler="Delete" asp-route-id="@tag.Id" class="d-inline"
                                       data-confirm="@L["Delete the tag “{0}”? It comes off every guide that has it.", tag.Name]">

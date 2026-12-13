@@ -60,9 +60,29 @@ signs in again once after upgrading. The extension's tokens are not affected.
   account, two).
 - A browser closed without signing out stays listed until its session expires (14 days without use), and can be signed
   out from the list.
-- Extensions signed in with the same account and scopes share one authorization (ADR 0010), so they are listed once
-  and signed out together; the page says so.
+- Until v1.0, extensions signed in with the same account and scopes shared one authorization (ADR 0010), so they were
+  listed once and signed out together. From v1.0 each sign-in has its own (see the amendment).
 - Losing the Data Protection key ring makes the cookies and the stored tickets unreadable: people sign in again, as
   they would have to with ticket cookies, and the old sessions are deleted when they expire.
 - A copy of the database holds the tickets only protected, and a session ID alone signs nobody in: the cookie that
   carries it is protected too.
+
+## Amendment (2026-12-10): each extension sign-in is a device of its own
+
+SEC-12 asks for the device, browser and address of each session. One shared authorization per person could show none
+of them, and signing it out ended every laptop's extension at once. From v1.0 `/connect/authorize` creates an **ad hoc
+authorization for each sign-in** of the browser extension or the desktop recorder, holding two properties: the user
+agent of the browser that signed in (`nabu_user_agent`) and the client address after a trusted proxy's forwarded
+headers (`nabu_address`, DEP-18). `/Account/Sessions` lists each one as "Chrome on Windows", the address, when it signed
+in and when it was last active, and "Sign out" revokes only that one and its tokens. A sign-in whose tokens have all
+expired, been used up or revoked is over and is no longer listed; being ad hoc, the hourly prune task deletes it two
+weeks later, so they do not pile up.
+
+- The address is where the sign-in began; the extension's later token refreshes do not update it, so a busy
+  authorization row is never written to on every refresh.
+- Authorizations from before v1.0 have no browser or address ("Unknown browser", "Unknown") and keep working until
+  their refresh token expires; signing in again creates a new one.
+- The browser and address are personal data: they are in the person's export (`signedInExtensions`), and go with the
+  authorization, which is revoked when the person is signed out everywhere, deactivated or erased and deleted two weeks
+  later.
+- Admins already end all of a member's sign-ins, extensions included, from the Members page (ADR 0075).

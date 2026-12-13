@@ -53,8 +53,8 @@ public sealed record RedactionSettingsChanged(
 
 /// <summary>
 /// PRV-05 (ADR 0042): an Owner or Admin added a redaction rule. <see cref="Kind"/> is <c>Pattern</c>,
-/// <c>CssSelector</c> or <c>WindowName</c>; <see cref="Enabled"/> is <c>on</c> or <c>off</c>. Audited with its name
-/// and kind, never its pattern, selector or window name.
+/// <c>CssSelector</c>, <c>WindowName</c>, <c>ControlName</c> or a site; <see cref="Enabled"/> is <c>on</c> or
+/// <c>off</c>. Audited with its name and kind, never its pattern, selector or window or control name.
 /// </summary>
 [EventName("redaction_rule.created")]
 public sealed record RedactionRuleCreated(Guid RuleId, string Name, string Kind, string Enabled) : DomainEvent, IAuditedEvent

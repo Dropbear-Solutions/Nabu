@@ -1,0 +1,117 @@
+@model Nabu.Web.Guides.RedactionReviewList
+@using System.Globalization
+@using Nabu.Core.Guides
+@using Nabu.Core.Privacy
+@using Nabu.Web.Endpoints
+@*
+    ADR 0075 (Review all): every screenshot waiting for redaction review, with the areas the detectors blurred outlined
+    and numbered on it (an SVG over the image: no inline style, ADR 0066) and listed beside it with Keep and Remove. The
+    forms work without scripts; each goes back to the same screenshot while it still waits, then to the next.
+*@
+@{
+    string KindName(Redaction region) => region.Kind switch
+    {
+        RedactionKind.Email => L["Email address"],
+        RedactionKind.Phone => L["Phone number"],
+        RedactionKind.CardNumber => L["Card number"],
+        RedactionKind.Iban => L["IBAN"],
+        RedactionKind.NationalId => L["National ID number"],
+        RedactionKind.ApiKey => L["API key or secret"],
+        RedactionKind.Custom => L["Matches a rule of your workspace"],
+        _ => L["Blurred area"],
+    };
+    string Number(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
+
+    // SVG's <text> is a Razor keyword, so the number is written as markup; it holds numbers only.
+    Microsoft.AspNetCore.Html.IHtmlContent Label(double x, double y, double size, int number) => new Microsoft.AspNetCore.Html.HtmlString(
+        $"<text class=\"redaction-review-number\" x=\"{Number(x)}\" y=\"{Number(y)}\" font-size=\"{Number(size)}\" text-anchor=\"middle\">{number.ToString(CultureInfo.InvariantCulture)}</text>");
+    string Shorten(string text) => text.Length <= 200 ? text : text[..199] + "…";
+}
+<ol class="list-unstyled mb-0" id="review-list" aria-label="@L["Screenshots to review"]" tabindex="-1">
+    @for (var i = 0; i < Model.Steps.Count; i++)
+    {
+        var item = Model.Steps[i];
+        Guid? next = i + 1 < Model.Steps.Count ? Model.Steps[i + 1].StepId : null;
+        var rowVersion = Convert.ToBase64String(item.RowVersion);
+        var image = $"{GuideImageEndpoints.StepEditablePath(item.GuideId, item.StepId)}?v={Uri.EscapeDataString(rowVersion)}";
+        var title = item.Number is { } number ? L["Step {0}", number].Value : L["A row without a number"].Value;
+        var label = Math.Max(16, item.ImageWidth / 60.0);
+        <li class="card mb-4 redaction-review-item" id="review-@item.StepId" tabindex="-1" aria-labelledby="review-@item.StepId-title" data-step-id="@item.StepId">
+            <div class="card-body">
+                <h2 class="h6 mb-1" id="review-@item.StepId-title">
+                    @if (Model.ShowGuides)
+                    {
+                        <a href="/guides/@item.GuideId/redactions">@item.GuideTitle</a><span aria-hidden="true"> · </span><span class="visually-hidden">, </span>
+                    }
+                    @title
+                </h2>
+                @if (!string.IsNullOrWhiteSpace(item.Instruction))
+                {
+                    <p class="small text-body-secondary mb-2">@Shorten(item.Instruction)</p>
+                }
+                <div class="row g-3">
+                    <div class="col-lg-8">
+                        <div class="redaction-review-figure">
+                            <img src="@image" width="@item.ImageWidth" height="@item.ImageHeight" loading="lazy" class="d-block mw-100 h-auto"
+                                 alt="@L["{0}: the screenshot, with the areas to review outlined and numbered as in the list.", title]" />
+                            <svg class="redaction-review-overlay" viewBox="0 0 @item.ImageWidth @item.ImageHeight" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                                @for (var r = 0; r < item.Regions.Count; r++)
+                                {
+                                    var region = item.Regions[r];
+                                    var box = region.Box;
+                                    <rect class="redaction-review-box@(region.Kept ? " redaction-review-box-kept" : null)" x="@box.X" y="@box.Y" width="@box.Width" height="@box.Height" />
+                                    <rect class="redaction-review-tag@(region.Kept ? " redaction-review-tag-kept" : null)" x="@box.X" y="@box.Y" width="@Number(label * 1.6)" height="@Number(label * 1.4)" />
+                                    @Label(box.X + (label * 0.8), box.Y + (label * 1.05), label, r + 1)
+                                }
+                            </svg>
+                        </div>
+                    </div>
+                    <div class="col-lg-4">
+                        <ol class="list-group list-group-numbered mb-2" aria-label="@L["Blurred areas"]">
+                            @for (var r = 0; r < item.Regions.Count; r++)
+                            {
+                                var region = item.Regions[r];
+                                <li class="list-group-item d-flex flex-wrap align-items-center gap-2 redaction-review-region" data-region-id="@region.Id">
+                                    <span class="flex-grow-1">@KindName(region)</span>
+                                    <span class="badge @(region.Kept ? "text-bg-success" : "text-bg-warning")">@(region.Kept ? L["Kept"] : L["Waiting for review"])</span>
+                                    <form method="post" asp-page-handler="Decide" class="d-flex gap-1">
+                                        <input type="hidden" name="GuideId" value="@item.GuideId" />
+                                        <input type="hidden" name="StepId" value="@item.StepId" />
+                                        <input type="hidden" name="RowVersion" value="@rowVersion" />
+                                        <input type="hidden" name="Next" value="@next" />
+                                        @if (!region.Kept)
+                                        {
+                                            <button type="submit" class="btn btn-sm btn-outline-success" name="Keep" value="@region.Id" aria-label="@L["Keep area {0} blurred", r + 1]">@L["Keep"]</button>
+                                        }
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" name="Remove" value="@region.Id" aria-label="@L["Remove area {0}: it is not personal data", r + 1]">@L["Remove"]</button>
+                                    </form>
+                                </li>
+                            }
+                        </ol>
+                        @if (item.Pending > 1)
+                        {
+                            <form method="post" asp-page-handler="Decide" class="mb-2">
+                                <input type="hidden" name="GuideId" value="@item.GuideId" />
+                                <input type="hidden" name="StepId" value="@item.StepId" />
+                                <input type="hidden" name="RowVersion" value="@rowVersion" />
+                                <input type="hidden" name="Next" value="@next" />
+                                <button type="submit" class="btn btn-sm btn-outline-success" name="KeepAll" value="true">@L["Keep all {0} blurred", item.Pending]</button>
+                            </form>
+                        }
+                        @if (item.DueUtc is { } due)
+                        {
+                            <p class="small text-body-secondary mb-2">@L["Becomes part of the screenshot for good on {0}, unless the guide is published or the review finished sooner.", Dates.MediumWithTime(User.ToUserTime(due))]</p>
+                        }
+                        @if (Model.CanSeeOriginals)
+                        {
+                            <p class="small mb-0">
+                                <a href="@GuideImageEndpoints.StepOriginalPath(item.GuideId, item.StepId)" target="_blank" rel="noopener">@L["See the screenshot without blurs"]</a>
+                                <span class="text-body-secondary">@L["Opening it is recorded in the audit log."]</span>
+                            </p>
+                        }
+                    </div>
+                </div>
+            </div>
+        </li>
+    }
+</ol>

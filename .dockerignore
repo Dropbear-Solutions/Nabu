@@ -12,4 +12,5 @@ src/extension/
 tests/
 docs/
 deploy/.env
+deploy/secrets/
 **/*.local.json

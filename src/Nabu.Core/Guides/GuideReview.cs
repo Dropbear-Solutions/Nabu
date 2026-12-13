@@ -27,10 +27,12 @@ public enum ReviewDecision
 }
 
 /// <summary>
-/// COL-04 (ADR 0058): a request that named people review one version of a guide before readers get it. The approvals
-/// are for that version, whatever happens to the guide meanwhile; the last one it needs publishes it.
+/// COL-04 (ADR 0058): a request that named people review one version of an item before readers get it. The approvals
+/// are for that version, whatever happens to the item meanwhile; the last one it needs publishes it. ADR 0074: guides
+/// and pages are reviewed alike, each kind in its own table with a key to its items (<see cref="GuideReview"/>,
+/// <see cref="Pages.PageReview"/>).
 /// </summary>
-public sealed class GuideReview
+public abstract class ItemReview
 {
     public const int MessageMaxLength = 1000;
 
@@ -39,7 +41,8 @@ public sealed class GuideReview
 
     public Guid Id { get; set; } = Guid.CreateVersion7();
 
-    public Guid GuideId { get; set; }
+    /// <summary>The guide or page under review.</summary>
+    public Guid ItemId { get; set; }
 
     /// <summary>The version under review (<see cref="GuideVersionKind.Review"/>).</summary>
     public int VersionNumber { get; set; }
@@ -63,7 +66,7 @@ public sealed class GuideReview
 }
 
 /// <summary>COL-04: a person asked to review, and what they decided (null while they have not).</summary>
-public sealed class GuideReviewer
+public abstract class ItemReviewer
 {
     public const int CommentMaxLength = 2000;
 
@@ -78,3 +81,9 @@ public sealed class GuideReviewer
     /// <summary>What they wrote with their decision, as plain text.</summary>
     public string? Comment { get; set; }
 }
+
+/// <summary>COL-04 (ADR 0058): a review of a guide (<see cref="ItemReview.ItemId"/> is stored as <c>GuideId</c>).</summary>
+public sealed class GuideReview : ItemReview;
+
+/// <summary>COL-04: a reviewer of a guide.</summary>
+public sealed class GuideReviewer : ItemReviewer;

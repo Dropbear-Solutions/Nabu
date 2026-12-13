@@ -64,6 +64,44 @@ public sealed class AuditLogPageTests(GuideFixture app) : IClassFixture<GuideFix
     }
 
     [Fact]
+    public async Task The_log_is_filtered_by_one_action_on_the_page_in_the_download_and_through_the_API_ADM_04()
+    {
+        var gone = await app.Factory.CreateGuideAsync(GuideFixture.Olive, "Deleted for the action filter");
+        (await app.Browser(GuideFixture.Olive).SendJsonAsync(HttpMethod.Delete, $"/api/v1/guides/{gone.Id}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        await app.Factory.RunJobsAsync();
+        var olive = app.Browser(GuideFixture.Olive);
+
+        // The page offers every audited action, by kind, and shows only the one chosen.
+        var page = await olive.OpenAsync("/w/acme/audit?action=guide.deleted");
+        var select = page.QuerySelector("select#audit-action")!;
+        select.QuerySelector("option[selected]")!.GetAttribute("value").Should().Be("guide.deleted");
+        select.QuerySelectorAll("optgroup").Select(g => g.GetAttribute("label")).Should().Contain(["Sign-in and accounts", "Guides, folders and tags", "Settings and API keys"]);
+        select.QuerySelectorAll("option").Select(o => o.GetAttribute("value")).Should().Contain(["", "guide.deleted", "page_template.saved", "api_key.created"]);
+        var rows = page.QuerySelectorAll("#audit-log tbody tr");
+        rows.Should().NotBeEmpty().And.OnlyContain(r => r.GetAttribute("data-action") == "guide.deleted");
+        rows.Should().Contain(r => r.TextContent.Contains("Deleted for the action filter"));
+        page.QuerySelector("#audit-csv")!.GetAttribute("href").Should().Contain("action=guide.deleted", "the download keeps the filter");
+
+        // An action no event has, or one too long to be any, shows nothing rather than everything.
+        (await olive.OpenAsync("/w/acme/audit?action=guide.nothing")).QuerySelector("#audit-empty").Should().NotBeNull();
+        (await olive.OpenAsync($"/w/acme/audit?action={new string('x', 300)}")).QuerySelector("#audit-empty").Should().NotBeNull();
+
+        // The download has only that action, and says in the log which action was downloaded.
+        var csv = await (await olive.GetAsync("/w/acme/audit?handler=Csv&action=guide.deleted")).Content.ReadAsStringAsync(Ct);
+        csv.Should().Contain("Deleted for the action filter").And.NotContain("Signed in", "members' sign-ins are other actions");
+        await app.Factory.RunJobsAsync();
+        (await app.Factory.EventsAsync("audit.exported")).Should().Contain(e => e.Contains("\"action\":\"guide.deleted\""));
+
+        // The API takes the same filter.
+        var reader = await olive.CreateTokenAsync("Action filter", ["audit:read"]);
+        using var client = app.Factory.BearerClient(reader);
+        var entries = (await client.GetFromJsonAsync<JsonElement>("/api/v1/audit?action=guide.deleted&pageSize=200", Ct)).GetProperty("entries").EnumerateArray().ToList();
+        entries.Should().NotBeEmpty().And.OnlyContain(e => e.GetProperty("action").GetString() == "guide.deleted");
+        var apiCsv = await client.GetStringAsync("/api/v1/audit/csv?action=guide.deleted", Ct);
+        apiCsv.Should().Contain("Deleted for the action filter").And.NotContain("Signed in");
+    }
+
+    [Fact]
     public async Task The_downloaded_log_never_runs_a_formula_and_each_download_is_audited()
     {
         var guide = await app.Factory.CreateGuideAsync(GuideFixture.Olive, "=HYPERLINK(\"https://evil.example\",\"Click\")");

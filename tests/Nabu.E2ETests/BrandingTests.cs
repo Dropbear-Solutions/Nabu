@@ -31,8 +31,10 @@ public sealed class BrandingTests(ServerFixture fixture) : IClassFixture<ServerF
         await page.GotoAsync($"{library}/settings#branding");
         await page.Locator("#brand-colour").FillAsync(Colour);
         await page.Locator("#branding-form").GetByRole(AriaRole.Button, new() { Name = "Save" }).ClickAsync();
-        await Assertions.Expect(page.Locator(".alert")).ToContainTextAsync("Settings saved.");
+        await Assertions.Expect(page.Locator(".alert-success")).ToContainTextAsync("Settings saved.");
         await Assertions.Expect(page.Locator("html")).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("branded"));
+        // The page after saving can be in the DOM before its style sheets apply; computed styles need them.
+        await page.WaitForLoadStateAsync(LoadState.Load);
 
         // Light: buttons in the colour made dark enough for white text, links in the same.
         var accent = Branding.ReadableOnWhite(Colour);

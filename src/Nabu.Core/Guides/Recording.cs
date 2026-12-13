@@ -24,7 +24,7 @@ public enum RecordingSource
     /// <summary>The browser extension (CAP-01 to CAP-26).</summary>
     Browser = 0,
 
-    /// <summary>Reserved for the desktop recorder (DSK-01): the API refuses it for now.</summary>
+    /// <summary>The Windows desktop recorder (DSK-01 to DSK-07, ADR 0068).</summary>
     Desktop = 1,
 }
 

@@ -9,13 +9,16 @@ service's agent (DEP-10, ADR 0053). Nothing is sent anywhere until you switch it
 In `deploy/web.env` (or the environment of your server):
 
 ```bash
-OpenTelemetry__Enabled=true
-OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
+Telemetry__Enabled=true
+Telemetry__OtlpEndpoint=http://otel-collector:4317
 ```
 
-- `OTEL_EXPORTER_OTLP_ENDPOINT` and the other standard `OTEL_*` variables (protocol, headers, timeouts) are read as
-  the OpenTelemetry specification describes. The default endpoint is `http://localhost:4317` (gRPC).
-- `OpenTelemetry__ServiceName` (default `nabu`) tells several Nabu servers apart.
+- `Telemetry__OtlpEndpoint` names the collector. Left empty, the standard `OTEL_EXPORTER_OTLP_ENDPOINT` variable does,
+  and without either the endpoint is `http://localhost:4317` (gRPC). The other standard `OTEL_*` variables (protocol,
+  headers, timeouts) are read as the OpenTelemetry specification describes.
+- `Telemetry__ServiceName` (default `nabu`) tells several Nabu servers apart.
+- Servers set up before v1 may use `OpenTelemetry__Enabled` and `OpenTelemetry__ServiceName`, the old names. They still
+  work, and win while they are set; Nabu warns at start-up until you move them.
 - The collector must be reachable from the web container: put it on the same Docker network, or give its address.
   Nabu's containers publish no ports, so the collector receives and Nabu only sends.
 
@@ -24,7 +27,7 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
 | Kind | What |
 |---|---|
 | Traces | Every request (not `/health`), outgoing HTTP calls (Microsoft Graph, identity providers, AI), SQL Server calls, and each attempt of each background job (`job guide.generate`, with its type, attempt and outcome). |
-| Metrics | ASP.NET Core and HTTP client metrics, the .NET runtime (GC, thread pool), and Nabu's own: `nabu.jobs.finished` (by type and outcome), `nabu.jobs.duration`, `nabu.ocr.duration` and `nabu.guides.generated`. |
+| Metrics | ASP.NET Core and HTTP client metrics, the .NET runtime (GC, thread pool), and Nabu's own: `nabu.jobs.finished` (by type and outcome; `failed` is a job that failed for good, listed by `jobs list`, see [install.md](install.md#background-work-that-failed-nfr-08)), `nabu.jobs.duration`, `nabu.ocr.duration` and `nabu.guides.generated`. |
 | Logs | The same log lines as the console, with their structured values. |
 
 ## What is never sent

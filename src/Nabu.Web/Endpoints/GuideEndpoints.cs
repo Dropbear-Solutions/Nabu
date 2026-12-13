@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 using Nabu.Core.Common;
 using Nabu.Core.Guides;
+using Nabu.Core.Library;
 using Nabu.Core.Permissions;
 using Nabu.Infrastructure.Data;
 using Nabu.Infrastructure.Guides;
@@ -29,10 +30,10 @@ internal static class GuideEndpoints
     {
         var guides = api.MapGroup("/guides").WithTags("Guides");
         guides.MapGet("/", ListAsync)
-            .RequireAuthorization(Policies.WorkspaceMember)
+            .RequireAuthorization(Policies.LibraryReader)
             .RequireApiScope(ApiScopes.GuidesRead)
             .WithName("ListGuides")
-            .WithSummary("Lists the guides in the current workspace that the caller can see. q searches titles, descriptions and step text (LIB-02). folder shows one folder (and everything below it when searching or filtering), favourites=true the caller's favourites; owner, domain, tag, status (active, draft, inreview, published, archived or all; active leaves out archived guides), from and to (when last updated: ISO 8601 times, from inclusive, to exclusive) filter (LIB-05); sort is newest (default), oldest, name, namedescending, created or createdoldest (LIB-06).");
+            .WithSummary("Lists the guides in the current workspace that the caller can see. q searches titles, descriptions and step text (LIB-02). folder shows one folder (and everything below it when searching or filtering), favourites=true the caller's favourites; owner, domain, app (the desktop app a guide was recorded in, as sourceApp gives it), tag, status (active, draft, inreview, published, archived or all; active leaves out archived guides), from and to (when last updated: ISO 8601 times, from inclusive, to exclusive) filter (LIB-05); sort is newest (default), oldest, name, namedescending, created or createdoldest (LIB-06). site (GUI-01) is a host name or a web page's address: the guides with any step recorded on its host (it decides over a domain for the same host), and with an address, those with a step on that page first, marked onPage. A page at a time: page and pageSize, or cursor (NFR-03): the nextCursor of the answer before, with the same sort and filters, for the guides after it; nextCursor is null on the last page, and for sort=mostviewed or a site's address, which page through by number only. Guests get 404 (USR-07).");
         guides.MapPost("/", CreateAsync)
             .RequireAuthorization(Policies.WorkspaceEditor)
             .RequireApiScope(ApiScopes.GuidesWrite)
@@ -52,7 +53,7 @@ internal static class GuideEndpoints
             .RequireAuthorization(Policies.GuideManage)
             .RequireApiScope(ApiScopes.GuidesWrite)
             .WithName("DeleteGuide")
-            .WithSummary("Moves the guide to the trash (LIB-08), from where it can be restored. Manage is needed.");
+            .WithSummary("Moves the guide to the trash (LIB-08), from where it can be restored. Manage is needed. Answers 204; with Prefer: return=representation, 200 with the trash entry (trashEntryId), which POST /api/v1/trash/{entryId}/restore restores, as for pages and folders.");
         guides.MapPut("/{guideId:guid}/folder", MoveAsync)
             .RequireAuthorization(Policies.GuideManage)
             .RequireApiScope(ApiScopes.GuidesWrite)
@@ -109,11 +110,20 @@ internal static class GuideEndpoints
         string? status,
         DateTimeOffset? from,
         DateTimeOffset? to,
+        string? site,
+        string? cursor,
+        string? app,
         CancellationToken cancellationToken)
     {
         if (await current.GetAsync(cancellationToken) is not { } session)
         {
             return TypedResults.Forbid();
+        }
+
+        GuideSite? guideSite = null;
+        if (site is not null && !GuideSite.TryParse(site, out guideSite))
+        {
+            return Invalid(l["Site is a host name, such as app.example.com, or a web address that starts with http:// or https://."], "site");
         }
 
         if (!TryParseSort(sort, out var order))
@@ -126,7 +136,12 @@ internal static class GuideEndpoints
             return Invalid(l["Status is active, draft, inreview, published, archived or all."], "status");
         }
 
-        var query = new LibraryQuery(q, order, page ?? 1, Math.Clamp(pageSize ?? 50, 1, MaxPageSize), folder, favourites == true, owner, domain, tag, statusFilter, from?.UtcDateTime, to?.UtcDateTime);
+        if (!TryParseCursor(cursor, order, guideSite?.Page is null, l, out var after, out var cursorError))
+        {
+            return Invalid(cursorError, "cursor");
+        }
+
+        var query = new LibraryQuery(q, order, page ?? 1, Math.Clamp(pageSize ?? 50, 1, MaxPageSize), folder, favourites == true, owner, domain, tag, statusFilter, from?.UtcDateTime, to?.UtcDateTime, guideSite, after, string.IsNullOrEmpty(app) ? null : app);
         var result = await library.ListAsync(session.WorkspaceId, session.UserId, session.Role, query, cancellationToken);
         // COL-04: the guide's current first screenshot is not for readers of a published version.
         var thumbnails = await media.ExistingThumbnailsAsync([.. result.Items.Where(i => !i.ReadsPublishedVersion).Select(i => i.Id)], MediaAudience.ForUser(session.UserId), cancellationToken);
@@ -143,9 +158,39 @@ internal static class GuideEndpoints
                 i.CreatedUtc,
                 i.FolderId,
                 i.IsFavourite,
-                [.. (i.Tags ?? []).Select(TagResponse.From)]))
+                [.. (i.Tags ?? []).Select(TagResponse.From)],
+                i.OnPage,
+                i.SourceApp))
             .ToList();
-        return TypedResults.Ok(new GuideListResponse(items, result.Total, result.Page, result.PageSize, result.Search));
+        return TypedResults.Ok(new GuideListResponse(items, result.Total, result.Page, result.PageSize, result.Search, result.Next?.Encode()));
+    }
+
+    /// <summary>
+    /// NFR-03 (ADR 0080): a list's <c>cursor</c>, the <c>nextCursor</c> of an earlier answer in the same order. None is
+    /// fine; one from another order, or for an order that pages by number only, is refused.
+    /// </summary>
+    internal static bool TryParseCursor(string? cursor, LibrarySort sort, bool ordered, IStringLocalizer l, out LibraryCursor? after, out string error)
+    {
+        (after, error) = (null, string.Empty);
+        if (string.IsNullOrEmpty(cursor))
+        {
+            return true;
+        }
+
+        if (!ordered || !LibraryCursor.Supports(sort))
+        {
+            error = l["This order has no cursor: use page."];
+            return false;
+        }
+
+        if (!LibraryCursor.TryParse(cursor, sort, out var parsed))
+        {
+            error = l["Use the nextCursor of an earlier answer with the same sort, or leave cursor out."];
+            return false;
+        }
+
+        after = parsed;
+        return true;
     }
 
     /// <summary>LIB-05: <c>active</c> (or nothing) leaves out archived guides.</summary>
@@ -222,7 +267,7 @@ internal static class GuideEndpoints
         }
 
         var access = context.GetGuideAccess();
-        var result = await guides.UpdateAsync(access, new GuideChanges(request.Title, request.DescriptionHtml, request.Status), rowVersion, cancellationToken);
+        var result = await guides.UpdateAsync(access, new GuideChanges(request.Title, request.DescriptionHtml, request.Status, request.Language), rowVersion, cancellationToken);
         return result.Status switch
         {
             ChangeStatus.Saved => TypedResults.Ok(new GuideSavedResponse(
@@ -230,7 +275,8 @@ internal static class GuideEndpoints
                 access.Guide.UpdatedUtc,
                 access.Guide.Title,
                 access.Guide.DescriptionHtml,
-                access.Guide.Status)),
+                access.Guide.Status,
+                access.Guide.Language)),
             ChangeStatus.Conflict => TypedResults.Conflict(ConflictProblem(l)),
             _ => Invalid(result.Error!),
         };
@@ -248,10 +294,18 @@ internal static class GuideEndpoints
     }
 
     /// <summary>LIB-08: moves the guide to the trash, from where it can be restored until its retention ends.</summary>
-    private static async Task<Results<NoContent, ValidationProblem>> DeleteAsync(HttpContext context, TrashService trash, CancellationToken cancellationToken)
+    private static async Task<Results<NoContent, Ok<TrashedResponse>, ValidationProblem>> DeleteAsync(HttpContext context, TrashService trash, CancellationToken cancellationToken)
     {
         var result = await trash.DeleteGuideAsync(context.GetGuideAccess(), cancellationToken);
-        return result.Succeeded ? TypedResults.NoContent() : Invalid(result.Error!);
+        if (!result.Succeeded)
+        {
+            return Invalid(result.Error!);
+        }
+
+        // LIB-08 (ADR 0084): 204 as version 1 always answered; the trash entry, as for pages and folders, when asked for.
+        return result.Value is { } entry && TrashEndpoints.PrefersRepresentation(context)
+            ? TypedResults.Ok(new TrashedResponse(entry))
+            : TypedResults.NoContent();
     }
 
     private static async Task<GuideResponse> ToResponseAsync(GuideAccess access, ReadableGuide readable, GuideMediaService media, NabuDbContext db, CancellationToken cancellationToken)
@@ -277,16 +331,19 @@ internal static class GuideEndpoints
             readable.DescriptionHtml,
             guide.SourceDomain,
             guide.Status,
+            guide.Language,
             new PersonResponse(guide.OwnerId, ownerName),
             guide.CreatedUtc,
             readable.UpdatedUtc,
             Convert.ToBase64String(guide.RowVersion),
             access.Level,
-            stepResponses);
+            stepResponses,
+            guide.SourceApp);
     }
 
     /// <summary>
-    /// A step as the API returns it. <paramref name="canEdit"/> adds the layers of the original image (IMG-08). A section
+    /// A step as the API returns it. <paramref name="canEdit"/> adds the layers of the original image (IMG-08) and where
+    /// a copied row came from (EDT-11). A section
     /// heading (GEN-06) and a callout (EDT-07, with its <c>calloutStyle</c>) have no number, image or layers.
     /// </summary>
     internal static StepResponse ToStepResponse(Step step, int? number, StepImage? image, bool canEdit) => new(
@@ -300,10 +357,14 @@ internal static class GuideEndpoints
         step.PageTitle,
         step.TypedValue,
         step.NeedsReview,
+        StepTarget.FrameNotReached(step.TargetJson),
         image is null ? null : StepImageResponse.From(image),
         canEdit && step.ImageBlobKey is not null ? StepView.Parse(step.ViewJson) : null,
         canEdit ? step.FlattenDueUtc : null,
-        Convert.ToBase64String(step.RowVersion));
+        Convert.ToBase64String(step.RowVersion))
+    {
+        CopiedFrom = canEdit ? StepSource.Of(step) : null,
+    };
 
     internal static bool TryDecodeRowVersion(string? value, out byte[] rowVersion)
     {
@@ -354,14 +415,21 @@ internal sealed record GuideSummaryResponse(
     DateTime CreatedUtc,
     Guid FolderId,
     bool Favourite,
-    IReadOnlyList<TagResponse> Tags);
+    IReadOnlyList<TagResponse> Tags,
+    bool OnPage,
+    string? SourceApp = null);
 
-internal sealed record GuideListResponse(IReadOnlyList<GuideSummaryResponse> Items, int Total, int Page, int PageSize, string Search);
+/// <summary>
+/// A page of the library. NFR-03 (ADR 0080): <see cref="NextCursor"/> asks for the next page (<c>cursor</c>); null on
+/// the last page and for orders without cursors. <see cref="Page"/> is 0 for a page asked for by its cursor.
+/// </summary>
+internal sealed record GuideListResponse(IReadOnlyList<GuideSummaryResponse> Items, int Total, int Page, int PageSize, string Search, string? NextCursor = null);
 
 /// <summary>
 /// A row of a guide. <see cref="Kind"/> (GEN-06, ADR 0033) is <c>Step</c> or <c>Section</c>, a heading whose title is
 /// <see cref="InstructionHtml"/>; clients that do not know a kind should show its text without a number. Only steps
-/// have a <see cref="Number"/>: 1, 2, 3 and on, straight through the sections.
+/// have a <see cref="Number"/>: 1, 2, 3 and on, straight through the sections. <see cref="FrameNotReached"/> (CAP-14,
+/// ADR 0076): the step was recorded as a click into a frame the extension could not get into.
 /// </summary>
 internal sealed record StepResponse(
     Guid Id,
@@ -374,10 +442,19 @@ internal sealed record StepResponse(
     string? PageTitle,
     string? TypedValue,
     bool NeedsReview,
+    bool FrameNotReached,
     StepImageResponse? Image,
     StepView? View,
     DateTime? ReviewDueUtc,
-    string RowVersion);
+    string RowVersion)
+{
+    /// <summary>
+    /// EDT-11 (ADR 0077): for people who can edit the guide, the guide and row this one was copied from (null for
+    /// everyone else, and for a row that was not copied). Only ids: show the source's title only to people who can read
+    /// it, as the editor does.
+    /// </summary>
+    public StepSource? CopiedFrom { get; init; }
+}
 
 internal sealed record GuideResponse(
     Guid Id,
@@ -386,16 +463,19 @@ internal sealed record GuideResponse(
     string DescriptionHtml,
     string? SourceDomain,
     GuideStatus Status,
+    string Language,
     PersonResponse Owner,
     DateTime CreatedUtc,
     DateTime UpdatedUtc,
     string RowVersion,
     AccessLevel Permission,
-    IReadOnlyList<StepResponse> Steps);
+    IReadOnlyList<StepResponse> Steps,
+    string? SourceApp = null);
 
 /// <summary>The guide's new row version and its fields as stored (title tidied, description sanitised).</summary>
-internal sealed record GuideSavedResponse(string RowVersion, DateTime UpdatedUtc, string Title, string DescriptionHtml, GuideStatus Status);
+internal sealed record GuideSavedResponse(string RowVersion, DateTime UpdatedUtc, string Title, string DescriptionHtml, GuideStatus Status, string Language);
 
 internal sealed record CreateGuideRequest(string? Title, string? DescriptionHtml, Guid? FolderId = null);
 
-internal sealed record UpdateGuideRequest(string? RowVersion, string? Title, string? DescriptionHtml, GuideStatus? Status);
+/// <param name="Language">L10N-03: the guide's language as a culture name, such as <c>fr</c> or <c>pt-BR</c>.</param>
+internal sealed record UpdateGuideRequest(string? RowVersion, string? Title, string? DescriptionHtml, GuideStatus? Status, string? Language = null);

@@ -61,6 +61,8 @@ public sealed partial class LibraryTests(ServerFixture fixture) : IClassFixture<
         await page.Keyboard.PressAsync("Enter");
         await Assertions.Expect(page.Locator("#library-heading")).ToHaveTextAsync("Finance");
         await Assertions.Expect(page.Locator("#guide-list")).ToContainTextAsync("Quarterly report");
+        // The tree opened the folder as a new page: its scripts must have run before the star can be clicked.
+        await page.WaitForLoadStateAsync(LoadState.Load);
         await Browser.CaptureAsync(page, "library-folder");
 
         // The star marks a favourite; the Favourites view lists it.
@@ -68,10 +70,14 @@ public sealed partial class LibraryTests(ServerFixture fixture) : IClassFixture<
         await star.ClickAsync();
         await Assertions.Expect(star).ToHaveAttributeAsync("aria-pressed", "true");
         await page.Locator("#favourites-view").ClickAsync();
+        await Assertions.Expect(page.Locator("#favourites-view")).ToHaveAttributeAsync("aria-current", "page");
         await Assertions.Expect(page.Locator("#guide-list")).ToContainTextAsync("Quarterly report");
 
-        // Filters change the results in place.
+        // Filters change the results in place. The view is a new page: wait for it and its scripts, or the filter
+        // would be chosen on the page being left.
         await page.Locator("#all-guides-view").ClickAsync();
+        await Assertions.Expect(page.Locator("#all-guides-view")).ToHaveAttributeAsync("aria-current", "page");
+        await page.WaitForLoadStateAsync(LoadState.Load);
         await Assertions.Expect(page.Locator("#guide-list")).Not.ToContainTextAsync("Old memo");
         await page.EvaluateAsync("() => { window.nabuSamePage = true; }");
         await page.Locator("#toggle-filters").ClickAsync();

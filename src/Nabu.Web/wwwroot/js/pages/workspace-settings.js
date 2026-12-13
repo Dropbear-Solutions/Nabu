@@ -1,5 +1,6 @@
 // ADM-10: "Send test email" queues a message, then polls its job status until it is sent or fails.
 // BRD-02 (ADR 0061): the colour picker and the colour's text field show the same colour; the text field is saved.
+// BRD-01 (ADR 0075): while a colour is chosen, the server says whether text in it reads on white, and the page warns.
 (function ($) {
   'use strict';
 
@@ -9,8 +10,44 @@
   $(function () {
     const $picker = $('#brand-colour-picker');
     const $text = $('#brand-colour');
+    const $contrast = $('#brand-colour-contrast');
+    let checking = null;
+    let checked = String($text.val()).trim();
+
+    // The warning comes from the server, which works out the contrast with the same code as the app's colours.
+    function checkContrast() {
+      window.clearTimeout(checking);
+      checking = window.setTimeout(function () {
+        const colour = String($text.val()).trim();
+        if (colour === checked) {
+          return;
+        }
+
+        checked = colour;
+        $.getJSON('?handler=Contrast', { colour: colour }).done(function (result) {
+          if (colour !== checked) {
+            return;
+          }
+
+          $contrast.empty();
+          if (result.warning) {
+            $('<div class="alert alert-warning py-2 px-3 mt-2 mb-0 small"></div>')
+              .append('<i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>')
+              .append($('<span></span>').text(result.warning))
+              .appendTo($contrast);
+          }
+        }).fail(function () {
+          // Asked again at the next change; the colour can be saved either way.
+          if (colour === checked) {
+            checked = null;
+          }
+        });
+      }, 250);
+    }
+
     $picker.on('input change', function () {
       $text.val(String($picker.val()));
+      checkContrast();
     });
     $text.on('input', function () {
       const match = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String($text.val()).trim());
@@ -18,6 +55,8 @@
         const hex = match[1].length === 3 ? match[1].replace(/./g, '$&$&') : match[1];
         $picker.val('#' + hex.toLowerCase());
       }
+
+      checkContrast();
     });
   });
 
