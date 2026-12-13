@@ -6,6 +6,13 @@ if (args.Contains("--healthcheck"))
     return await HealthProbe.RunAsync();
 }
 
+// NFR-09 (ADR 0087): "keys new-ml-kem <private-key-file> <public-key-file>" writes a new ML-KEM-768 key pair for
+// post-quantum encryption at rest. It needs no settings or database.
+if (args.Length >= 2 && args[0] == "keys" && args[1] == "new-ml-kem")
+{
+    return await Nabu.Web.Configuration.KeyCommands.NewMlKemAsync(args[2..], Console.Out);
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 // ADR 0081: secrets can also come from files, such as Docker secrets in /run/secrets (Email__Smtp__Password and so on).
