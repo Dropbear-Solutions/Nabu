@@ -23,7 +23,7 @@
     <PackageVersion Include="Microsoft.Graph" Version="6.12.0" />
     <PackageVersion Include="Azure.Identity" Version="1.21.0" />
     <PackageVersion Include="Azure.Storage.Blobs" Version="12.30.2" />
-    <PackageVersion Include="MailKit" Version="5.0.0" />
+    <PackageVersion Include="MailKit" Version="5.1.0" />
   </ItemGroup>
   <ItemGroup Label="Observability">
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
@@ -35,7 +35,7 @@
     <PackageVersion Include="OpenTelemetry.Exporter.InMemory" Version="1.21.0" />
   </ItemGroup>
   <ItemGroup Label="Authentication">
-    <PackageVersion Include="Microsoft.Identity.Web" Version="4.18.0" />
+    <PackageVersion Include="Microsoft.Identity.Web" Version="4.19.0" />
     <PackageVersion Include="Net.Codecrete.QrCodeGenerator" Version="3.2.1" />
     <PackageVersion Include="OpenIddict.AspNetCore" Version="7.10.1" />
     <PackageVersion Include="OpenIddict.EntityFrameworkCore" Version="7.10.1" />
@@ -45,22 +45,22 @@
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
   </ItemGroup>
   <ItemGroup Label="Rich text (SEC-14)">
-    <PackageVersion Include="HtmlSanitizer" Version="11.0.75" />
+    <PackageVersion Include="HtmlSanitizer" Version="11.0.88" />
     <!-- EDT-12 (ADR 0057): word differences between versions of a guide (approved in Q10's list). -->
     <PackageVersion Include="DiffPlex" Version="1.9.0" />
     <PackageVersion Include="Microsoft.Extensions.AI" Version="11.1.0" />
     <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="11.1.0" />
     <PackageVersion Include="OpenAI" Version="2.15.0" />
-    <PackageVersion Include="Anthropic" Version="13.18.0" />
+    <PackageVersion Include="Anthropic" Version="13.20.0" />
     <PackageVersion Include="AngleSharp" Version="1.11.1" />
   </ItemGroup>
   <ItemGroup Label="Word export (EXP-04, ADR 0061): the Open XML SDK, named in section 29 of the requirements">
     <PackageVersion Include="DocumentFormat.OpenXml" Version="3.5.1" />
   </ItemGroup>
   <ItemGroup Label="PDF export (EXP-01) with headless Chromium; also drives the end-to-end tests">
-    <PackageVersion Include="Microsoft.Playwright" Version="1.65.2" />
+    <PackageVersion Include="Microsoft.Playwright" Version="1.66.0" />
     <!-- CAP-19 (ADR 0048): drives Firefox through geckodriver in the end-to-end tests; Playwright cannot load Firefox extensions. -->
-    <PackageVersion Include="Selenium.WebDriver" Version="4.54.0" />
+    <PackageVersion Include="Selenium.WebDriver" Version="4.55.0" />
   </ItemGroup>
   <ItemGroup Label="Testing">
     <!-- A11Y-01 (ADR 0067): runs axe-core in the end-to-end tests' browser. MIT; its axe-core is MPL-2.0. Tests only. -->
