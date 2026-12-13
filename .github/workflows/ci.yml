@@ -120,7 +120,7 @@ jobs:
       - name: Build SQL Server image with Full-Text Search
         run: docker build -t nabu-sqlserver-fts:2025 eng/sqlserver
       - name: Keep the model between runs
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/ollama-models
           key: ollama-qwen2.5-0.5b
