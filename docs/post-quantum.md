@@ -21,8 +21,6 @@ or run the check by itself, which needs no settings or database and exits with 1
 docker compose exec web nabu --post-quantum-check
 ```
 
-On Windows, from Nabu's folder: `dotnet Nabu.Web.dll --post-quantum-check`.
-
 ## TLS
 
 TLS keeps people's traffic private on its way to Nabu. Its key exchange is where post-quantum protection matters: the
@@ -30,7 +28,7 @@ hybrid **X25519MLKEM768** combines the classical X25519 with ML-KEM-768, so the 
 X25519 alone. It needs no new certificate. Chrome and Edge 131 and later, Firefox 132 and later and Safari 26 offer it
 by default; a browser that does not falls back to X25519 and still connects.
 
-What matters is the place where TLS ends, which depends on how people reach Nabu.
+TLS ends at Cloudflare: people reach Nabu through the Cloudflare Tunnel (ADR 0088).
 
 ### Cloudflare Tunnel
 
@@ -38,31 +36,13 @@ There are two connections, and both are post-quantum:
 
 - **Browser to Cloudflare.** Cloudflare offers X25519MLKEM768 on every site it serves over TLS 1.3. There is nothing
   to set.
-- **cloudflared to Cloudflare.** `docker-compose.cloudflare.yml` sets `TUNNEL_POST_QUANTUM=true`, so the tunnel uses
+- **cloudflared to Cloudflare.** `docker-compose.yml` sets `TUNNEL_POST_QUANTUM=true`, so the tunnel uses
   only post-quantum key agreement and never falls back to a classical one. Without it, cloudflared also prefers
   post-quantum but falls back when it cannot connect. If your network breaks the tunnel with it, set
   `TUNNEL_POST_QUANTUM=false` in `.env`. (cloudflared 2026.5.0 and later does this over both QUIC and HTTP/2; earlier
   versions need QUIC, which the setting forces.)
 
 The last step, cloudflared to Nabu, stays inside the Docker network.
-
-On Windows with cloudflared as a service, cloudflared prefers post-quantum by default; to make it strict, add
-`--post-quantum` to the service's `tunnel run` command.
-
-### Your Nginx proxy
-
-Nginx offers X25519MLKEM768 when it is built with OpenSSL 3.5 or later (`nginx -V` shows "built with OpenSSL 3.5" or
-later; Ubuntu 26.04's Nginx is). With `ssl_ecdh_curve` left at its default, OpenSSL's own list applies, and it puts
-X25519MLKEM768 first. If your configuration sets `ssl_ecdh_curve`, or to make the choice explicit, add to the
-`server` block:
-
-```nginx
-ssl_ecdh_curve X25519MLKEM768:X25519:secp256r1;
-```
-
-An Nginx built with an older OpenSSL refuses to start with this line (`nginx -t` reports "group 'X25519MLKEM768' cannot
-be set"), so check `nginx -V` first.
-For Nginx Proxy Manager, the OpenSSL its image was built with decides; Nabu has not checked which versions have 3.5.
 
 To see what a connection negotiated, from a computer with OpenSSL 3.5 or later:
 
@@ -71,25 +51,6 @@ openssl s_client -connect nabu.example.com:443 -servername nabu.example.com -bri
 ```
 
 `Negotiated TLS1.3 group: X25519MLKEM768` means the connection is post-quantum.
-
-### Kestrel with its own certificate
-
-When Nabu itself terminates TLS (Kestrel with a certificate, for instance `ASPNETCORE_HTTPS_PORTS=8443` with
-`Kestrel__Certificates__Default__Path` and `__Password`), .NET leaves the choice to OpenSSL, whose default list in 3.5
-puts X25519MLKEM768 first. Nabu's Docker image therefore negotiates it with clients that offer it, and X25519 with those
-that do not, with no setting. Run without Docker on Linux, it depends on the server's OpenSSL: Ubuntu 24.04 and Debian
-12 have OpenSSL 3.0, which does not.
-
-### Windows Server and IIS
-
-IIS, and Kestrel on Windows, use Windows' TLS (Schannel). Microsoft's documentation ("TLS Supported Groups in Windows
-11 versions 24H2 and later") lists `x25519_mlkem768` as supported but **not enabled by default**, and only from
-preview builds: Windows 11 24H2 and 25H2 build 26100.8514, Windows 11 26H2 build 28000.2173, and Windows Server
-preview build 29550. It is turned on by adding it to the priority list of TLS groups, with the group policy
-**Computer Configuration > Administrative Templates > Network > SSL Configuration Settings > ECC Curve Order** or with
-Windows' TLS PowerShell cmdlets. Nabu has not tested this, and a released Windows Server with it on by default was not
-documented when this was written. Behind Cloudflare Tunnel, the connections people's browsers make end at Cloudflare
-and are post-quantum whatever Windows supports.
 
 ## Files at rest
 
@@ -110,8 +71,7 @@ docker compose run --rm --no-deps -v "$PWD/secrets:/keys" web keys new-ml-kem /k
 ```
 
 The `secrets` folder must be writable by the container's user (`sudo chown 1654 secrets`). Without Docker, run
-`nabu keys new-ml-kem <private-key-file> <public-key-file>` (on Windows Server,
-`.\Invoke-NabuCommand.ps1 keys new-ml-kem ...`). The command writes the private key readable by its owner only (on
+`nabu keys new-ml-kem <private-key-file> <public-key-file>`. The command writes the private key readable by its owner only (on
 Linux) and the public key, both as PEM, and never overwrites a file. The server needs only the private key; keep the
 public key for sealing to this key from elsewhere.
 
@@ -119,7 +79,7 @@ public key for sealing to this key from elsewhere.
 
 Give Nabu the private key in one of three ways, and restart:
 
-- **A Docker secret** (recommended). In `docker-compose.secrets.yml` ([install.md](install.md), "Secrets in files"),
+- **A Docker secret** (recommended). In `docker-compose.override.yml` ([install.md](install.md#secrets-in-files-docker-secrets)),
   add to the `web` and `tools` services
   ```yaml
   secrets:
@@ -133,7 +93,7 @@ Give Nabu the private key in one of three ways, and restart:
   ```
   Outside Docker, put the file in the `SecretFiles__Path` folder with the name `Storage__Encryption__MlKemPrivateKey`.
 - **A path**: `Storage__Encryption__MlKemPrivateKeyPath=/path/to/ml-kem-private.pem`, a file the user Nabu runs as can
-  read (on Windows, keep it in a folder only the IIS site's identity can read).
+  read.
 - **An environment variable**: `Storage__Encryption__MlKemPrivateKey`, set to the lines between `-----BEGIN PRIVATE
   KEY-----` and `-----END PRIVATE KEY-----` joined into one line (or the whole PEM, where the variable can hold line
   breaks).

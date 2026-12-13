@@ -37,13 +37,9 @@ same value (scheme, host and port) in the app registration.
 Do not tick the **Access tokens** or **ID tokens** boxes under *Implicit grant and hybrid flows*: Nabu uses the
 authorization code flow with PKCE and never needs them.
 
-## 2. Give Nabu a credential: a client secret or a certificate
+## 2. Give Nabu a client secret
 
-The app proves who it is to Microsoft with **either** a client secret **or** a certificate (SEC-19), never both: if
-both are set, Nabu refuses to start. A certificate is the better choice where your security policy prefers it: its
-private key never leaves the server, and Microsoft allows certificates to be valid for longer than secrets.
-
-### Option A: a client secret
+The app proves who it is to Microsoft with a client secret.
 
 1. In the app registration, open **Certificates & secrets** > **Client secrets** > **New client secret**.
 2. Choose an expiry that matches your rotation policy (Microsoft allows at most 24 months) and select **Add**.
@@ -61,71 +57,13 @@ settings show which credential is in use and when it expires. To give the exact 
 `Authentication__Microsoft__ClientSecretExpiresUtc` (for example `2027-06-30T09:15:00Z`); set one of the two, not
 both.
 
-### Option B: a certificate
-
-1. Make an RSA certificate with its private key, for example with OpenSSL (valid for two years here):
-
-   ```bash
-   openssl req -x509 -newkey rsa:3072 -sha256 -days 730 -nodes -subj "/CN=Nabu" \
-     -keyout nabu-entra.key -out nabu-entra.crt
-   openssl pkcs12 -export -inkey nabu-entra.key -in nabu-entra.crt -out entra-certificate.pfx
-   ```
-
-   The second command asks for a password that protects the PFX file. Delete `nabu-entra.key` once the PFX exists.
-   On Windows, a certificate made with `New-SelfSignedCertificate` or issued by your own certificate authority works
-   just as well.
-2. In the app registration, open **Certificates & secrets** > **Certificates** > **Upload certificate** and upload
-   the public part only (`nabu-entra.crt`, or a `.cer` file exported from Windows). Never upload the PFX file.
-3. Give Nabu the PFX file and its password:
-   - **Docker Compose:** copy `entra-certificate.pfx` into the `deploy` folder, make it readable by the container's
-     user and nobody else (`sudo chown 1654 entra-certificate.pfx && sudo chmod 400 entra-certificate.pfx`), add
-     `docker-compose.entra-certificate.yml` to `COMPOSE_FILE` in `.env`, and set
-     `Authentication__Microsoft__Certificate__Password` in `.env`. Leave `Authentication__Microsoft__ClientSecret`
-     empty. The overlay mounts the file as a Docker secret at `/run/secrets/entra_certificate.pfx` and points
-     `Authentication__Microsoft__Certificate__Path` at it.
-   - **Without Docker:** set `Authentication__Microsoft__Certificate__Path` to the PFX file's full path and
-     `Authentication__Microsoft__Certificate__Password` to its password (as environment variables, or with
-     `dotnet user-secrets` in development).
-   - **Windows certificate store:** import the PFX into the **Personal** store of the account Nabu runs as (or of the
-     computer), give that account access to the private key, and set `Authentication__Microsoft__Certificate__Thumbprint`
-     to the certificate's thumbprint, with `Authentication__Microsoft__Certificate__StoreLocation` set to
-     `CurrentUser` (the default) or `LocalMachine`. No path or password is needed. The store is for Windows: on Linux
-     there is no `LocalMachine` Personal store, so use the PFX file there.
-
-**Other names for the same settings.** The certificate settings can also be written as
-`Authentication:Microsoft:ClientCertificate`, with `Source` saying where the certificate is:
-
-| `ClientCertificate` setting | Same as | Meaning |
-|---|---|---|
-| `Source` | | `None` (the default: use the client secret), `File` or `Store` |
-| `Path` | `Certificate:Path` | With `File`: the PFX file |
-| `Password` | `Certificate:Password` | With `File`: the PFX file's password (a secret: environment variable `Authentication__Microsoft__ClientCertificate__Password` only) |
-| `Thumbprint` | `Certificate:Thumbprint` | With `Store`: the certificate's thumbprint |
-| `StoreLocation` | `Certificate:StoreLocation` | With `Store`: `CurrentUser` (the default) or `LocalMachine` |
-
-For example `Authentication__Microsoft__ClientCertificate__Source=File` with
-`Authentication__Microsoft__ClientCertificate__Path=/run/secrets/entra_certificate.pfx`. Use one form or the other:
-if both name a certificate, Nabu refuses to start and says so. `appsettings.json` lists the `ClientCertificate`
-settings, empty.
-
-The certificate's password is a secret like the client secret: only in `.env`, a Docker secret or user-secrets, never
-in `appsettings.json`. Nabu reads the certificate's expiry from the certificate itself, so the banner and the daily
-emails need no extra setting. If the file is missing, the password is wrong, the thumbprint is in no store Nabu can
-open, or the certificate has no private key, Nabu refuses to start and its log names the setting to fix (never the password).
-
-For sign-in, Nabu redeems the sign-in code with a short-lived client assertion signed by the certificate (as
-Microsoft documents for certificate credentials); for email, the Graph client authenticates with the certificate.
-
 ### Renewing the credential
 
 Do this before the old one expires; the banner and emails tell you when.
 
-- **Client secret:** create a new secret (step A), put its value in `Authentication__Microsoft__ClientSecret` and its
-  expiry in `Authentication__Microsoft__ClientSecretExpiresOn`, restart Nabu (`docker compose up -d`), check that
-  "Sign in with Microsoft" works, then delete the old secret in the Entra admin centre.
-- **Certificate:** make and upload a new certificate (step B; the app registration can hold both while you switch),
-  replace the PFX file and its password, restart Nabu, check sign-in, then delete the old certificate in the Entra
-  admin centre. Nabu loads the certificate once at start, so a replaced file is used only after a restart.
+Create a new secret (as above), put its value in `Authentication__Microsoft__ClientSecret` and its expiry in
+`Authentication__Microsoft__ClientSecretExpiresOn`, restart Nabu (`docker compose up -d`), check that "Sign in with
+Microsoft" works, then delete the old secret in the Entra admin centre.
 
 ## 3. Add the sign-in permissions
 
@@ -146,11 +84,8 @@ In `deploy/.env`:
 Authentication__Microsoft__Enabled=true
 Authentication__Microsoft__TenantId=<Directory (tenant) ID>
 Authentication__Microsoft__ClientId=<Application (client) ID>
-# Option A, a client secret (step 2):
 Authentication__Microsoft__ClientSecret=<secret value from step 2>
 Authentication__Microsoft__ClientSecretExpiresOn=<its expiry date, YYYY-MM-DD>
-# Option B, a certificate (step 2): leave ClientSecret empty and set
-#Authentication__Microsoft__Certificate__Password=<the PFX file's password>
 ```
 
 For a registration that accepts several organisations, set `Authentication__Microsoft__TenantId=organizations`
@@ -162,7 +97,7 @@ and simply hides the "Sign in with Microsoft" button.
 
 ## 5. Decide who may sign in and who joins automatically
 
-These settings are lists or less common, so put them in `deploy/web.env` or `deploy/appsettings.Production.json`:
+These settings are lists or less common, so put them in `deploy/web.env`:
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -278,9 +213,6 @@ shown there and in the log, without the message body or any secret.
 |---|---|
 | Microsoft shows `AADSTS50011: The redirect URI ... does not match` | The redirect URI in the app registration isn't exactly `PublicBaseUrl` + `/signin-oidc`. Check the scheme, host, port and trailing slash. |
 | Microsoft shows `AADSTS7000215: Invalid client secret` | The secret is wrong or expired: create a new one (step 2, "Renewing the credential"). |
-| Microsoft shows `AADSTS700027` (client assertion) or `AADSTS700024` | The certificate in the PFX file is not the one uploaded to the app registration, or it has expired. Upload its public part again, or make a new one (step 2, option B). |
-| Startup error naming `Authentication:Microsoft:Certificate` | The PFX file is missing, unreadable by the container's user, has a different password, or has no private key. The message says which. |
-| Startup error "set either the client secret ... or a certificate, not both" | Clear `Authentication__Microsoft__ClientSecret` when you switch to a certificate (or the certificate settings when you switch back). |
 | "Sign in with Microsoft" button is missing | `Authentication__Microsoft__TenantId` or `ClientId` is empty. The log says so at startup. |
 | "Your Microsoft account isn't linked to a Nabu account" | No invitation for the email address Microsoft reported, and the organisation isn't linked to a workspace (or `AutoProvisionUsers` is `false`). Invite the person with the address shown in their Microsoft profile. |
 | Test email fails with `ErrorAccessDenied` | The RBAC assignment (step 6) is missing, still being cached, or scoped to a different mailbox than `Email__Graph__SenderUserIdOrUpn`. |

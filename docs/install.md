@@ -1,31 +1,66 @@
 # Installing Nabu
 
-To install on Windows Server with IIS instead, see [install-windows.md](install-windows.md).
+This guide takes a Linux server with Docker to a working Nabu at your own HTTPS address, with its databases on your
+own SQL Server and people reaching it through a **Cloudflare Tunnel**. Allow about 15 minutes, plus the time your
+network takes to download about 1 GB of images.
 
-This guide takes a Linux server with Docker to a working Nabu at your own HTTPS address. Allow about 15 minutes, plus
-the time your network takes to download about 2 GB of images.
+Nabu runs as two containers: the web server and `cloudflared`, which connects out to Cloudflare and brings requests
+in. A third, short-lived container (`provision`) prepares the databases on your SQL Server before each start and
+exits. No container publishes a port on the host, and Cloudflare holds the TLS certificate: you open no ports and
+manage no certificates. HTTPS is required (SEC-10): Nabu refuses to start with a public address that is not `https://`.
 
-Nabu runs as two containers: the web server and SQL Server (with Full-Text Search). A third, short-lived container
-("provision") prepares the databases before each start and exits. To keep the databases on **Azure SQL Database**
-instead of the SQL Server container, see [Azure SQL Database](#azure-sql-database) below. None publishes a port on the host. People reach
-Nabu through **one** of:
+In short:
 
-- **Cloudflare Tunnel**: no open ports, no certificate to manage. Needs a free Cloudflare account and a domain on
-  Cloudflare.
-- **Nginx** (or Nginx Proxy Manager) that you already run, which holds the TLS certificate.
+```bash
+git clone https://github.com/Dropbear-Solutions/Nabu.git
+```
 
-HTTPS is required (SEC-10): Nabu refuses to start with a public address that is not `https://`.
+```bash
+Nabu/deploy/setup.sh
+```
+
+`setup.sh` asks for your address, your SQL Server's connection string, the tunnel's token and your mail server, writes
+`deploy/.env`, builds and starts Nabu, and shows the setup code for the first account. The rest of this guide explains
+each step.
 
 ## 1. What you need
 
 | | |
 |---|---|
-| Server | 2 vCPU x64 (SQL Server's image is x64 only), 4 GB RAM, 20 GB disk plus room for screenshots |
+| Server | Linux with 2 vCPU (x64 or Arm64), 4 GB RAM (building the image needs it; Nabu runs in less), 10 GB disk plus room for screenshots |
 | Software | Docker Engine 24 or later with the Compose plugin (`docker compose version`), and git |
-| Address | A domain name for Nabu, for example `nabu.example.com` |
+| SQL Server | SQL Server 2019 or later (any edition, Express included) or Azure SQL Database, reachable from the server, and an administrator's login for it |
+| Cloudflare | A Cloudflare account (the free plan is enough) with your domain on it |
 | Email | An SMTP server (or Microsoft 365, see [microsoft-setup.md](microsoft-setup.md)) for invitations and password resets |
 
-Screenshots take about 150–400 KB per step: 1,000 guides of 20 steps need roughly 3–8 GB.
+Screenshots take about 150–400 KB per step: 1,000 guides of 20 steps need roughly 3–8 GB. They are stored on the
+Nabu server (the `blobs` Docker volume), not in the database, so the database stays small.
+
+### Your SQL Server
+
+Nabu keeps two databases on your SQL Server: `Nabu`, and `NabuAudit` for the audit log. You give Nabu an
+administrator's connection string once; from it, the `provision` container creates both databases (if they do not
+exist) and a login of Nabu's own, `nabu_app`, with a password generated for it. The running web server signs in only
+as `nabu_app`, which owns the `Nabu` database and may only add to and read the audit log, never change it (ADM-04,
+ADR 0023). It never sees the administrator's login.
+
+- **The administrator** must be able to create databases and logins: `sa`, or a login in the `sysadmin` role. Use a SQL
+  login (`User Id` and `Password`): Windows authentication does not work from a Linux container.
+- **The network.** The Nabu server must reach SQL Server's port (1433 unless you changed it). Allow it through any
+  firewall between them, and nothing else: SQL Server does not need to be reachable from the internet.
+- **Encryption.** Nabu connects with encryption on (`Encrypt=True`). If your SQL Server uses a certificate that the
+  Nabu server does not trust, such as the self-signed one SQL Server makes for itself, add
+  `TrustServerCertificate=True` to the connection string. Better, give SQL Server a certificate from your own
+  certificate authority and leave it out.
+- **Full-Text Search** (recommended). Library search uses SQL Server's Full-Text Search when it is installed, and is
+  fast on large libraries. Without it, Nabu falls back to simple matching, which works but is slower once there are
+  many thousands of guides; the web server's log says which it uses. It is an optional feature in SQL Server's
+  installer ("Full-Text and Semantic Extractions for Search"; on Linux the `mssql-server-fts` package), and part of
+  every Azure SQL Database.
+- **SQL Server Express** is free and enough for most teams: its 10 GB limit applies to the database only, and the
+  screenshots are stored outside it.
+
+On **Azure SQL Database**, create the two databases first: see [Azure SQL Database](#azure-sql-database).
 
 ### Preparing a new Linux server (DEP-03)
 
@@ -59,144 +94,92 @@ On a fresh Ubuntu 24.04 LTS or Debian 12 server, as a user with `sudo`:
    sudo systemctl restart docker
    ```
 
-4. **A firewall.** Nabu's containers publish no ports. With Cloudflare Tunnel the server needs no open port but SSH;
-   with Nginx on the same server, also 80 and 443:
+4. **A firewall.** Nabu's containers publish no ports and the tunnel connects outwards, so the server needs no open
+   port but SSH:
 
    ```bash
    sudo ufw allow OpenSSH && sudo ufw enable
    ```
 
-   ```bash
-   sudo ufw allow 80,443/tcp
-   ```
-
-5. **Memory.** SQL Server needs 2 GB of its own, and the Chromium that prints PDFs, started with Nabu so no PDF waits
-   for it, keeps about 150 MB. On a server with 4 GB, add a swap file so a busy moment does not stop it: `sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile`,
-   and add `/swapfile none swap sw 0 0` to `/etc/fstab`.
-
 The clock must be right for sign-in and two-factor codes; Ubuntu and Debian keep it so (`timedatectl` shows
 "System clock synchronized: yes").
 
-## 2. Get Nabu
-
-```bash
-git clone https://github.com/benringrose/Nabu.git
-```
-
-```bash
-cd Nabu/deploy && cp .env.example .env
-```
-
-To install a released version rather than the latest code, check out its tag first, for example
-`git checkout v0.1.0`.
-
-## 3. Fill in `.env`
-
-Open `deploy/.env` in an editor. It is the only file you change, and it holds secrets: keep it private.
-
-1. **Public address.** Set `PublicBaseUrl=https://nabu.example.com` (your address, with `https://`).
-2. **SQL Server.** Set `MSSQL_ACCEPT_EULA=Y` to accept the
-   [SQL Server licence terms](https://go.microsoft.com/fwlink/?linkid=857698), and choose a strong
-   `MSSQL_SA_PASSWORD` (at least 8 characters with three of: upper case, lower case, digits, symbols; write any `$`
-   as `$$`). Express edition is free and enough for most teams.
-
-   Choose a second, different password for `NABU_DB_PASSWORD`, by the same rules (and avoid `;` and quotes). Nabu
-   signs in to SQL Server with its own login, `nabu_app`, never as `sa`: the provision container creates that login,
-   Nabu's database and a separate audit database, which Nabu can add to and read but never change (ADM-04). Only the
-   provision container is given the `sa` password.
-
-   With Azure SQL Database, fill in the Azure lines of section 2 instead of the `MSSQL_` ones: see
-   [Azure SQL Database](#azure-sql-database).
-3. **Sign-in.** To use local accounts only for now, set `Authentication__Microsoft__Enabled=false`. To add "Sign in
-   with Microsoft" later, follow [microsoft-setup.md](microsoft-setup.md).
-4. **Email.** For SMTP, set:
-
-   ```dotenv
-   Email__Provider=Smtp
-   Email__FromAddress=nabu@example.com
-   Email__Smtp__Host=smtp.example.com
-   Email__Smtp__Port=587
-   Email__Smtp__Security=StartTls
-   Email__Smtp__Username=nabu@example.com
-   Email__Smtp__Password=your-smtp-password
-   ```
-
-   For Microsoft 365, leave `Email__Provider=Graph` and follow [microsoft-setup.md](microsoft-setup.md).
-5. **Encryption at rest (recommended).** Generate a key with `openssl rand -base64 32`, then set
-   `Storage__Encryption__Enabled=true` and `Storage__Encryption__Key=<the key>`. It encrypts screenshots, exports and
-   the sign-in key ring. **Back the key up somewhere safe, apart from the server**: without it nothing encrypted can be
-   read and Nabu cannot start. Turn it on now: turning it off later is not supported.
-6. **How people reach Nabu.** Keep one of the two blocks at the top of the file, as below.
-
-### Option A: Cloudflare Tunnel
+## 2. Create the Cloudflare Tunnel
 
 1. In the [Cloudflare dashboard](https://one.dash.cloudflare.com/), open **Zero Trust > Networks > Tunnels** and
    choose **Create a tunnel**. Pick **Cloudflared** and give it a name such as `nabu`.
-2. Cloudflare shows install commands containing a long token after `--token`. Copy the token only (you do not need to
-   run the commands: the `cloudflared` container does that).
+2. Cloudflare shows install commands containing a long token after `--token`. Copy the token (or the whole command:
+   `setup.sh` takes the token from it). You do not run the commands: the `cloudflared` container does that.
 3. Add a **public hostname**: your subdomain and domain (for example `nabu` and `example.com`), service type
    **HTTP**, URL **`web:8080`**. Save.
-4. In `.env`, keep the Cloudflare block and paste the token:
 
-   ```dotenv
-   COMPOSE_FILE=docker-compose.yml:docker-compose.cloudflare.yml
-   COMPOSE_PROFILES=cloudflare
-   Proxy__Mode=cloudflare
-   TUNNEL_TOKEN=eyJh...
-   ```
+Cloudflare creates the DNS record and the certificate. WebSockets, which show export progress, are on by default. The
+tunnel's connection to Cloudflare uses post-quantum key agreement only ([post-quantum.md](post-quantum.md)).
 
-Cloudflare creates the DNS record and the certificate. WebSockets, which show export progress, are on by default.
+## 3. Get Nabu and set it up
 
-### Option B: your Nginx proxy
+```bash
+git clone https://github.com/Dropbear-Solutions/Nabu.git
+```
 
-1. Find the Docker network your proxy container is on, with `docker network ls` (for Nginx Proxy Manager it is often
-   `npm_default` or a network you created, such as `npm_proxy`).
-2. In `.env`, comment out the Cloudflare block and keep the Nginx one:
+To install a released version rather than the latest code, check out its tag next, for example `git checkout v1.0.0`
+in the `Nabu` folder. Then run the setup script:
 
-   ```dotenv
-   COMPOSE_FILE=docker-compose.yml:docker-compose.nginx.yml
-   COMPOSE_PROFILES=nginx
-   Proxy__Mode=nginx
-   PROXY_NETWORK=npm_proxy
-   ```
+```bash
+Nabu/deploy/setup.sh
+```
 
-3. Point the proxy at `http://nabu-web:8080` for your address, with a valid certificate.
+It asks for:
 
-   - **Nginx Proxy Manager:** add a proxy host with scheme `http`, forward hostname `nabu-web`, port `8080`. Turn on
-     **Websockets Support**. On the SSL tab, request a certificate and turn on **Force SSL**. On the Advanced tab
-     add `client_max_body_size 100m;` (a screenshot can be up to 25 MB, a video on a page up to 90 MB).
-   - **Nginx:** a server block like this one (the `map` goes in the `http` block):
+1. **The public address**, the tunnel's public hostname with `https://`, for example `https://nabu.example.com`.
+2. **Your SQL Server's connection string**, as an administrator, for example
+   `Server=tcp:sql.example.com,1433;User Id=sa;Password=...;Encrypt=True;TrustServerCertificate=True`. It is not
+   shown as you paste it.
+3. **The tunnel's token.**
+4. **Your SMTP server**: its name, port, security (`StartTls` on port 587, `SslOnConnect` on 465), user name and
+   password, and the address Nabu sends from.
+5. **Whether to encrypt stored files** (screenshots, exports and the sign-in key ring) at rest. Say yes unless you have
+   a reason not to: it cannot be turned off later.
 
-     ```nginx
-     map $http_upgrade $connection_upgrade { default upgrade; '' close; }
+It writes the answers to `deploy/.env`, readable by you only, with a new random password for Nabu's own database
+login and, if you chose encryption, a new key. It splits the connection string in two: `SQL_SERVER`, where the server
+is and how to connect, which the web server is given with Nabu's own login; and `SQL_ADMIN_CREDENTIALS`, the
+administrator's login, which only the `provision` and `tools` containers are given. Then it builds Nabu's image (a few
+minutes the first time), starts Nabu and waits for the setup code (step 4).
 
-     server {
-         listen 80;
-         server_name nabu.example.com;
-         return 301 https://$host$request_uri;
-     }
+**Keep a copy of `deploy/.env`** somewhere safe, apart from the server, with your backups: it holds Nabu's database
+password and, above all, `Storage__Encryption__Key`, without which encrypted files cannot be read and Nabu cannot
+start.
 
-     server {
-         listen 443 ssl;
-         http2 on;
-         server_name nabu.example.com;
-         ssl_certificate     /etc/ssl/nabu/fullchain.pem;
-         ssl_certificate_key /etc/ssl/nabu/privkey.pem;
-         client_max_body_size 100m;
+`setup.sh` never changes an existing `.env`. To change a setting later, edit `deploy/.env` and run
+`docker compose up -d` in the `deploy` folder. To write `.env` without starting Nabu, run `setup.sh --no-start`.
 
-         location / {
-             proxy_pass http://nabu-web:8080;
-             proxy_http_version 1.1;
-             proxy_set_header Host $host;
-             proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-             proxy_set_header X-Forwarded-Proto $scheme;
-             proxy_set_header Upgrade $http_upgrade;
-             proxy_set_header Connection $connection_upgrade;
-         }
-     }
-     ```
+### Writing `.env` by hand
 
-Nabu trusts forwarded headers only from the proxy's network, which it detects (DEP-18).
+Instead of `setup.sh`, copy the example and fill it in; every setting is explained in the file:
+
+```bash
+cd Nabu/deploy && cp .env.example .env && chmod 600 .env
+```
+
+The required settings are `PublicBaseUrl`, `SQL_SERVER` (your connection string **without** `User Id`, `Password` and
+`Authentication`), `SQL_ADMIN_CREDENTIALS` (the administrator's `User Id=...;Password=...`), `NABU_DB_PASSWORD` (a new,
+strong password; the file shows how to make one), `TUNNEL_TOKEN` and the `Email__` settings. Wrap a value in single
+quotes if it contains `$`, `#` or spaces:
+
+```dotenv
+PublicBaseUrl=https://nabu.example.com
+SQL_SERVER='Server=tcp:sql.example.com,1433;Encrypt=True;TrustServerCertificate=True'
+SQL_ADMIN_CREDENTIALS='User Id=sa;Password=your-sa-password'
+NABU_DB_PASSWORD='a-new-long-random-password-Aa1'
+TUNNEL_TOKEN=eyJh...
+```
+
+Then start Nabu from the `deploy` folder:
+
+```bash
+docker compose up -d --build
+```
 
 ### Secrets in files (Docker secrets)
 
@@ -204,8 +187,7 @@ You can keep Nabu's own secrets out of `.env` and give them to the web container
 file in `/run/secrets`, where Docker puts secrets, as a setting named after the file, with `__` for each level as in
 an environment variable: a file named `Email__Smtp__Password` holds the SMTP password. A line break at the end is
 ignored. A file wins over `.env`, `web.env` and `appsettings.json`, so the empty values `docker-compose.yml` passes for
-settings you leave out of `.env` do not hide it. Files with a dot in their name, such as a certificate, are not read as
-settings.
+settings you leave out of `.env` do not hide it. Files with a dot in their name are not read as settings.
 
 1. Put each secret in a file of its own in `deploy/secrets` (git ignores that folder), readable by the container's
    user only:
@@ -217,7 +199,8 @@ settings.
    sudo chown 1654 secrets/* && sudo chmod 400 secrets/*
    ```
 
-2. Create `deploy/docker-compose.secrets.yml` that gives them to Nabu under the settings' names:
+2. Create `deploy/docker-compose.override.yml` (git ignores it; Docker Compose reads it with `docker-compose.yml`
+   by itself) that gives them to Nabu under the settings' names:
 
    ```yaml
    services:
@@ -240,40 +223,22 @@ settings.
        file: ./secrets/encryption_key
    ```
 
-3. Add it to `COMPOSE_FILE` in `.env`, for example
-   `COMPOSE_FILE=docker-compose.yml:docker-compose.cloudflare.yml:docker-compose.secrets.yml`, and leave those
-   settings empty in `.env` (`Email__Smtp__Password=`), keeping `Storage__Encryption__Enabled=true`.
+3. Leave those settings empty in `.env` (`Email__Smtp__Password=`), keeping `Storage__Encryption__Enabled=true`.
 
 The same works for `Authentication__Microsoft__ClientSecret`, `Authentication__OidcProviders__0__ClientSecret`,
-`AI__Default__ApiKey` and `Storage__AzureBlob__ConnectionString`. The SQL Server passwords (`MSSQL_SA_PASSWORD` and
-`NABU_DB_PASSWORD`) stay in `.env`: Compose itself needs them to start SQL Server and to create Nabu's login. Outside
-Docker, set `SecretFiles__Path` to another folder of such files (for example one only the IIS site's identity can
-read).
+`AI__Default__ApiKey` and `Storage__AzureBlob__ConnectionString`. The SQL Server settings (`SQL_SERVER`,
+`SQL_ADMIN_CREDENTIALS` and `NABU_DB_PASSWORD`) stay in `.env`: Compose itself needs them to build Nabu's connection
+strings.
 
-## 4. Start Nabu
+## 4. Create the first account
 
-From the `deploy` folder:
-
-```bash
-docker compose up -d --build
-```
-
-The first start builds the SQL Server image and the web image (a few minutes), then creates the databases. Check that
-both services are healthy (the provision container shows as exited, which is expected):
+Check that the services are running (the provision container shows as exited, which is expected):
 
 ```bash
-docker compose ps
+docker compose ps -a
 ```
 
-If the web service keeps restarting, its log says which setting is wrong:
-
-```bash
-docker compose logs web
-```
-
-## 5. Create the first account
-
-Until the first account exists, the web server writes a one-time setup code to its log:
+Until the first account exists, the web server writes a one-time setup code to its log (`setup.sh` shows it for you):
 
 ```bash
 docker compose logs web | grep -i "setup code"
@@ -282,7 +247,16 @@ docker compose logs web | grep -i "setup code"
 Open the address it shows (`https://nabu.example.com/setup`), enter the code, and create your account and your
 workspace. You are the workspace owner.
 
-## 6. Next steps
+**If something is wrong**, the logs say which setting:
+
+- `docker compose logs provision`: Nabu could not reach your SQL Server, the administrator's login was refused, or it
+  may not create databases or logins. Fix `SQL_SERVER` or `SQL_ADMIN_CREDENTIALS` in `.env` and run
+  `docker compose up -d` again.
+- `docker compose logs web`: a setting such as the address or email is missing or wrong.
+- `docker compose logs cloudflared`: the tunnel's token is wrong, or the server cannot reach Cloudflare. If the
+  address shows Cloudflare's "Bad gateway" page, check that the public hostname's service is `http://web:8080`.
+
+## 5. Next steps
 
 - **Invite colleagues:** open **Members** in the top bar and use **Invite someone**. They get an email with a link.
 - **Install the browser extension** and point it at your address: see [extension.md](extension.md).
@@ -291,12 +265,12 @@ workspace. You are the workspace owner.
   all** (optional): see [sign-in.md](sign-in.md).
 - **Choose what is hidden in guides** (email addresses, card numbers, your own patterns...) and whether original
   screenshots are kept: open **Redaction** in the top bar, and see [redaction.md](redaction.md).
-- **Post-quantum protection** of traffic (TLS key exchange) and files: see [post-quantum.md](post-quantum.md).
+- **Back up every night:** see [below](#every-night).
 
 ## Azure SQL Database
 
-Nabu's two databases can be on Azure SQL Database rather than in the SQL Server container (ADR 0086). Everything else
-is the same: the web server, its files, the proxy and the commands. Azure SQL keeps the databases' backups itself.
+Nabu's two databases can be on Azure SQL Database (ADR 0086). Everything else is the same. Azure SQL keeps the
+databases' backups itself.
 
 **1. Make the server and the two databases.** Nabu does not create databases on Azure SQL Database, because a
 database's service tier sets its price, and that is your choice. With the Azure CLI (or the same in the Azure portal):
@@ -317,7 +291,7 @@ The tiers above are examples (a serverless database that pauses when unused, and
 which only grows): choose the ones that suit you. Full-Text Search is part of every tier. Keep the names `Nabu` and
 `NabuAudit`, or set `NABU_DB_NAME` and `NABU_AUDIT_DB_NAME` in `.env`.
 
-**2. Let the server in.** Allow your Docker host's public address through the Azure SQL server's firewall:
+**2. Let the server in.** Allow your Nabu server's public address through the Azure SQL server's firewall:
 
 ```bash
 az sql server firewall-rule create --server nabu-sql --resource-group nabu --name nabu-docker-host --start-ip-address 203.0.113.10 --end-ip-address 203.0.113.10
@@ -325,55 +299,38 @@ az sql server firewall-rule create --server nabu-sql --resource-group nabu --nam
 
 or, better, reach the server through a private endpoint in the host's virtual network.
 
-**3. Fill in `.env`.** In section 1, put `docker-compose.azure-sql.yml` in place of `docker-compose.yml`:
+**3. Set up Nabu** as in [step 3](#3-get-nabu-and-set-it-up), with the server admin you chose above in the connection
+string:
 
-```dotenv
-COMPOSE_FILE=docker-compose.azure-sql.yml:docker-compose.cloudflare.yml
+```text
+Server=tcp:nabu-sql.database.windows.net,1433;User Id=nabuadmin;Password=...;Encrypt=True;TrustServerCertificate=False
 ```
 
-(`docker-compose.azure-sql.yml:docker-compose.nginx.yml` for Nginx, and add `docker-compose.entra-certificate.yml` as
-before.) In section 2, set `AZURE_SQL_SERVER=nabu-sql.database.windows.net`, `AZURE_SQL_ADMIN_USER` and
-`AZURE_SQL_ADMIN_PASSWORD` (the server admin you chose above) and a new `NABU_DB_PASSWORD`. Leave the `MSSQL_` lines
-empty: they are not used.
-
-**4. Start Nabu** as in [step 4](#4-start-nabu). The provision container signs in as the server admin, creates Nabu's
-own login (`nabu_app`) on the server and its users in both databases, with the same rights as on SQL Server: Nabu can
-add to the audit log and read it, never change it. Only the provision and tools containers are given the admin's
-password. Nabu connects with encryption on and Azure's certificate checked, and retries when Azure moves a database.
-
-**Microsoft Entra identities.** Nabu can also sign in to Azure SQL as a managed identity or an app registration,
-with no password. Give the settings as [Docker secrets](#secrets-in-files-docker-secrets), which win over the Compose
-file's: one file per setting in `deploy/secrets`, given to the provision, web and tools services under these names:
-
-| Secret | Holds |
-|---|---|
-| `ConnectionStrings__Default` | `Server=tcp:nabu-sql.database.windows.net,1433;Database=Nabu;Authentication=Active Directory Managed Identity;Encrypt=True` (a user-assigned identity adds `User Id=<its client ID>`) |
-| `ConnectionStrings__Audit` | the same with `Database=NabuAudit` |
-| `Database__AppLogin` | the identity's name as Entra ID shows it |
-| `ConnectionStrings__Admin` (provision and tools only) | an Entra administrator of the server, for example `Server=tcp:nabu-sql.database.windows.net,1433;Database=master;Authentication=Active Directory Service Principal;User Id=<app ID>;Password=<secret>;Encrypt=True` |
-
-Only an Entra sign-in can add Entra users, so the administrator must be one. The provision container then creates the
-identity's users in both databases (`CREATE USER ... FROM EXTERNAL PROVIDER`), with the same rights, and no SQL login.
-Compose still wants `NABU_DB_PASSWORD`, `AZURE_SQL_ADMIN_USER` and `AZURE_SQL_ADMIN_PASSWORD` filled in; with these
-secrets they are not used.
+The provision container creates Nabu's own login (`nabu_app`) on the server and its users in both databases, with the
+same rights as on SQL Server. Azure's certificate is publicly trusted, so it is checked (`TrustServerCertificate=False`),
+and Nabu retries when Azure moves a database.
 
 **Backups** keep the files and record the time to restore the databases to: see
 [backup.md](backup.md#azure-sql-database).
 
 ## Backups and upgrades
 
-Nabu backs itself up: both databases and every stored file, in one folder ([backup.md](backup.md)):
+Nabu backs itself up: both databases and every stored file ([backup.md](backup.md)):
 
 ```bash
 docker compose --profile tools run --rm tools backup
 ```
 
-Copy the backup somewhere else, with `deploy/.env` (above all `Storage__Encryption__Key` if you turned encryption on:
-without it the files cannot be read).
+SQL Server writes the database backups on its own machine, into the folder named by `Backup__SqlServerPath` in `.env`
+(for example `/var/opt/mssql/backup` on Linux or `D:\NabuBackups` on Windows; the folder must exist). The stored files
+go into the `backups` Docker volume on the Nabu server. Copy both elsewhere, with `deploy/.env` (above all
+`Storage__Encryption__Key` if you turned encryption on: without it the files cannot be read). If your database
+administrator already backs up the SQL Server, the `Nabu` and `NabuAudit` databases are included in that too; Nabu's
+backups are copy-only, so they do not disturb it.
 
 ### Every night
 
-A systemd timer backs up at night and keeps two weeks of backups. Create
+A systemd timer backs up at night and keeps two weeks of backups on the Nabu server. Create
 `/etc/systemd/system/nabu-backup.service` (with the path of your `deploy` folder):
 
 ```ini
@@ -410,13 +367,18 @@ sudo systemctl daemon-reload && sudo systemctl enable --now nabu-backup.timer
 
 `systemctl list-timers nabu-backup` shows the next run and `journalctl -u nabu-backup` the last one. Copy
 `/var/lib/docker/volumes/nabu_backups/_data` off the server after each run, for example with `rsync` or `rclone` from
-another timer: a backup on the same disk does not survive the disk.
+another timer: a backup on the same disk does not survive the disk. Remove old `.bak` files from SQL Server's backup
+folder the same way, on the SQL Server's machine.
 
-To upgrade, read the release notes, back up, then:
+### Upgrading
+
+Read the release notes, back up, then in the `Nabu` folder:
 
 ```bash
 git pull
 ```
+
+and in `Nabu/deploy`:
 
 ```bash
 docker compose up -d --build
@@ -428,7 +390,8 @@ Version-specific steps are in [upgrading.md](upgrading.md).
 ## Nabu's commands
 
 Nabu has a few commands for the server's operator: backups, moving files to Azure, workspace files, help for people
-who are locked out, and background work that failed. In the Docker image they are run by `nabu`, with the container's own settings:
+who are locked out, and background work that failed. In the Docker image they are run by `nabu`, with the container's
+own settings:
 
 ```bash
 docker compose exec web nabu storage migrate --from LocalDisk --to AzureBlob
@@ -444,8 +407,7 @@ docker compose exec web nabu storage migrate --from LocalDisk --to AzureBlob
 | `keys new-ml-kem <private-key-file> <public-key-file>` | Makes an ML-KEM key pair, to seal stored files post-quantum as well ([post-quantum.md](post-quantum.md)) | `docker compose run --rm --no-deps -v "$PWD/secrets:/keys" web keys new-ml-kem /keys/...` |
 
 `nabu <command>` is the same as `dotnet Nabu.Web.dll <command>`, the image's entry point, so
-`docker compose run --rm web <command>` runs a command in a new container when the server is stopped. On Windows
-Server, `Invoke-NabuCommand.ps1` runs them ([install-windows.md](install-windows.md)).
+`docker compose run --rm web <command>` runs a command in a new container when the server is stopped.
 
 ## Background work that failed (NFR-08)
 
@@ -477,62 +439,13 @@ then. An event that could not be passed on to the audit log, notifications and w
 tries) is passed on again by itself 6 hours later (`Outbox__RedeliverAfter`), and again after each failure, for up to
 30 days after it happened (later, `jobs retry` still can); each of them records it once.
 
-## Servers without internet access (DEP-12)
-
-Nabu needs no internet at runtime: its scripts and styles are part of the image (no CDN), it sends no telemetry,
-screenshots are read (OCR) and PDFs printed by programs inside the image, and nothing is downloaded after the start.
-Only the features that talk to a cloud service need one: "Sign in with Microsoft" and Microsoft Graph email. On an
-isolated network, use local accounts or your own OpenID Connect provider ([sign-in.md](sign-in.md)) and your own SMTP
-server. Webhooks to your own systems need their hosts in `Webhooks__AllowedPrivateHosts` (webhooks only reach public
-addresses otherwise).
-
-Pages can show YouTube and Vimeo videos, which readers' browsers load from those sites when they press play. On an
-isolated network, set `Pages__AllowExternalVideos=false` in `deploy/web.env`: the page editor then offers uploaded MP4
-videos only, Nabu refuses YouTube and Vimeo addresses, and videos of those sites that pages already hold are not shown
-(readers see a note instead). The air-gapped Compose file (`deploy/docker-compose.airgap.yml`) sets it for you, and
-its test checks that a YouTube address is refused.
-
-1. On a computer with internet access, get the images and save them to a file:
-
-   ```bash
-   docker compose build && docker save -o nabu-images.tar ghcr.io/benringrose/nabu:latest nabu-sqlserver-fts:2025
-   ```
-
-2. Copy `nabu-images.tar` and the `Nabu` folder to the server, then load the images there:
-
-   ```bash
-   docker load -i nabu-images.tar
-   ```
-
-3. Fill in `.env` as above with `Authentication__Microsoft__Enabled=false`, `Email__Provider=Smtp` and your SMTP
-   server, choose the Nginx option (your proxy holds the certificate), and start with `docker compose up -d`
-   (without `--build`).
-
-Upgrades work the same way: save and load the new version's images.
-
-**How this is tested.** Every pull request runs two checks in CI on Docker networks with no route to the internet at
-all; each first proves that a connection to a public address fails:
-
-- `eng/airgap/run.sh` runs this setup, the real image with its Compose files: it creates the first account, records a
-  guide whose screenshot is read on the server, exports it to PDF and sends an invitation to a local mail server.
-- `eng/airgap/run-e2e.sh` runs the whole end-to-end test suite: the web app, the browser extension in Chromium and
-  Firefox, accessibility checks, sharing, exports, comments and the rest, in one container with the browsers, beside
-  SQL Server.
-
-What neither covers, because it needs the internet by nature: "Sign in with Microsoft", Microsoft Graph email, cloud
-AI providers (the tests use a stand-in, as an [Ollama](ai.md) server on your network would be) and playing YouTube or
-Vimeo videos. On Windows Server, the install script downloads Playwright's Chromium for PDF export when the server has
-no Microsoft Edge; without internet access, install Edge first ([install-windows.md](install-windows.md)).
-
 ## Reading screenshots (OCR)
 
 To find sensitive data in screenshots ([redaction.md](redaction.md)), Nabu reads them with the Tesseract program, on
 your server only. The Docker image includes Tesseract 5 with English. For text in other languages, add their language
-data to the image (such as `tesseract-ocr-deu` in `deploy/Dockerfile`) and set `Redaction__Ocr__Languages=eng+deu` in
-`deploy/web.env`.
+data to the image (such as `tesseract-ocr-deu` in `deploy/Dockerfile`), rebuild with `docker compose up -d --build`,
+and set `Redaction__Ocr__Languages=eng+deu` in `deploy/web.env`.
 
-Running Nabu without Docker, install Tesseract 5 and its English data on the server (on Debian and Ubuntu,
-`sudo apt-get install tesseract-ocr tesseract-ocr-eng`), or set `Redaction__Ocr__Command` to where `tesseract` is.
 Without it, or with `Redaction__Ocr__Enabled=false`, nothing in screenshots is found and only step text is masked; each
 workspace's Redaction page says so.
 

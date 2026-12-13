@@ -76,7 +76,7 @@ jobs:
         with:
           global-json-file: global.json
 
-      # DSK-11: administrators run Install-NabuRecorder.ps1 as it is, so it is checked as deploy/windows is.
+      # DSK-11: administrators run Install-NabuRecorder.ps1 as it is, so it is checked before it is released.
       - name: Check the PowerShell scripts (parser and PSScriptAnalyzer)
         shell: pwsh
         run: |
