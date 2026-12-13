@@ -71,9 +71,10 @@ function Find-SdkTool([string] $name) {
     return $tool
 }
 
-function Expand-Template([string] $path) {
+# The publisher is passed in rather than read from the script's parameters, so PSScriptAnalyzer sees -Publisher used.
+function Expand-Template([string] $path, [string] $publisherName) {
     $text = Get-Content $path -Raw
-    $text = $text.Replace('$(Publisher)', [Security.SecurityElement]::Escape($Publisher))
+    $text = $text.Replace('$(Publisher)', [Security.SecurityElement]::Escape($publisherName))
     $text = $text.Replace('$(Version)', $Version)
     if ($UpdateBaseUrl) {
         $text = $text.Replace('$(UpdateBaseUrl)', [Security.SecurityElement]::Escape($UpdateBaseUrl.TrimEnd('/') + '/'))
@@ -92,7 +93,7 @@ if (Test-Path $layout) {
 
 Copy-Item $PublishDir $layout -Recurse
 Copy-Item (Join-Path $PSScriptRoot 'Assets') (Join-Path $layout 'Assets') -Recurse -Force
-Set-Content (Join-Path $layout 'AppxManifest.xml') (Expand-Template (Join-Path $PSScriptRoot 'Package.appxmanifest')) -Encoding utf8
+Set-Content (Join-Path $layout 'AppxManifest.xml') (Expand-Template (Join-Path $PSScriptRoot 'Package.appxmanifest') $Publisher) -Encoding utf8
 
 $package = Join-Path $OutputDir "Nabu.Recorder_$($Version)_x64.msix"
 & $makeAppx pack /o /h SHA256 /d $layout /p $package
@@ -116,7 +117,7 @@ else {
 }
 
 if ($UpdateBaseUrl) {
-    Set-Content (Join-Path $OutputDir 'Nabu.Recorder.appinstaller') (Expand-Template (Join-Path $PSScriptRoot 'Nabu.Recorder.appinstaller')) -Encoding utf8
+    Set-Content (Join-Path $OutputDir 'Nabu.Recorder.appinstaller') (Expand-Template (Join-Path $PSScriptRoot 'Nabu.Recorder.appinstaller') $Publisher) -Encoding utf8
 }
 
 Remove-Item $layout -Recurse -Force
