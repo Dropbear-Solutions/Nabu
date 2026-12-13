@@ -48,4 +48,16 @@ public static class Images
 
         throw new InvalidOperationException($"The image shows a picture {measured} pixels wide, not {width}.");
     }
+
+    /// <summary>
+    /// The editor draws <paramref name="image"/>, a screenshot <paramref name="width"/> by <paramref name="height"/>
+    /// pixels, in its own proportions, cropped or not (a crop moves and zooms it inside its frame), and not squashed into
+    /// the 300 by 150 pixels a browser gives an image whose size it does not take from the picture (<c>sizes="auto"</c>).
+    /// </summary>
+    public static async Task ExpectProportionsAsync(ILocator image, int width, int height)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        var box = await image.BoundingBoxAsync() ?? throw new InvalidOperationException("The image is not shown.");
+        ((double)box.Height / box.Width).Should().BeApproximately((double)height / width, 0.01, "the screenshot keeps its proportions");
+    }
 }

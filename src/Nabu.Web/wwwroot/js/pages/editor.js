@@ -1009,6 +1009,9 @@
     // IMG-02: a cropped screenshot is zoomed to the full width, as readers will see it; otherwise at most its size.
     frame.style.maxWidth = view.crop ? '' : W + 'px';
     img.style.width = percent(W / crop.width);
+    // The height too, not left to the picture: with sizes="auto" the browser lays the image out as if it had no size
+    // of its own (size containment, 300 by 150 pixels), so a height of auto would squash it into a strip.
+    img.style.height = percent(H / crop.height);
     img.style.left = percent(-crop.x / crop.width);
     img.style.top = percent(-crop.y / crop.height);
     // GEN-07 (ADR 0074): the card loads the smallest copy that is sharp at the size it is shown; the image editor
