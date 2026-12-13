@@ -6,6 +6,13 @@ if (args.Contains("--healthcheck"))
     return await HealthProbe.RunAsync();
 }
 
+// NFR-09 (ADR 0087): "--post-quantum-check" says whether ML-KEM is available here, with no settings or database.
+if (args.Contains("--post-quantum-check"))
+{
+    Console.WriteLine(Nabu.Web.Security.PostQuantumSupport.Describe());
+    return Nabu.Web.Security.PostQuantumSupport.IsAvailable ? 0 : 1;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 // ADR 0081: secrets can also come from files, such as Docker secrets in /run/secrets (Email__Smtp__Password and so on).

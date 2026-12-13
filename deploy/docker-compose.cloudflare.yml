@@ -1,6 +1,8 @@
 # DEP-16: Cloudflare Tunnel. cloudflared makes an outbound connection to Cloudflare and forwards requests to web:8080.
 # In the Cloudflare Zero Trust dashboard, set the tunnel's public hostname service to http://web:8080.
-# TLS ends at Cloudflare. Selected in .env with:
+# TLS ends at Cloudflare. NFR-09 (ADR 0087): the tunnel to Cloudflare uses only post-quantum key agreement, with no
+# fallback to classical (TUNNEL_POST_QUANTUM; set it to false in .env if your network breaks the tunnel). Selected in
+# .env with:
 #   COMPOSE_FILE=docker-compose.yml:docker-compose.cloudflare.yml
 #   COMPOSE_PROFILES=cloudflare
 services:
@@ -11,6 +13,7 @@ services:
     command: ["tunnel", "--no-autoupdate", "run"]
     environment:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Set TUNNEL_TOKEN in .env (Cloudflare Zero Trust > Networks > Tunnels)}
+      TUNNEL_POST_QUANTUM: ${TUNNEL_POST_QUANTUM:-true}
     depends_on:
       web:
         condition: service_started

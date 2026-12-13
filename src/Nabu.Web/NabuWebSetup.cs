@@ -117,6 +117,9 @@ internal static class NabuWebSetup
     /// <summary>DEP-05: apply migrations at startup unless <c>Database:AutoMigrate</c> is false.</summary>
     public static async Task InitialiseAsync(this WebApplication app)
     {
+        // NFR-09 (ADR 0087): whether this system's OpenSSL (or Windows) can do post-quantum ML-KEM.
+        app.Logger.LogInformation("{PostQuantum}", Security.PostQuantumSupport.Describe());
+
         var stopping = app.Lifetime.ApplicationStopping;
         var database = app.Services.GetRequiredService<IOptions<DatabaseOptions>>().Value;
         if (database.AutoMigrate)
