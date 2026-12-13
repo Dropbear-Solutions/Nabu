@@ -23,6 +23,7 @@
     <!-- DSK-06: OpenID Connect sign-in with PKCE through the system browser (RFC 8252). Apache-2.0. -->
     <PackageVersion Include="Duende.IdentityModel.OidcClient" Version="7.1.1" />
     <!-- DSK-06: the refresh token, encrypted for the Windows account (DPAPI). MIT. -->
+    <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup Label="User interface (DSK-14): commercial, built only where a DevExpress licence key is configured">
     <PackageVersion Include="DevExpress.Wpf.Core" Version="$(DevExpressVersion)" />
