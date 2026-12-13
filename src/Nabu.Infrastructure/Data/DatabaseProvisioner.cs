@@ -74,6 +74,7 @@ public sealed class DatabaseProvisioner(ILogger<DatabaseProvisioner> logger, Sql
             throw new InvalidOperationException("Nabu needs its own login: ConnectionStrings:Default must not sign in as the administrator of ConnectionStrings:Admin.");
         }
 
+        byte[]? loginSid;
         await using (var master = new SqlConnection(admin.ConnectionString))
         {
             await master.OpenAsync(cancellationToken);
@@ -89,13 +90,15 @@ public sealed class DatabaseProvisioner(ILogger<DatabaseProvisioner> logger, Sql
                 await EnsureLoginAsync(master, login, app.IntegratedSecurity ? null : app.Password, main, azureSqlDatabase, cancellationToken);
                 await RefuseAdministratorAsync(master, login, cancellationToken);
             }
+
+            loginSid = await LoginSidAsync(master, login, cancellationToken);
         }
 
         admin.InitialCatalog = main;
         await using (var mainDb = new SqlConnection(admin.ConnectionString))
         {
             await mainDb.OpenAsync(cancellationToken);
-            await EnsureUserAsync(mainDb, login, entra, cancellationToken);
+            await EnsureUserAsync(mainDb, login, loginSid, entra, cancellationToken);
             await ExecuteAsync(mainDb, "IF IS_ROLEMEMBER('db_owner', @user) = 0 BEGIN DECLARE @sql nvarchar(max) = N'ALTER ROLE db_owner ADD MEMBER ' + QUOTENAME(@user); EXEC (@sql); END", cancellationToken, ("@user", login));
         }
 
@@ -113,8 +116,8 @@ public sealed class DatabaseProvisioner(ILogger<DatabaseProvisioner> logger, Sql
         await using (var auditDb = new SqlConnection(admin.ConnectionString))
         {
             await auditDb.OpenAsync(cancellationToken);
-            await EnsureUserAsync(auditDb, login, entra, cancellationToken);
-            await LimitAuditUserAsync(auditDb, login, cancellationToken);
+            await EnsureUserAsync(auditDb, login, loginSid, entra, cancellationToken);
+            await LimitAuditUserAsync(auditDb, login, loginSid, cancellationToken);
         }
 
         logger.LogInformation("Provisioned database {Main} and audit database {Audit} for login {Login}.", main, audit, login);
@@ -167,11 +170,12 @@ public sealed class DatabaseProvisioner(ILogger<DatabaseProvisioner> logger, Sql
 
     /// <summary>
     /// ADR 0086: on Azure SQL Database, CREATE DATABASE with no options makes a General Purpose database with
-    /// two vCores, at a price nobody chose: the databases are made first, at the tier the organisation wants.
+    /// two vCores, at a price nobody chose: the databases are made first, at the tier the organisation wants. It looks in
+    /// <c>sys.databases</c>: on Azure SQL Database, <c>DB_ID</c> returns NULL for every database but the current one.
     /// </summary>
     private static async Task RequireDatabaseAsync(SqlConnection master, string name, CancellationToken cancellationToken)
     {
-        await using var command = Command(master, "SELECT CAST(CASE WHEN DB_ID(@name) IS NULL THEN 0 ELSE 1 END AS bit);", ("@name", name));
+        await using var command = Command(master, "SELECT CAST(CASE WHEN EXISTS (SELECT 1 FROM sys.databases WHERE [name] = @name) THEN 1 ELSE 0 END AS bit);", ("@name", name));
         if (!(bool)(await command.ExecuteScalarAsync(cancellationToken))!)
         {
             throw new InvalidOperationException(
@@ -184,7 +188,8 @@ public sealed class DatabaseProvisioner(ILogger<DatabaseProvisioner> logger, Sql
     /// <summary>
     /// Creates the login, or sets its password to the configured one (so changing it in the settings is enough). On Azure
     /// SQL Database a login takes only its password: the password policy always applies there, and there is no default
-    /// database to give.
+    /// database to give. A login with a password is looked for in <c>sys.sql_logins</c>, as Azure SQL Database has no
+    /// <c>SUSER_ID</c>; a Windows login is SQL Server's only.
     /// </summary>
     private static Task EnsureLoginAsync(SqlConnection master, string login, string? password, string defaultDatabase, bool azureSqlDatabase, CancellationToken cancellationToken) =>
         password is null
@@ -192,7 +197,7 @@ public sealed class DatabaseProvisioner(ILogger<DatabaseProvisioner> logger, Sql
             : ExecuteAsync(
                 master,
                 """
-                DECLARE @sql nvarchar(max) = CASE WHEN SUSER_ID(@login) IS NULL
+                DECLARE @sql nvarchar(max) = CASE WHEN NOT EXISTS (SELECT 1 FROM sys.sql_logins WHERE [name] = @login)
                     THEN N'CREATE LOGIN ' + QUOTENAME(@login) + N' WITH PASSWORD = ' + QUOTENAME(@password, N'''')
                         + CASE WHEN @azure = N'1' THEN N'' ELSE N', CHECK_POLICY = ON, DEFAULT_DATABASE = ' + QUOTENAME(@database) END
                     ELSE N'ALTER LOGIN ' + QUOTENAME(@login) + N' WITH PASSWORD = ' + QUOTENAME(@password, N'''') END;
@@ -214,35 +219,56 @@ public sealed class DatabaseProvisioner(ILogger<DatabaseProvisioner> logger, Sql
     }
 
     /// <summary>
+    /// The SID of the login, read in <c>master</c> for the steps in each database: there, on Azure SQL Database,
+    /// <c>SUSER_SID</c> and <c>SUSER_SNAME</c> only know the administrator's own login. NULL for an Entra identity with no login.
+    /// </summary>
+    private static async Task<byte[]?> LoginSidAsync(SqlConnection master, string login, CancellationToken cancellationToken)
+    {
+        await using var command = Command(
+            master,
+            "SELECT TOP (1) [sid] FROM (SELECT [sid] FROM sys.sql_logins WHERE [name] = @login UNION ALL SELECT [sid] FROM sys.server_principals WHERE [name] = @login) AS [logins];",
+            ("@login", login));
+        return await command.ExecuteScalarAsync(cancellationToken) as byte[];
+    }
+
+    /// <summary>
     /// Creates the database user for the login, or maps it again after a restore from another server. An Entra identity
     /// is a user of its own (<c>FROM EXTERNAL PROVIDER</c>, ADR 0086), which only an Entra administrator may create.
     /// </summary>
-    private static Task EnsureUserAsync(SqlConnection database, string login, bool entra, CancellationToken cancellationToken) =>
-        entra
-        ? ExecuteAsync(database, "IF USER_ID(@login) IS NULL BEGIN DECLARE @sql nvarchar(max) = N'CREATE USER ' + QUOTENAME(@login) + N' FROM EXTERNAL PROVIDER'; EXEC (@sql); END", cancellationToken, ("@login", login))
-        : ExecuteAsync(
+    private static async Task EnsureUserAsync(SqlConnection database, string login, byte[]? loginSid, bool entra, CancellationToken cancellationToken)
+    {
+        if (entra)
+        {
+            await ExecuteAsync(database, "IF USER_ID(@login) IS NULL BEGIN DECLARE @sql nvarchar(max) = N'CREATE USER ' + QUOTENAME(@login) + N' FROM EXTERNAL PROVIDER'; EXEC (@sql); END", cancellationToken, ("@login", login));
+            return;
+        }
+
+        await using var command = Command(
             database,
             """
             DECLARE @sql nvarchar(max) = CASE
                 WHEN USER_ID(@login) IS NULL THEN N'CREATE USER ' + QUOTENAME(@login) + N' FOR LOGIN ' + QUOTENAME(@login)
-                WHEN (SELECT [sid] FROM sys.database_principals WHERE [name] = @login) <> SUSER_SID(@login) THEN N'ALTER USER ' + QUOTENAME(@login) + N' WITH LOGIN = ' + QUOTENAME(@login)
+                WHEN (SELECT [sid] FROM sys.database_principals WHERE [name] = @login) <> @sid THEN N'ALTER USER ' + QUOTENAME(@login) + N' WITH LOGIN = ' + QUOTENAME(@login)
                 ELSE N'' END;
             EXEC (@sql);
             """,
-            cancellationToken,
             ("@login", login));
+        command.Parameters.Add(Sid(loginSid));
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
 
     /// <summary>
     /// In the audit database the login may only add and read entries: it leaves every role, loses any other
     /// permission, may not own the database, and is denied UPDATE, DELETE and ALTER on the audit table. (CONTROL is
     /// not denied: denying it would deny INSERT and SELECT too.)
     /// </summary>
-    private static Task LimitAuditUserAsync(SqlConnection database, string login, CancellationToken cancellationToken) =>
-        ExecuteAsync(
+    private static async Task LimitAuditUserAsync(SqlConnection database, string login, byte[]? loginSid, CancellationToken cancellationToken)
+    {
+        await using var command = Command(
             database,
             """
             DECLARE @statement nvarchar(max) = N'';
-            IF SUSER_SNAME((SELECT [owner_sid] FROM sys.databases WHERE [name] = DB_NAME())) = @login
+            IF (SELECT [owner_sid] FROM sys.databases WHERE [name] = DB_NAME()) = @sid
                 SET @statement = N'ALTER AUTHORIZATION ON DATABASE::' + QUOTENAME(DB_NAME()) + N' TO ' + QUOTENAME(SUSER_SNAME()) + N';';
 
             SELECT @statement += N'ALTER ROLE ' + QUOTENAME(r.[name]) + N' DROP MEMBER ' + QUOTENAME(@login) + N';'
@@ -261,8 +287,10 @@ public sealed class DatabaseProvisioner(ILogger<DatabaseProvisioner> logger, Sql
                 + N'DENY INSERT, UPDATE, DELETE, ALTER, TAKE OWNERSHIP ON [dbo].[__EFMigrationsHistory] TO ' + QUOTENAME(@login) + N';';
             EXEC (@statement);
             """,
-            cancellationToken,
             ("@login", login));
+        command.Parameters.Add(Sid(loginSid));
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
 
     private static async Task ExecuteAsync(SqlConnection connection, string sql, CancellationToken cancellationToken, params (string Name, string Value)[] parameters)
     {
@@ -280,4 +308,6 @@ public sealed class DatabaseProvisioner(ILogger<DatabaseProvisioner> logger, Sql
 
         return command;
     }
+
+    private static SqlParameter Sid(byte[]? sid) => new("@sid", System.Data.SqlDbType.VarBinary, 85) { Value = (object?)sid ?? DBNull.Value };
 }
