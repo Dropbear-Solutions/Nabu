@@ -42,8 +42,16 @@ public sealed record BackupManifest(
     bool FilesEncrypted,
     int Files,
     long FileBytes,
-    BackupChecksums? Checksums = null)
+    BackupChecksums? Checksums = null,
+    DateTime? AzurePointInTimeUtc = null)
 {
+    /// <summary>
+    /// DEP-04 (ADR 0086): the backup holds no database backups, because the databases are on Azure SQL, which keeps
+    /// their backups itself (<see cref="AzurePointInTimeUtc"/> is set): they are restored with Azure's point-in-time
+    /// restore to that time, then the files with <c>restore --files-only</c>.
+    /// </summary>
+    public bool DatabasesKeptByAzure => AzurePointInTimeUtc is not null;
+
     public const string FormatName = "nabu-backup";
 
     /// <summary>The format's version: 1, which only gains properties (older Nabu versions ignore the checksums).</summary>
@@ -71,6 +79,11 @@ public sealed record BackupChecksums(
 /// database (copy-only, so they do not disturb a backup routine the database administrator already runs), every stored
 /// file byte for byte (encrypted ones stay sealed), and a manifest. Restoring puts both databases and the files back,
 /// with the server stopped, then provisions again so Nabu's login matches the restored databases on any server.
+/// <para>
+/// DEP-04 (ADR 0086): Azure SQL cannot write a backup to a folder; it keeps point-in-time backups of its own instead. On
+/// Azure a backup holds the files and the time to restore the databases to; <c>restore --files-only</c> puts the files
+/// back after the databases were restored with Azure's point-in-time restore.
+/// </para>
 /// </summary>
 public sealed partial class BackupService(
     IConfiguration configuration,
@@ -79,6 +92,7 @@ public sealed partial class BackupService(
     LocalDiskBlobStore disk,
     AzureBlobStore azure,
     NabuDbContext db,
+    SqlServerEngine engine,
     ILoggerFactory loggers,
     ILogger<BackupService> logger)
 {
@@ -93,14 +107,25 @@ public sealed partial class BackupService(
         Directory.CreateDirectory(folder);
 
         var databaseChecksums = new SortedDictionary<string, string?>(StringComparer.Ordinal);
+        DateTime? azurePointInTime = null;
         await using (var master = new SqlConnection(admin))
         {
             await master.OpenAsync(cancellationToken);
-            foreach (var database in new[] { main, audit })
+            if (SqlServerEngine.KeepsItsOwnBackups(await engine.DetectAsync(master, cancellationToken)))
             {
-                LogBackingUp(database);
-                await ExecuteAsync(master, $"BACKUP DATABASE {Quote(database)} TO DISK = @file WITH COPY_ONLY, INIT, FORMAT, CHECKSUM", cancellationToken, ("@file", SqlServerFile(name, database)));
-                databaseChecksums[database] = await DatabaseBackupSha256Async(master, SqlServerFile(name, database), cancellationToken);
+                // DEP-04 (ADR 0086): Azure keeps the databases' backups. The time is taken before the files are copied,
+                // so the databases restored to it refer to no file the backup lacks.
+                azurePointInTime = DateTime.UtcNow;
+                LogAzureDatabases(main, audit, azurePointInTime.Value);
+            }
+            else
+            {
+                foreach (var database in new[] { main, audit })
+                {
+                    LogBackingUp(database);
+                    await ExecuteAsync(master, $"BACKUP DATABASE {Quote(database)} TO DISK = @file WITH COPY_ONLY, INIT, FORMAT, CHECKSUM", cancellationToken, ("@file", SqlServerFile(name, database)));
+                    databaseChecksums[database] = await DatabaseBackupSha256Async(master, SqlServerFile(name, database), cancellationToken);
+                }
             }
         }
 
@@ -120,7 +145,8 @@ public sealed partial class BackupService(
             storage.Encryption.Enabled,
             files,
             bytes,
-            new BackupChecksums(BackupChecksums.Sha256, fileChecksums, databaseChecksums));
+            new BackupChecksums(BackupChecksums.Sha256, fileChecksums, databaseChecksums),
+            azurePointInTime);
         await File.WriteAllTextAsync(System.IO.Path.Combine(folder, BackupManifest.FileName), JsonSerializer.Serialize(manifest, Json), cancellationToken);
         LogDone(name, files);
         return (name, manifest);
@@ -131,8 +157,16 @@ public sealed partial class BackupService(
     /// server must be stopped. Refuses a backup made by a newer Nabu, whose database this version does not know, and,
     /// before changing anything, a backup whose files do not match its manifest's checksums (DEP-09) or whose database
     /// backups SQL Server finds damaged (<c>RESTORE VERIFYONLY ... WITH CHECKSUM</c>).
+    /// <para>
+    /// DEP-04 (ADR 0086): with <c>filesOnly</c>, the databases are left as they are and only the files are
+    /// checked and put back (after provisioning). That is the only way on Azure SQL, and for a backup made there: the
+    /// databases are restored first with Azure's point-in-time restore, to <see cref="BackupManifest.AzurePointInTimeUtc"/>.
+    /// </para>
     /// </summary>
-    public async Task<BackupManifest> RestoreAsync(string name, CancellationToken cancellationToken)
+    public Task<BackupManifest> RestoreAsync(string name, CancellationToken cancellationToken) => RestoreAsync(name, filesOnly: false, cancellationToken);
+
+    /// <inheritdoc cref="RestoreAsync(string, CancellationToken)"/>
+    public async Task<BackupManifest> RestoreAsync(string name, bool filesOnly, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(name) || name.IndexOfAny(['/', '\\']) >= 0 || name.Contains("..", StringComparison.Ordinal))
         {
@@ -163,10 +197,15 @@ public sealed partial class BackupService(
         await using (var master = new SqlConnection(admin))
         {
             await master.OpenAsync(cancellationToken);
+            var azure = SqlServerEngine.KeepsItsOwnBackups(await engine.DetectAsync(master, cancellationToken));
+            if (!filesOnly && (azure || manifest.DatabasesKeptByAzure))
+            {
+                throw new InvalidOperationException(AzureRestoreSteps(name, manifest, main, audit, azure));
+            }
 
             // DEP-09: everything is checked before anything is changed.
             var problems = await VerifyFilesAsync(folder, manifest, cancellationToken);
-            foreach (var database in new[] { manifest.Database, manifest.AuditDatabase })
+            foreach (var database in filesOnly ? [] : new[] { manifest.Database, manifest.AuditDatabase })
             {
                 problems.AddRange(await VerifyDatabaseBackupAsync(master, database, SqlServerFile(name, database), manifest.Checksums, cancellationToken));
             }
@@ -181,12 +220,15 @@ public sealed partial class BackupService(
                     $"{Environment.NewLine}Restore another backup, or copy this one again from where you keep its copies.");
             }
 
-            await RestoreDatabaseAsync(master, main, SqlServerFile(name, manifest.Database), cancellationToken);
-            await RestoreDatabaseAsync(master, audit, SqlServerFile(name, manifest.AuditDatabase), cancellationToken);
+            if (!filesOnly)
+            {
+                await RestoreDatabaseAsync(master, main, SqlServerFile(name, manifest.Database), cancellationToken);
+                await RestoreDatabaseAsync(master, audit, SqlServerFile(name, manifest.AuditDatabase), cancellationToken);
+            }
         }
 
         // The restored databases' users may belong to another server's login: provisioning links them again.
-        await new DatabaseProvisioner(loggers.CreateLogger<DatabaseProvisioner>()).ProvisionAsync(configuration, cancellationToken);
+        await new DatabaseProvisioner(loggers.CreateLogger<DatabaseProvisioner>(), engine).ProvisionAsync(configuration, cancellationToken);
         await CopyFilesInAsync(System.IO.Path.Combine(folder, "files"), manifest.Checksums?.Files.Keys, cancellationToken);
         LogRestored(name);
         return manifest;
@@ -306,6 +348,23 @@ public sealed partial class BackupService(
     }
 
     private string Root => System.IO.Path.GetFullPath(backupOptions.Value.Path);
+
+    /// <summary>DEP-04 (ADR 0086): what to do instead of a full restore when the databases are Azure SQL's.</summary>
+    private static string AzureRestoreSteps(string name, BackupManifest manifest, string main, string audit, bool azureTarget)
+    {
+        var when = manifest.AzurePointInTimeUtc is { } time
+            ? time.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)
+            : manifest.CreatedUtc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+        var why = manifest.DatabasesKeptByAzure
+            ? $"Backup {name} holds no databases: they are on Azure SQL, which keeps their backups itself."
+            : $"Backup {name} holds SQL Server backups of the databases, which {(azureTarget ? "this Azure SQL server" : "Azure SQL")} cannot restore.";
+        return why + Environment.NewLine
+            + (manifest.DatabasesKeptByAzure
+                ? $"1. Restore {main} and {audit} with Azure's point-in-time restore to {when} (Azure portal, or \"az sql db restore --time {when} ...\" for each, then rename the restored databases to {main} and {audit})."
+                : $"1. Move the databases to Azure SQL another way (for example a BACPAC export and import), or restore this backup on SQL Server instead.")
+            + Environment.NewLine
+            + $"2. Then put the files back, with the server stopped: restore {name} --files-only --yes. See docs/backup.md (Azure SQL).";
+    }
 
     /// <summary>
     /// Where SQL Server writes a database's backup: in the backup folder itself (which it can write to: the Docker image
@@ -466,6 +525,9 @@ public sealed partial class BackupService(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Backing up database {Database}.")]
     private partial void LogBackingUp(string database);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Databases {Database} and {AuditDatabase} are on Azure SQL, which keeps their backups: this backup holds the files, and the point in time {PointInTime:u} to restore the databases to.")]
+    private partial void LogAzureDatabases(string database, string auditDatabase, DateTime pointInTime);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Backup {Name} written, with {Files} files.")]
     private partial void LogDone(string name, int files);

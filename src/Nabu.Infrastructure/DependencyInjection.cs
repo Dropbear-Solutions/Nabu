@@ -104,6 +104,7 @@ public static class DependencyInjection
         services.AddSingleton<AzureBlobStore>();
         services.AddScoped<StorageMigration>();
         services.AddOptions<BackupOptions>().Bind(configuration.GetSection(BackupOptions.SectionName));
+        services.AddSingleton<SqlServerEngine>();
         services.AddScoped<BackupService>();
         services.AddSingleton<IBlobStore>(sp =>
         {
