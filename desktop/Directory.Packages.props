@@ -19,7 +19,7 @@
   </ItemGroup>
   <ItemGroup Label="Windows">
     <!-- DSK-01 to DSK-05: P/Invoke and COM declarations generated from Win32 metadata. MIT. -->
-    <PackageVersion Include="Microsoft.Windows.CsWin32" Version="0.3.371" />
+    <PackageVersion Include="Microsoft.Windows.CsWin32" Version="0.3.382" />
     <!-- DSK-06: OpenID Connect sign-in with PKCE through the system browser (RFC 8252). Apache-2.0. -->
     <PackageVersion Include="Duende.IdentityModel.OidcClient" Version="7.1.1" />
     <!-- DSK-06: the refresh token, encrypted for the Windows account (DPAPI). MIT. -->
