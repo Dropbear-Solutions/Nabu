@@ -31,6 +31,7 @@
         "BulkAction" => L["Action on several guides"].Value,
         "RedactionRule" => L["Redaction rule"].Value,
         "Page" => L["Page"].Value,
+        "Address" => L["IP address"].Value,
         "PageTemplate" => L["Page template"].Value,
         _ => null,
     };
@@ -45,7 +46,7 @@
     @* ADR 0084: failed sign-ins that match no account belong to no workspace; the server's workspace's Owners read them. *@
     @if (Model.ShowsUnmatchedSignIns)
     {
-        <p class="text-body-secondary" id="audit-unmatched">@L["As an Owner of the server's workspace, you also see the failed sign-ins that match no account: an address no account has, or someone a sign-in provider vouched for whom Nabu turned away. Owners of other workspaces never see them."]</p>
+        <p class="text-body-secondary" id="audit-unmatched">@L["As an Owner of the server's workspace, you also see the failed sign-ins that match no account (an address no account has, or someone a sign-in provider vouched for whom Nabu turned away) and the honey traps that strangers triggered. Owners of other workspaces never see them."]</p>
     }
 
     <form method="get" class="row g-2 align-items-end mb-3" id="audit-filter" aria-label="@L["Filter the audit log"]">
@@ -136,7 +137,7 @@
                                         <div class="small text-body-secondary text-break" translate="no">@email</div>
                                     }
                                 }
-                                else if (entry.Action == "user.sign_in_failed")
+                                else if (entry.Action is "user.sign_in_failed" or "honey_trap.triggered")
                                 {
                                     <span class="text-body-secondary">@L["Someone not signed in"]</span>
                                 }

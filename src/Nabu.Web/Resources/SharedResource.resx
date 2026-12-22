@@ -54,6 +54,9 @@
   <data name="1 member who signs in with a password has not set it up yet." xml:space="preserve">
     <value>1 member who signs in with a password has not set it up yet.</value>
   </data>
+  <data name="1 more honey trap triggered" xml:space="preserve">
+    <value>1 more honey trap triggered</value>
+  </data>
   <data name="1 new notification on Nabu" xml:space="preserve">
     <value>1 new notification on Nabu</value>
   </data>
@@ -111,6 +114,9 @@
   <data name="A backslash comes before a character that has no meaning after one." xml:space="preserve">
     <value>A backslash comes before a character that has no meaning after one.</value>
   </data>
+  <data name="A blocked account stays blocked until someone lets it back in. If its person did nothing wrong, someone else may have their password: have them change it, and check their access tokens." xml:space="preserve">
+    <value>A blocked account stays blocked until someone lets it back in. If its person did nothing wrong, someone else may have their password: have them change it, and check their access tokens.</value>
+  </data>
   <data name="A browser on {0}" xml:space="preserve">
     <value>A browser on {0}</value>
   </data>
@@ -141,6 +147,9 @@
   <data name="A folder cannot be moved into itself or into a folder inside it." xml:space="preserve">
     <value>A folder cannot be moved into itself or into a folder inside it.</value>
   </data>
+  <data name="A form was sent with a field filled in that people cannot see, as bots do." xml:space="preserve">
+    <value>A form was sent with a field filled in that people cannot see, as bots do.</value>
+  </data>
   <data name="A group starting with (? is not one .NET knows." xml:space="preserve">
     <value>A group starting with (? is not one .NET knows.</value>
   </data>
@@ -164,6 +173,12 @@
   </data>
   <data name="A heading is of level 2 or 3." xml:space="preserve">
     <value>A heading is of level 2 or 3.</value>
+  </data>
+  <data name="A honey trap was triggered" xml:space="preserve">
+    <value>A honey trap was triggered</value>
+  </data>
+  <data name="A link on some page led them there, so it may not have been their own doing." xml:space="preserve">
+    <value>A link on some page led them there, so it may not have been their own doing.</value>
   </data>
   <data name="A link's last day can be at most this many days after the day it is set, and a new link gets that day unless someone chooses an earlier one. Leave it empty for no limit." xml:space="preserve">
     <value>A link's last day can be at most this many days after the day it is set, and a new link gets that day unless someone chooses an earlier one. Leave it empty for no limit.</value>
@@ -227,6 +242,9 @@
   </data>
   <data name="A reply to a common request, with the guide that solves it." xml:space="preserve">
     <value>A reply to a common request, with the guide that solves it.</value>
+  </data>
+  <data name="A request from your IP address looked like part of an attack, so Nabu refuses all of them." xml:space="preserve">
+    <value>A request from your IP address looked like part of an attack, so Nabu refuses all of them.</value>
   </data>
   <data name="A reviewer approves a guide or a page you sent for review." xml:space="preserve">
     <value>A reviewer approves a guide or a page you sent for review.</value>
@@ -369,8 +387,20 @@
   <data name="Access removed" xml:space="preserve">
     <value>Access removed</value>
   </data>
+  <data name="Account" xml:space="preserve">
+    <value>Account</value>
+  </data>
+  <data name="Account and IP address" xml:space="preserve">
+    <value>Account and IP address</value>
+  </data>
   <data name="Account created" xml:space="preserve">
     <value>Account created</value>
+  </data>
+  <data name="Accounts blocked" xml:space="preserve">
+    <value>Accounts blocked</value>
+  </data>
+  <data name="Accounts seen at this address" xml:space="preserve">
+    <value>Accounts seen at this address</value>
   </data>
   <data name="Accounts, equipment and the first things to set up. Add the guides for each." xml:space="preserve">
     <value>Accounts, equipment and the first things to set up. Add the guides for each.</value>
@@ -531,6 +561,9 @@
   <data name="Address" xml:space="preserve">
     <value>Address</value>
   </data>
+  <data name="Addresses blocked" xml:space="preserve">
+    <value>Addresses blocked</value>
+  </data>
   <data name="Admin" xml:space="preserve">
     <value>Admin</value>
   </data>
@@ -681,14 +714,17 @@
   <data name="Approve" xml:space="preserve">
     <value>Approve</value>
   </data>
+  <data name="Archive" xml:space="preserve">
+    <value>Archive</value>
+  </data>
   <data name="Archived" xml:space="preserve">
     <value>Archived</value>
   </data>
   <data name="Arrow" xml:space="preserve">
     <value>Arrow</value>
   </data>
-  <data name="As an Owner of the server's workspace, you also see the failed sign-ins that match no account: an address no account has, or someone a sign-in provider vouched for whom Nabu turned away. Owners of other workspaces never see them." xml:space="preserve">
-    <value>As an Owner of the server's workspace, you also see the failed sign-ins that match no account: an address no account has, or someone a sign-in provider vouched for whom Nabu turned away. Owners of other workspaces never see them.</value>
+  <data name="As an Owner of the server's workspace, you also see the failed sign-ins that match no account (an address no account has, or someone a sign-in provider vouched for whom Nabu turned away) and the honey traps that strangers triggered. Owners of other workspaces never see them." xml:space="preserve">
+    <value>As an Owner of the server's workspace, you also see the failed sign-ins that match no account (an address no account has, or someone a sign-in provider vouched for whom Nabu turned away) and the honey traps that strangers triggered. Owners of other workspaces never see them.</value>
   </data>
   <data name="Ask an owner or admin of your workspace if you need access." xml:space="preserve">
     <value>Ask an owner or admin of your workspace if you need access.</value>
@@ -707,6 +743,9 @@
   </data>
   <data name="Asking the AI…" xml:space="preserve">
     <value>Asking the AI…</value>
+  </data>
+  <data name="At Cloudflare" xml:space="preserve">
+    <value>At Cloudflare</value>
   </data>
   <data name="At least {0} characters" xml:space="preserve">
     <value>At least {0} characters</value>
@@ -789,14 +828,44 @@
   <data name="Blank page" xml:space="preserve">
     <value>Blank page</value>
   </data>
+  <data name="Blocked" xml:space="preserve">
+    <value>Blocked</value>
+  </data>
+  <data name="Blocked IP address let back in" xml:space="preserve">
+    <value>Blocked IP address let back in</value>
+  </data>
+  <data name="Blocked IP addresses ({0})" xml:space="preserve">
+    <value>Blocked IP addresses ({0})</value>
+  </data>
+  <data name="Blocked account let back in" xml:space="preserve">
+    <value>Blocked account let back in</value>
+  </data>
+  <data name="Blocked accounts ({0})" xml:space="preserve">
+    <value>Blocked accounts ({0})</value>
+  </data>
   <data name="Blocked site" xml:space="preserve">
     <value>Blocked site</value>
+  </data>
+  <data name="Blocked until someone lets it back in." xml:space="preserve">
+    <value>Blocked until someone lets it back in.</value>
   </data>
   <data name="Blocks" xml:space="preserve">
     <value>Blocks</value>
   </data>
   <data name="Blocks of the page" xml:space="preserve">
     <value>Blocks of the page</value>
+  </data>
+  <data name="Blocks the IP address" xml:space="preserve">
+    <value>Blocks the IP address</value>
+  </data>
+  <data name="Blocks the account" xml:space="preserve">
+    <value>Blocks the account</value>
+  </data>
+  <data name="Blocks the account and the IP address" xml:space="preserve">
+    <value>Blocks the account and the IP address</value>
+  </data>
+  <data name="Blocks the account, or the IP address when nobody is signed in" xml:space="preserve">
+    <value>Blocks the account, or the IP address when nobody is signed in</value>
   </data>
   <data name="Blue" xml:space="preserve">
     <value>Blue</value>
@@ -831,6 +900,9 @@
   <data name="Browser extensions" xml:space="preserve">
     <value>Browser extensions</value>
   </data>
+  <data name="Browser or program" xml:space="preserve">
+    <value>Browser or program</value>
+  </data>
   <data name="Browsers" xml:space="preserve">
     <value>Browsers</value>
   </data>
@@ -845,6 +917,9 @@
   </data>
   <data name="Callout style" xml:space="preserve">
     <value>Callout style</value>
+  </data>
+  <data name="Came from" xml:space="preserve">
+    <value>Came from</value>
   </data>
   <data name="Can comment" xml:space="preserve">
     <value>Can comment</value>
@@ -1179,6 +1254,12 @@
   <data name="Close" xml:space="preserve">
     <value>Close</value>
   </data>
+  <data name="Cloudflare" xml:space="preserve">
+    <value>Cloudflare</value>
+  </data>
+  <data name="Cloudflare Ray ID" xml:space="preserve">
+    <value>Cloudflare Ray ID</value>
+  </data>
   <data name="Cmd" xml:space="preserve">
     <value>Cmd</value>
   </data>
@@ -1268,6 +1349,9 @@
   </data>
   <data name="Count views, without names (recommended)" xml:space="preserve">
     <value>Count views, without names (recommended)</value>
+  </data>
+  <data name="Country" xml:space="preserve">
+    <value>Country</value>
   </data>
   <data name="Create" xml:space="preserve">
     <value>Create</value>
@@ -1388,6 +1472,18 @@
   </data>
   <data name="Deactivated on" xml:space="preserve">
     <value>Deactivated on</value>
+  </data>
+  <data name="Decoy API token" xml:space="preserve">
+    <value>Decoy API token</value>
+  </data>
+  <data name="Decoy account" xml:space="preserve">
+    <value>Decoy account</value>
+  </data>
+  <data name="Decoy address" xml:space="preserve">
+    <value>Decoy address</value>
+  </data>
+  <data name="Decoy guide or page" xml:space="preserve">
+    <value>Decoy guide or page</value>
   </data>
   <data name="Default access for new share links" xml:space="preserve">
     <value>Default access for new share links</value>
@@ -1899,6 +1995,9 @@
   <data name="Finish the review? Everything blurred in this guide's screenshots becomes part of them for good, and nobody can remove it afterwards." xml:space="preserve">
     <value>Finish the review? Everything blurred in this guide's screenshots becomes part of them for good, and nobody can remove it afterwards.</value>
   </data>
+  <data name="First" xml:space="preserve">
+    <value>First</value>
+  </data>
   <data name="First checks" xml:space="preserve">
     <value>First checks</value>
   </data>
@@ -2121,6 +2220,12 @@
   <data name="Hi {0}, confirm your email address to finish creating your Nabu account." xml:space="preserve">
     <value>Hi {0}, confirm your email address to finish creating your Nabu account.</value>
   </data>
+  <data name="Hidden form field" xml:space="preserve">
+    <value>Hidden form field</value>
+  </data>
+  <data name="Hidden link" xml:space="preserve">
+    <value>Hidden link</value>
+  </data>
   <data name="High contrast" xml:space="preserve">
     <value>High contrast</value>
   </data>
@@ -2132,6 +2237,33 @@
   </data>
   <data name="Home" xml:space="preserve">
     <value>Home</value>
+  </data>
+  <data name="Honey trap" xml:space="preserve">
+    <value>Honey trap</value>
+  </data>
+  <data name="Honey trap alerts arrive here" xml:space="preserve">
+    <value>Honey trap alerts arrive here</value>
+  </data>
+  <data name="Honey trap triggered" xml:space="preserve">
+    <value>Honey trap triggered</value>
+  </data>
+  <data name="Honey trap triggered by {0}: account and address blocked" xml:space="preserve">
+    <value>Honey trap triggered by {0}: account and address blocked</value>
+  </data>
+  <data name="Honey trap triggered by {0}: account blocked" xml:space="preserve">
+    <value>Honey trap triggered by {0}: account blocked</value>
+  </data>
+  <data name="Honey trap triggered by {0}: address blocked" xml:space="preserve">
+    <value>Honey trap triggered by {0}: address blocked</value>
+  </data>
+  <data name="Honey trap triggered by {0}: nobody blocked" xml:space="preserve">
+    <value>Honey trap triggered by {0}: nobody blocked</value>
+  </data>
+  <data name="Honey traps" xml:space="preserve">
+    <value>Honey traps</value>
+  </data>
+  <data name="Honey traps are bait that nobody using Nabu normally ever touches. Whoever does is blocked, on the whole server, and an alert goes to {0}." xml:space="preserve">
+    <value>Honey traps are bait that nobody using Nabu normally ever touches. Whoever does is blocked, on the whole server, and an alert goes to {0}.</value>
   </data>
   <data name="How it was shown" xml:space="preserve">
     <value>How it was shown</value>
@@ -2169,6 +2301,9 @@
   <data name="IP address" xml:space="preserve">
     <value>IP address</value>
   </data>
+  <data name="IP addresses" xml:space="preserve">
+    <value>IP addresses</value>
+  </data>
   <data name="IT ticket response" xml:space="preserve">
     <value>IT ticket response</value>
   </data>
@@ -2184,8 +2319,17 @@
   <data name="If this does not help" xml:space="preserve">
     <value>If this does not help</value>
   </data>
+  <data name="If this is a mistake, contact the people who run this Nabu server and give them this address: {0}" xml:space="preserve">
+    <value>If this is a mistake, contact the people who run this Nabu server and give them this address: {0}</value>
+  </data>
+  <data name="If this is a mistake, contact the people who run this Nabu server. They can let you back in." xml:space="preserve">
+    <value>If this is a mistake, contact the people who run this Nabu server. They can let you back in.</value>
+  </data>
   <data name="If this is their only workspace, they can no longer sign in at all." xml:space="preserve">
     <value>If this is their only workspace, they can no longer sign in at all.</value>
+  </data>
+  <data name="If this was a mistake, let them back in on the Honey traps page, or with this command in the deploy folder on the server:" xml:space="preserve">
+    <value>If this was a mistake, let them back in on the Honey traps page, or with this command in the deploy folder on the server:</value>
   </data>
   <data name="If this wasn't you, you can ignore this email." xml:space="preserve">
     <value>If this wasn't you, you can ignore this email.</value>
@@ -2409,6 +2553,9 @@
   <data name="Large" xml:space="preserve">
     <value>Large</value>
   </data>
+  <data name="Last" xml:space="preserve">
+    <value>Last</value>
+  </data>
   <data name="Last active" xml:space="preserve">
     <value>Last active</value>
   </data>
@@ -2436,6 +2583,9 @@
   <data name="Last {0} days" xml:space="preserve">
     <value>Last {0} days</value>
   </data>
+  <data name="Lately triggered" xml:space="preserve">
+    <value>Lately triggered</value>
+  </data>
   <data name="Latest activity" xml:space="preserve">
     <value>Latest activity</value>
   </data>
@@ -2460,6 +2610,9 @@
   <data name="Leave the user name and password out of the address: the signature proves the messages are from Nabu." xml:space="preserve">
     <value>Leave the user name and password out of the address: the signature proves the messages are from Nabu.</value>
   </data>
+  <data name="Leave this empty" xml:space="preserve">
+    <value>Leave this empty</value>
+  </data>
   <data name="Left" xml:space="preserve">
     <value>Left</value>
   </data>
@@ -2471,6 +2624,15 @@
   </data>
   <data name="Lessons with their guides, and a summary to check what was learnt." xml:space="preserve">
     <value>Lessons with their guides, and a summary to check what was learnt.</value>
+  </data>
+  <data name="Let back in" xml:space="preserve">
+    <value>Let back in</value>
+  </data>
+  <data name="Let back in by hand" xml:space="preserve">
+    <value>Let back in by hand</value>
+  </data>
+  <data name="Let back in: {0}" xml:space="preserve">
+    <value>Let back in: {0}</value>
   </data>
   <data name="Let people from my organisation join" xml:space="preserve">
     <value>Let people from my organisation join</value>
@@ -2721,6 +2883,9 @@
   <data name="More actions" xml:space="preserve">
     <value>More actions</value>
   </data>
+  <data name="More honey traps were triggered" xml:space="preserve">
+    <value>More honey traps were triggered</value>
+  </data>
   <data name="More screenshots wait for review. Decide on these to see the next ones." xml:space="preserve">
     <value>More screenshots wait for review. Decide on these to see the next ones.</value>
   </data>
@@ -2783,6 +2948,9 @@
   </data>
   <data name="Nabu also keeps a version after ten minutes without changes. Versions you save are kept for good; the others are thinned out as they get older." xml:space="preserve">
     <value>Nabu also keeps a version after ten minutes without changes. Versions you save are kept for good; the others are thinned out as they get older.</value>
+  </data>
+  <data name="Nabu at {0}" xml:space="preserve">
+    <value>Nabu at {0}</value>
   </data>
   <data name="Nabu browser extension" xml:space="preserve">
     <value>Nabu browser extension</value>
@@ -2931,6 +3099,9 @@
   <data name="No AI calls yet." xml:space="preserve">
     <value>No AI calls yet.</value>
   </data>
+  <data name="No IP address is blocked." xml:space="preserve">
+    <value>No IP address is blocked.</value>
+  </data>
   <data name="No access" xml:space="preserve">
     <value>No access</value>
   </data>
@@ -2940,8 +3111,14 @@
   <data name="No account" xml:space="preserve">
     <value>No account</value>
   </data>
+  <data name="No account is blocked." xml:space="preserve">
+    <value>No account is blocked.</value>
+  </data>
   <data name="No approval needed" xml:space="preserve">
     <value>No approval needed</value>
+  </data>
+  <data name="No bait yet" xml:space="preserve">
+    <value>No bait yet</value>
   </data>
   <data name="No browser extension is signed in to your account." xml:space="preserve">
     <value>No browser extension is signed in to your account.</value>
@@ -2969,6 +3146,9 @@
   </data>
   <data name="No guides yet" xml:space="preserve">
     <value>No guides yet</value>
+  </data>
+  <data name="No honey trap has been triggered." xml:space="preserve">
+    <value>No honey trap has been triggered.</value>
   </data>
   <data name="No logo yet." xml:space="preserve">
     <value>No logo yet.</value>
@@ -3024,11 +3204,20 @@
   <data name="No views yet." xml:space="preserve">
     <value>No views yet.</value>
   </data>
+  <data name="Nobody" xml:space="preserve">
+    <value>Nobody</value>
+  </data>
   <data name="Nobody has made a guide yet." xml:space="preserve">
     <value>Nobody has made a guide yet.</value>
   </data>
   <data name="Nobody is in this team yet." xml:space="preserve">
     <value>Nobody is in this team yet.</value>
+  </data>
+  <data name="Nobody was signed in" xml:space="preserve">
+    <value>Nobody was signed in</value>
+  </data>
+  <data name="Nobody was signed in, and this trap blocks accounts only." xml:space="preserve">
+    <value>Nobody was signed in, and this trap blocks accounts only.</value>
   </data>
   <data name="None" xml:space="preserve">
     <value>None</value>
@@ -3042,6 +3231,9 @@
   <data name="None yet. Open a page and choose “Save as template” to add one." xml:space="preserve">
     <value>None yet. Open a page and choose “Save as template” to add one.</value>
   </data>
+  <data name="Not blocked there: HoneyTraps:Cloudflare is switched off." xml:space="preserve">
+    <value>Not blocked there: HoneyTraps:Cloudflare is switched off.</value>
+  </data>
   <data name="Not known" xml:space="preserve">
     <value>Not known</value>
   </data>
@@ -3050,6 +3242,9 @@
   </data>
   <data name="Not published yet" xml:space="preserve">
     <value>Not published yet</value>
+  </data>
+  <data name="Not yet" xml:space="preserve">
+    <value>Not yet</value>
   </data>
   <data name="Note" xml:space="preserve">
     <value>Note</value>
@@ -3192,6 +3387,9 @@
   <data name="Only owners and admins can see it, and each time one is opened is recorded in the audit log." xml:space="preserve">
     <value>Only owners and admins can see it, and each time one is opened is recorded in the audit log.</value>
   </data>
+  <data name="Only sends an alert" xml:space="preserve">
+    <value>Only sends an alert</value>
+  </data>
   <data name="Only steps and callouts can be duplicated." xml:space="preserve">
     <value>Only steps and callouts can be duplicated.</value>
   </data>
@@ -3209,6 +3407,9 @@
   </data>
   <data name="Only the guide's owner or a workspace owner or admin can transfer it." xml:space="preserve">
     <value>Only the guide's owner or a workspace owner or admin can transfer it.</value>
+  </data>
+  <data name="Only the latest {0} are listed." xml:space="preserve">
+    <value>Only the latest {0} are listed.</value>
   </data>
   <data name="Only the page's owner and workspace admins can share it." xml:space="preserve">
     <value>Only the page's owner and workspace admins can share it.</value>
@@ -3231,6 +3432,9 @@
   <data name="Only the workspace's Owners and Admins can try failed work again." xml:space="preserve">
     <value>Only the workspace's Owners and Admins can try failed work again.</value>
   </data>
+  <data name="Only this server refuses them: Cloudflare is switched off in the settings (HoneyTraps:Cloudflare)." xml:space="preserve">
+    <value>Only this server refuses them: Cloudflare is switched off in the settings (HoneyTraps:Cloudflare).</value>
+  </data>
   <data name="Only two steps next to each other can be merged." xml:space="preserve">
     <value>Only two steps next to each other can be merged.</value>
   </data>
@@ -3251,6 +3455,9 @@
   </data>
   <data name="Open it in a new tab" xml:space="preserve">
     <value>Open it in a new tab</value>
+  </data>
+  <data name="Open the Honey traps page" xml:space="preserve">
+    <value>Open the Honey traps page</value>
   </data>
   <data name="Open the audit log" xml:space="preserve">
     <value>Open the audit log</value>
@@ -4191,6 +4398,9 @@
   <data name="Service" xml:space="preserve">
     <value>Service</value>
   </data>
+  <data name="Set" xml:space="preserve">
+    <value>Set</value>
+  </data>
   <data name="Set &lt;code&gt;Authentication:Microsoft:ClientSecretExpiresOn&lt;/code&gt; to the day the secret expires, and admins are warned before it does." xml:space="preserve">
     <value>Set &lt;code&gt;Authentication:Microsoft:ClientSecretExpiresOn&lt;/code&gt; to the day the secret expires, and admins are warned before it does.</value>
   </data>
@@ -4425,6 +4635,9 @@
   <data name="Signing key" xml:space="preserve">
     <value>Signing key</value>
   </data>
+  <data name="Since" xml:space="preserve">
+    <value>Since</value>
+  </data>
   <data name="Site is a host name, such as app.example.com, or a web address that starts with http:// or https://." xml:space="preserve">
     <value>Site is a host name, such as app.example.com, or a web address that starts with http:// or https://.</value>
   </data>
@@ -4452,11 +4665,17 @@
   <data name="Someone" xml:space="preserve">
     <value>Someone</value>
   </data>
+  <data name="Someone asked for an address that Nabu does not have and that attackers' tools look for." xml:space="preserve">
+    <value>Someone asked for an address that Nabu does not have and that attackers' tools look for.</value>
+  </data>
   <data name="Someone asked to reset the password for your Nabu account. Use the button below to choose a new password. The link works for 3 hours." xml:space="preserve">
     <value>Someone asked to reset the password for your Nabu account. Use the button below to choose a new password. The link works for 3 hours.</value>
   </data>
   <data name="Someone asks you to review a guide or a page before readers get it." xml:space="preserve">
     <value>Someone asks you to review a guide or a page before readers get it.</value>
+  </data>
+  <data name="Someone called the API with a token that was planted as bait and never worked." xml:space="preserve">
+    <value>Someone called the API with a token that was planted as bait and never worked.</value>
   </data>
   <data name="Someone changed that screenshot meanwhile. Here it is as it is now: decide again." xml:space="preserve">
     <value>Someone changed that screenshot meanwhile. Here it is as it is now: decide again.</value>
@@ -4515,11 +4734,23 @@
   <data name="Someone not signed in" xml:space="preserve">
     <value>Someone not signed in</value>
   </data>
+  <data name="Someone opened a guide or page that was planted as bait." xml:space="preserve">
+    <value>Someone opened a guide or page that was planted as bait.</value>
+  </data>
   <data name="Someone replies in a thread you started or replied in." xml:space="preserve">
     <value>Someone replies in a thread you started or replied in.</value>
   </data>
   <data name="Someone tried to register a new Nabu account with this email address, but you already have one." xml:space="preserve">
     <value>Someone tried to register a new Nabu account with this email address, but you already have one.</value>
+  </data>
+  <data name="Someone used an email address that was planted as bait and that no account has." xml:space="preserve">
+    <value>Someone used an email address that was planted as bait and that no account has.</value>
+  </data>
+  <data name="Something done with your account looked like part of an attack. If it wasn't you, someone else may be using your account." xml:space="preserve">
+    <value>Something done with your account looked like part of an attack. If it wasn't you, someone else may be using your account.</value>
+  </data>
+  <data name="Something followed a link that people cannot see and that robots.txt tells crawlers to leave alone." xml:space="preserve">
+    <value>Something followed a link that people cannot see and that robots.txt tells crawlers to leave alone.</value>
   </data>
   <data name="Something went wrong" xml:space="preserve">
     <value>Something went wrong</value>
@@ -4737,6 +4968,9 @@
   <data name="Test at most {0} characters at a time." xml:space="preserve">
     <value>Test at most {0} characters at a time.</value>
   </data>
+  <data name="Test of the honey trap alerts" xml:space="preserve">
+    <value>Test of the honey trap alerts</value>
+  </data>
   <data name="Test the connection" xml:space="preserve">
     <value>Test the connection</value>
   </data>
@@ -4763,6 +4997,9 @@
   </data>
   <data name="That area stays blurred." xml:space="preserve">
     <value>That area stays blurred.</value>
+  </data>
+  <data name="That block has already ended." xml:space="preserve">
+    <value>That block has already ended.</value>
   </data>
   <data name="That browser is signed out. It has to sign in again." xml:space="preserve">
     <value>That browser is signed out. It has to sign in again.</value>
@@ -4863,11 +5100,23 @@
   <data name="The PDF is protected with a password. Export it from Scribe again without one, and import that file." xml:space="preserve">
     <value>The PDF is protected with a password. Export it from Scribe again without one, and import that file.</value>
   </data>
+  <data name="The account" xml:space="preserve">
+    <value>The account</value>
+  </data>
+  <data name="The address is on a private network or is a proxy's, so blocking it could shut everybody out." xml:space="preserve">
+    <value>The address is on a private network or is a proxy's, so blocking it could shut everybody out.</value>
+  </data>
   <data name="The address of the workspace's guides. It stays the same when the name changes, so links and bookmarks keep working." xml:space="preserve">
     <value>The address of the workspace's guides. It stays the same when the name changes, so links and bookmarks keep working.</value>
   </data>
   <data name="The address starts with http://, which this server does not allow: use https://." xml:space="preserve">
     <value>The address starts with http://, which this server does not allow: use https://.</value>
+  </data>
+  <data name="The address, at Cloudflare" xml:space="preserve">
+    <value>The address, at Cloudflare</value>
+  </data>
+  <data name="The address, in Nabu" xml:space="preserve">
+    <value>The address, in Nabu</value>
   </data>
   <data name="The alert or symptom that leads here." xml:space="preserve">
     <value>The alert or symptom that leads here.</value>
@@ -5024,6 +5273,9 @@
   </data>
   <data name="The link is incomplete or has been replaced." xml:space="preserve">
     <value>The link is incomplete or has been replaced.</value>
+  </data>
+  <data name="The list &quot;{0}&quot; in Cloudflare Zero Trust could not be brought up to date. Nabu keeps trying." xml:space="preserve">
+    <value>The list "{0}" in Cloudflare Zero Trust could not be brought up to date. Nabu keeps trying.</value>
   </data>
   <data name="The logo and colour appear across the workspace's pages and its shared guides, made dark or light enough to read. PDF, Word and HTML exports start with the logo, use the colour for the line under the title and the step numbers, and end every page with the footer text." xml:space="preserve">
     <value>The logo and colour appear across the workspace's pages and its shared guides, made dark or light enough to read. PDF, Word and HTML exports start with the logo, use the colour for the line under the title and the step numbers, and end every page with the footer text.</value>
@@ -5199,6 +5451,9 @@
   <data name="The top level" xml:space="preserve">
     <value>The top level</value>
   </data>
+  <data name="The traps" xml:space="preserve">
+    <value>The traps</value>
+  </data>
   <data name="The trash is empty." xml:space="preserve">
     <value>The trash is empty.</value>
   </data>
@@ -5265,14 +5520,29 @@
   <data name="There is no step after this one to merge with." xml:space="preserve">
     <value>There is no step after this one to merge with.</value>
   </data>
+  <data name="There were too many for an alert each. The accounts and addresses were blocked all the same; the Honey traps page lists them." xml:space="preserve">
+    <value>There were too many for an alert each. The accounts and addresses were blocked all the same; the Honey traps page lists them.</value>
+  </data>
   <data name="These areas look like personal data, so they are blurred for everyone. Keep the ones that are, and remove the others: a removed area shows again once you apply." xml:space="preserve">
     <value>These areas look like personal data, so they are blurred for everyone. Keep the ones that are, and remove the others: a removed area shows again once you apply.</value>
+  </data>
+  <data name="They also go on the list &quot;{0}&quot; in Cloudflare Zero Trust." xml:space="preserve">
+    <value>They also go on the list "{0}" in Cloudflare Zero Trust.</value>
   </data>
   <data name="They are a member of another workspace too. The server's operator can download or erase their data." xml:space="preserve">
     <value>They are a member of another workspace too. The server's operator can download or erase their data.</value>
   </data>
   <data name="They are a member of another workspace too. The server's operator can erase them." xml:space="preserve">
     <value>They are a member of another workspace too. The server's operator can erase them.</value>
+  </data>
+  <data name="They are also on the list &quot;{0}&quot; in Cloudflare Zero Trust, brought up to date on {1}." xml:space="preserve">
+    <value>They are also on the list "{0}" in Cloudflare Zero Trust, brought up to date on {1}.</value>
+  </data>
+  <data name="They are on the list of those who are never blocked." xml:space="preserve">
+    <value>They are on the list of those who are never blocked.</value>
+  </data>
+  <data name="They are set in the server's settings (HoneyTraps), by the people who run it." xml:space="preserve">
+    <value>They are set in the server's settings (HoneyTraps), by the people who run it.</value>
   </data>
   <data name="They are the only owner of {0}, which has other members. Make someone else an owner first." xml:space="preserve">
     <value>They are the only owner of {0}, which has other members. Make someone else an owner first.</value>
@@ -5369,6 +5639,9 @@
   </data>
   <data name="This invitation was sent to a different email address." xml:space="preserve">
     <value>This invitation was sent to a different email address.</value>
+  </data>
+  <data name="This is a test, sent by the &quot;honey-traps test&quot; command. No trap was triggered and nobody was blocked." xml:space="preserve">
+    <value>This is a test, sent by the "honey-traps test" command. No trap was triggered and nobody was blocked.</value>
   </data>
   <data name="This is an API key: delete it on the API keys page." xml:space="preserve">
     <value>This is an API key: delete it on the API keys page.</value>
@@ -5477,6 +5750,9 @@
   </data>
   <data name="This token does not have the {0} scope this needs." xml:space="preserve">
     <value>This token does not have the {0} scope this needs.</value>
+  </data>
+  <data name="This trap only sends alerts." xml:space="preserve">
+    <value>This trap only sends alerts.</value>
   </data>
   <data name="This video is on a site this server does not show." xml:space="preserve">
     <value>This video is on a site this server does not show.</value>
@@ -5811,6 +6087,9 @@
   <data name="Unread:" xml:space="preserve">
     <value>Unread:</value>
   </data>
+  <data name="Until" xml:space="preserve">
+    <value>Until</value>
+  </data>
   <data name="Until {0}, messages are also signed with the key before the last new one." xml:space="preserve">
     <value>Until {0}, messages are also signed with the key before the last new one.</value>
   </data>
@@ -6104,6 +6383,9 @@
   </data>
   <data name="Whoever runs the Nabu server should renew it: see “Renewing the credential” in docs/microsoft-setup.md." xml:space="preserve">
     <value>Whoever runs the Nabu server should renew it: see “Renewing the credential” in docs/microsoft-setup.md.</value>
+  </data>
+  <data name="Why" xml:space="preserve">
+    <value>Why</value>
   </data>
   <data name="Why this procedure exists and what it achieves." xml:space="preserve">
     <value>Why this procedure exists and what it achieves.</value>
@@ -6411,6 +6693,9 @@
   <data name="You're signed in as &lt;strong&gt;{0}&lt;/strong&gt;, but this invitation was sent to &lt;strong&gt;{1}&lt;/strong&gt;." xml:space="preserve">
     <value>You're signed in as &lt;strong&gt;{0}&lt;/strong&gt;, but this invitation was sent to &lt;strong&gt;{1}&lt;/strong&gt;.</value>
   </data>
+  <data name="Your IP address is blocked" xml:space="preserve">
+    <value>Your IP address is blocked</value>
+  </data>
   <data name="Your Microsoft account doesn't share an email address, so Nabu can't create an account for it." xml:space="preserve">
     <value>Your Microsoft account doesn't share an email address, so Nabu can't create an account for it.</value>
   </data>
@@ -6458,6 +6743,12 @@
   </data>
   <data name="Your account is already linked to a different {0} account. Unlink it first." xml:space="preserve">
     <value>Your account is already linked to a different {0} account. Unlink it first.</value>
+  </data>
+  <data name="Your account is blocked" xml:space="preserve">
+    <value>Your account is blocked</value>
+  </data>
+  <data name="Your account is blocked, because something done with it looked like part of an attack. Contact the people who run this Nabu server; they can let you back in." xml:space="preserve">
+    <value>Your account is blocked, because something done with it looked like part of an attack. Contact the people who run this Nabu server; they can let you back in.</value>
   </data>
   <data name="Your account was deleted." xml:space="preserve">
     <value>Your account was deleted.</value>
@@ -6573,6 +6864,9 @@
   <data name="a page you can no longer open" xml:space="preserve">
     <value>a page you can no longer open</value>
   </data>
+  <data name="an unknown visitor" xml:space="preserve">
+    <value>an unknown visitor</value>
+  </data>
   <data name="by {0}" xml:space="preserve">
     <value>by {0}</value>
   </data>
@@ -6650,6 +6944,9 @@
   </data>
   <data name="{0} asked you to review {1}" xml:space="preserve">
     <value>{0} asked you to review {1}</value>
+  </data>
+  <data name="{0} at {1} ({2})" xml:space="preserve">
+    <value>{0} at {1} ({2})</value>
   </data>
   <data name="{0} cannot edit this guide, so cannot review it." xml:space="preserve">
     <value>{0} cannot edit this guide, so cannot review it.</value>
@@ -6738,8 +7035,17 @@
   <data name="{0} is already deactivated." xml:space="preserve">
     <value>{0} is already deactivated.</value>
   </data>
+  <data name="{0} is blocked until someone lets it back in." xml:space="preserve">
+    <value>{0} is blocked until someone lets it back in.</value>
+  </data>
+  <data name="{0} is blocked until {1}." xml:space="preserve">
+    <value>{0} is blocked until {1}.</value>
+  </data>
   <data name="{0} is deactivated in this workspace. Reactivate them from the list of deactivated members." xml:space="preserve">
     <value>{0} is deactivated in this workspace. Reactivate them from the list of deactivated members.</value>
+  </data>
+  <data name="{0} is let back in." xml:space="preserve">
+    <value>{0} is let back in.</value>
   </data>
   <data name="{0} is not in the expected format." xml:space="preserve">
     <value>{0} is not in the expected format.</value>
@@ -6773,6 +7079,9 @@
   </data>
   <data name="{0} mentioned you in a comment on {1}" xml:space="preserve">
     <value>{0} mentioned you in a comment on {1}</value>
+  </data>
+  <data name="{0} more honey traps triggered" xml:space="preserve">
+    <value>{0} more honey traps triggered</value>
   </data>
   <data name="{0} ms" xml:space="preserve">
     <value>{0} ms</value>

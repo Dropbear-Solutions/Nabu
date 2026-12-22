@@ -1,0 +1,12 @@
+@using Nabu.Core.HoneyTraps
+@using Nabu.Web.HoneyTraps
+@inject Nabu.Infrastructure.HoneyTraps.HoneyTrapRules HoneyTraps
+@* SEC-20 (ADR 0091): a field that neither people, screen readers nor browsers' form filling ever see. Bots read the page's
+   source and fill in every field; the page then does nothing with the form (HoneyFieldAttribute). *@
+@if (HoneyTraps.IsSet(HoneyTrapKind.HiddenField))
+{
+    <div hidden>
+        <label for="website">@L["Leave this empty"]</label>
+        <input type="text" id="website" name="@HoneyFieldAttribute.FieldName" autocomplete="off" tabindex="-1" />
+    </div>
+}

@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using Nabu.Core.Accounts;
 using Nabu.Infrastructure.Identity;
 using Nabu.Web.Accounts;
+using Nabu.Web.HoneyTraps;
 using Nabu.Web.Security;
 
 namespace Nabu.Web.Pages.Account;
@@ -17,6 +18,7 @@ namespace Nabu.Web.Pages.Account;
 /// </summary>
 [AllowAnonymous]
 [EnableRateLimiting(RateLimits.SignIn)]
+[HoneyField] // SEC-20
 [LocalAccountsOnly]
 public sealed class RegisterModel(AccountService accounts, PasswordRules passwordRules, IOptions<LocalAccountOptions> local) : PageModel
 {

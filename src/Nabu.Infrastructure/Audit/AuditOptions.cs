@@ -14,9 +14,10 @@ public sealed class AuditOptions
 
     /// <summary>
     /// ADM-04 (ADR 0084): the slug of the workspace whose Owners also see the failed sign-ins that match no account (an
-    /// address no account has, or someone a sign-in provider vouched for whom Nabu does not let in). Such an attempt
-    /// belongs to no workspace, so it goes to the people who run the server. Empty: the server's only workspace, when
-    /// it has just one; with several, nobody, so that one organisation never sees another's visitors.
+    /// address no account has, or someone a sign-in provider vouched for whom Nabu does not let in), and the honey traps
+    /// (SEC-20). Such an attempt belongs to no workspace, so it goes to the people who run the server. Empty: the
+    /// server's only workspace, when it has just one; with several, nobody, so that one organisation never sees another's
+    /// visitors.
     /// </summary>
     public string? ServerWorkspace { get; set; }
 }

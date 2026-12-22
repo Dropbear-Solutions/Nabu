@@ -200,7 +200,7 @@ public static class EmailTemplates
     /// L10N-06: <paramref name="utc"/> in the time zone <paramref name="timeZone"/> (an IANA id; UTC if it is missing or
     /// unknown), with the zone's name as the profile page lists it.
     /// </summary>
-    private static (DateTime Local, string Zone) InTimeZone(DateTime utc, string? timeZone)
+    internal static (DateTime Local, string Zone) InTimeZone(DateTime utc, string? timeZone)
     {
         utc = DateTime.SpecifyKind(utc, DateTimeKind.Utc);
         return !string.IsNullOrEmpty(timeZone) && TimeZoneInfo.TryFindSystemTimeZoneById(timeZone, out var zone)

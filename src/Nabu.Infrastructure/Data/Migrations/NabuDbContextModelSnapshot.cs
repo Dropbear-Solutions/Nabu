@@ -1262,6 +1262,124 @@ namespace Nabu.Infrastructure.Data.Migrations
                     b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
+            modelBuilder.Entity("Nabu.Core.HoneyTraps.AccessBlock", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("CloudflareUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ExpiresUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("IncidentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Network")
+                        .HasMaxLength(50)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<byte>("Trap")
+                        .HasColumnType("tinyint");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedUtc");
+
+                    b.HasIndex("Network")
+                        .IsUnique()
+                        .HasFilter("[Network] IS NOT NULL");
+
+                    b.HasIndex("UserId")
+                        .IsUnique()
+                        .HasFilter("[UserId] IS NOT NULL");
+
+                    b.ToTable("AccessBlocks", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AccessBlocks_UserOrNetwork", "([UserId] IS NULL AND [Network] IS NOT NULL) OR ([UserId] IS NOT NULL AND [Network] IS NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("Nabu.Core.HoneyTraps.HoneyTrapIncident", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("AddressBlocked")
+                        .HasColumnType("bit");
+
+                    b.Property<byte>("Alert")
+                        .HasColumnType("tinyint");
+
+                    b.Property<DateTime?>("AlertedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ClientIp")
+                        .HasMaxLength(45)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(45)");
+
+                    b.Property<string>("Country")
+                        .HasMaxLength(2)
+                        .HasColumnType("nvarchar(2)");
+
+                    b.Property<string>("Method")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<DateTime>("OccurredUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("RayId")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("Referrer")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<byte>("Restraint")
+                        .HasColumnType("tinyint");
+
+                    b.Property<byte>("Trap")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("UserAgent")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<bool>("UserBlocked")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("What")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OccurredUtc");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("Alert", "AlertedUtc");
+
+                    b.ToTable("HoneyTrapIncidents", (string)null);
+                });
+
             modelBuilder.Entity("Nabu.Core.Imaging.ImageRendition", b =>
                 {
                     b.Property<byte[]>("SourceHash")
@@ -3512,6 +3630,22 @@ namespace Nabu.Infrastructure.Data.Migrations
                         .HasForeignKey("GuideId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Nabu.Core.HoneyTraps.AccessBlock", b =>
+                {
+                    b.HasOne("Nabu.Infrastructure.Identity.NabuUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade);
+                });
+
+            modelBuilder.Entity("Nabu.Core.HoneyTraps.HoneyTrapIncident", b =>
+                {
+                    b.HasOne("Nabu.Infrastructure.Identity.NabuUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("Nabu.Core.Library.BulkAction", b =>

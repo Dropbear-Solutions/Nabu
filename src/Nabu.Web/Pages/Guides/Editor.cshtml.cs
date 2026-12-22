@@ -25,6 +25,7 @@ namespace Nabu.Web.Pages.Guides;
 /// step API.
 /// </summary>
 [Authorize(Policy = Policies.GuideEdit)]
+[HoneyTraps.OpensItem] // SEC-20
 public sealed class EditorModel(NabuDbContext db, IOptions<JsonOptions> jsonOptions, TagService tags, ApprovalPolicy approvals, StepSources sources, AiSettingsService ai) : PageModel
 {
     public GuideAccess Access { get; private set; } = null!;

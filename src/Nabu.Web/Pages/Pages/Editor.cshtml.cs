@@ -21,6 +21,7 @@ namespace Nabu.Web.Pages.Pages;
 /// <c>wwwroot/js/pages/page-editor.js</c> builds the editor and saves every change through the page API.
 /// </summary>
 [Authorize(Policy = Policies.PageEdit)]
+[HoneyTraps.OpensItem] // SEC-20
 public sealed class EditorModel(PageService pages, IPermissionService permissions, NabuDbContext db, IOptions<JsonOptions> jsonOptions, IOptions<PageOptions> options, Nabu.Infrastructure.Guides.ApprovalPolicy approvals) : PageModel
 {
     public PageAccess Access { get; private set; } = null!;

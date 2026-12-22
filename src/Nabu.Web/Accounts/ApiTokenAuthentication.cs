@@ -2,8 +2,11 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
+using Nabu.Core.HoneyTraps;
 using Nabu.Infrastructure.Data;
+using Nabu.Infrastructure.HoneyTraps;
 using Nabu.Infrastructure.Identity;
+using Nabu.Web.HoneyTraps;
 
 namespace Nabu.Web.Accounts;
 
@@ -67,7 +70,10 @@ internal sealed class ApiTokenHandler(
     ILoggerFactory logger,
     UrlEncoder encoder,
     ApiTokenService tokens,
-    NabuDbContext db) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+    NabuDbContext db,
+    HoneyTrapRules rules,
+    HoneyTrapVisits visits,
+    HoneyTrapService traps) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
@@ -79,6 +85,12 @@ internal sealed class ApiTokenHandler(
         // Never logged, and the reason for a refusal is logged by the service without it.
         if (await tokens.AuthenticateAsync(value, Context.RequestAborted) is not { } token)
         {
+            if (rules.IsDecoyToken(value))
+            {
+                // SEC-20 (ADR 0091): only its start is told, as for any token. The answer is that of any token that does not work.
+                await traps.TriggerAsync(visits.From(Context, HoneyTrapKind.DecoyToken, value[..ApiTokenSecret.PrefixLength] + "…"));
+            }
+
             return AuthenticateResult.Fail("The API token is not valid.");
         }
 

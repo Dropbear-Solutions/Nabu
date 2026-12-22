@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using Nabu.Core.Common;
 using Nabu.Core.Events;
 using Nabu.Infrastructure.Configuration;
+using Nabu.Infrastructure.HoneyTraps;
 using Nabu.Infrastructure.Identity;
 using Nabu.Infrastructure.Workspaces;
 
@@ -33,6 +34,9 @@ public enum MicrosoftSignInStatus
 
     /// <summary>USR-08: the linked account is deactivated.</summary>
     Deactivated,
+
+    /// <summary>SEC-20: a honey trap blocked the linked account.</summary>
+    Blocked,
 }
 
 public sealed record MicrosoftSignInResult(MicrosoftSignInStatus Status, string? Error = null);
@@ -49,6 +53,7 @@ public sealed partial class MicrosoftAccountService(
     SignInManager<NabuUser> signIn,
     AccountService accounts,
     WorkspaceService workspaces,
+    AccessBlockService blocks,
     IOptions<MicrosoftAuthenticationOptions> microsoft,
     IOptions<LocalAccountOptions> local,
     IDomainEvents events,
@@ -96,7 +101,9 @@ public sealed partial class MicrosoftAccountService(
         {
             // USR-08 (ADR 0035): Microsoft has just proved who this is, so they may learn that their account is deactivated.
             var linked = await users.FindByLoginAsync(MicrosoftSignIn.Scheme, identity.ProviderKey);
-            return new(linked?.DeactivatedUtc is not null ? MicrosoftSignInStatus.Deactivated : MicrosoftSignInStatus.NotAllowed);
+            return new(linked?.DeactivatedUtc is not null ? MicrosoftSignInStatus.Deactivated
+                : linked is not null && await blocks.IsUserBlockedAsync(linked.Id, cancellationToken) ? MicrosoftSignInStatus.Blocked
+                : MicrosoftSignInStatus.NotAllowed);
         }
 
         return await ProvisionAsync(identity, cancellationToken);

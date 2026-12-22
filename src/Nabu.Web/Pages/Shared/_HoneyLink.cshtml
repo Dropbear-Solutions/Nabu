@@ -1,0 +1,8 @@
+@using Nabu.Core.HoneyTraps
+@inject Nabu.Infrastructure.HoneyTraps.HoneyTrapRules HoneyTraps
+@inject Nabu.Web.HoneyTraps.HiddenLinks HiddenLinks
+@* SEC-20 (ADR 0091): a link that neither people nor screen readers ever see and robots.txt tells crawlers not to follow. *@
+@if (HoneyTraps.IsSet(HoneyTrapKind.HiddenLink))
+{
+    <a href="@HiddenLinks.For(Context)" rel="nofollow" tabindex="-1" hidden>@L["Archive"]</a>
+}

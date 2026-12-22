@@ -44,6 +44,9 @@ public sealed record UserSignInFailed(Guid? UserId, string Method, string Reason
     /// <summary>USR-08: the account is deactivated (recorded only when the password was right).</summary>
     public const string Deactivated = "deactivated";
 
+    /// <summary>SEC-20: a honey trap blocked the account (with a password, recorded only when it was right).</summary>
+    public const string Blocked = "blocked";
+
     public AuditTarget AuditTarget => new("User", UserId, ProviderEmail);
 
     public IReadOnlyDictionary<string, string> AuditDetails => new Dictionary<string, string> { ["method"] = Method, ["reason"] = Reason };

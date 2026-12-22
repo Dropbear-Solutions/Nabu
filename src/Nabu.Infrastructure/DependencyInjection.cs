@@ -21,6 +21,7 @@ using Nabu.Infrastructure.Email;
 using Nabu.Infrastructure.Events;
 using Nabu.Infrastructure.Exports;
 using Nabu.Infrastructure.Guides;
+using Nabu.Infrastructure.HoneyTraps;
 using Nabu.Infrastructure.Identity;
 using Nabu.Infrastructure.Imaging;
 using Nabu.Infrastructure.Jobs;
@@ -134,7 +135,33 @@ public static class DependencyInjection
         AddGuides(services);
         AddExports(services, configuration);
         AddNotifications(services, configuration);
+        AddHoneyTraps(services, configuration);
         return services;
+    }
+
+    /// <summary>SEC-20 (ADR 0091): honey traps, off unless the operator turns them on; the web app sets the traps themselves.</summary>
+    private static void AddHoneyTraps(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<HoneyTrapOptions>().Bind(configuration.GetSection(HoneyTrapOptions.SectionName)).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<HoneyTrapOptions>, HoneyTrapOptionsValidator>();
+        services.AddSingleton<HoneyTrapRules>();
+        services.AddSingleton<BlockList>();
+        services.AddHostedService<BlockListRefresh>();
+        services.AddSingleton<HoneyTrapService>();
+        services.AddScoped<AccessBlockService>();
+        services.AddScoped<HoneyTrapAlerts>();
+        services.AddScoped<CloudflareAddressList>();
+        services.AddSingleton<CloudflareStatus>();
+        services.AddHttpClient(CloudflareAddressList.ClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
+            .RemoveAllLoggers();
+        services.AddJobHandler<HoneyTrapFollowUpJob, HoneyTrapFollowUpJobHandler>();
+        services.AddScoped<IMaintenanceTask, HoneyTrapHousekeeping>();
+        if (configuration.GetValue(HoneyTrapOptions.SectionName + ":" + nameof(HoneyTrapOptions.Enabled), false))
+        {
+            // NFR-08: a worker of its own, so that an attack, or a Cloudflare that does not answer, holds up no other work.
+            services.AddJobLane(HoneyTrapFollowUpJob.JobType, 1);
+        }
     }
 
     /// <summary>Guides, their permissions (SEC-15), step images (IMG-08, PRV-02), generation from recordings and imports (EXP-10).</summary>
@@ -398,6 +425,7 @@ public static class DependencyInjection
         services.AddScoped<WorkspaceService>();
         services.AddScoped<WorkspaceDashboardService>();
         services.AddScoped<WorkspaceSlugs>();
+        services.AddScoped<ServerWorkspace>();
 
         // EXP-08 (ADR 0051): the workspace file, written and read by the "workspace export" and "workspace import" commands.
         services.AddScoped<WorkspaceExporter>();

@@ -97,7 +97,7 @@ closes each, are listed under [What is not met](#what-is-not-met). The desktop r
 | 2.3.2 | 2 | Limits as documented | Met | As 2.1.3. |
 | 2.3.3 | 2 | Transactions | Met | A change and its events are saved in one transaction (outbox, ADR 0022); retries repeat the whole unit. |
 | 2.3.4 | 2 | Locking against double use | Met | Row versions on guides, pages and steps; jobs are claimed with row locks (ADR 0032). |
-| 2.4.1 | 2 | Anti-automation | Met | Rate limits per address and per person (sign-in, uploads, share links, API; SEC-11), account lockout, bulk work as queued jobs. |
+| 2.4.1 | 2 | Anti-automation | Met | Rate limits per address and per person (sign-in, uploads, share links, API; SEC-11), account lockout, bulk work as queued jobs; honey traps for bots, crawlers and scanners when switched on (SEC-20, ADR 0091). |
 
 ## V3 Web Frontend Security
 

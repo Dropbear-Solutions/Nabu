@@ -172,6 +172,12 @@ public class NabuDbContext(DbContextOptions<NabuDbContext> options) : IdentityUs
     /// <summary>AI-02 (ADR 0062): workspaces' own wording of the prompt templates.</summary>
     public DbSet<Core.Ai.AiPromptOverride> AiPromptOverrides => Set<Core.Ai.AiPromptOverride>();
 
+    /// <summary>SEC-20 (ADR 0091): honey traps that were triggered, for <c>HoneyTraps:RetentionDays</c>.</summary>
+    public DbSet<Core.HoneyTraps.HoneyTrapIncident> HoneyTrapIncidents => Set<Core.HoneyTraps.HoneyTrapIncident>();
+
+    /// <summary>SEC-20 (ADR 0091): the accounts and IP addresses blocked now.</summary>
+    public DbSet<Core.HoneyTraps.AccessBlock> AccessBlocks => Set<Core.HoneyTraps.AccessBlock>();
+
     /// <summary>
     /// SEC-08 (ADR 0037): the one workspace whose memberships this context sees, for a request made with an API token
     /// limited to it (<see cref="QueryFilters.TokenWorkspace"/>); null sees every workspace.

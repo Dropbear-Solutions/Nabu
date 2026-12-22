@@ -22,6 +22,7 @@ namespace Nabu.Web.Pages.Guides;
 /// highlight baked in. Everyone who can view the guide can export it (EXP-01, EXP-02, EXP-09).
 /// </summary>
 [Authorize(Policy = Policies.GuideView)]
+[HoneyTraps.OpensItem] // SEC-20
 public sealed class ViewerModel(
     NabuDbContext db,
     GuideReaders readers,
