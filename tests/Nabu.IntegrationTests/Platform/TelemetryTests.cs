@@ -57,9 +57,10 @@ public sealed class TelemetryTests(SqlServerFixture sql) : IAsyncLifetime
         Flush();
 
         // Copies: the exporters go on adding spans from work still running in the background (the outbox, analytics).
+        // Tracing hears every server in this process, so share links that other tests open meanwhile are among them.
         var spans = _spans.ToArray();
-        var request = spans.Should().Contain(s => s.GetTagItem("http.route") as string == "s/{token}").Subject;
-        request.GetTagItem("url.path").Should().Be("/s/{token}", "the token stays on the server");
+        spans.Where(s => s.GetTagItem("http.route") as string == "s/{token}").Should().NotBeEmpty()
+            .And.OnlyContain(s => s.GetTagItem("url.path") as string == "/s/{token}", "the token stays on the server");
         spans.Should().NotContain(s => (s.GetTagItem("url.path") as string ?? string.Empty).Contains(url.Split('/')[2], StringComparison.Ordinal));
         spans.Should().Contain(s => s.Source.Name == "Nabu" && s.DisplayName.StartsWith("job ", StringComparison.Ordinal) && s.GetTagItem("nabu.job.outcome") as string == "succeeded");
         _metrics.ToArray().Select(m => m.Name).Should().Contain("nabu.jobs.finished").And.Contain("http.server.request.duration");

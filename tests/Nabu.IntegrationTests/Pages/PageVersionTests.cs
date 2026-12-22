@@ -351,14 +351,16 @@ public sealed class PageVersionTests(PageVersionFixture app) : IClassFixture<Pag
         (await Vic.OpenAsync($"/pages/{waiting}")).QuerySelector("#not-published").Should().NotBeNull();
         (await Vic.HtmlAsync($"/pages/{waiting}")).Should().NotContain("Not yet.");
 
-        // LIB-02: the full-text index takes in new pages in the background.
-        for (var i = 0; i < 90 && (await ListAsync(Ed, "q=Expenses")).Count < 2; i++)
+        // LIB-02: the full-text index takes in new pages in the background, and the words readers find apart from the draft's.
+        var (readers, editors) = (await ListAsync(Vic, "q=Expenses"), await ListAsync(Ed, "q=Expenses"));
+        for (var i = 0; i < 90 && (readers.Count < 1 || editors.Count < 2); i++)
         {
             await Task.Delay(500, Ct);
+            (readers, editors) = (await ListAsync(Vic, "q=Expenses"), await ListAsync(Ed, "q=Expenses"));
         }
 
-        (await ListAsync(Vic, "q=Expenses")).Should().Equal(id);
-        (await ListAsync(Ed, "q=Expenses")).Should().BeEquivalentTo([id, waiting]);
+        readers.Should().Equal(id);
+        editors.Should().BeEquivalentTo([id, waiting]);
 
         // A new title stays with the draft: readers' library keeps the published one.
         (await Ed.SendJsonAsync(HttpMethod.Patch, $"/api/v1/pages/{id}", new { rowVersion = (await Ed.GetPageAsync(id)).GetProperty("rowVersion").GetString(), title = "Expenses policy, revised" }))
