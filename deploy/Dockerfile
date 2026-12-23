@@ -49,7 +49,8 @@ set -eu
 if [ "$#" -eq 0 ]; then
     echo "Usage: nabu <command> [arguments]" >&2
     echo "Commands: backup, restore <name> --yes, storage migrate [--from <store>] --to <store>, workspace export|import," >&2
-    echo "user export|erase|reset-2fa|sign-out, jobs list|retry, db provision, --migrate-only. See docs/install.md." >&2
+    echo "user export|erase|reset-2fa|sign-out, jobs list|retry, honey-traps list|unblock|new-token|test, db provision," >&2
+    echo "--migrate-only. See docs/install.md." >&2
     exit 2
 fi
 cd /app

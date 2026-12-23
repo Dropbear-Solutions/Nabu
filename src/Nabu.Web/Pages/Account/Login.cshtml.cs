@@ -9,8 +9,10 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
 using Nabu.Core.Events;
+using Nabu.Infrastructure.HoneyTraps;
 using Nabu.Infrastructure.Identity;
 using Nabu.Web.Accounts;
+using Nabu.Web.HoneyTraps;
 using Nabu.Web.Security;
 
 namespace Nabu.Web.Pages.Account;
@@ -18,6 +20,7 @@ namespace Nabu.Web.Pages.Account;
 /// <summary>SEC-01, SEC-11: email + password sign-in with lockout. Messages never reveal whether an address has an account.</summary>
 [AllowAnonymous]
 [EnableRateLimiting(RateLimits.SignIn)]
+[HoneyField] // SEC-20
 public sealed partial class LoginModel(
     SignInManager<NabuUser> signIn,
     UserManager<NabuUser> users,
@@ -25,6 +28,8 @@ public sealed partial class LoginModel(
     IOptions<LocalAccountOptions> local,
     IOptions<IdentityOptions> identity,
     ExternalAccountService external,
+    AccessBlockService blocks,
+    DecoyAccounts decoys,
     IDomainEvents events,
     IStringLocalizer<SharedResource> l,
     ILogger<LoginModel> logger) : PageModel
@@ -58,6 +63,9 @@ public sealed partial class LoginModel(
 
     /// <summary>USR-08: shown when the password was right but the account is deactivated.</summary>
     public bool IsDeactivated { get; private set; }
+
+    /// <summary>SEC-20: shown when the password was right but a honey trap blocked the account.</summary>
+    public bool IsBlocked { get; private set; }
 
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
     {
@@ -103,23 +111,27 @@ public sealed partial class LoginModel(
             // ADM-04: recorded without the address typed, which may be anyone's. It matches no account, so the Owners of
             // the server's workspace read it, with the client address and browser (ADR 0084).
             await events.PublishAsync(new UserSignInFailed(null, SignInMethods.Password, UserSignInFailed.InvalidCredentials), HttpContext.RequestAborted);
+            await decoys.CheckAsync(HttpContext, Input.Email); // SEC-20
             return Failed();
         }
 
-        if (user.DeactivatedUtc is not null)
+        var blocked = await blocks.IsUserBlockedAsync(user.Id, HttpContext.RequestAborted);
+        if (user.DeactivatedUtc is not null || blocked)
         {
-            // USR-08 (ADR 0035): no sign-in at all; as for an unconfirmed address, only someone who knows the password
-            // learns why. Wrong passwords still count towards the lockout (SEC-11), so the password cannot be guessed
-            // at leisure for when the account comes back.
-            IsDeactivated = !await users.IsLockedOutAsync(user) && await users.CheckPasswordAsync(user, Input.Password);
-            if (!IsDeactivated)
+            // USR-08 (ADR 0035), SEC-20 (ADR 0091): no sign-in at all; as for an unconfirmed address, only someone who
+            // knows the password learns why. Wrong passwords still count towards the lockout (SEC-11), so the password
+            // cannot be guessed at leisure for when the account comes back.
+            var known = !await users.IsLockedOutAsync(user) && await users.CheckPasswordAsync(user, Input.Password);
+            if (!known)
             {
                 await users.AccessFailedAsync(user);
             }
 
-            var refused = IsDeactivated ? UserSignInFailed.Deactivated : UserSignInFailed.InvalidCredentials;
+            IsDeactivated = known && user.DeactivatedUtc is not null;
+            IsBlocked = known && !IsDeactivated;
+            var refused = !known ? UserSignInFailed.InvalidCredentials : IsDeactivated ? UserSignInFailed.Deactivated : UserSignInFailed.Blocked;
             await events.PublishAsync(new UserSignInFailed(user.Id, SignInMethods.Password, refused) { ActorUserId = user.Id }, HttpContext.RequestAborted);
-            return IsDeactivated ? Page() : Failed();
+            return known ? Page() : Failed();
         }
 
         if (!user.EmailConfirmed)

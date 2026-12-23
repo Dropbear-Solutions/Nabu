@@ -26,6 +26,7 @@ internal static class GuidePrintEndpoints
     {
         app.MapGet("/guides/{guideId:guid}/print", PrintAsync)
             .RequireAuthorization(Policies.GuideView)
+            .WithMetadata(new HoneyTraps.OpensItemAttribute()) // SEC-20
             .ExcludeFromDescription();
         app.MapGet("/s/{token}/print", SharedPrintAsync)
             .AllowAnonymous()

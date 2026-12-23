@@ -1,5 +1,7 @@
 ﻿@inject CurrentWorkspace Current
 @inject Microsoft.Extensions.Options.IOptionsMonitor<Nabu.Infrastructure.Ai.AiOptions> AiOptions
+@inject Nabu.Infrastructure.HoneyTraps.HoneyTrapRules HoneyTraps
+@inject Nabu.Infrastructure.Workspaces.ServerWorkspace ServerWorkspace
 @{
     var session = await Current.GetAsync(Context.RequestAborted);
     var page = ViewContext.RouteData.Values["page"] as string;
@@ -44,6 +46,9 @@
         @if (session.IsAdmin)
         {
             @* ADM-04 (ADR 0044): the workspace's admin pages in one menu, so the navbar stays short however many there are. *@
+
+            // SEC-20 (ADR 0091): only while honey traps are on, and only for the people who run the server.
+            var showsHoneyTraps = HoneyTraps.Enabled && await ServerWorkspace.IsOwnerAsync(session.WorkspaceId, session.Role, Context.RequestAborted);
             var adminPages = new (string Page, string Name, string Icon)[]
             {
                 ("/Workspace/Dashboard", L["Dashboard"], "bi-speedometer2"), // ADM-01
@@ -57,8 +62,9 @@
                 ("/Workspace/Redaction", L["Redaction"], "bi-eye-slash"), // PRV-03, PRV-05, PRV-07
                 ("/Workspace/Ai", L["AI"], "bi-stars"), // AI-01, AI-07 (ADR 0062): only while AI is on for the server
                 ("/Workspace/Audit", L["Audit log"], "bi-journal-text"),
+                ("/Workspace/HoneyTraps", L["Honey traps"], "bi-shield-exclamation"), // SEC-20
                 ("/Workspace/Settings", L["Settings"], "bi-gear"),
-            }.Where(a => a.Page != "/Workspace/Ai" || AiOptions.CurrentValue.Enabled).ToArray();
+            }.Where(a => (a.Page != "/Workspace/Ai" || AiOptions.CurrentValue.Enabled) && (a.Page != "/Workspace/HoneyTraps" || showsHoneyTraps)).ToArray();
             var adminActive = adminPages.Any(a => Active(a.Page) is not null);
             <li class="nav-item dropdown" id="admin-menu">
                 <button class="nav-link dropdown-toggle@(adminActive ? " active" : null)" type="button" id="admin-menu-button" data-bs-toggle="dropdown" aria-expanded="false">@L["Administration"]</button>

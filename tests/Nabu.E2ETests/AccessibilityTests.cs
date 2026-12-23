@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using Nabu.Core.Ai;
 using Nabu.Core.Guides;
+using Nabu.Core.HoneyTraps;
 using Nabu.Core.Imaging;
 using Nabu.Core.Webhooks;
 using Nabu.Core.Workspaces;
@@ -34,6 +35,10 @@ public sealed class AccessibilityServerFixture(SqlServerFixture sql) : ServerFix
         ["AI:Default:Model"] = "test-model",
         ["AI:MonthlyTokenLimitPerWorkspace"] = "1000000",
         ["Authentication:LocalAccounts:AllowSelfRegistration"] = "true",
+
+        // SEC-20: honey traps on, for their page and for the hidden link and field on the others.
+        ["HoneyTraps:Enabled"] = "true",
+        ["HoneyTraps:Alerts:To"] = "security@example.com",
     };
 
     protected override void ConfigureServices(IServiceCollection services) => services.AddSingleton<IAiClientFactory>(new FakeAi());
@@ -88,6 +93,7 @@ public sealed class AccessibilityTests(AccessibilityServerFixture fixture, SqlSe
             library + "/redaction",
             library + "/redaction/review",
             library + "/audit",
+            library + "/honeytraps",
             library + "/analytics",
             library + "/webhooks",
             library + $"/webhooks/{webhookId}",
@@ -449,6 +455,15 @@ public sealed class AccessibilityTests(AccessibilityServerFixture fixture, SqlSe
             CreatedUtc = now,
             ExpiresUtc = now + Invitation.Lifetime,
         });
+
+        // SEC-20: something in each table of the honey traps page.
+        var caught = new HoneyTrapIncident { OccurredUtc = now, Trap = HoneyTrapKind.DecoyAddress, What = "/.env", Method = "GET", ClientIp = "203.0.113.7", UserAgent = "scanner/1.0", AddressBlocked = true, Alert = HoneyTrapAlert.Sent };
+        var service = new Nabu.Infrastructure.Identity.NabuUser { UserName = "nabu-api-key-a11y", NormalizedUserName = "NABU-API-KEY-A11Y", DisplayName = "Nightly export", IsServiceAccount = true, CreatedUtc = now };
+        db.Users.Add(service);
+        db.HoneyTrapIncidents.AddRange(caught, new HoneyTrapIncident { OccurredUtc = now, Trap = HoneyTrapKind.HiddenLink, What = "/backup-archive/…", UserId = service.Id, Restraint = HoneyTrapRestraint.FollowedLink, Alert = HoneyTrapAlert.Sent });
+        db.AccessBlocks.AddRange(
+            new AccessBlock { Network = "203.0.113.7", Trap = caught.Trap, IncidentId = caught.Id, CreatedUtc = now, ExpiresUtc = now.AddDays(7) },
+            new AccessBlock { UserId = service.Id, Trap = caught.Trap, IncidentId = caught.Id, CreatedUtc = now });
         await db.SaveChangesAsync(ct);
         return (created.WebhookId, token);
     }

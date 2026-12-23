@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using Nabu.Core.Events;
 using Nabu.Core.Workspaces;
 using Nabu.Infrastructure.Data;
+using Nabu.Infrastructure.Workspaces;
 
 namespace Nabu.Infrastructure.Audit;
 
@@ -79,7 +80,7 @@ public sealed record AuditLogPage(IReadOnlyList<AuditLogEntry> Entries, long? Ol
 /// append to (ADR 0023), and are paged by ID, newest first. With the audit log switched off
 /// (<see cref="AuditOptions.Enabled"/>, testing only) the log is empty.
 /// </summary>
-public sealed class AuditLogService(AuditDbContext audit, NabuDbContext db, IOptions<AuditOptions> options, IStringLocalizer l)
+public sealed class AuditLogService(AuditDbContext audit, NabuDbContext db, ServerWorkspace server, IOptions<AuditOptions> options, IStringLocalizer l)
 {
     public const int DefaultPageSize = 50;
     public const int MaxPageSize = 200;
@@ -93,9 +94,12 @@ public sealed class AuditLogService(AuditDbContext audit, NabuDbContext db, IOpt
     /// <summary>The event of a failed sign-in (<see cref="UserSignInFailed"/>).</summary>
     private const string SignInFailed = "user.sign_in_failed";
 
+    /// <summary>SEC-20 (ADR 0091): what the events of honey traps start with.</summary>
+    private const string HoneyTraps = "honey_trap.";
+
     private static readonly Dictionary<AuditCategory, string[]> Prefixes = new()
     {
-        [AuditCategory.Account] = ["user.", "token."],
+        [AuditCategory.Account] = ["user.", "token.", HoneyTraps],
         [AuditCategory.Members] = ["member.", "invitation.", "team."],
         [AuditCategory.Sharing] = ["access.", "share.", "link.", "item.ownership_transferred"],
         [AuditCategory.Content] = ["guide.", "folder.", "tag.", "page.", "page_template.", "bulk."],
@@ -130,27 +134,11 @@ public sealed class AuditLogService(AuditDbContext audit, NabuDbContext db, IOpt
 
     /// <summary>
     /// ADM-04 (ADR 0084): whether someone with <paramref name="role"/> in the workspace also sees the failed sign-ins
-    /// that match no account. Such an attempt has no workspace and no person, so it goes to the people who run the
-    /// server: the Owners of the workspace <see cref="AuditOptions.ServerWorkspace"/> names, or else of the server's
-    /// only workspace. On a server with several workspaces and none named, nobody sees them: one organisation never
-    /// learns who knocked at another's door.
+    /// that match no account, and the honey traps strangers triggered (SEC-20). Those have no workspace and no person, so
+    /// they go to the people who run the server: the Owners of the <see cref="ServerWorkspace"/>.
     /// </summary>
-    public async Task<bool> SeesUnmatchedSignInsAsync(Guid workspaceId, WorkspaceRole role, CancellationToken cancellationToken)
-    {
-        if (role != WorkspaceRole.Owner || !options.Value.Enabled)
-        {
-            return false;
-        }
-
-        if (options.Value.ServerWorkspace is { } named && !string.IsNullOrWhiteSpace(named))
-        {
-            var slug = named.Trim().ToLowerInvariant();
-            return await db.Workspaces.AnyAsync(w => w.Id == workspaceId && w.Slug == slug, cancellationToken);
-        }
-
-        var first = await db.Workspaces.OrderBy(w => w.Id).Select(w => w.Id).Take(2).ToListAsync(cancellationToken);
-        return first.Count == 1 && first[0] == workspaceId;
-    }
+    public async Task<bool> SeesUnmatchedSignInsAsync(Guid workspaceId, WorkspaceRole role, CancellationToken cancellationToken) =>
+        options.Value.Enabled && await server.IsOwnerAsync(workspaceId, role, cancellationToken);
 
     /// <summary>A page of entries, newest first, older than <paramref name="before"/> when it is given.</summary>
     public async Task<AuditLogPage> ListAsync(AuditFilter filter, long? before, int pageSize, CancellationToken cancellationToken)
@@ -234,6 +222,9 @@ public sealed class AuditLogService(AuditDbContext audit, NabuDbContext db, IOpt
         "guide.review_withdrawn" => l["Guide review withdrawn"],
         "guide.status_changed" => l["Guide status changed"],
         "guide.version_restored" => l["Guide restored to an older version"],
+        "honey_trap.address_unblocked" => l["Blocked IP address let back in"],
+        "honey_trap.triggered" => l["Honey trap triggered"],
+        "honey_trap.user_unblocked" => l["Blocked account let back in"],
         "image.original_viewed" => l["Original screenshot opened"],
         "page.deleted" => l["Page moved to the trash"],
         "page.moved" => l["Page moved"],
@@ -329,14 +320,15 @@ public sealed class AuditLogService(AuditDbContext audit, NabuDbContext db, IOpt
             .ToListAsync(cancellationToken);
         members = [.. members.Union(joined)];
 
-        // ADR 0084: and, for the people who run the server, the failed sign-ins that match no account at all.
+        // ADR 0084: and, for the people who run the server, the failed sign-ins that match no account at all, and
+        // (ADR 0091) the honey traps triggered by nobody who was signed in, or lifted from the command line.
         var unmatched = filter.UnmatchedSignIns;
         var query = audit.AuditEntries.AsNoTracking().Where(e =>
             e.WorkspaceId == filter.WorkspaceId
             || (e.WorkspaceId == null
                 && ((e.ActorUserId != null && members.Contains(e.ActorUserId.Value))
                     || (e.TargetType == "User" && e.TargetId != null && members.Contains(e.TargetId.Value))
-                    || (unmatched && e.Action == SignInFailed && e.ActorUserId == null && e.TargetId == null))));
+                    || (unmatched && (e.Action == SignInFailed || e.Action.StartsWith(HoneyTraps)) && e.ActorUserId == null && e.TargetId == null))));
         if (filter.FromUtc is { } from)
         {
             query = query.Where(e => e.OccurredUtc >= from);

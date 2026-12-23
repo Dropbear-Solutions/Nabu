@@ -26,6 +26,7 @@ internal static class ExportEndpoints
         var guides = api.MapGroup("/guides/{guideId:guid}/exports").WithTags("Exports").RequireAuthorization(Policies.GuideView).RequireApiScope(ApiScopes.GuidesRead);
         guides.MapPost("", RequestAsync)
             .RequireRateLimiting(RateLimits.Export)
+            .WithMetadata(new HoneyTraps.OpensItemAttribute()) // SEC-20
             .WithName("ExportGuide")
             .WithSummary("Starts an export of the guide as Pdf, Word (docx), Html (one file with its images), Markdown (zip) or Native (the Nabu guide file, zip). Answers 202 with its status.");
         guides.MapGet("/{exportId:guid}", GetAsync)
@@ -38,6 +39,7 @@ internal static class ExportEndpoints
         var pages = api.MapGroup("/pages/{pageId:guid}/exports").WithTags("Exports").RequireAuthorization(Policies.PageView).RequireApiScope(ApiScopes.PagesRead);
         pages.MapPost("", RequestAsync)
             .RequireRateLimiting(RateLimits.Export)
+            .WithMetadata(new HoneyTraps.OpensItemAttribute()) // SEC-20
             .WithName("ExportPage")
             .WithSummary("Starts an export of the page as Pdf, Word (docx), Html (one file with its images) or Markdown (zip), with the guides on it that you can read. Answers 202 with its status.");
         pages.MapGet("/{exportId:guid}", GetAsync)

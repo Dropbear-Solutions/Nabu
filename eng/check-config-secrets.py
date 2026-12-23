@@ -43,6 +43,7 @@ KNOWN_SECRETS = [
     "Storage:AzureBlob:ConnectionString",
     "Email:Smtp:Password",
     "AI:Default:ApiKey",
+    "HoneyTraps:Cloudflare:ApiToken",
 ]
 
 

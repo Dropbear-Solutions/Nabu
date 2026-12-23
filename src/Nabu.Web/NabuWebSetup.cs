@@ -17,6 +17,7 @@ using Nabu.Web.Accounts;
 using Nabu.Web.Configuration;
 using Nabu.Web.Endpoints;
 using Nabu.Web.Guides;
+using Nabu.Web.HoneyTraps;
 using Nabu.Web.Localization;
 using Nabu.Web.Observability;
 using Nabu.Web.Security;
@@ -89,6 +90,7 @@ internal static class NabuWebSetup
         services.AddNabuSignInSessions(configuration); // NFR-09 (ADR 0073): after the cookie and the OpenID Connect server
         services.AddNabuApiTokens();
         services.AddNabuRateLimits(configuration);
+        services.AddNabuHoneyTraps(); // SEC-20 (ADR 0091), off unless HoneyTraps:Enabled
         services.AddSingleton<IValidateOptions<LocalAccountOptions>, SignInMethodsValidator>();
         services.AddOptions<LocalAccountOptions>().ValidateOnStart();
         services.AddRazorPages(options =>
@@ -161,6 +163,9 @@ internal static class NabuWebSetup
                 + "Move its value to the new name (docs/upgrading.md).", old, renamed);
         }
 
+        // SEC-20 (ADR 0091): who is blocked, before the first request comes in.
+        await app.Services.GetRequiredService<Nabu.Infrastructure.HoneyTraps.BlockList>().RefreshAsync(stopping);
+
         // ADR 0003: until the first account exists, print a one-time setup code.
         await using var scope = app.Services.CreateAsyncScope();
         if (!await scope.ServiceProvider.GetRequiredService<NabuDbContext>().Users.AnyAsync(stopping))
@@ -185,11 +190,15 @@ internal static class NabuWebSetup
             app.UseHsts();
         }
 
+        // SEC-20 (ADR 0091): a blocked address gets nothing, not even a file.
+        app.UseBlockedAddresses();
+
         // Problem Details for the API; friendly pages for people.
         app.UseWhen(c => c.Request.Path.StartsWithSegments("/api"), api => api.UseStatusCodePages());
         app.UseWhen(c => !c.Request.Path.StartsWithSegments("/api"), pages => pages.UseStatusCodePagesWithReExecute("/Status/{0}"));
         app.UseRouting();
         app.UseAuthentication();
+        app.UseBlockedUsers(); // SEC-20, however the account signed in
 
         // After authentication, so per-user limits (SEC-11) see the user rather than only the client address.
         app.UseRateLimiter();
@@ -197,6 +206,9 @@ internal static class NabuWebSetup
         // SEC-08 (ADR 0037): a personal access token or API key reaches only the endpoints whose scope it has.
         app.UseMiddleware<ApiScopeMiddleware>();
         app.UseRequestLocalization();
+
+        // SEC-20 (ADR 0091): decoy addresses, the hidden link and decoy guides, once it is known who asks.
+        app.UseMiddleware<HoneyTrapMiddleware>();
 
         // USR-11 (ADR 0034): the workspace in a library or admin address, and redirects from the old addresses.
         app.UseMiddleware<Workspaces.WorkspaceAddressMiddleware>();
@@ -209,6 +221,7 @@ internal static class NabuWebSetup
 
         app.MapOpenApi("/openapi/{documentName}.json").AllowAnonymous();
         app.MapBrandEndpoints(); // BRD-01 (ADR 0066)
+        app.MapHoneyTrapEndpoints(); // SEC-20 (ADR 0091): robots.txt
         app.MapMediaEndpoints();
         app.MapClientStrings();
         app.MapGuideImageEndpoints();

@@ -298,6 +298,7 @@ Each feature has an ID (e.g. `CAP-03`) so issues, PRs and commits can reference 
 - [x] **SEC-17** Password and lockout policy set in `appsettings.json` (or environment variables), shown and enforced identically in the browser and on the server — `MVP`
 - [x] **SEC-18** Microsoft-only sign-in: with local accounts turned off, every password, registration, reset and two-factor page and endpoint answers 404, and the server refuses to start with no sign-in method — `v1` (v0.5: other OpenID Connect providers count as sign-in methods too)
 - [x] **SEC-19** The Entra ID app registration can use a certificate (PFX file or Windows certificate store) instead of a client secret, for sign-in and Graph email — `v1` (v0.5: PFX file or Windows store by thumbprint; the sign-in code is redeemed with a signed client assertion; Compose overlay for a Docker secret)
+- [x] **SEC-20** `+` Honey traps: decoy addresses, a hidden link and a hidden form field, and planted accounts, API tokens and guides; whoever triggers one is blocked by account, IP address or both, on the server and on a Cloudflare Zero Trust list, and an email goes to a configured address with a configured prefix; one switch for all of it — `v1` (off by default; blocks can be undone on the web or the command line; ADR 0091)
 
 ## 16. Administration & governance
 
@@ -564,6 +565,7 @@ Everything tagged `MVP` above is in scope. Everything else is not.
 
 | Version | Changes |
 |---|---|
+| 0.5 | Added SEC-20 (honey traps), `v1` (ADR 0091). |
 | 0.4 | Aligned with the v1 build brief (ADR 0019): added SEC-18 (Microsoft-only sign-in), SEC-19 (certificate credential for Entra ID) and ADM-11 (client secret expiry warning), all `v1`; managed extension configuration (ADM-08) moved from v1.x to v0.5 in the roadmap; noted the maintainer's deferrals: a second interface language (L10N-01 ships English only), the documentation site (OSS-07) and the MSI installer (DSK-10 ships MSIX only). |
 | 0.3 | Aligned with the v0.1 build brief (ADR 0003): added SEC-16 (Microsoft Entra ID sign-in) and SEC-17 (password policy from configuration); CAP-17, GEN-07, IMG-08 and SEC-11 moved to `MVP`; CAP-10 split, with keyboard shortcuts moved to the new CAP-26 (`v1`); SEC-04 narrowed to non-Microsoft providers; ADM-10 reworded to configuration-file email settings with a read-only admin panel; ANL-07 interpretation noted. Licence chosen: AGPL-3.0 (OSS-01). |
 | 0.2 | Tech stack updated: background jobs use `BackgroundService` + queue table only (Hangfire dropped); file storage limited to local disk or Azure Blob (S3 dropped); desktop recorder is WPF + DevExpress v26.1 (Avalonia and FlaUI dropped); new Docker Connections row (internal-only web server, exposed through Cloudflare Tunnel or Nginx proxy). Added DEP-15 to DEP-18, DSK-14 and OSS-13; updated DEP-01, DEP-03, DEP-06, DSK-08, DSK-09, OSS-11, minimum requirements and roadmap to match. Corrected the server CPU requirement to x64 (the SQL Server container image is x64 only). |

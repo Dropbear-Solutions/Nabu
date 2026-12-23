@@ -1,0 +1,243 @@
+@page
+@model Nabu.Web.Pages.Workspace.HoneyTrapsModel
+@using Nabu.Core.HoneyTraps
+@using Nabu.Infrastructure.HoneyTraps
+@{
+    ViewData["Title"] = L["Honey traps"].Value;
+    string When(DateTime utc) => Dates.MediumWithTime(User.ToUserTime(utc));
+    string Blocks(HoneyTrapBlock block) => block switch
+    {
+        HoneyTrapBlock.UserOrAddress => L["Blocks the account, or the IP address when nobody is signed in"],
+        HoneyTrapBlock.Both => L["Blocks the account and the IP address"],
+        HoneyTrapBlock.User => L["Blocks the account"],
+        HoneyTrapBlock.Address => L["Blocks the IP address"],
+        _ => L["Only sends an alert"],
+    };
+    string Outcome(HoneyTrapIncident incident) => (incident.UserBlocked, incident.AddressBlocked) switch
+    {
+        (true, true) => L["Account and IP address"],
+        (true, false) => L["Account"],
+        (false, true) => L["IP address"],
+        _ => L["Nobody"],
+    };
+}
+@* SEC-20 (ADR 0091): for the Owners of the server's workspace. The bait's addresses are text, never links: opening one would
+   trigger its trap. *@
+<div class="container py-4">
+    <h1 class="h3 mb-1">@L["Honey traps"]</h1>
+    <p class="text-body-secondary">
+        @L["Honey traps are bait that nobody using Nabu normally ever touches. Whoever does is blocked, on the whole server, and an alert goes to {0}.", string.Join(", ", Model.Settings.Alerts.Recipients)]
+    </p>
+    <partial name="_StatusMessage" />
+
+    <section class="mb-4" aria-labelledby="blocked-accounts-heading">
+        <h2 class="h5" id="blocked-accounts-heading">@L["Blocked accounts ({0})", Model.Users.Count]</h2>
+        @if (Model.Users.Count == 0)
+        {
+            <p class="text-body-secondary">@L["No account is blocked."]</p>
+        }
+        else
+        {
+            <p class="small text-body-secondary">@L["A blocked account stays blocked until someone lets it back in. If its person did nothing wrong, someone else may have their password: have them change it, and check their access tokens."]</p>
+            <div class="table-responsive">
+                <table class="table align-middle" id="blocked-accounts">
+                    <thead>
+                        <tr>
+                            <th scope="col">@L["Who"]</th>
+                            <th scope="col">@L["Honey trap"]</th>
+                            <th scope="col">@L["Since"]</th>
+                            <th scope="col"><span class="visually-hidden">@L["Actions"]</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var user in Model.Users)
+                        {
+                            <tr>
+                                <td translate="no">
+                                    @user.DisplayName
+                                    @if (user.IsServiceAccount)
+                                    {
+                                        <div class="small text-body-secondary" translate="yes">@L["API key"]</div>
+                                    }
+                                    else
+                                    {
+                                        <div class="small text-body-secondary text-break">@user.Email</div>
+                                    }
+                                </td>
+                                <td>@L.Name(user.Trap)</td>
+                                <td class="text-nowrap">@When(user.CreatedUtc)</td>
+                                <td class="text-end">
+                                    <form method="post" asp-page-handler="Unblock" asp-route-id="@user.BlockId">
+                                        <button type="submit" class="btn btn-sm btn-outline-primary" aria-label="@L["Let back in: {0}", user.DisplayName]">@L["Let back in"]</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+
+    <section class="mb-4" aria-labelledby="blocked-addresses-heading">
+        <h2 class="h5" id="blocked-addresses-heading">@L["Blocked IP addresses ({0})", Model.AddressCount]</h2>
+        <p class="small text-body-secondary" id="cloudflare-state">
+            @if (!Model.Settings.Cloudflare.Enabled)
+            {
+                @L["Only this server refuses them: Cloudflare is switched off in the settings (HoneyTraps:Cloudflare)."]
+            }
+            else if (Model.Cloudflare is not { } cloudflare)
+            {
+                @L["They also go on the list \"{0}\" in Cloudflare Zero Trust.", Model.Settings.Cloudflare.ListName]
+            }
+            else if (cloudflare.Error is { } error)
+            {
+                <span class="text-danger-emphasis"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>@L["The list \"{0}\" in Cloudflare Zero Trust could not be brought up to date. Nabu keeps trying.", Model.Settings.Cloudflare.ListName]</span>
+                <span translate="no">@error</span>
+            }
+            else
+            {
+                @L["They are also on the list \"{0}\" in Cloudflare Zero Trust, brought up to date on {1}.", Model.Settings.Cloudflare.ListName, When(cloudflare.Utc)]
+            }
+        </p>
+        @if (Model.Addresses.Count == 0)
+        {
+            <p class="text-body-secondary">@L["No IP address is blocked."]</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table align-middle" id="blocked-addresses">
+                    <thead>
+                        <tr>
+                            <th scope="col">@L["IP address"]</th>
+                            <th scope="col">@L["Honey trap"]</th>
+                            <th scope="col">@L["Since"]</th>
+                            <th scope="col">@L["Until"]</th>
+                            @if (Model.Settings.Cloudflare.Enabled)
+                            {
+                                <th scope="col">@L["At Cloudflare"]</th>
+                            }
+                            <th scope="col"><span class="visually-hidden">@L["Actions"]</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var address in Model.Addresses)
+                        {
+                            <tr>
+                                <td><code translate="no">@address.Network</code></td>
+                                <td>@L.Name(address.Trap)</td>
+                                <td class="text-nowrap">@When(address.CreatedUtc)</td>
+                                <td class="text-nowrap">@(address.ExpiresUtc is { } until ? When(until) : L["Let back in by hand"].Value)</td>
+                                @if (Model.Settings.Cloudflare.Enabled)
+                                {
+                                    <td>@(address.CloudflareUtc is null ? L["Not yet"] : L["Blocked"])</td>
+                                }
+                                <td class="text-end">
+                                    <form method="post" asp-page-handler="Unblock" asp-route-id="@address.BlockId">
+                                        <button type="submit" class="btn btn-sm btn-outline-primary" aria-label="@L["Let back in: {0}", address.Network]">@L["Let back in"]</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (Model.AddressCount > Model.Addresses.Count)
+            {
+                <p class="small text-body-secondary">@L["Only the latest {0} are listed.", Model.Addresses.Count]</p>
+            }
+        }
+    </section>
+
+    <section class="mb-4" aria-labelledby="incidents-heading">
+        <h2 class="h5" id="incidents-heading">@L["Lately triggered"]</h2>
+        @if (Model.Incidents.Count == 0)
+        {
+            <p class="text-body-secondary" id="no-incidents">@L["No honey trap has been triggered."]</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm align-top" id="incidents">
+                    <thead>
+                        <tr>
+                            <th scope="col">@L["When"]</th>
+                            <th scope="col">@L["Honey trap"]</th>
+                            <th scope="col">@L["Who"]</th>
+                            <th scope="col">@L["From"]</th>
+                            <th scope="col">@L["Blocked"]</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in Model.Incidents)
+                        {
+                            var incident = item.Incident;
+                            <tr>
+                                <td class="text-nowrap">@When(incident.OccurredUtc)</td>
+                                <td>@L.Name(incident.Trap)<div class="small text-break"><code translate="no">@incident.What</code></div></td>
+                                <td>
+                                    @if (incident.UserId is null)
+                                    {
+                                        <span class="text-body-secondary">@L["Someone not signed in"]</span>
+                                    }
+                                    else
+                                    {
+                                        <span translate="no">@item.UserName</span>
+                                        <div class="small text-body-secondary text-break" translate="no">@item.UserEmail</div>
+                                    }
+                                </td>
+                                <td class="small text-break" translate="no">
+                                    @incident.ClientIp @incident.Country
+                                    @if (incident.UserAgent is { } agent)
+                                    {
+                                        <div class="text-body-secondary" title="@agent">@(agent.Length > 60 ? agent[..60] + "…" : agent)</div>
+                                    }
+                                </td>
+                                <td>
+                                    @Outcome(incident)
+                                    @if (L.WhyNot(incident.Restraint) is { } why)
+                                    {
+                                        <div class="small text-body-secondary">@why</div>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+
+    <section aria-labelledby="traps-heading">
+        <h2 class="h5" id="traps-heading">@L["The traps"]</h2>
+        <p class="small text-body-secondary">@L["They are set in the server's settings (HoneyTraps), by the people who run it."]</p>
+        <ul class="list-group" id="traps">
+            @foreach (var (trap, isSet) in Model.Traps)
+            {
+                <li class="list-group-item d-flex flex-wrap gap-2 align-items-start">
+                    <div class="me-auto">
+                        <div class="fw-semibold">@L.Name(trap)</div>
+                        <div class="small text-body-secondary">@L.WhatHappened(trap)</div>
+                        @if (isSet)
+                        {
+                            <div class="small">@Blocks(Model.Settings.BlockOf(trap))</div>
+                        }
+                    </div>
+                    @if (isSet)
+                    {
+                        <span class="badge text-bg-success">@L["Set"]</span>
+                    }
+                    else if (Model.Settings.IsOn(trap))
+                    {
+                        <span class="badge bg-body-tertiary text-body border">@L["No bait yet"]</span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-body-tertiary text-body border">@L["Off"]</span>
+                    }
+                </li>
+            }
+        </ul>
+    </section>
+</div>

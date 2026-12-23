@@ -51,6 +51,7 @@ internal static class GuideEndpoints
         guides.MapGet("/{guideId:guid}", GetAsync)
             .RequireAuthorization(Policies.GuideView)
             .RequireApiScope(ApiScopes.GuidesRead)
+            .WithMetadata(new HoneyTraps.OpensItemAttribute()) // SEC-20
             .WithName("GetGuide")
             .WithSummary("Returns a guide with its steps. Editors receive each full image (blurs and redactions already applied) and its layers; everyone else flattened images.");
         guides.MapPatch("/{guideId:guid}", UpdateAsync)

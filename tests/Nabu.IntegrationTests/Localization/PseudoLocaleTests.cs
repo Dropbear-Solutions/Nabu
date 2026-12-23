@@ -12,6 +12,7 @@ using Nabu.Infrastructure.Identity;
 using Nabu.Infrastructure.Workspaces;
 using Nabu.IntegrationTests.Accounts;
 using Nabu.IntegrationTests.Guides;
+using Nabu.IntegrationTests.HoneyTraps;
 using Nabu.IntegrationTests.Infrastructure;
 using Nabu.IntegrationTests.Library;
 using Nabu.IntegrationTests.Pages;
@@ -44,6 +45,10 @@ public sealed partial class PseudoLocaleTests(SqlServerFixture sql) : IAsyncLife
     private const string RuleSelector = "#account-number";
     private const string PageTitle = "Expense handbook";
     private const string WebhookName = "Help desk";
+    private const string Tess = "tess@example.com";
+    private const string Bait = "/.env";
+    private const string BlockedAddress = "203.0.113.5";
+    private const string ReportedAddress = "203.0.113.6";
 
     private static readonly HtmlParser Parser = new();
 
@@ -65,6 +70,13 @@ public sealed partial class PseudoLocaleTests(SqlServerFixture sql) : IAsyncLife
         _factory.Settings["Authentication:OpenIdConnect:Providers:sso:DisplayName"] = ProviderName;
         _factory.Settings["Authentication:OpenIdConnect:Providers:sso:Authority"] = "https://sso.example.test/realms/acme";
         _factory.Settings["Authentication:OpenIdConnect:Providers:sso:ClientId"] = "nabu";
+
+        // SEC-20 (ADR 0091): honey traps on, with something in every table of their page. Acme is the server's workspace,
+        // so its audit page shows its note about strangers too.
+        _factory.WithHoneyTraps();
+        _factory.Settings["HoneyTraps:Alerts:To"] = Owner;
+        _factory.Settings["HoneyTraps:DecoyAddresses:Block"] = "Both";
+        _factory.Settings["Audit:ServerWorkspace"] = "acme-expenses";
         var ownerId = await _factory.CreateOwnerOfNewWorkspaceAsync(Owner, Workspace);
         _guide = await _factory.CreateGuideAsync(Owner, GuideTitle);
 
@@ -184,8 +196,18 @@ public sealed partial class PseudoLocaleTests(SqlServerFixture sql) : IAsyncLife
             await db.SaveChangesAsync(Ct);
         }
 
+        // SEC-20: someone signed in was caught, a stranger too, and one who only followed a link.
+        await _factory.AddMemberAsync(workspaceId, Tess, WorkspaceRole.Viewer);
+        using (var tess = _factory.From(BlockedAddress))
+        using (var stranger = _factory.From(ReportedAddress))
+        {
+            await tess.SignInAsync(Tess);
+            await tess.GetAsync(Bait);
+            await stranger.LedToAsync(Bait, "cross-site", "document");
+        }
+
         await _factory.RunJobsAsync();
-        _invitationUrl = new Uri(InvitationLink().Match(_factory.Outbox.Messages.Single().TextBody).Value).PathAndQuery;
+        _invitationUrl = new Uri(InvitationLink().Match(_factory.Outbox.To("nia@example.com").TextBody).Value).PathAndQuery;
     }
 
     public async ValueTask DisposeAsync() => await _factory.DisposeAsync();
@@ -231,6 +253,7 @@ public sealed partial class PseudoLocaleTests(SqlServerFixture sql) : IAsyncLife
             "/w/acme-expenses?sort=mostviewed",
             "/w/acme-expenses/audit",
             "/w/acme-expenses/audit?category=Account&from=2020-01-01&to=2030-12-31",
+            "/w/acme-expenses/honeytraps",
             "/w/acme-expenses/redaction",
             "/w/acme-expenses/redaction/review",
             "/w/acme-expenses/trash",
@@ -504,6 +527,9 @@ public sealed partial class PseudoLocaleTests(SqlServerFixture sql) : IAsyncLife
     [
         GuideTitle, TrashedTitle, PageTitle, Workspace, OtherWorkspace, Owner, "olive", "nia@example.com", "expenses.example.com", Dana, "dana", Rui, "rui", ProviderName,
         "Click New expense", "New expense", "Click", "Wait for the receipt to upload.", "Expenses",
+
+        // SEC-20: who was caught.
+        Tess, "tess",
 
         // SEC-08: the names of tokens and keys, their prefixes and the scopes' names, which are identifiers.
         TokenName, KeyName, ApiTokenSecret.PersonalPrefix, ApiTokenSecret.KeyPrefix, .. ApiScopes.All.Select(s => s.Name),

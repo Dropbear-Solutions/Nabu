@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 using Nabu.Core.Events;
+using Nabu.Infrastructure.HoneyTraps;
 using Nabu.Infrastructure.Identity;
 
 namespace Nabu.Web.Accounts;
@@ -20,6 +21,7 @@ internal sealed class NabuSignInManager(
     ILogger<SignInManager<NabuUser>> logger,
     IAuthenticationSchemeProvider schemes,
     IUserConfirmation<NabuUser> confirmation,
+    AccessBlockService blocks,
     IDomainEvents events,
     TimeProvider time)
     : SignInManager<NabuUser>(userManager, contextAccessor, claimsFactory, optionsAccessor, logger, schemes, confirmation)
@@ -31,12 +33,12 @@ internal sealed class NabuSignInManager(
     /// <summary>
     /// USR-08 (ADR 0035): a deactivated account cannot sign in by any means. Password and Microsoft sign-in, and the
     /// extension's authorization and token endpoints, all ask here. SEC-08 (ADR 0037): nor can an API key's service
-    /// account, ever; only its key acts as it.
+    /// account, ever; only its key acts as it. SEC-20 (ADR 0091): nor one that a honey trap blocked.
     /// </summary>
     public override async Task<bool> CanSignInAsync(NabuUser user)
     {
         ArgumentNullException.ThrowIfNull(user);
-        return user.DeactivatedUtc is null && !user.IsServiceAccount && await base.CanSignInAsync(user);
+        return user.DeactivatedUtc is null && !user.IsServiceAccount && !await blocks.IsUserBlockedAsync(user.Id, Context.RequestAborted) && await base.CanSignInAsync(user);
     }
 
     public override async Task<SignInResult> PasswordSignInAsync(NabuUser user, string password, bool isPersistent, bool lockoutOnFailure)
@@ -213,17 +215,19 @@ internal sealed class NabuSignInManager(
         return SignInTime.FromClaim((principal?.FindFirst("auth_time") ?? principal?.FindFirst(System.Security.Claims.ClaimTypes.AuthenticationInstant))?.Value);
     }
 
-    private Task RecordAsync(NabuUser user, string method, SignInResult result)
+    private async Task RecordAsync(NabuUser user, string method, SignInResult result)
     {
         DomainEvent recorded = result.Succeeded
             ? new UserSignedIn(user.Id, method)
-            : new UserSignInFailed(user.Id, method, result.IsLockedOut ? UserSignInFailed.LockedOut : result.IsNotAllowed ? NotAllowedReason(user) : UserSignInFailed.InvalidCredentials);
-        return events.PublishAsync(recorded with { ActorUserId = user.Id }, Context.RequestAborted);
+            : new UserSignInFailed(user.Id, method, result.IsLockedOut ? UserSignInFailed.LockedOut : result.IsNotAllowed ? await NotAllowedReasonAsync(user) : UserSignInFailed.InvalidCredentials);
+        await events.PublishAsync(recorded with { ActorUserId = user.Id }, Context.RequestAborted);
     }
 
-    /// <summary>USR-08: the audit log tells a deactivated account from one that may not sign in yet (unconfirmed).</summary>
-    private static string NotAllowedReason(NabuUser user) =>
-        user.DeactivatedUtc is null ? UserSignInFailed.NotAllowed : UserSignInFailed.Deactivated;
+    /// <summary>USR-08, SEC-20: the audit log tells a deactivated or blocked account from one that may not sign in yet (unconfirmed).</summary>
+    private async Task<string> NotAllowedReasonAsync(NabuUser user) =>
+        user.DeactivatedUtc is not null ? UserSignInFailed.Deactivated
+        : await blocks.IsUserBlockedAsync(user.Id, Context.RequestAborted) ? UserSignInFailed.Blocked
+        : UserSignInFailed.NotAllowed;
 
     /// <summary>The audit log's name for a sign-in method: the scheme of an OpenID Connect provider (SEC-04), such as <c>oidc-keycloak</c>.</summary>
     private static string MethodOf(string? scheme) =>

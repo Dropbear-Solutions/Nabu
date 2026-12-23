@@ -15,6 +15,7 @@ namespace Nabu.Web.Pages.Pages;
 /// each of them now (PAG-03), and a table of contents of its headings and guides (PAG-04).
 /// </summary>
 [Authorize(Policy = Policies.PageView)]
+[HoneyTraps.OpensItem] // SEC-20
 public sealed class ViewerModel(
     PageContentBuilder builder,
     PageService pages,

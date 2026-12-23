@@ -17,6 +17,9 @@
     <ProjectReference Include="..\..\src\Nabu.Infrastructure\Nabu.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Nabu.Web\Nabu.Web.csproj" />
   </ItemGroup>
+  <ItemGroup Label="SEC-20: the stand-in for Cloudflare's API, shared with the integration tests">
+    <Compile Include="..\Nabu.IntegrationTests\Infrastructure\FakeCloudflare.cs" Link="HoneyTraps\FakeCloudflare.cs" />
+  </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
     <Using Include="AwesomeAssertions" />

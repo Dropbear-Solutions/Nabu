@@ -113,6 +113,12 @@ if (args.Length >= 2 && args[0] == "workspace" && args[1] == "import")
     return await Nabu.Web.Configuration.WorkspaceCommands.ImportAsync(app.Services, args, Console.Out);
 }
 
+// SEC-20 (ADR 0091): "honey-traps list", "unblock <email or IP address>", "new-token" and "test".
+if (args.Length >= 1 && args[0] == "honey-traps")
+{
+    return await Nabu.Web.HoneyTraps.HoneyTrapCommands.RunAsync(app.Services, args[1..], Console.Out);
+}
+
 // DEP-05: "--migrate-only" applies pending migrations and exits, for installs that set Database__AutoMigrate=false.
 if (args.Contains("--migrate-only"))
 {

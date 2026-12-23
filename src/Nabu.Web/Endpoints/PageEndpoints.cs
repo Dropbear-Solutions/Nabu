@@ -57,6 +57,7 @@ internal static class PageEndpoints
         pages.MapGet("/{pageId:guid}", GetAsync)
             .RequireAuthorization(Policies.PageView)
             .RequireApiScope(ApiScopes.PagesRead)
+            .WithMetadata(new HoneyTraps.OpensItemAttribute()) // SEC-20
             .WithName("GetPage")
             .WithSummary("A page with its blocks in order. A guide block names its guide; the guide itself is read through the guide API, as the caller may read it.");
         pages.MapPatch("/{pageId:guid}", RenameAsync)

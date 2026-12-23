@@ -417,6 +417,22 @@ public sealed partial class PersonalDataService(
             WriteDate(w, "decidedUtc", x.DecidedUtc);
         });
 
+        // SEC-20 (ADR 0091): honey traps they triggered, and whether they are blocked for it.
+        var incidents = await db.HoneyTrapIncidents.AsNoTracking().Where(i => i.UserId == userId).OrderBy(i => i.OccurredUtc).ToListAsync(cancellationToken);
+        await WriteArrayAsync(json, "honeyTraps", incidents, (w, x) =>
+        {
+            WriteDate(w, "occurredUtc", x.OccurredUtc);
+            w.WriteString("trap", x.Trap.ToString());
+            w.WriteString("what", x.What);
+            w.WriteString("address", x.ClientIp);
+            w.WriteString("browser", x.UserAgent);
+            w.WriteString("cameFrom", x.Referrer);
+            w.WriteString("country", x.Country);
+            w.WriteBoolean("accountBlocked", x.UserBlocked);
+            w.WriteBoolean("addressBlocked", x.AddressBlocked);
+        });
+        WriteDate(json, "blockedUtc", await db.AccessBlocks.AsNoTracking().Where(b => b.UserId == userId).Select(b => (DateTime?)b.CreatedUtc).SingleOrDefaultAsync(cancellationToken));
+
         // The audit entries in which the person acted, with the personal data kept apart from them (ADR 0023); none
         // while the audit log is switched off. Those others made about them follow, apart (ADR 0084).
         json.WriteStartArray("auditEntries");
@@ -713,6 +729,10 @@ public sealed partial class PersonalDataService(
 
                 // Recordings that never became guides, with their screenshots (the storage clean-up deletes the files).
                 await db.Recordings.Where(r => r.UserId == userId && r.GuideId == null).ExecuteDeleteAsync(ct);
+
+                // SEC-20: erased, the account can never sign in again, so it needs no block.
+                await db.HoneyTrapIncidents.Where(i => i.UserId == userId).ExecuteDeleteAsync(ct);
+                await db.AccessBlocks.Where(b => b.UserId == userId).ExecuteDeleteAsync(ct);
 
                 await UserSessionService.EndAllAsync(db, userId, keep: null, ct);
                 await db.ApiTokens.Where(t => t.UserId == userId).ExecuteDeleteAsync(ct);

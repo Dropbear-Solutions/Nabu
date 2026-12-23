@@ -7,6 +7,7 @@ using Nabu.Core.Events;
 using Nabu.Core.Workspaces;
 using Nabu.Infrastructure.Configuration;
 using Nabu.Infrastructure.Data;
+using Nabu.Infrastructure.HoneyTraps;
 using Nabu.Infrastructure.Identity;
 using Nabu.Infrastructure.Workspaces;
 
@@ -22,6 +23,9 @@ public enum ExternalSignInStatus
     LockedOut,
     NotAllowed,
     Deactivated,
+
+    /// <summary>SEC-20: a honey trap blocked the linked account.</summary>
+    Blocked,
 
     /// <summary>No linked account or invitation applies.</summary>
     NoAccess,
@@ -55,6 +59,7 @@ public sealed partial class ExternalAccountService(
     SignInManager<NabuUser> signIn,
     AccountService accounts,
     WorkspaceService workspaces,
+    AccessBlockService blocks,
     IOptions<OpenIdConnectProvidersOptions> options,
     IOptions<LocalAccountOptions> local,
     IOptions<MicrosoftAuthenticationOptions> microsoft,
@@ -115,7 +120,9 @@ public sealed partial class ExternalAccountService(
         if (result.IsNotAllowed)
         {
             var linked = await users.FindByLoginAsync(identity.Scheme, identity.ProviderKey);
-            return new(linked?.DeactivatedUtc is not null ? ExternalSignInStatus.Deactivated : ExternalSignInStatus.NotAllowed);
+            return new(linked?.DeactivatedUtc is not null ? ExternalSignInStatus.Deactivated
+                : linked is not null && await blocks.IsUserBlockedAsync(linked.Id, cancellationToken) ? ExternalSignInStatus.Blocked
+                : ExternalSignInStatus.NotAllowed);
         }
 
         return await ProvisionAsync(identity, cancellationToken);

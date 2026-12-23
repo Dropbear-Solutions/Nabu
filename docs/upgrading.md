@@ -126,7 +126,7 @@ further down, which give the details.
 
 **The databases.** Nabu's own login and the audit database came with v0.5 (ADR 0023) and do not change: no new login,
 database or password, and `db provision` (the `provision` container) has nothing new to do. When the web server
-starts (or with `--migrate-only` first), it applies the v1.0 migrations, from `Callouts` to `JobWorkspace`. Most add
+starts (or with `--migrate-only` first), it applies the v1.0 migrations, from `Callouts` to `HoneyTraps`. Most add
 empty tables or columns. These touch existing rows, and take longer on a large install:
 
 - `GuideSearchText` fills a new column with every word of each guide (a few seconds per 10,000 guides). At the next
@@ -140,9 +140,9 @@ empty tables or columns. These touch existing rows, and take longer on a large i
 - `AdminScopeAndPageScopesForGuideTokens` renames the token scope `workspace:admin` to `admin` and gives tokens with
   the guide scopes the page scopes, which the guide scopes no longer reach (see **Token scopes** in the v0.1 notes).
 
-`JobWorkspace`, the last, adds an empty `WorkspaceId` column to `Jobs` and two small filtered indexes; it changes no
-row. Events whose delivery failed for good in the 30 days before the upgrade are delivered again in the first hours
-after it, once each (see **Background work that failed** in the v0.1 notes).
+`JobWorkspace` adds an empty `WorkspaceId` column to `Jobs` and two small filtered indexes; it changes no row. Events
+whose delivery failed for good in the 30 days before the upgrade are delivered again in the first hours after it, once
+each (see **Background work that failed** in the v0.1 notes). `HoneyTraps`, the last, adds two empty tables.
 
 Back up the audit database with Nabu's database, as since v0.5; `backup` does both.
 
@@ -159,6 +159,7 @@ about 150 MB of memory for it (`Export:StartChromiumAtStartup=false` starts it w
 | `AI__Enabled` | `false` | AI help. Off: no AI control is shown and no AI call is made. To use it, set a provider in `AI__Default__...` (the key as `AI__Default__ApiKey`), then turn it on in each workspace ([ai.md](ai.md)) |
 | `Analytics__MaxMode` | `Identified` | The most any workspace may record about who reads guides ([analytics.md](analytics.md)); `Off` turns analytics off for the server |
 | `Pages__AllowExternalVideos` | `true` | YouTube and Vimeo videos on pages; `false` on servers with no route out |
+| `HoneyTraps__Enabled` | `false` | Honey traps, which block attackers and email you; `HoneyTraps__Alerts__To` says whom ([honey-traps.md](honey-traps.md)) |
 | `Webhooks__AllowedPrivateHosts__0` and other `Webhooks__...` | none | Webhooks reach public `https://` addresses only, unless you list your own hosts ([api.md](api.md#webhooks-adr-0065)) |
 | `Identity__Password__RequiredLength` | `12` | Passwords no longer need upper case, digits or symbols; guessable ones are turned down. Your own `Identity__Password__Require...` settings still apply |
 | `Identity__Sessions__AbsoluteLifetime` | 30 days | A sign-in now ends 30 days after it began; older ones end at the upgrade |
@@ -846,6 +847,10 @@ upgrade have no workspace, so only the operator sees them. Events whose delivery
 webhooks failed for good in the 30 days before the upgrade are delivered again in the first hours after it, once each
 (`Outbox__RedeliverAfter`, 6 hours by default). A recording whose guide could not be made now keeps its screenshots for
 7 days, so it can be tried again.
+
+**Honey traps (SEC-20, ADR 0091).** Nothing to do: they are off until you set `HoneyTraps__Enabled=true`
+([honey-traps.md](honey-traps.md)). The migration `HoneyTraps` adds two empty tables, `HoneyTrapIncidents` and
+`AccessBlocks`; it changes no existing row. `Audit__ServerWorkspace` now also says whose Owners see the honey traps.
 
 **Extension sign-ins listed one by one (SEC-12, ADR 0038).** Nothing to do. Each sign-in of the browser extension or the
 desktop recorder from now on is listed on **Signed-in devices** with the browser and address it came from, and signs out

@@ -30,11 +30,16 @@
         {
             <div class="alert alert-warning" role="alert" id="account-deactivated">@L["Your account has been deactivated, so you can't sign in. Ask an admin of your workspace to reactivate you."]</div>
         }
+        @if (Model.IsBlocked)
+        {
+            <div class="alert alert-warning" role="alert" id="account-blocked">@L["Your account is blocked, because something done with it looked like part of an attack. Contact the people who run this Nabu server; they can let you back in."]</div>
+        }
         @if (Model.LocalAccountsEnabled)
         {
             <form method="post">
                 <input type="hidden" asp-for="ReturnUrl" />
                 <input type="hidden" asp-for="Reauthenticate" />
+                <partial name="_HoneyField" />
                 <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
                 <div class="mb-3">
                     <label asp-for="Input.Email" class="form-label"></label>

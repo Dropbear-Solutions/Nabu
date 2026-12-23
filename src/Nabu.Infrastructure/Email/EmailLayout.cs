@@ -57,6 +57,26 @@ internal static class EmailLayout
         html.Append("<p style=\"").Append(SmallStyle).Append(";margin:24px 0 16px;padding-top:16px;border-top:1px solid ").Append(Rule).Append("\">")
             .Append(Encode(text)).Append("</p>");
 
+    /// <summary>Facts, one to a row: what each is, and its value.</summary>
+    public static void Facts(StringBuilder html, IEnumerable<(string Name, string Value)> facts)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+        const string Cell = Font + ";font-size:14px;line-height:21px;padding:8px 0;border-top:1px solid " + Rule + ";text-align:left;vertical-align:top";
+        html.Append("<table cellspacing=\"0\" cellpadding=\"0\" border=\"0\" width=\"100%\" style=\"margin:0 0 20px;border-collapse:collapse\">");
+        foreach (var (name, value) in facts)
+        {
+            html.Append("<tr><th scope=\"row\" width=\"34%\" style=\"").Append(Cell).Append(";padding-right:16px;font-weight:600;color:").Append(Muted).Append("\">").Append(Encode(name)).Append("</th>")
+                .Append("<td style=\"").Append(Cell).Append(";color:").Append(Text).Append(";word-break:break-word\">").Append(Encode(value)).Append("</td></tr>");
+        }
+
+        html.Append("</table>");
+    }
+
+    /// <summary>A command to type, as it is.</summary>
+    public static void Command(StringBuilder html, string command) =>
+        html.Append("<p style=\"margin:0 0 16px;padding:10px 12px;background-color:").Append(Page).Append(";border-radius:6px;font-family:Consolas,Menlo,monospace;font-size:13px;line-height:20px;color:")
+            .Append(Text).Append(";word-break:break-word\">").Append(Encode(command)).Append("</p>");
+
     /// <summary>A button to <paramref name="url"/>, and the address written out under it for when it cannot be clicked.</summary>
     public static void Button(StringBuilder html, string text, Uri url, string fallback)
     {
@@ -129,12 +149,21 @@ internal static class EmailLayout
         return html.ToString();
     }
 
-    /// <summary>The last lines of the plain-text email: who makes Nabu.</summary>
-    public static void TextFooter(IStringLocalizer l, StringBuilder text)
+    /// <summary>
+    /// The signature of the plain-text email, which by custom follows a line of two dashes and a space: the sender's
+    /// (<paramref name="signature"/>), if it has one, and who makes Nabu.
+    /// </summary>
+    public static void TextFooter(IStringLocalizer l, StringBuilder text, string? signature = null)
     {
         ArgumentNullException.ThrowIfNull(l);
         ArgumentNullException.ThrowIfNull(text);
-        text.AppendLine().AppendLine("-- ").AppendLine(l["Nabu is made by {0}.", Maker]);
+        text.AppendLine().AppendLine("-- ");
+        if (signature is not null)
+        {
+            text.AppendLine(signature);
+        }
+
+        text.AppendLine(l["Nabu is made by {0}.", Maker]);
     }
 
     /// <summary>A logo at its size; with images off, its name shows in its place in bold indigo.</summary>

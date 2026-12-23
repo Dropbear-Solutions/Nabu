@@ -226,9 +226,9 @@ settings you leave out of `.env` do not hide it. Files with a dot in their name 
 3. Leave those settings empty in `.env` (`Email__Smtp__Password=`), keeping `Storage__Encryption__Enabled=true`.
 
 The same works for `Authentication__Microsoft__ClientSecret`, `Authentication__OidcProviders__0__ClientSecret`,
-`AI__Default__ApiKey` and `Storage__AzureBlob__ConnectionString`. The SQL Server settings (`SQL_SERVER`,
-`SQL_ADMIN_CREDENTIALS` and `NABU_DB_PASSWORD`) stay in `.env`: Compose itself needs them to build Nabu's connection
-strings.
+`AI__Default__ApiKey`, `HoneyTraps__Cloudflare__ApiToken` and `Storage__AzureBlob__ConnectionString`. The SQL Server
+settings (`SQL_SERVER`, `SQL_ADMIN_CREDENTIALS` and `NABU_DB_PASSWORD`) stay in `.env`: Compose itself needs them to build
+Nabu's connection strings.
 
 ## 4. Create the first account
 
@@ -265,6 +265,8 @@ workspace. You are the workspace owner.
   all** (optional): see [sign-in.md](sign-in.md).
 - **Choose what is hidden in guides** (email addresses, card numbers, your own patterns...) and whether original
   screenshots are kept: open **Redaction** in the top bar, and see [redaction.md](redaction.md).
+- **Set honey traps** (optional) that block attackers here and at Cloudflare, and email you: see
+  [honey-traps.md](honey-traps.md).
 - **Back up every night:** see [below](#every-night).
 
 ## Azure SQL Database
@@ -404,6 +406,7 @@ docker compose exec web nabu storage migrate --from LocalDisk --to AzureBlob
 | `workspace export`, `workspace import` | Workspace files ([workspace-export.md](workspace-export.md)) | `docker compose exec web nabu ...` |
 | `user export`, `user erase`, `user reset-2fa`, `user sign-out` | People's data and sign-ins ([upgrading.md](upgrading.md), [sign-in.md](sign-in.md)) | `docker compose exec web nabu ...` |
 | `jobs list [--all]`, `jobs retry <ID>`, `jobs retry --failed --yes` | Background work that failed, and trying it again ([below](#background-work-that-failed-nfr-08)) | `docker compose exec web nabu ...` |
+| `honey-traps list`, `honey-traps unblock <email or IP address>`, `honey-traps new-token`, `honey-traps test` | Who the honey traps blocked, and letting them back in; a decoy token; a test alert ([honey-traps.md](honey-traps.md)) | `docker compose exec web nabu ...` |
 | `keys new-ml-kem <private-key-file> <public-key-file>` | Makes an ML-KEM key pair, to seal stored files post-quantum as well ([post-quantum.md](post-quantum.md)) | `docker compose run --rm --no-deps -v "$PWD/secrets:/keys" web keys new-ml-kem /keys/...` |
 
 `nabu <command>` is the same as `dotnet Nabu.Web.dll <command>`, the image's entry point, so
@@ -460,7 +463,8 @@ example:
 | `Authentication__LocalAccounts__AllowSelfRegistration` | `false` | Let people create accounts without an invitation |
 | `Authentication__LocalAccounts__Require2fa` | `false` | Everyone who signs in with a password must use two-factor sign-in ([sign-in.md](sign-in.md)) |
 | `Authentication__LocalAccounts__Enabled` | `true` | `false` turns passwords off: people sign in with Microsoft or another provider only ([sign-in.md](sign-in.md)) |
-| `Audit__ServerWorkspace` | the only workspace | The slug of the workspace (as in `/w/{slug}`) whose Owners also see failed sign-ins that match no account: an address no account has, or someone a sign-in provider vouched for whom Nabu turned away. With several workspaces and none named, nobody sees them (ADR 0084) |
+| `Audit__ServerWorkspace` | the only workspace | The slug of the workspace (as in `/w/{slug}`) whose Owners also see failed sign-ins that match no account (an address no account has, or someone a sign-in provider vouched for whom Nabu turned away) and the [honey traps](honey-traps.md). With several workspaces and none named, nobody sees them (ADR 0084) |
+| `HoneyTraps__Enabled` | `false` | Set honey traps that block attackers and email you; its other settings are in [honey-traps.md](honey-traps.md#settings) |
 | `Storage__DeletedGuideRetentionDays` | `30` | Days a deleted guide is kept before it is removed for good |
 | `Storage__Provider` | `LocalDisk` | `AzureBlob` keeps screenshots and exports in Azure Storage instead of the `blobs` volume ([storage.md](storage.md)) |
 | `Storage__LocalDisk__RootPath` | `/data/blobs` | The folder that holds the files (the `blobs` volume in Docker). `Storage__RootPath` is its old name and still works |

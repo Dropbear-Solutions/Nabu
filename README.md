@@ -64,6 +64,7 @@ The IDs are those in [the feature requirements](docs/Feature-Requirements.md), w
 | Azure Blob storage; backup and restore with checksums; tested upgrades from v0.1 and v0.5 | DEP-06, DEP-09, DEP-13 | Done |
 | Accounts, workspaces and a workspace switcher, invitations, guests, teams, deactivation | USR-01–08, USR-11, ADM-02, ADM-10 | Done |
 | Sign-in: Microsoft (secret or certificate), other OpenID Connect providers, two-factor codes, Microsoft-only mode, sessions you can see and revoke, rate limits | SEC-01–04, SEC-10–12, SEC-14, SEC-16–19, ADM-11 | Done |
+| Honey traps (off until switched on): decoy addresses, a hidden link and form field, planted accounts, API tokens and guides block the account or IP address of whoever touches them, here and in Cloudflare Zero Trust, with an email alert | SEC-20 | Done |
 | Permissions on folders, guides and pages; personal access tokens and API keys; signed blur-safe images | SEC-08, SEC-15 | Done |
 | Library: folders, tags, filters, sorting, favourites, trash, bulk actions, status | LIB-01–10 | Done |
 | Browser extension (Chrome, Edge, Firefox): offline and resumable, tabs, frames, shadow DOM, hotkeys, site lists, side panel, managed settings | CAP-01–19, CAP-25, CAP-26, GUI-01, GUI-02, ADM-08, SEC-09, NFR-06, NFR-07 | Done |
@@ -112,6 +113,7 @@ The released recorder is distributed as a compiled program that includes DevExpr
 - [Nabu's API: tokens, scopes, versions, deprecations and webhooks](docs/api.md) · [versioning policy](docs/api-versioning.md)
 - [AI: providers, what is sent, admin controls](docs/ai.md)
 - [Sign-in: Microsoft, other OpenID Connect providers, two-factor codes](docs/sign-in.md)
+- [Honey traps: blocking attackers here and at Cloudflare, with alerts](docs/honey-traps.md)
 - [Storage (local disk or Azure Blob)](docs/storage.md) · [Backup and restore](docs/backup.md) · [Workspace export and import](docs/workspace-export.md)
 - [Observability (OpenTelemetry)](docs/observability.md)
 - [Publishing the extension to the stores (maintainers)](docs/extension-stores.md)
