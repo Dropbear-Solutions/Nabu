@@ -38,6 +38,10 @@ services:
 
   web:
     <<: *nabu-image
+    # DEP-10: how a monitoring system can name this container (docs/observability.md).
+    labels:
+      monitoring.project: nabu
+      monitoring.service: nabu-web
     restart: unless-stopped
     depends_on:
       provision:
@@ -82,23 +86,32 @@ services:
     volumes:
       - blobs:/data/blobs
     networks:
-      - nabu
+      nabu: {}
+      monitoring:
+        aliases: [nabu-web]
 
   # DEP-16: the Cloudflare Tunnel. In Cloudflare Zero Trust > Networks > Tunnels, set the tunnel's public hostname
   # service to http://web:8080. NFR-09 (ADR 0087): the tunnel uses post-quantum key agreement only
   # (TUNNEL_POST_QUANTUM; set it to false in .env if your network breaks the tunnel).
   cloudflared:
     image: ${CLOUDFLARED_IMAGE:-cloudflare/cloudflared:latest}
+    labels:
+      monitoring.project: nabu
+      monitoring.service: nabu-cloudflared
     restart: unless-stopped
     command: ["tunnel", "--no-autoupdate", "run"]
     environment:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Set TUNNEL_TOKEN in .env (Cloudflare Zero Trust > Networks > Tunnels)}
       TUNNEL_POST_QUANTUM: ${TUNNEL_POST_QUANTUM:-true}
+      # DEP-10: the tunnel's own metrics, for a monitoring system on the "monitoring" network.
+      TUNNEL_METRICS: 0.0.0.0:2000
     depends_on:
       web:
         condition: service_started
     networks:
-      - nabu
+      nabu: {}
+      monitoring:
+        aliases: [nabu-cloudflared]
 
   # DEP-09 (ADR 0051): backups, restores and other commands that need the SQL Server administrator. Run when needed,
   # never started with the rest:
@@ -130,5 +143,12 @@ volumes:
 
 networks:
   # A plain bridge network with no published ports. Nabu needs outbound access to your SQL Server and mail server;
-  # cloudflared to Cloudflare. Nabu trusts forwarded headers only from this network (DEP-18).
+  # cloudflared to Cloudflare. Nabu trusts forwarded headers only from the networks it is on, this one and "monitoring"
+  # (DEP-18).
   nabu:
+  # DEP-10: your own monitoring system, in another Compose project, can join this network to check Nabu's health, read the
+  # tunnel's metrics and receive Nabu's telemetry (docs/observability.md). It has no route in or out, and nothing else
+  # should be on it. Harmless when you don't use it.
+  monitoring:
+    name: nabu-monitoring
+    internal: true

@@ -22,6 +22,20 @@ Telemetry__OtlpEndpoint=http://otel-collector:4317
 - The collector must be reachable from the web container: put it on the same Docker network, or give its address.
   Nabu's containers publish no ports, so the collector receives and Nabu only sends.
 
+## Prometheus
+
+Nabu has no page for Prometheus to read (ADR 0053), but a collector can stand in between. `docker-compose.yml` makes an
+internal network for this, `nabu-monitoring`, with no route in or out. Connect your monitoring containers to it:
+
+- **Metrics:** run an OpenTelemetry Collector on the network with an OTLP receiver and the `prometheus` exporter, let
+  Prometheus read that, and point `Telemetry__OtlpEndpoint` at the collector.
+- **Health:** `http://nabu-web:8080/health/live` answers while Nabu runs, and `http://nabu-web:8080/health/ready` answers
+  503 when it cannot reach its databases or its files.
+- **The tunnel:** `http://nabu-cloudflared:2000/metrics` has cloudflared's own metrics.
+  `cloudflared_tunnel_ha_connections` is normally 4, and 0 when nobody can reach Nabu.
+
+Connect nothing else to this network: Nabu trusts the visitor's address that it is told from there (DEP-18).
+
 ## What is sent
 
 | Kind | What |
