@@ -23,7 +23,7 @@
     <PackageVersion Include="Microsoft.Graph" Version="6.13.0" />
     <PackageVersion Include="Azure.Identity" Version="1.21.0" />
     <PackageVersion Include="Azure.Storage.Blobs" Version="12.30.2" />
-    <PackageVersion Include="MailKit" Version="5.1.1" />
+    <PackageVersion Include="MailKit" Version="5.2.0" />
   </ItemGroup>
   <ItemGroup Label="Observability">
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
@@ -45,14 +45,14 @@
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
   </ItemGroup>
   <ItemGroup Label="Rich text (SEC-14)">
-    <PackageVersion Include="HtmlSanitizer" Version="11.0.90" />
+    <PackageVersion Include="HtmlSanitizer" Version="11.0.103" />
     <!-- EDT-12 (ADR 0057): word differences between versions of a guide (approved in Q10's list). -->
     <PackageVersion Include="DiffPlex" Version="1.9.0" />
     <PackageVersion Include="Microsoft.Extensions.AI" Version="11.1.0" />
     <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="11.1.0" />
     <PackageVersion Include="OpenAI" Version="2.15.0" />
-    <PackageVersion Include="Anthropic" Version="13.23.0" />
-    <PackageVersion Include="AngleSharp" Version="1.11.2" />
+    <PackageVersion Include="Anthropic" Version="13.25.0" />
+    <PackageVersion Include="AngleSharp" Version="1.11.4" />
   </ItemGroup>
   <ItemGroup Label="Word export (EXP-04, ADR 0061): the Open XML SDK, named in section 29 of the requirements">
     <PackageVersion Include="DocumentFormat.OpenXml" Version="3.5.1" />
